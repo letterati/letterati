@@ -839,23 +839,46 @@
 @media (pointer: coarse) {
   .lt-message-actions {
     gap: 4px 8px;
-    margin-bottom: -12px;
+    margin-bottom: -24px;
   }
 }
 @media (hover: none) {
   .lt-message-actions {
     opacity: 0.6;
   }
+  .lt-message-actions:has(> [data-stays]) {
+    opacity: 1;
+  }
+  .lt-message-actions > :not([data-stays]):has(~ [data-stays]) {
+    opacity: 0.6;
+  }
 }
 @media (hover: hover) {
   .lt-message-actions {
-    /* Unseen, they make no message any higher. */
-    margin-bottom: -24px;
+    /* Unseen, they make no message any higher, three of them one over the other. */
+    margin-bottom: -48px;
     opacity: 0;
     transition: opacity 0.16s ease-out;
   }
   :is(.lt-message, .lt-message-line):is(:hover, :focus-within) .lt-message-actions,
   .lt-message-actions:has([aria-expanded="true"]) {
+    /* The lower ones may reach over those of the next message. */
+    z-index: 1;
+    opacity: 1;
+  }
+  /* One that says how it stands, such as that the message is kept, is there without a hand
+     on the message, and the others beside it are not. */
+  .lt-message-actions:has(> [data-stays]) {
+    opacity: 1;
+  }
+  .lt-message-actions > :not([data-stays]):has(~ [data-stays]) {
+    opacity: 0;
+    transition: opacity 0.16s ease-out;
+  }
+  :is(.lt-message, .lt-message-line):is(:hover, :focus-within)
+    .lt-message-actions
+    > :not([data-stays]),
+  .lt-message-actions:has([aria-expanded="true"]) > :not([data-stays]) {
     opacity: 1;
   }
 }

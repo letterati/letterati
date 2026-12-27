@@ -1456,5 +1456,12 @@
   "approval_approved": "已批准",
   "approval_approved_room": "已在此聊天室中始终批准",
   "approval_denied": "已拒绝",
-  "approval_gone": "已失效"
+  "approval_gone": "已失效",
+  "favorite_keep": "收藏",
+  "favorite_drop": "取消收藏",
+  "favorite_steps": "过程",
+  "favorites_title": "收藏",
+  "favorites_count": "{count}段对话",
+  "favorites_none": "暂无收藏。",
+  "favorites_more": "显示更早的收藏"
 }

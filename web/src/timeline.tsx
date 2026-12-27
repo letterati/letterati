@@ -335,6 +335,25 @@ const More = ({ busy, read, children }: { busy: boolean; read(): void; children:
   </Button>
 )
 
+/** All that an agent did in one exchange, the first wake first, for whoever looks at that
+ * somewhere else. */
+export function Steps({ agent, read }: { agent: Agent; read: Read }) {
+  // The providers' names are read by those who write them.
+  useModels()
+  return (
+    <Whose value={agent}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+        {byWake(read, false)
+          .toReversed()
+          .map((told) => (
+            // There is no more of it to read.
+            <WakeCard key={told.wake.id} told={told} read={read} more={() => {}} placed />
+          ))}
+      </div>
+    </Whose>
+  )
+}
+
 /** Keeps what one reads where it is when something is added above it, which not
  * every browser does by itself, and none at the very top. What came there
  * unseen is told of until one goes up. */
@@ -413,10 +432,13 @@ function WakeCard({
   told: { wake, entries, before, after },
   read,
   more,
+  placed = false,
 }: {
   told: Told
   read: Read
   more(side: Side): unknown
+  /** Which conversation it was in stands above it already. */
+  placed?: boolean
 }) {
   const agent = use(Whose)
   const { conversationId, state } = wake
@@ -434,7 +456,7 @@ function WakeCard({
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <h2 className="ui-strong wrap-anywhere">{title}</h2>
         <p className="label flex min-w-0 flex-wrap gap-x-3 text-muted-foreground tabular-nums">
-          {conversationId === agent.mainConversationId ? (
+          {placed ? null : conversationId === agent.mainConversationId ? (
             <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={link}>
               {m.space_log_alone({ name: agent.name })}
             </Link>

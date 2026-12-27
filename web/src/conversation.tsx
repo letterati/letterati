@@ -29,7 +29,9 @@ import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
 import { isSpoken, keptOf } from "@/lib/files"
 import { Written } from "@/letter"
-import { api, useAgents } from "@/lib/agents"
+import { Keep } from "@/keep"
+import { api, nameOf, useAgents } from "@/lib/agents"
+import { useKept } from "@/lib/favorites"
 import { groupName, standingIn, useGroups } from "@/lib/groups"
 import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
@@ -49,7 +51,7 @@ import { Article } from "@/markdown"
 import { useNamed, Why } from "@/models"
 import { Nudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
-import { PlaceLink } from "@/place"
+import { type Place, PlaceLink } from "@/place"
 import { Quoted } from "@/quoted"
 import { ReactButton, Reactions } from "@/reactions"
 import { useSeen } from "@/read"
@@ -378,6 +380,7 @@ function Said({
   const talk = useTalk(id)
   const sent = useOutbox(id)
   const reactions = useReactions()
+  const kept = useKept(id, working?.id)
   const known = lines(talk?.events ?? [], sent)
   // The words wait for the work that led to them, or they would move when it
   // comes.
@@ -441,16 +444,23 @@ function Said({
       answer && !between && !group
         ? (emoji: string, on: boolean, picture?: Stuck) => react(id, event, emoji, on, picture)
         : undefined
+    // An exchange is one with an agent. Neither the user nor a coding agent has any.
+    const keeps = !line.own && !turnOf(line) && nameOf(line.by) !== undefined
+    const lost = kept.failed(event)
     return {
-      actions: answer && (
+      actions: (answer || keeps) && (
         <>
-          <Answer to={() => answer(line)} />
+          {answer && <Answer to={() => answer(line)} />}
           {reacts && <ReactButton conversationId={id} sides={sides} react={reacts} />}
+          {keeps && (
+            <Keep kept={kept.has(event)} stays={line.last} set={(on) => kept.set(event, on)} />
+          )}
         </>
       ),
-      below: (sides.length > 0 || failed) && (
-        <Reactions sides={sides} failed={failed} who={who} react={reacts} />
+      below: (sides.length > 0 || failed || lost) && (
+        <Reactions sides={sides} failed={failed || lost} who={who} react={reacts} />
       ),
+      marked: marked === String(event) || kept.isNew(event),
     }
   }
 
@@ -502,7 +512,7 @@ function Said({
             "lt-message-line -mt-2 outline-none",
             room && "pl-8",
             marks,
-            marked === String(line.event!.id) && mark,
+            parts?.marked && mark,
           )}
         >
           <div className="min-w-0 flex-auto">
@@ -535,7 +545,6 @@ function Said({
         several={group?.several}
         agent={agent}
         live={i === lit ? live : undefined}
-        marked={!!line.event && marked === String(line.event.id)}
         {...parts}
         seek={(event) => sought.set({ conversation: id, event })}
         undelivered={line.event && undelivered?.get(line.event.id)}
@@ -776,7 +785,7 @@ function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
   })
 }
 
-/** How it looks when one has just gone to it from a reply. */
+/** How it looks when one has just gone to it from a reply, or kept what it belongs to. */
 const marks = "transition-colors duration-160"
 const mark = "bg-accent"
 
@@ -818,14 +827,14 @@ function Row({
   agent,
   live,
   undelivered,
-  marked,
+  marked = false,
   actions,
   below,
   seek,
 }: {
   line: Line
   /** What lies over the portrait. */
-  face: ReactNode
+  face?: ReactNode
   who(id: string): Person
   room: boolean
   pair: boolean
@@ -836,14 +845,14 @@ function Row({
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
   undelivered?: Undelivered[]
-  /** One has just gone to it from a reply. */
-  marked: boolean
+  /** One has just gone to it from a reply, or kept what it belongs to. */
+  marked?: boolean
   /** What the user can do with it. */
   actions?: ReactNode
   /** What was put on it. */
   below?: ReactNode
   /** Goes to the message with an event. */
-  seek(event: string): void
+  seek?(event: string): void
 }) {
   const { own, sent, event, follows, reply } = line
   const state = sent && (sent.failed ? "failed" : "sending")
@@ -889,7 +898,7 @@ function Row({
             of={reply}
             by={saidBy(reply, who)}
             agent={agent}
-            go={reply.event ? () => seek(reply.event) : undefined}
+            go={reply.event && seek ? () => seek(reply.event) : undefined}
             className="my-1"
           />
         )}
@@ -950,6 +959,41 @@ function Row({
         </div>
       )}
       {face}
+    </div>
+  )
+}
+
+/** Some of what was said with an agent, to be read somewhere else. */
+export function Excerpt({
+  events,
+  who,
+  place,
+  agent,
+}: {
+  events: Event[]
+  who(id: string): Person
+  /** Where that was; without it, it was the agent's main conversation. */
+  place?: Place
+  agent: string
+}) {
+  const among = place?.private ? "external" : place?.group ? "group" : undefined
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      {lines(events, []).map((line) =>
+        line.text === undefined ? (
+          <Happened key={line.key} line={line} who={who} group={!!place?.group} />
+        ) : (
+          <Row
+            key={line.key}
+            line={line}
+            who={who}
+            room={!!place}
+            pair={!place}
+            among={among}
+            agent={agent}
+          />
+        ),
+      )}
     </div>
   )
 }
