@@ -11,11 +11,14 @@ import type { Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
 import { useProfile } from "@/lib/profile"
 import { ownOf, type Side } from "@/lib/reactions"
+import { pieces, type Stuck } from "@/lib/stickers"
 import { m } from "@/paraglide/messages"
+import { Inline } from "@/sticker"
 import { Button } from "@/ui/button"
 
-/** Puts an emoji of the user's on a message, or takes it back. */
-export type Press = (emoji: string, on: boolean) => void
+/** Puts an emoji of the user's on a message, or takes it back. A custom one comes with its
+ * picture. */
+export type Press = (emoji: string, on: boolean, picture?: Stuck) => void
 
 /** What is on a message: a chip for each who has something on it. What is in the user's
  * they take back by pressing it, and what is in another's they put on it as well. */
@@ -34,6 +37,7 @@ export function Reactions({
 }) {
   const you = useProfile()?.name || m.reply_you()
   const own = ownOf(sides)
+  const pictures = sides.flatMap((s) => s.files ?? [])
   return (
     // What was said is read out as it comes, and this is no part of it.
     <div aria-live="off" className="flex flex-wrap gap-1 in-[.lt-message--own]:justify-end">
@@ -54,17 +58,21 @@ export function Reactions({
             <Seal {...by} size={18} className="my-0.75 pointer-coarse:my-1.25" />
             <div className="flex min-w-0 flex-wrap font-emoji text-sm leading-none">
               {emoji.map((e) => {
-                const shows = inColour(e)
+                const [one] = pieces(e, pictures)
+                const custom = typeof one === "object" ? one : undefined
+                const name = custom?.text || custom?.file?.sticker?.name
+                const shows = custom ? <Inline of={custom} /> : inColour(e)
+                const called = custom ? name || m.custom_emoji() : inColour(e)
                 const on = hasEmoji(own, e)
                 return react ? (
                   <button
                     key={e}
                     type="button"
-                    aria-label={(agentId ? m.reaction_add : m.reaction_remove)({ emoji: shows })}
+                    aria-label={(agentId ? m.reaction_add : m.reaction_remove)({ emoji: called })}
                     aria-disabled={!!agentId && on}
                     onClick={() => {
                       if (!agentId) react(e, false)
-                      else if (!on) react(e, true)
+                      else if (!on) react(e, true, custom?.file)
                     }}
                     className={cn(
                       "relative grid h-6 min-w-6 touch-manipulation place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-7 pointer-coarse:min-w-8 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2",
@@ -94,7 +102,15 @@ export function Reactions({
 
 /** Opens every emoji there is. Choosing one puts it on the message, or takes it back where
  * the user has it. */
-export function ReactButton({ sides, react }: { sides: Side[]; react: Press }) {
+export function ReactButton({
+  conversationId,
+  sides,
+  react,
+}: {
+  conversationId: string
+  sides: Side[]
+  react: Press
+}) {
   const [open, setOpen] = useState(false)
   const popup = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -134,11 +150,12 @@ export function ReactButton({ sides, react }: { sides: Side[]; react: Press }) {
             className="h-[min(24rem,var(--available-height))] min-h-[min(18rem,45dvh)] max-w-[calc(100vw-1rem)] overflow-hidden bg-popover text-popover-foreground shadow-md outline-none"
           >
             <Emoji
+              conversationId={conversationId}
               chosen={own}
               searchRef={search}
-              choose={(emoji) => {
+              choose={(emoji, picture) => {
                 setOpen(false)
-                react(emoji, !hasEmoji(own, emoji))
+                react(emoji, !hasEmoji(own, emoji), picture)
               }}
             />
           </Popover.Popup>

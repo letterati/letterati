@@ -12,6 +12,7 @@ import { isKept, type Kept, keptOf } from "./files"
 import { type Joining, joiningOf } from "./joining"
 import { type Quote, quoteOf } from "./quote"
 import { type Reply, replyOf, toldReply } from "./reply"
+import { type Stuck, stickerWord } from "./stickers"
 
 /** Something the user said that the core has not shown yet. */
 export interface Sent {
@@ -80,6 +81,8 @@ export interface Line {
    * something else that happened: nobody said it, and it is only noted. */
   text?: string
   files: Kept[]
+  /** The pictures of the custom emoji in the text. */
+  emoji?: Stuck[]
   /** The line of a file it is about. */
   quote?: Quote
   /** What it is a reply to. */
@@ -128,9 +131,11 @@ export function forwarded(from: Pick<Origin, "by" | "name" | "signature">, agent
 
 /** In words, what a message had that is not here. */
 export const lacking = ({ named, unshown }: Pick<Message, "named" | "unshown">) => [
-  ...named.map(({ name, voice }) =>
-    voice ? m.contact_named_voice() : name ? m.contact_named({ name }) : m.contact_named_file(),
-  ),
+  ...named.map(({ name, voice, sticker, emoji }) => {
+    if (sticker) return m.sticker_unshown({ sticker: stickerWord(emoji) })
+    if (voice) return m.contact_named_voice()
+    return name ? m.contact_named({ name }) : m.contact_named_file()
+  }),
   ...(unshown ? [m.contact_unshown()] : []),
 ]
 
@@ -152,6 +157,7 @@ function bare(event: Event): Bare | undefined {
     event,
     text: said,
     files,
+    emoji: body.case === "message" ? body.value.emoji : undefined,
     quote: body.case === "message" ? body.value.quote : undefined,
     reply:
       body.case === "message" && body.value.replyTo ? toldReply(body.value.replyTo) : undefined,

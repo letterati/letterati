@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router"
-import { astToJSX, type MarkdownToJSX, parser } from "markdown-to-jsx/react"
-import { type ComponentProps, memo, type ReactNode } from "react"
+import { astToJSX, type MarkdownToJSX, parser, RuleType } from "markdown-to-jsx/react"
+import { type ComponentProps, Fragment, memo, type ReactNode } from "react"
 
 import { Code } from "@/coloured"
 import { eased, whole } from "@/lib/emphasis"
 import { plain } from "@/lib/plain"
+import { hidden, type Stuck } from "@/lib/stickers"
 import { m } from "@/paraglide/messages"
+import { Inline } from "@/sticker"
 
 interface Inner {
   children?: ReactNode
@@ -146,14 +148,53 @@ const options: MarkdownToJSX.Options = {
   wrapper: null,
 }
 
+/** Writes the custom emoji again wherever they are no words, as in code. */
+function written<T>(made: T, back: (text: string) => string): T {
+  if (typeof made === "string") return back(made) as T
+  if (Array.isArray(made)) return made.map((one: unknown) => written(one, back)) as T
+  if (!made || typeof made !== "object" || ("type" in made && made.type === RuleType.text))
+    return made
+  return Object.fromEntries(
+    Object.entries(made).map(([key, value]) => [key, written<unknown>(value, back)]),
+  ) as T
+}
+
+/** Has the custom emoji stand among the words. While Markdown is read there is one character
+ * for each, so that it finds no HTML in them, and no mark in what they are called. */
+function withEmoji(text: string, pictures: Stuck[]) {
+  const { text: words, back, split } = hidden(text, pictures)
+  return astToJSX(written(whole(parser(eased(words), options)), back), {
+    ...options,
+    renderRule: (next, node, _, { key }) =>
+      node.type === RuleType.text ? (
+        <Fragment key={key}>
+          {split(node.text).map((one, i) =>
+            // oxlint-disable-next-line react/no-array-index-key -- they never change places
+            typeof one === "string" ? one : <Inline key={i} of={one} />,
+          )}
+        </Fragment>
+      ) : (
+        next()
+      ),
+  })
+}
+
 /** What an agent or a coding agent wrote, set as an article. It is the word of a
  * stranger: no HTML of its own, nothing loaded from anywhere, and links only to
  * the web. A single line break stays one, as whoever writes in a chat means it;
- * Markdown alone would make a space of it. */
-export const Article = memo(function Article({ children }: { children: string }) {
+ * Markdown alone would make a space of it. Only where there can be custom emoji, with
+ * `emoji` for their pictures, is anything taken for one. */
+export const Article = memo(function Article({
+  children,
+  emoji,
+}: {
+  children: string
+  emoji?: Stuck[]
+}) {
+  const text = plain(children)
   return (
     <div className="message grid grid-cols-[minmax(0,1fr)] gap-3 text-pretty wrap-anywhere whitespace-pre-line *:max-w-[40em]">
-      {astToJSX(whole(parser(eased(plain(children)), options)), options)}
+      {emoji ? withEmoji(text, emoji) : astToJSX(whole(parser(eased(text), options)), options)}
     </div>
   )
 })

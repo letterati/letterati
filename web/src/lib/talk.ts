@@ -8,7 +8,7 @@ import type { Room } from "@rpc/letterati/v1/rooms_pb"
 import { nameOf } from "./agents"
 import { wholly } from "./coding"
 import { listen, transport } from "./core"
-import { usedEmoji } from "./emoji"
+import { bare, usedEmoji } from "./emoji"
 import { locale } from "./look"
 import type { Kept } from "./files"
 import type { Joining } from "./joining"
@@ -26,6 +26,7 @@ import {
 import { putBackReply, type Reply } from "./reply"
 import { api as rooms } from "./rooms"
 import type { Heard } from "./steps"
+import { fileWord, type Stuck, untagged } from "./stickers"
 import { type Store, store } from "./store"
 import { putBack } from "./uploads"
 import { uuid } from "./uuid"
@@ -71,9 +72,9 @@ export function saidAt(conversationId: string, id: bigint): Heard | undefined {
     ?.events.find((e) => e.id === id)
   const by = event?.agentId ? nameOf(event.agentId) : undefined
   if (event?.body.case !== "message" || (event.agentId && !by)) return undefined
-  const { text, files } = event.body.value
+  const { text, files, emoji } = event.body.value
   // Files alone are known by their names.
-  return { text: text || files.map((f) => f.name).join(m.list_separator()), by }
+  return { text: untagged(text, emoji) || files.map(fileWord).join(m.list_separator()), by }
 }
 
 /** What happened while the latest of a conversation was on its way. */
@@ -179,12 +180,20 @@ export function useReactions() {
 const calls = new Map<bigint, Promise<void>>()
 let clicks = 0
 
-/** Puts an emoji of the user's on a message, or takes it back. It is seen at once. */
-export function react(conversationId: string, eventId: bigint, emoji: string, on: boolean) {
+/** Puts an emoji of the user's on a message, or takes it back. It is seen at once, a custom
+ * one by its picture. */
+export function react(
+  conversationId: string,
+  eventId: bigint,
+  one: string,
+  on: boolean,
+  picture?: Stuck,
+) {
+  const emoji = bare(one)
   const id = ++clicks
   const held = () => reactions.get().get(eventId)
   if (on) usedEmoji(emoji)
-  holds(eventId, clicked(held(), { id, emoji, on }))
+  holds(eventId, clicked(held(), { id, emoji: one, on, picture }))
   async function call() {
     try {
       const now = await talk.setReaction({ conversationId, eventId, emoji, on, timeZone: zone })

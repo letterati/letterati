@@ -1,5 +1,7 @@
 import type { File as Told } from "@rpc/letterati/v1/conversations_pb"
 
+import type { Stuck } from "./stickers"
+
 /** A file of a message, or of one that is being written, as the core keeps it. */
 export interface Kept {
   id: string
@@ -14,9 +16,21 @@ export interface Kept {
   /** Of a voice message, what became of it: "heard" when its words are the
    * message's, or why there are none. */
   voice?: string
+  /** What it is as a sticker or a custom emoji. */
+  sticker?: Stuck["sticker"]
 }
 
-export const keptOf = ({ id, name, type, size, width, height, small, voice }: Told): Kept => ({
+export const keptOf = ({
+  id,
+  name,
+  type,
+  size,
+  width,
+  height,
+  small,
+  voice,
+  sticker,
+}: Told): Kept => ({
   id,
   name,
   type,
@@ -25,6 +39,14 @@ export const keptOf = ({ id, name, type, size, width, height, small, voice }: To
   height,
   small,
   ...(voice && { voice }),
+  ...(sticker && {
+    sticker: {
+      format: sticker.format,
+      emoji: sticker.emoji,
+      emojiId: sticker.emojiId,
+      name: sticker.name,
+    },
+  }),
 })
 
 /** Whether the message is one that the user spoke. */
@@ -38,7 +60,8 @@ export const isKept = (found: unknown): found is Kept => {
     typeof f.name === "string" &&
     typeof f.type === "string" &&
     [f.size, f.width, f.height].every((n) => typeof n === "number") &&
-    typeof f.small === "boolean"
+    typeof f.small === "boolean" &&
+    (f.sticker === undefined || typeof f.sticker?.emoji === "string")
   )
 }
 

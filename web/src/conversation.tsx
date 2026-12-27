@@ -27,7 +27,7 @@ import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
 import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
-import { isSpoken } from "@/lib/files"
+import { isSpoken, keptOf } from "@/lib/files"
 import { Written } from "@/letter"
 import { api, useAgents } from "@/lib/agents"
 import { groupName, standingIn, useGroups } from "@/lib/groups"
@@ -39,7 +39,8 @@ import { portraitOf } from "@/lib/portrait"
 import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
-import { begins, By, setReply, sought } from "@/lib/reply"
+import type { Stuck } from "@/lib/stickers"
+import { begins, By, pictured, setReply, sought, stickerOf } from "@/lib/reply"
 import { discard, older, react, send, useOutbox, useReactions, useTalk } from "@/lib/talk"
 import { firstUnread, hasUnread, isNews } from "@/lib/unread"
 import { behind, type Turns, weave } from "@/lib/weave"
@@ -53,6 +54,7 @@ import { Quoted } from "@/quoted"
 import { ReactButton, Reactions } from "@/reactions"
 import { useSeen } from "@/read"
 import { Replied, saidBy } from "@/replied"
+import { Typed } from "@/sticker"
 import { Button, buttonVariants } from "@/ui/button"
 
 /** What a coding agent did, to stand among what was said. */
@@ -169,12 +171,15 @@ export function Conversation({
   const foot = useRef<HTMLElement>(null)
   /** Has the next words be a reply to something that was said. */
   function answer({ event, by, own, text = "", files }: Line) {
+    const sticker = files.find((f) => f.sticker)
     setReply(draft!, {
       event: String(event!.id),
       by: own ? By.USER : By.MEMBER,
       who: by,
       text: begins(text),
-      files: files.map((f) => f.name),
+      emoji: event?.body.case === "message" ? event.body.value.emoji.map(keptOf) : undefined,
+      files: files.flatMap((f) => (f.sticker ? [] : f.name)),
+      sticker: sticker && stickerOf(sticker),
       from: originOf({ event }),
     })
     // A phone shows its keyboard only for what is touched itself, so not later.
@@ -434,13 +439,13 @@ function Said({
     const { sides, failed } = reactions(event)
     const reacts =
       answer && !between && !group
-        ? (emoji: string, on: boolean) => react(id, event, emoji, on)
+        ? (emoji: string, on: boolean, picture?: Stuck) => react(id, event, emoji, on, picture)
         : undefined
     return {
       actions: answer && (
         <>
           <Answer to={() => answer(line)} />
-          {reacts && <ReactButton sides={sides} react={reacts} />}
+          {reacts && <ReactButton conversationId={id} sides={sides} react={reacts} />}
         </>
       ),
       below: (sides.length > 0 || failed) && (
@@ -512,7 +517,16 @@ function Said({
     return (
       <Row
         key={line.key}
-        line={{ ...line, follows }}
+        line={{
+          ...line,
+          follows,
+          reply:
+            line.reply &&
+            pictured(
+              line.reply,
+              talk?.events.find((e) => String(e.id) === line.reply!.event),
+            ),
+        }}
         face={!line.own && !follows && face(who(line.by), line.key)}
         who={who}
         room={room || !!work}
@@ -781,6 +795,10 @@ const Answer = ({ to }: { to(): void }) => (
   </Button>
 )
 
+/** A sticker alone stands for itself, without the ground that words of the user's have. */
+const isBare = ({ text, files, quote, reply, lacks }: Line) =>
+  !text && !quote && !reply && lacks.length === 0 && files.every((f) => f.sticker)
+
 /** Whom a message is for, as it is written to the user. With one alone there is nobody
  * else it could be for. */
 const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person, pair: boolean) => [
@@ -859,6 +877,7 @@ function Row({
         // The page of a group says itself which platform it is on.
         via={among === "group" ? topicOf(line) : platformName(viaOf(line))}
         state={state}
+        bare={isBare(line)}
         actions={actions}
         reactions={below}
       >
@@ -881,9 +900,14 @@ function Row({
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
         ) : own || who(line.by).external ? (
           // What somebody typed is what one sees. Agents write Markdown.
-          line.text && <p className="whitespace-pre-wrap">{line.text}</p>
+          line.text && (
+            <p className="whitespace-pre-wrap">
+              {sent ? line.text : <Typed text={line.text} emoji={line.emoji} />}
+            </p>
+          )
         ) : (
-          line.text && <Article>{line.text}</Article>
+          // A coding agent has no custom emoji, and may write of what looks like one.
+          line.text && <Article emoji={turnOf(line) ? undefined : line.emoji}>{line.text}</Article>
         )}
         {!spoken && <Files files={line.files} />}
         {line.lacks.map((what, i) => (
