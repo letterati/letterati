@@ -269,6 +269,12 @@ func (m *Manager) setIn(round context.Context, mc *machine, l live) {
 	defer m.mu.Unlock()
 	if round.Err() == nil {
 		mc.live = l
+		switch {
+		case l.state == StateFailed:
+			mc.failing = l.problem
+		case l.state == StateConnected || l.state.waits():
+			mc.failing = nil
+		}
 		m.notifyLocked()
 	}
 }

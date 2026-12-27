@@ -339,7 +339,7 @@ func (m *Manager) needed(ctx context.Context, id uuid.UUID, mc *machine) (bool, 
 	}
 	if ctx.Err() == nil {
 		was := mc.live.asleep
-		mc.live = live{state: StateStopped, asleep: true}
+		mc.live, mc.failing = live{state: StateStopped, asleep: true}, nil
 		if !was {
 			m.notifyLocked()
 		}
