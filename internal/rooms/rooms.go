@@ -373,6 +373,9 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 		} else if err = events.Hold(ctx, tx, w.event, c.ID); err == nil {
 			err = q.ClearCodingProblem(ctx, c.Who) // it tries again
 		}
+		if err == nil && (w.all || slices.Contains(w.to, c.ID)) {
+			err = q.EndWaitsForUser(ctx, dbq.EndWaitsForUserParams{ConversationID: p.ID})
+		}
 		if err != nil {
 			return err
 		}

@@ -16,6 +16,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +34,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
+	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -82,6 +84,9 @@ type Options struct {
 	// IM carries what is said in main conversations to messaging platforms; nil
 	// when there are none.
 	IM *im.Service
+	// Presence knows whether the user is at a page; nil when nobody does, and then no agent
+	// is told what waits for them.
+	Presence *presence.Service
 	// Notices are told of what the user has to know of; nil when nobody keeps any.
 	Notices *notices.Box
 	// MaxContext is how many tokens a context may take before the agent
@@ -131,6 +136,9 @@ type state struct {
 	mark int64
 	halt context.CancelCauseFunc
 }
+
+// RoomsAt is what the address of a room's page begins with.
+func (r *Runner) RoomsAt() string { return strings.TrimSuffix(r.Address, "/") + "/rooms/" }
 
 // New returns a runner.
 func New(o Options) *Runner {
@@ -187,6 +195,8 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	sleep = min(sleep, next)
 	next, awaitErr := r.callAwaits(ctx)
 	sleep = min(sleep, next)
+	next, awayErr := r.callAway(ctx)
+	sleep = min(sleep, next)
 	next, goodbyeErr := r.callGoodbyes(ctx)
 	sleep = min(sleep, next)
 	rows, err := dbq.New(r.Pool).ListWakes(ctx)
@@ -220,7 +230,7 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 			r.Bell.Ring()
 		})
 	}
-	return sleep, errors.Join(napErr, remindErr, awaitErr, goodbyeErr, err)
+	return sleep, errors.Join(napErr, remindErr, awaitErr, awayErr, goodbyeErr, err)
 }
 
 // How long after a wake that failed the next one comes: it doubles.

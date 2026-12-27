@@ -76,6 +76,40 @@ UPDATE awaits SET state = 'over' WHERE conversation_id = @conversation_id AND st
 -- name: EndAwaitsOf :many
 UPDATE awaits SET state = 'cancelled' WHERE agent_id = @agent_id AND state = 'waiting' RETURNING text;
 
+-- name: AddWaitForUser :exec
+INSERT INTO user_waits (conversation_id, request_id, body, since) VALUES (@conversation_id, sqlc.narg(request_id), @body, @since);
+
+-- name: EndWaitsForUser :exec
+-- The coding agent in a room goes on, and the end of its turn is not the last of it any
+-- more. What it asked waits still, unless that is over too.
+DELETE FROM user_waits WHERE conversation_id = @conversation_id AND (@requests::boolean OR request_id IS NULL);
+
+-- name: WaitsForUser :many
+-- Since when things wait for the user, the first one first. The end of a turn does not
+-- while a subagent is at work: the coding agent begins another with what that reports.
+SELECT w.id, w.since FROM user_waits w
+WHERE w.request_id IS NOT NULL OR NOT EXISTS (
+    SELECT FROM members m JOIN coding_turns t ON t.coding_agent_id = m.coding_agent_id JOIN coding_steps s ON s.turn_id = t.id
+    WHERE m.conversation_id = w.conversation_id AND s.kind = 'agent' AND s.state = 'running')
+ORDER BY w.since, w.id;
+
+-- name: TakeWaitsForUser :many
+-- Whoever takes some deals with them. What was answered meanwhile waits no more.
+WITH taken AS (DELETE FROM user_waits WHERE id = ANY(@ids::bigint[]) RETURNING *)
+SELECT w.id, w.conversation_id, w.body, w.since FROM taken w
+WHERE w.request_id IS NULL OR EXISTS (SELECT FROM coding_requests r WHERE r.id = w.request_id AND r.state = 'waiting')
+ORDER BY w.since, w.id;
+
+-- name: TellsOfAgentless :one
+-- Who tells the user of the rooms without an agent: of those that may see these
+-- (AgentlessRooms) and hear something now, the one the user spoke to last.
+SELECT a.person_id FROM agents a
+WHERE a.sees_agentless_rooms AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL
+ORDER BY (
+    SELECT max(e.id) FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
+    WHERE e.conversation_id = a.main_conversation_id AND e.kind IN ('letter', 'message') AND p.kind = 'user'
+) DESC NULLS LAST, a.awake_at, a.person_id LIMIT 1;
+
 -- name: LastHeardIn :one
 -- The last message in a room that is not an agent's own, with who said it.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user

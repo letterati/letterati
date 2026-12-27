@@ -216,30 +216,43 @@ func Awaited(ctx context.Context, tx pgx.Tx, d AwaitDue, now time.Time) error {
 	return nil
 }
 
-// Halted tells those who wait for the coding agent in a room to stop that it has: how is
-// the state of the turn that ended, or events.AwaitAsks, and last what it said or asks for.
-func Halted(ctx context.Context, tx pgx.Tx, room uuid.UUID, how, last string, now time.Time) error {
-	return halted(ctx, tx, room, uuid.Nil, how, last, now)
+// Asks tells those who wait for the coding agent in a room to stop that it has, for it
+// asks the user to approve something: request is the id of that, and last what it is, in
+// short. The user waits to be told of it when nobody was.
+func Asks(ctx context.Context, tx pgx.Tx, room, request uuid.UUID, last string, w events.Waits, now time.Time) error {
+	told, err := halted(ctx, tx, room, uuid.Nil, events.AwaitAsks, last, now)
+	if err != nil || told {
+		return err
+	}
+	return waitsForUser(ctx, tx, room, &request, w, now)
 }
 
-// halted is Halted, but one agent made it stop itself: what that waited for once is
-// over, and it is not told.
-func halted(ctx context.Context, tx pgx.Tx, room, by uuid.UUID, how, last string, now time.Time) error {
+// halted tells those who wait for the coding agent in a room to stop that it has, and
+// whether there was anybody: how is the state of the turn that ended, or
+// events.AwaitAsks, and last what it said or asks for. When one agent made it stop itself,
+// what that waited for once is over, and it is not told.
+func halted(ctx context.Context, tx pgx.Tx, room, by uuid.UUID, how, last string, now time.Time) (told bool, err error) {
 	all, err := dbq.New(tx).AwaitsStop(ctx, room)
 	if err != nil {
-		return fmt.Errorf("who waits for the coding agent in %s: %w", room, err)
+		return false, fmt.Errorf("who waits for the coding agent in %s: %w", room, err)
 	}
 	for _, a := range all {
 		if a.AgentID == by {
 			err = dbq.New(tx).MeetAwait(ctx, dbq.MeetAwaitParams{AgentID: a.AgentID, Number: a.Number})
 		} else {
-			err = met(ctx, tx, a, events.Await{How: how, Last: last}, now)
+			told, err = true, met(ctx, tx, a, events.Await{How: how, Last: last}, now)
 		}
 		if err != nil {
-			return err
+			return told, err
 		}
 	}
-	return nil
+	return told, nil
+}
+
+// begins is as much of what was said last as an agent is told, and whether there is more.
+func begins(last string) (string, bool) {
+	r := []rune(last)
+	return string(r[:min(len(r), maxLast)]), len(r) > maxLast
 }
 
 // met tells an agent what became of what it waited for: in the conversation it set that
@@ -252,9 +265,7 @@ func met(ctx context.Context, tx pgx.Tx, a dbq.Await, e events.Await, now time.T
 	}
 	e.Number, e.Text, e.SetAt, e.QuietMS = a.Number, a.Text, a.SetAt, still(a).Milliseconds()
 	e.Every, e.Topic, e.ID = a.Every && e.How != events.AwaitExpired, there.Conversation.Topic, Short(a.ConversationID)
-	if r := []rune(e.Last); len(r) > maxLast {
-		e.Last, e.Cut = string(r[:maxLast]), true
-	}
+	e.Last, e.Cut = begins(e.Last)
 	if err := alone(ctx, tx, a.MemberID, events.OnAwait, now, func(agent uuid.UUID, room string) events.New {
 		e.Room = room
 		return events.New{RequestID: fmt.Sprintf("await:%s:%d:%d", agent, a.Number, a.Met+1), Kind: events.KindAwait, Payload: e, At: now}

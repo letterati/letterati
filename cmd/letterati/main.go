@@ -238,7 +238,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
 		Line: providers.Line, Outages: providers.Outages, Searchers: providers.Searchers, Voices: speak,
-		Spaces: tools, Skills: ways, Coding: coding, IM: messaging, Notices: troubles, Files: attached, Sees: providers.Sees, Address: cfg.Server.PublicURL,
+		Spaces: tools, Skills: ways, Coding: coding, IM: messaging, Presence: pages, Notices: troubles, Files: attached, Sees: providers.Sees, Address: cfg.Server.PublicURL,
 	})
 	var awake sync.WaitGroup
 	defer func() {

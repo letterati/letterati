@@ -261,8 +261,13 @@ func (r CodingRequest) shown(c *cutter) CodingRequest {
 	return r
 }
 
-// Shown is as much of a request as an agent is shown.
-func (r CodingRequest) Shown() CodingRequest { return r.shown(&cutter{}) }
+// Shown is as much of a request as an agent is shown, and whether something of it is left
+// out.
+func (r CodingRequest) Shown() (CodingRequest, bool) {
+	c := cutter{cut: r.Cut}
+	r = r.shown(&c)
+	return r, c.cut || r.More > 0
+}
 
 // given is what a tool is given, as it can be read.
 func given(raw json.RawMessage) string {

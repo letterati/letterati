@@ -190,6 +190,9 @@ func (a *applying) began(ctx context.Context, h driver.TurnBegan, s driver.Setti
 	if !h.Alone {
 		a.mem.For = nil
 	}
+	if err := a.q.EndWaitsForUser(ctx, dbq.EndWaitsForUserParams{ConversationID: a.row.ConversationID}); err != nil {
+		return fmt.Errorf("the turn before is not the last any more: %w", err)
+	}
 	if err := a.q.BeginCodingTurn(ctx, dbq.BeginCodingTurnParams{
 		ID: a.uid(h.Turn), CodingAgentID: a.id, Model: s.Model, Effort: s.Effort, Permission: permission(s.Free), Now: a.Clock.Now(),
 	}); err != nil {
@@ -265,7 +268,10 @@ func (a *applying) asked(ctx context.Context, h driver.Asked) error {
 	}); err != nil {
 		return fmt.Errorf("write down a request: %w", err)
 	}
-	if err := rooms.Halted(ctx, a.tx, a.row.ConversationID, events.AwaitAsks, asksFor(a.row.CodingAgent.Directory, h.Request), now); err != nil {
+	what, cut := asked(a.row.CodingAgent.Directory, cleanRequest(h.Request)).Shown()
+	if err := rooms.Asks(ctx, a.tx, a.row.ConversationID, id, asksFor(a.row.CodingAgent.Directory, h.Request), events.Waits{
+		By: rooms.CodingNames[a.row.CodingAgent.Vendor], Request: encode(what), Cut: cut,
+	}, now); err != nil {
 		return err
 	}
 	return a.did(ctx, h.Turn, Step{Step: driver.Step{Key: "asked:" + id.String(), Kind: Asked, State: driver.Running}, Request: id.String()})

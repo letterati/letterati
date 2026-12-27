@@ -91,6 +91,7 @@ const names: Record<WakeEvent, () => string> = {
   [WakeEvent.PROGRAM]: m.wake_on_program,
   [WakeEvent.PASS_ON]: m.wake_on_pass,
   [WakeEvent.AWAIT]: m.wake_on_await,
+  [WakeEvent.AWAY]: m.wake_on_away,
 }
 
 const named = ({ event }: WakeRule) => (names[event] ?? m.timeline_why_unknown)()

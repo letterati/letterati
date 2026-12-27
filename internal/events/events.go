@@ -78,6 +78,8 @@ const (
 	KindReplaced = "replaced"
 	// KindAwait is an Await, by the agent that waited. Only that agent is told.
 	KindAwait = "await"
+	// KindAway is an Away, by the agent that is told, and nobody else is.
+	KindAway = "away"
 	// KindInvited is an Invited, by the user, in the main conversation of the agent that
 	// they brought into a group. That agent and the user are told.
 	KindInvited = "invited"
@@ -512,6 +514,31 @@ type TurnFile struct {
 
 // TurnUnbegun means that the coding agent could not even begin.
 const TurnUnbegun = "unbegun"
+
+// Away is what waits for the user in rooms with a coding agent while they are at no page
+// of the Web UI, for an agent to tell them of. It is told once.
+type Away struct {
+	Waits []Waits `json:"waits"`
+}
+
+// Waits is one thing that waits for the user: something that a coding agent asks them to
+// approve, or the end of a turn that they gave it.
+type Waits struct {
+	Room uuid.UUID `json:"room"`
+	// Topic is what the room was called when this was told, so that a request stays the
+	// same.
+	Topic string `json:"topic"`
+	// By is what the coding agent is called, and Since when it began to wait.
+	By    string    `json:"by"`
+	Since time.Time `json:"since"`
+	// Request is what is to be approved, a CodingRequest of internal/prompt; empty for the
+	// end of a turn. That has Turn, and Last is what was said last in it.
+	Request json.RawMessage `json:"request,omitempty"`
+	Turn    *Turn           `json:"turn,omitempty"`
+	Last    string          `json:"last,omitempty"`
+	// Cut says that the request or Last is longer than it is here.
+	Cut bool `json:"cut,omitempty"`
+}
 
 // Member is who came into a room, went out of it or was nudged there.
 type Member struct {
