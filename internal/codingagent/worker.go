@@ -888,7 +888,14 @@ func (w *worker) surely(ctx context.Context) error {
 	if w.row.Shut != "" {
 		return w.Spaces.Abandon(ctx, *c.SpaceID, c.ProcessID)
 	}
-	if _, err := w.halt(ctx, w.as); err != nil && !errors.Is(err, space.ErrMissing) {
+	// That is no use of its machine, which would cost money for it: where that is
+	// stopped for want of use, nothing runs any more, and what is left of the process
+	// is written down as something to end, should the machine be on its way back.
+	_, err := w.halt(ctx, w.as.Quietly())
+	if errors.Is(err, space.ErrNotConnected) && w.Spaces.Asleep(*c.SpaceID) {
+		return w.Spaces.Abandon(ctx, *c.SpaceID, c.ProcessID)
+	}
+	if err != nil && !errors.Is(err, space.ErrMissing) {
 		return fmt.Errorf("end a coding agent's process: %w", err)
 	}
 	return nil

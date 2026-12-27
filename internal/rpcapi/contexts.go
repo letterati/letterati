@@ -88,7 +88,7 @@ func (s *contextService) ListContexts(ctx context.Context, req *connect.Request[
 		return nil, err
 	}
 	res := &letterativ1.ListContextsResponse{Older: older}
-	if res.Rooms, err = r.rooms(ctx); err != nil {
+	if res.Rooms, err = r.places(ctx); err != nil {
 		return nil, err
 	}
 	for _, c := range list {
@@ -110,7 +110,7 @@ func (s *contextService) GetContext(ctx context.Context, req *connect.Request[le
 	if err != nil {
 		return nil, noContext(err)
 	}
-	in, err := r.rooms(ctx)
+	in, err := r.places(ctx)
 	if err != nil {
 		return nil, err
 	}

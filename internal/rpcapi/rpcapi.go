@@ -15,6 +15,7 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
+	"github.com/letterati/letterati/internal/favorites"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/forward"
 	"github.com/letterati/letterati/internal/im"
@@ -89,6 +90,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
 	mux.Handle(letterativ1connect.NewCodingAgentServiceHandler(&codingAgentService{o}, with))
+	mux.Handle(letterativ1connect.NewFavoriteServiceHandler(&favoriteService{o, favorites.Store{Pool: o.Pool, Clock: o.Clock}}, with))
 	mux.Handle(letterativ1connect.NewForwardServiceHandler(&forwardService{o}, with))
 	mux.Handle(letterativ1connect.NewGroupServiceHandler(&groupService{o}, with))
 	mux.Handle(letterativ1connect.NewIMServiceHandler(&imService{o}, with))

@@ -219,6 +219,12 @@ type Event struct {
 	Tz             string
 }
 
+type Favorite struct {
+	AgentID    uuid.UUID
+	FirstEntry int64
+	KeptAt     time.Time
+}
+
 type File struct {
 	ID        uuid.UUID
 	Number    int64

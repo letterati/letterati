@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/coding_agents.proto";
+import "letterati/v1/conversations.proto";
+import "letterati/v1/timeline.proto";
+
+// FavoriteService keeps what the user wants to find again of what they had with an agent:
+// not single messages but whole exchanges, from what began one to the last that the agent
+// said about it. Each belongs to one agent, which is not told.
+service FavoriteService {
+  // SetFavorite keeps the exchange that a message of an agent belongs to, or keeps it no
+  // longer. It fails with NotFound when no agent said such a message there.
+  rpc SetFavorite(SetFavoriteRequest) returns (SetFavoriteResponse);
+  // ListFavorites returns those of an agent, the latest exchange first.
+  rpc ListFavorites(ListFavoritesRequest) returns (ListFavoritesResponse);
+  // CountFavorites returns how many there are of an agent.
+  rpc CountFavorites(CountFavoritesRequest) returns (CountFavoritesResponse);
+  // ListFavoriteMarks returns which messages in a conversation are in an exchange that the
+  // user keeps.
+  rpc ListFavoriteMarks(ListFavoriteMarksRequest) returns (ListFavoriteMarksResponse);
+  // GetFavoriteSteps returns all that the agent thought and did in one that the user keeps.
+  // It fails with NotFound when they do not.
+  rpc GetFavoriteSteps(GetFavoriteStepsRequest) returns (GetFavoriteStepsResponse);
+}
+
+message SetFavoriteRequest {
+  string conversation_id = 1;
+  // The message, as an event.
+  int64 event_id = 2;
+  bool on = 3;
+}
+
+message SetFavoriteResponse {
+  // The messages of the exchange: what its agent said, and what others said to it.
+  repeated int64 said = 1;
+  repeated int64 heard = 2;
+}
+
+message ListFavoritesRequest {
+  string agent_id = 1;
+  // Only those before this one, by its id; 0 begins with the latest.
+  int64 before = 2;
+}
+
+message ListFavoritesResponse {
+  repeated Favorite favorites = 1;
+  bool more = 2;
+}
+
+message Favorite {
+  // Its first entry on the agent's timeline.
+  int64 id = 1;
+  string conversation_id = 2;
+  // Where that is; not there when it is the agent's main conversation.
+  TimelineRoom place = 3;
+  // When it began.
+  google.protobuf.Timestamp at = 4;
+  // What was said, in the order the agent came to know it.
+  repeated Event events = 5;
+  // Those who said some of it and are neither the user nor an agent.
+  repeated FavoriteSpeaker others = 6;
+}
+
+message FavoriteSpeaker {
+  // As in Event.agent_id.
+  string id = 1;
+  // Which program a coding agent is; unspecified for an external person.
+  CodingVendor vendor = 2;
+  // What an external person is called.
+  string name = 3;
+}
+
+message CountFavoritesRequest {
+  string agent_id = 1;
+}
+
+message CountFavoritesResponse {
+  int32 count = 1;
+}
+
+message ListFavoriteMarksRequest {
+  string conversation_id = 1;
+}
+
+message ListFavoriteMarksResponse {
+  // What agents said in those they are kept with, as events. A message that somebody else
+  // said has no mark, for several agents may have heard it.
+  repeated int64 event_ids = 1;
+}
+
+message GetFavoriteStepsRequest {
+  string agent_id = 1;
+  int64 id = 2;
+}
+
+message GetFavoriteStepsResponse {
+  // As in ListTimelineResponse, all of them.
+  repeated TimelineEntry entries = 1;
+  repeated Wake wakes = 2;
+}
