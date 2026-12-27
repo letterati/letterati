@@ -61,7 +61,8 @@ func (h *Host) Now(ctx context.Context, tx pgx.Tx, v prompt.Voice, room uuid.UUI
 		out.Waits = slices.ContainsFunc(inbox, isFor)
 	}
 	for _, r := range a.Requests {
-		out.Asked = append(out.Asked, asked(a.Directory, r.Request).Shown())
+		one, _ := asked(a.Directory, r.Request).Shown()
+		out.Asked = append(out.Asked, one)
 	}
 	return v.Coding(out), nil
 }

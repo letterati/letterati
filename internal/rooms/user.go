@@ -582,6 +582,9 @@ func (s *Store) Stop(ctx context.Context, conversation uuid.UUID) error {
 // that is all there is, and otherwise as Stop says. One agent may go on with what it is at.
 func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, but uuid.UUID, now time.Time) (int64, error) {
 	q := dbq.New(tx)
+	if err := q.EndWaitsForUser(ctx, dbq.EndWaitsForUserParams{ConversationID: p.ID, Requests: true}); err != nil {
+		return 0, fmt.Errorf("nothing waits for the user in %s: %w", p.ID, err)
+	}
 	var going int64
 	c := p.coding()
 	if c != nil {

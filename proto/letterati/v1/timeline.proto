@@ -169,6 +169,8 @@ enum Occasion {
   OCCASION_AWAIT = 18;
   // Somebody put an emoji on a message or took it back.
   OCCASION_REACTION = 19;
+  // Something in a room waited for the user, who was at no page.
+  OCCASION_AWAY = 20;
 }
 
 message TimelineHeard {
