@@ -75,6 +75,7 @@ func agyReady(more ...any) told {
 }
 
 func TestAntigravity(t *testing.T) {
+	edits := `"toolCallId":"C","name":"edit_file","kind":"edit","title":"File a","locations":[{"path":"/w/a"}]`
 	edit := `"toolCallId":"E","name":"edit_file","kind":"edit","title":"File a","locations":[{"path":"/w/a"}],"rawInput":{"Path":"/w/a","Target":"b","Replacement":"B"}`
 	for name, c := range map[string]struct {
 		told told
@@ -144,6 +145,43 @@ Did {"Turn":"#5","Step":{"key":"G","kind":"tool","state":"running","name":"mcp_m
 Asked {"Turn":"#5","Request":{"id":"#13","step":"G","kind":"tool","name":"mcp_mail_send","input":{"to":"x"},"scope":"mcp_mail_send"}}
 > {"error":{"code":-32601,"message":"not supported: fs/read_text_file"},"id":"8","jsonrpc":"2.0"}
 Did {"Turn":"#5","Step":{"key":"#14","kind":"notice","state":"done","text":"CANNOT ASK Antigravity"}}
+`},
+		// It says of the tools of a server that they are commands.
+		"tools of servers": {agyReady(
+			agyAsks("1", `"toolCallId":"A","name":"call_mcp_tool","kind":"execute","title":"MCP Tool room_say","rawInput":{"Arguments":{"text":"Hm."},"ServerName":"letterati","ToolName":"room_say"}`, agyBoth),
+			agyAsks("2", `"toolCallId":"B","name":"call_mcp_tool","kind":"execute","title":"MCP Tool room_say","rawInput":{"Arguments":{"to":"x"},"ServerName":"mail","ToolName":"room_say"}`, agyBoth),
+		), `
+> {"id":"1","jsonrpc":"2.0","result":{"outcome":{"optionId":"allow","outcome":"selected"}}}
+Did {"Turn":"#5","Step":{"key":"A","kind":"tool","state":"running","name":"room_say","input":{"text":"Hm."}}}
+Did {"Turn":"#5","Step":{"key":"B","kind":"tool","state":"running","name":"mail.room_say","input":{"to":"x"}}}
+Asked {"Turn":"#5","Request":{"id":"#6","step":"B","kind":"tool","name":"mail.room_say","input":{"to":"x"},"scope":"mail.room_say"}}
+`},
+		// Of a file it overwrites it tells only when that is done what was in it.
+		"edits": {agyReady(
+			agyAsks("3", edits+`,"rawInput":{"Path":"/w/a","Edits":[{"Target":"b","Replacement":"B"},{"Target":"m","Replacement":"M"}]},"content":[{"type":"diff","path":"/w/a","oldText":"b\n","newText":"B\n"},{"type":"diff","path":"/w/a","oldText":"m\n","newText":"M\n"}]`, agyBoth),
+			driver.Decision{How: driver.Approve},
+			agyUsed("completed", edits, `{"type":"diff","path":"/w/a","oldText":"a\nb\nc\nd\ne\nf\ng\nh\ni\nm\nn\n","newText":"a\nB\nc\nd\ne\nf\ng\nh\ni\nM\nn\n"}`),
+			agyAsks("4", `"toolCallId":"D","name":"edit_file","kind":"edit","title":"File a","rawInput":{"Path":"/w/a","Edits":[{"Target":"b","Replacement":"B","AllowMultiple":true}]},"content":[{"type":"diff","path":"/w/a","oldText":"b\n","newText":"B\n"}]`, agyBoth),
+			driver.Decision{How: driver.Approve},
+			agyAsks("5", `"toolCallId":"E","name":"write_file","kind":"edit","title":"File a","rawInput":{"Path":"/w/a","Content":"x\n","Overwrite":true},"content":[{"type":"diff","path":"/w/a","newText":"x\n"}]`, agyBoth),
+			driver.Decision{How: driver.Approve},
+			agyAsks("6", agyRuns("F", "make", `,"NotificationTimeoutSeconds":30`), agyBoth),
+		), `
+Did {"Turn":"#5","Step":{"key":"C","kind":"edit","state":"running","files":[{"path":"/w/a","kind":"change","diff":"@@ -1,1 +1,1 @@\n-b\n+B\n@@ -1,1 +1,1 @@\n-m\n+M\n","added":2,"removed":2}]}}
+Asked {"Turn":"#5","Request":{"id":"#6","step":"C","kind":"edit","files":[{"path":"/w/a","kind":"change","diff":"@@ -1,1 +1,1 @@\n-b\n+B\n@@ -1,1 +1,1 @@\n-m\n+M\n","added":2,"removed":2}],"scope":"/w/a"}}
+> {"id":"3","jsonrpc":"2.0","result":{"outcome":{"optionId":"allow","outcome":"selected"}}}
+> {"id":"#7","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
+Did {"Turn":"#5","Step":{"key":"C","kind":"edit","state":"done","files":[{"path":"/w/a","kind":"change","diff":"@@ -1,5 +1,5 @@\n a\n-b\n+B\n c\n d\n e\n@@ -7,5 +7,5 @@\n g\n h\n i\n-m\n+M\n n\n","added":2,"removed":2}]}}
+Did {"Turn":"#5","Step":{"key":"D","kind":"edit","state":"running","files":[{"path":"/w/a","kind":"change","diff":"@@ -1,1 +1,1 @@\n-b\n+B\n","added":1,"removed":1}]}}
+Asked {"Turn":"#5","Request":{"id":"#8","step":"D","kind":"edit","files":[{"path":"/w/a","kind":"change","diff":"@@ -1,1 +1,1 @@\n-b\n+B\n","added":1,"removed":1}],"input":{"Edits":[{"Target":"b","Replacement":"B","AllowMultiple":true}]}}}
+> {"id":"4","jsonrpc":"2.0","result":{"outcome":{"optionId":"allow","outcome":"selected"}}}
+> {"id":"#9","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
+Did {"Turn":"#5","Step":{"key":"E","kind":"edit","state":"running","files":[{"path":"/w/a","kind":"change","diff":"@@ -0,0 +1,1 @@\n+x\n","added":1,"removed":0}]}}
+Asked {"Turn":"#5","Request":{"id":"#10","step":"E","kind":"edit","files":[{"path":"/w/a","kind":"change","diff":"@@ -0,0 +1,1 @@\n+x\n","added":1,"removed":0}],"input":{"Overwrite":true}}}
+> {"id":"5","jsonrpc":"2.0","result":{"outcome":{"optionId":"allow","outcome":"selected"}}}
+> {"id":"#11","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
+Did {"Turn":"#5","Step":{"key":"F","kind":"command","state":"running","command":"make"}}
+Asked {"Turn":"#5","Request":{"id":"#12","step":"F","kind":"command","command":"make","why":"Because","scope":"make"}}
 `},
 		// The reason comes when the program has stopped for the refusal, and it
 		// goes on in the same turn.
@@ -243,6 +281,24 @@ Withdrawn {"Request":"#6"}
 > {"id":"#9","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
 Did {"Turn":"#5","Step":{"key":"s2:call_b","parent":"S","kind":"command","state":"stopped","command":"make"}}
 Did {"Turn":"#5","Step":{"key":"S","kind":"agent","state":"stopped","name":"Looker","text":"Look."}}
+`},
+		// The turn stays open for a command that the model does not wait for.
+		"one that the turn waits for is ended": {agyReady(
+			agyUses(agyRuns("call_a", "make", `,"IsDaemon":false`)),
+			agySays("step-1", "It runs."), agyUsage,
+			func(s driver.Session) driver.Result {
+				if all := s.Tasks(); len(all) == 1 {
+					return s.End(all[0].Key)
+				}
+				return driver.Result{}
+			},
+			agyUsed("failed", agyRuns("call_a", "make", `,"IsDaemon":false`), agyExit(-1, "Command was terminated by signal or canceled.")),
+		), `
+Did {"Turn":"#5","Step":{"key":"call_a","kind":"command","state":"running","command":"make"}}
+$ a command
+> {"id":"#6","jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"text":"STOPPED 'make'","type":"text"}],"sessionId":"s1"}}
+> {"id":"#7","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
+Did {"Turn":"#5","Step":{"key":"call_a","kind":"command","state":"stopped","command":"make"}}
 `},
 		// An answer that is quicker than the sign is no less of an answer.
 		"quick": {agyReady(
@@ -386,13 +442,13 @@ func TestAntigravityGoesOn(t *testing.T) {
 		fmt.Sprintf(`{"jsonrpc":"2.0",`+resumed, -32000, "Authentication required"),
 		say("b", "Do it now.", driver.Settings{}),
 		fmt.Sprintf(`{"jsonrpc":"2.0",`+resumed, -32603, "Failed to read session s1; retry"),
-	}.check(t, driver.Antigravity(), driver.Open{Directory: "/w", Session: "s1", Instructions: "Be kind."}, `
+	}.check(t, driver.Antigravity(), driver.Open{Directory: "/w", Session: "s1", Instructions: "Be kind.", Tools: &driver.Tools{Name: "letterati", Command: []string{"/bin/tools"}}}, `
 > {"id":"#1","jsonrpc":"2.0","method":"initialize","params":{"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"letterati","title":"Letterati","version":"1"},"protocolVersion":1}}
-> {"id":"#2","jsonrpc":"2.0","method":"session/resume","params":{"_meta":{"antigravity":{"systemPrompt":{"append":"Be kind."}}},"cwd":"/w","mcpServers":[],"sessionId":"s1"}}
+> {"id":"#2","jsonrpc":"2.0","method":"session/resume","params":{"_meta":{"antigravity":{"eagerMcpServers":["letterati"],"systemPrompt":{"append":"Be kind."}}},"cwd":"/w","mcpServers":[{"args":[],"command":"/bin/tools","env":[],"name":"letterati"}],"sessionId":"s1"}}
 TurnBegan {"Turn":"#3","Alone":false}
 Taken {"Input":"a","Turn":"#3"}
 TurnEnded {"Turn":"#3","State":"failed","Say":"","Problem":{"kind":"signed_out","detail":"Authentication required"}}
-> {"id":"#4","jsonrpc":"2.0","method":"session/resume","params":{"_meta":{"antigravity":{"systemPrompt":{"append":"Be kind."}}},"cwd":"/w","mcpServers":[],"sessionId":"s1"}}
+> {"id":"#4","jsonrpc":"2.0","method":"session/resume","params":{"_meta":{"antigravity":{"eagerMcpServers":["letterati"],"systemPrompt":{"append":"Be kind."}}},"cwd":"/w","mcpServers":[{"args":[],"command":"/bin/tools","env":[],"name":"letterati"}],"sessionId":"s1"}}
 Lost {}
 `)
 }
