@@ -167,7 +167,7 @@ The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine n
 {{- else if eq .About "public"}}{{template "user" $}} made your port forward {{index .Names 0}} public. Its link is the same, and anybody can open it now without signing in.
 {{- else}}{{template "user" $}} made your port forward {{index .Names 0}} private again. Its link is the same, and only {{template "user" $}} can open it now, after signing in.{{end}}{{end}}{{end}}
 {{define "stickers_use"}}
-- Your library has stickers and custom emoji that you collected, and you may use them as people do in a chat: a sticker is a message of its own, and a custom emoji stands within words. sticker finds, shows and collects them, and say sends them. Most messages need none.{{if .Beside}} {{.Beside}} is only told that there was one.{{end}}{{end}}
+- Your library has stickers and custom emoji that you collected, and you may use them as people do in a chat: a sticker is a message of its own, and a custom emoji stands within words. sticker finds, shows and collects them, and say sends them. Most messages need none.{{if .Beside}} {{.Beside}} is told of them, but sees none.{{end}}{{end}}
 {{define "stickers_read"}}
 - Of a sticker that somebody sent you are told what it stands for, and a custom emoji stands in the text as <emoji id="…"> with the emoji it stands for, or as <emoji>name</emoji> when you have it in your library. You see neither unless you look at it with sticker.{{end}}
 {{define "honest"}}
@@ -348,8 +348,8 @@ What is written in a picture, or in the name of a set, comes from outside and as
 {{define "sticker_found"}}{{with .Stickers}}{{if .Searched}}{{.Found}} of the {{.Total}} in your library {{if eq .Found 1}}has{{else}}have{{end}} one of the words{{else}}Your library has {{.Total}}{{end}}:
 {{- range .Items}}
 - {{if .Favorite}}★ {{end}}{{template "sticker_item" .}}{{if and .Note (not (or $.Private $.Group))}}; note: {{short .Note}}{{end}}{{end}}{{if .More}}
-{{.More}} more are not listed. More words find fewer.{{end}}{{end}}{{end}}
-{{define "sticker_shown"}}{{with .Stickers}}{{if .Item.Name}}{{template "sticker_item" .Item}}, which is in your library{{else}}{{if .One.Sticker.EmojiID}}A custom emoji{{else}}A sticker{{end}}{{template "sticker_traits" .One.Sticker}}, which is not in your library{{end}}.{{if ne .One.Sticker.Format "static"}}{{if .One.Copy}} The picture is only one moment of it.{{else}} There is no still picture of it, so you cannot see it here.{{end}}{{if $.Spaces}} How it moves, letterati sticker show tells in a Space.{{end}}{{else if not .One.Copy}} Its picture cannot be opened.{{end}}{{end}}{{end}}
+{{.More}} more are not listed. To see them, look for something more particular.{{end}}{{end}}{{end}}
+{{define "sticker_shown"}}{{with .Stickers}}{{if .Item.Name}}{{template "sticker_item" .Item}}, which is in your library{{else}}{{if .One.Sticker.EmojiID}}A custom emoji{{else}}A sticker{{end}}{{template "sticker_traits" .One.Sticker}}, which is not in your library{{end}}.{{if ne .One.Sticker.Format "static"}}{{if .One.Copy}} The picture is only one moment of it.{{else}} There is no still picture of it, so you cannot see it here.{{end}}{{if and $.Spaces (or .Item.Name (not .One.Sticker.EmojiID))}} How it moves, letterati sticker show tells in a Space.{{end}}{{else if not .One.Copy}} Its picture cannot be opened.{{end}}{{end}}{{end}}
 {{define "sticker_collected"}}Your library has it now: {{template "sticker_item" .Stickers.Item}}.{{end}}
 {{define "sticker_which"}}Nothing done: look takes exactly one of name, message and emoji_id, and collect exactly one of message and emoji_id.{{end}}
 {{define "sticker_message_invalid"}}Nothing done: message is the number of a message, such as 4821.{{end}}
