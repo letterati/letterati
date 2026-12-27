@@ -181,6 +181,16 @@ Agent 在 Telegram、飞书或 Lark 上有了账号以后，别人也能在那�
 
 bot 在群聊里却收不到全部消息时，Agent 页面的“联系人”里会提示。处理完以后，在那里点“重新检查”。
 
+## 表情回应
+
+你可以给 Agent 说的话加上表情，Agent 也可以给一条消息加一个。对话同时在 Telegram、飞书或 Lark 上时，两边相通：你在那里加的，这里看得到；Agent 加的，那里也看得到。你在这里加的只留在这里。Agent 下次醒来时会看到这些表情；要不要因此唤醒它，由唤醒规则决定，默认不唤醒。每个平台只支持自己的一部分表情，Agent 选了别的，会得知可以用哪些。
+
+- **Telegram：** 在群聊里，bot 是管理员时才会收到表情回应。
+- **飞书和 Lark：** 现在接入的 bot 会一并申请所需的权限。Letterati 支持表情回应之前接入的 bot 没有这项权限。可以照下面补上，也可以在“设置 → 管理后台 → 该 Agent → IM”里点“重新扫码”，由新的 bot 代替原来的：
+  1. 打开 `https://open.feishu.cn/app/<App ID>/auth?q=im:message.reactions:write_only&op_from=openapi&token_type=tenant`，开通其中的权限。Lark 的地址以 `https://open.larksuite.com` 开头。
+  2. 在“事件与回调”里添加事件 `im.message.reaction.created_v1` 和 `im.message.reaction.deleted_v1`。
+  3. 创建一个新版本并发布。
+
 ## Coding Agent
 
 Codex、Claude Code、Antigravity 和 Pi 都用它们原本的程序，用的是你自己在那边的账号。先到“设置 → 管理后台 → Space”里准备一台机器，在上面安装并登录，要执行的命令在新建聊天室的页面上有。这台机器不能是某个 Agent 独占的。在这个 Space 的页面上还能选 Codex 和 Claude Code 要不要带上你的账号所连接的服务，例如 GitHub；Claude Code 自己的设置里关掉了的，仍然是关的。然后和它开一个聊天室，选好它在哪个目录里工作。想让一个 Agent 把工作交给它，就在聊天室里邀请这个 Agent：点右上角的图标打开侧栏，在“详情”里邀请。已经开着的聊天室，里面最多只有一个 Agent 的话，也可以在同一个地方邀请它进来。有人对它说话，它才开始工作。它自己的设置不允许的事，会先问你；你也可以让它不用问。

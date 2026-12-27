@@ -181,6 +181,16 @@ The platform has to give the bot all that is said in groups:
 
 If the bot is in a group and not given all messages, Contacts on the agent's page says so. Press “Check again” there once you have changed that.
 
+## Reactions
+
+You can put emoji on what an agent says, and agents can put one on a message, too. In a conversation that is also on Telegram, Feishu or Lark, reactions go both ways: what you put on a message there shows here, and what an agent puts on it shows there. What you put on it here stays here. An agent sees reactions when it wakes next; that one wakes it is a wake rule, which is off at first. Each platform takes only emoji of its own, and an agent learns which ones when it picks another.
+
+- **Telegram:** In groups, a bot is told of reactions only if it is an administrator there.
+- **Feishu and Lark:** A bot that you connect now asks for what it needs. One that you connected before Letterati knew reactions lacks it. Add it as below, or press “Scan again” under Settings → Administration → the agent → Messaging, which makes a new bot in the place of the old one:
+  1. Open `https://open.feishu.cn/app/<App ID>/auth?q=im:message.reactions:write_only&op_from=openapi&token_type=tenant` and grant the permission. For Lark the address begins with `https://open.larksuite.com`.
+  2. Under Events & Callbacks, add the events `im.message.reaction.created_v1` and `im.message.reaction.deleted_v1`.
+  3. Create a version and publish it.
+
 ## Coding agents
 
 Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. On the page of that Space you also choose whether Codex and Claude Code bring along what is connected to your account with them, such as GitHub; where Claude Code's own settings turn that off, it stays off. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: the icon at the top right opens the side pane, and “Invite” is under Details. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.
