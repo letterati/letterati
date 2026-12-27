@@ -333,17 +333,17 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- end}}{{end}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。没有别的事就直接结束，什么也不写。{{end}}
 {{define "say_empty"}}什么都没有说：text 是空的。没有别的事就直接结束，什么也不写，也不调用工具。{{end}}
-{{define "say_last"}}你已经连着两次说话或者放表情了。中间不做别的、再来一次，这次醒来就到此结束。还有别的事要做，先做。{{end}}
+{{define "say_last"}}你已经连着两次说话或者点表情了。中间不做别的、再来一次，这次醒来就到此结束。还有别的事要做，先做。{{end}}
 {{define "say_long"}}什么都没有说：text 太长。{{end}}
 
 {{define "react"}}不说话，只用一个表情回应某条消息，或者收回你的表情。想表示看到了、或者有什么感受，又没有话要说时用。多数消息不需要；用 say 回答的那条，说之前、说之后都不要再加表情。{{end}}
 {{define "react_message"}}消息的编号，在那条消息开头的 # 后面。这个对话里别人说的都可以，你自己说的不行。{{if or .Private .Group}}回应悄悄话的表情，只有{{template "user" .}}看得到。{{end}}{{end}}
-{{define "react_emoji"}}一个表情（emoji），也可以是自定义表情：你库里的写成 <emoji>名字</emoji>，别人已经用在那条消息上的，照你看到的样子写。你以前醒来时放在那条消息上的会换成它；null 是收回你的表情。{{if or (not .InRoom) .Private .Group}}那条消息在某个平台上时，只能用平台允许的，自定义表情还要有人已经用在那条消息上才行；不行的话，会告诉你有哪些可以用。{{end}}{{end}}
+{{define "react_emoji"}}一个表情（emoji），也可以是自定义表情：你库里的写成 <emoji>名字</emoji>，别人已经用在那条消息上的，照你看到的样子写。你以前醒来时点在那条消息上的会换成它；null 是收回你的表情。{{if or (not .InRoom) .Private .Group}}那条消息在某个平台上时，只能用平台允许的，自定义表情还要有人已经用在那条消息上才行；不行的话，会告诉你有哪些可以用。{{end}}{{end}}
 {{define "reacted"}}{{with .Room}}{{if .Emoji}}好了，#{{.Number}} 上有你的 {{.Emoji}}。{{else}}好了，#{{.Number}} 上没有你的表情了。{{end}}{{end}}{{if .Unreached}}只有{{template "user" .}}在网页上看得到，现在发不到平台上。{{end}}没有别的事就直接结束，什么也不写。{{end}}
 {{define "react_invalid"}}什么都没有做：message 要写一条消息的编号，比如 4821。{{end}}
 {{define "react_unknown"}}什么都没有做：这个对话里没有编号是 #{{.Number}} 的消息。{{end}}
-{{define "react_own"}}什么都没有做：#{{.Number}} 是你自己说的，表情只能放在别人说的话上。没有别的事就直接结束，什么也不写。{{end}}
-{{define "react_again"}}什么都没有做：这次醒来，你已经在 #{{.Number}} 上放过表情了，一个就够。没有别的事就直接结束，什么也不写。{{end}}
+{{define "react_own"}}什么都没有做：#{{.Number}} 是你自己说的，只能给别人说的话点表情。没有别的事就直接结束，什么也不写。{{end}}
+{{define "react_again"}}什么都没有做：这次醒来，你已经在 #{{.Number}} 上点过表情了，一个就够。没有别的事就直接结束，什么也不写。{{end}}
 {{define "react_no_emoji"}}什么都没有做：emoji 只能是一个表情或者一个自定义表情，或者 null，收回你的表情。{{end}}
 {{define "react_custom_none"}}什么都没有做：你的贴纸库里没有叫「{{short .Stickers.Name}}」的自定义表情，用 sticker 的 find 查一下。{{end}}
 {{define "react_sticker"}}什么都没有做：「{{.Stickers.Name}}」是贴纸，回应消息只能用表情。{{end}}
