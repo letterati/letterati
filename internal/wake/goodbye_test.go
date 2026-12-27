@@ -254,6 +254,7 @@ func TestWhatWaitedIsNotHandedOver(t *testing.T) {
 
 // A goodbye ends also when the agent does nothing for it, or cannot.
 func TestAGoodbyeEnds(t *testing.T) {
+	t.Parallel()
 	hangs := func(ctx context.Context, _ string, _ llm.Request) error { <-ctx.Done(); return ctx.Err() }
 	failing := func(kind llm.ErrorKind) func(context.Context, string, llm.Request) error {
 		return func(context.Context, string, llm.Request) error { return &llm.Error{Kind: kind, Provider: "openai"} }
@@ -512,6 +513,7 @@ func TestGoodbyeAgainAndAgain(t *testing.T) {
 // and meets the user again. The next one goes on, and in the end everything has
 // happened once.
 func TestACoreIsKilledDuringAGoodbye(t *testing.T) {
+	t.Parallel()
 	const kills = 30
 	var survived atomic.Int32
 	for n := range int32(kills) {

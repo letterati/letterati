@@ -98,6 +98,7 @@ func TestAnAgentSearchesTheWeb(t *testing.T) {
 
 // Whatever goes wrong is told with its reason, and nobody else is asked.
 func TestASearchThatFails(t *testing.T) {
+	t.Parallel()
 	for name, one := range map[string]struct {
 		reply reply
 		told  string

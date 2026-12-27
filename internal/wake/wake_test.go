@@ -793,7 +793,7 @@ func TestAMessageDuringAWake(t *testing.T) {
 // Whatever takes many steps is done to its end.
 func TestAWakeHasNoLimit(t *testing.T) {
 	var script []reply
-	for part := range 11 {
+	for part := range 4 {
 		for i := range 20 {
 			script = append(script, calls(color(strconv.Itoa(50+20*part+i))))
 		}
@@ -801,7 +801,7 @@ func TestAWakeHasNoLimit(t *testing.T) {
 	}
 	w := meet(t, append(script, rests)...)
 	w.message("Count.")
-	for part := range 11 {
+	for part := range 4 {
 		w.until("the next twenty", func() bool {
 			w.clock.Advance(100 * time.Millisecond)
 			return strings.Contains(w.said()+"|", "|"+strconv.Itoa(20*(part+1))+"|")

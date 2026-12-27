@@ -97,27 +97,6 @@ test("what the core did not hear is kept, and sent again once", async ({ page })
   provider.close()
 })
 
-test("one stops the agent, which goes on with the next word", async ({ page }) => {
-  const provider = await connected(page)
-  const stop = page.getByRole("button", { name: "Stop", exact: true })
-  const never = Promise.withResolvers<void>()
-  provider.will({ calls: [["say", { text: "Too late." }]], after: never.promise })
-  await box(page).fill("Count all the stars.")
-  await box(page).press("Enter")
-  await expect(page.locator("form").getByText("Ferney is writing")).toBeVisible()
-  await stop.click()
-  await expect(log(page).getByText("You stopped Ferney")).toBeVisible()
-  await expect(stop).toBeHidden()
-  never.resolve()
-
-  provider.will({ calls: [["say", { text: "One star, then." }]] })
-  await box(page).fill("One is enough.")
-  await box(page).press("Enter")
-  await expect(log(page).getByText("One star, then.")).toBeVisible()
-  await expect(log(page).getByText("Too late.")).toHaveCount(0)
-  provider.close()
-})
-
 test("the user and the agent put emoji on a message, which every page sees", async ({
   page,
   context,

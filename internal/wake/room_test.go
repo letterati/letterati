@@ -704,6 +704,7 @@ func (k *killer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQuer
 // A core may be killed after any of its transactions. The next one goes on,
 // and in the end everything has happened once.
 func TestACoreIsKilledAtAnyMoment(t *testing.T) {
+	t.Parallel()
 	const want = "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: Kim likes it.|Ada pass|Bea: Fine."
 	const kills = 45
 	var survived atomic.Int32
@@ -887,6 +888,7 @@ func TestANudge(t *testing.T) {
 // and told how many came before, which it can read. What was for it is always
 // there, even when the room was stopped before it saw that.
 func TestMuchHasPiledUp(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		said, shown int
 		text        string

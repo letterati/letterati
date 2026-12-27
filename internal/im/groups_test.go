@@ -103,6 +103,7 @@ func (w *world) tells(agent uuid.UUID, topic *events.Topic, text string, to ...s
 // account it comes to first, whether both call it the same or not, and however often it is
 // handed on. Nothing is fetched and nobody is told of anything before the user has said so.
 func TestGroup(t *testing.T) {
+	t.Parallel()
 	for _, one := range []struct {
 		name  string
 		apart bool
@@ -262,6 +263,7 @@ func TestGroupIsLeft(t *testing.T) {
 // A group that has another id is the same one, with what was decided there, also when
 // something came from there by the new id before, and however often it is told.
 func TestGroupMoves(t *testing.T) {
+	t.Parallel()
 	for _, early := range []bool{false, true} {
 		t.Run(map[bool]string{false: "at once", true: "after something was said"}[early], func(t *testing.T) {
 			w := newWorld(t)

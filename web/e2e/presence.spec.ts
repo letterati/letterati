@@ -38,8 +38,30 @@ async function write(page: Page, text: string) {
   await box(page).press("Enter")
 }
 
+const reported = new WeakMap<BrowserContext, Report[]>()
+test.beforeEach(({ context }) => {
+  reported.set(context, reports(context))
+})
+// A browser that is closed says nothing of its pages any more. For 15 seconds the core
+// would take the user to be at them in the next test, so what they would have said is
+// said for them. The last page of several.spec.ts, the file before, is of the
+// administration, where nobody counts as being there.
+test.afterEach(async ({ context, request, baseURL }) => {
+  await Promise.all(context.pages().map((page) => page.close()))
+  const pages = new Set(reported.get(context)!.map((r) => r.pageId))
+  await Promise.all(
+    [...pages].map(async (pageId) => {
+      const res = await request.post("/rpc/letterati.v1.SystemService/ReportPage", {
+        data: { pageId, number: 1_000_000 },
+        headers: { origin: baseURL! },
+      })
+      expect(res.status(), await res.text()).toBe(200)
+    }),
+  )
+})
+
 test("a page tells when it is used, and not that it is open", async ({ page, context }) => {
-  const told = reports(context)
+  const told = reported.get(context)!
   await page.clock.install()
   await page.goto("/settings")
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
@@ -76,9 +98,7 @@ test("what comes while nobody looks makes one page sound, and is unread until so
   page,
   context,
 }) => {
-  test.setTimeout(60_000)
-  const began = Date.now()
-  const told = reports(context)
+  const told = reported.get(context)!
   await countNotes(context)
   const provider = await connected(page)
   const other = await context.newPage()
@@ -88,17 +108,20 @@ test("what comes while nobody looks makes one page sound, and is unread until so
   await sound.getByRole("button", { name: "On" }).click()
   await expect.poll(() => notes(other)).toBe(2)
 
-  const thought = Promise.withResolvers<void>()
-  provider.will({ calls: [["say", { text: "It is still raining." }]], after: thought.promise })
+  // One is looked at. Had it made a sound, there would be no other for ten seconds.
+  provider.will({ calls: [["say", { text: "It is raining." }]] })
   await row(page, "Ferney").click()
+  await write(page, "How is the weather?")
+  await expect(said(page, "It is raining.")).toBeVisible()
+  await expect(row(page, "Ferney")).not.toContainText("unread")
+
+  const thought = Promise.withResolvers<void>()
+  provider.will({ calls: [["say", { text: "Better take one." }]], after: thought.promise })
   await write(page, "Do I need an umbrella?")
   await expect(page.getByText("Ferney is writing")).toBeVisible()
   await other.getByRole("heading", { name: "Settings" }).click()
   const able = () => new Set(told.filter((r) => r.messageSounds).map((r) => r.pageId)).size
   await expect.poll(able, { timeout: 8_000 }).toBe(2)
-  // The browsers of the tests before were closed without a word. For 15 seconds the
-  // core takes the user to be at their pages, and to look at them.
-  await page.waitForTimeout(Math.max(0, began + 15_000 - Date.now()))
   await looks(page, true)
   await looks(other, true)
   thought.resolve()
@@ -106,28 +129,16 @@ test("what comes while nobody looks makes one page sound, and is unread until so
   expect(await notes(page)).toBe(0)
 
   // It is on the screen, and nobody saw it.
-  await expect(said(page, "It is still raining.")).toBeInViewport()
+  await expect(said(page, "Better take one.")).toBeInViewport()
   await expect(page.getByText("New messages")).toBeVisible()
   await expect(row(page, "Ferney")).toContainText("1 unread")
   await looks(page, false)
   await expect(row(page, "Ferney")).not.toContainText("unread")
   await expect(page.getByText("New messages")).toBeVisible()
-
-  // One is looked at. Another sound may come once ten seconds are over.
-  await page.waitForTimeout(10_000)
-  provider.will({ calls: [["say", { text: "Not any more." }]] })
-  await write(page, "And now?")
-  await expect(said(page, "Not any more.")).toBeVisible()
-  await expect(row(page, "Ferney")).not.toContainText("unread")
-  expect((await notes(page)) + (await notes(other))).toBe(4)
   provider.close()
 })
 
 test("an answer goes to Telegram once the page is closed", async ({ page, context }) => {
-  test.setTimeout(60_000)
-  // The pages of the test before ended without a word, as in a crash, and count
-  // until the core forgets them.
-  await setTimeout(15_000)
   const provider = await connected(page)
   const token = "654321:made-up-for-this-test"
   const there = await telegram(token, { id: 654321, name: "Ferney", user: "ferney_other_bot" })

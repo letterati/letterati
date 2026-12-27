@@ -116,6 +116,7 @@ func TestTerminalsEndBeforeAMachineIsGiven(t *testing.T) {
 // Nor does what they are logged in to in an agent's own Space stay there when that
 // changes, or when the coding agent that the agent brought may not work there any more.
 func TestTerminalsEndWithAnOwnSpace(t *testing.T) {
+	t.Parallel()
 	for name, shut := range map[string]func(*desk) error{
 		"taken back": func(d *desk) error { return d.Revoke(d.T.Context(), d.ID, d.Agent) },
 		"shared":     func(d *desk) error { return d.ChangeGrant(d.T.Context(), d.ID, d.Agent, space.Authorized, "") },

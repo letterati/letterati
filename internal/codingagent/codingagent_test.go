@@ -928,6 +928,7 @@ func TestACoreStopsBeforeItStartsTheProcess(t *testing.T) {
 // A core may be killed after any of its transactions. The next one goes on,
 // and in the end everything has happened once.
 func TestACoreIsKilledAtAnyMoment(t *testing.T) {
+	t.Parallel()
 	const kills = 24
 	var survived atomic.Int32
 	for n := range int32(kills) {

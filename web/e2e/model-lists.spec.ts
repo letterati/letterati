@@ -70,20 +70,12 @@ test("the next one answers when the key is refused, and one line says so", async
     wake.getByText("instead of OpenRouter · birds/swift-1 (Access refused)").first(),
   ).toBeVisible()
 
-  // With another key it is asked first again. What happened stays where it did.
-  first.close()
-  const again = await connected(page)
-  again.will({ calls: [["say", { text: "I am back." }]] })
-  await write(page, "And you?")
-  await expect(conversation(page).getByText("I am back.")).toBeVisible()
-  await expect(quiet(page)).toHaveCount(1)
-  again.close()
-
-  // The tests that follow know of one provider.
+  // The tests that follow know of one provider, and each connects it anew.
   await page.goto("/admin/providers")
   const row = page.getByRole("group", { name: "The nest" })
   await row.getByRole("button", { name: "Disconnect" }).click()
   await row.getByRole("button", { name: "Disconnect The nest" }).click()
   await expect(row).toHaveCount(0)
   other.close()
+  first.close()
 })

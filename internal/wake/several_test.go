@@ -182,6 +182,7 @@ func TestTakingBackRacesWithTheWake(t *testing.T) {
 // Nothing takes an agent away while it is awake. Should that happen all the
 // same, its wake ends and leaves nothing behind.
 func TestAWakeWhoseAgentIsGoneEndsQuietly(t *testing.T) {
+	t.Parallel()
 	for name, then := range map[string]reply{"answered": calls(say("Hello?")), "refused": fails(llm.KindLimit)} {
 		t.Run(name, func(t *testing.T) {
 			asked, answer := make(chan struct{}), make(chan struct{})
