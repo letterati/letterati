@@ -246,8 +246,8 @@ message Reply {
   // What the files are called that it came with.
   repeated string files = 5;
   Origin forwarded_from = 6;
-  // The sticker that it was; not there for any other message. Without a format nobody could
-  // see it.
+  // What is known of the sticker that it was; not there for any other message. Its format
+  // is not set when nobody could see it.
   Sticker sticker = 8;
 }
 
@@ -273,7 +273,7 @@ message NamedFile {
   string name = 1;
   bool voice = 2;
   bool sticker = 3;
-  // The emoji that a sticker stands for, where that is known.
+  // The emoji that a sticker stands for; empty when the platform does not tell.
   string emoji = 4;
 }
 

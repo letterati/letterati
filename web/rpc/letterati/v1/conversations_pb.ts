@@ -749,8 +749,8 @@ export type Reply = Message$1<"letterati.v1.Reply"> & {
   forwardedFrom?: Origin | undefined;
 
   /**
-   * The sticker that it was; not there for any other message. Without a format nobody could
-   * see it.
+   * What is known of the sticker that it was; not there for any other message. Its format
+   * is not set when nobody could see it.
    *
    * @generated from field: letterati.v1.Sticker sticker = 8;
    */
@@ -887,7 +887,7 @@ export type NamedFile = Message$1<"letterati.v1.NamedFile"> & {
   sticker: boolean;
 
   /**
-   * The emoji that a sticker stands for, where that is known.
+   * The emoji that a sticker stands for; empty when the platform does not tell.
    *
    * @generated from field: string emoji = 4;
    */

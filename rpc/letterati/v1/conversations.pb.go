@@ -1362,8 +1362,8 @@ type Reply struct {
 	// What the files are called that it came with.
 	Files         []string `protobuf:"bytes,5,rep,name=files,proto3" json:"files,omitempty"`
 	ForwardedFrom *Origin  `protobuf:"bytes,6,opt,name=forwarded_from,json=forwardedFrom,proto3" json:"forwarded_from,omitempty"`
-	// The sticker that it was; not there for any other message. Without a format nobody could
-	// see it.
+	// What is known of the sticker that it was; not there for any other message. Its format
+	// is not set when nobody could see it.
 	Sticker       *Sticker `protobuf:"bytes,8,opt,name=sticker,proto3" json:"sticker,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1525,7 +1525,7 @@ type NamedFile struct {
 	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Voice   bool                   `protobuf:"varint,2,opt,name=voice,proto3" json:"voice,omitempty"`
 	Sticker bool                   `protobuf:"varint,3,opt,name=sticker,proto3" json:"sticker,omitempty"`
-	// The emoji that a sticker stands for, where that is known.
+	// The emoji that a sticker stands for; empty when the platform does not tell.
 	Emoji         string `protobuf:"bytes,4,opt,name=emoji,proto3" json:"emoji,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
