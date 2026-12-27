@@ -44,7 +44,7 @@ func TestAProviderThatRefusesSaysWhy(t *testing.T) {
 	}
 
 	res, err := api.GetModels(t.Context(), connect.NewRequest(&letterativ1.GetModelsRequest{}))
-	if err != nil || len(res.Msg.GetProviders()) != 5 || len(res.Msg.GetChat().GetModels()) != 0 {
+	if err != nil || len(res.Msg.GetProviders()) != 6 || len(res.Msg.GetChat().GetModels()) != 0 {
 		t.Errorf("afterwards %v %v", res, err)
 	}
 }
@@ -54,7 +54,7 @@ func TestAPageArrangesTheModels(t *testing.T) {
 	_, h := c.page()
 	c.login(t, h)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"data":[{"id":"m-1"},{"id":"m-2"}]}`)
+		_, _ = io.WriteString(w, `{"data":[{"id":"m-1"},{"id":"m-2"},{"id":"gpt-image-9"}]}`)
 	}))
 	t.Cleanup(provider.Close)
 	ctx, url := t.Context(), c.URL+rpcapi.Prefix
@@ -125,11 +125,18 @@ func TestAPageArrangesTheModels(t *testing.T) {
 	if code := set(nil, "search", find); code != 0 || !proto.Equal(get().GetSearch(), find) {
 		t.Errorf("%v, and %v search", code, get().GetSearch())
 	}
+	paint := list("openai/gpt-image-9")
+	if code := set(nil, "draw", paint); code != 0 || !proto.Equal(get().GetDraw(), paint) {
+		t.Errorf("%v, and %v draw", code, get().GetDraw())
+	}
 	for name, got := range map[string]connect.Code{
 		"twice": set(nil, "chat", list("openai/m-1", "openai/m-1")), "none": set(nil, "chat", nil), "for nobody": set(&nobody, "chat", both), "for nothing": set(nil, "", both),
 		"too many":     set(nil, "chat", list("openai/1", "openai/2", "openai/3", "openai/4", "openai/5", "openai/6", "openai/7")),
 		"no effort":    set(nil, "chat", unheard),
 		"cannot":       set(nil, "search", list("anthropic/m-1")),
+		"cannot draw":  set(nil, "draw", list("anthropic/m-1")),
+		"draws not":    set(nil, "draw", list("openai/m-1")),
+		"only speaks":  set(nil, "draw", list("vocu/m-1")),
 		"its own ears": set(&ada, "hearing", list()),
 	} {
 		if got != connect.CodeInvalidArgument {

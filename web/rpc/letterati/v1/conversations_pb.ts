@@ -431,8 +431,8 @@ export type File = Message$1<"letterati.v1.File"> & {
   /**
    * What became of a voice message of the user's: "heard" when the message has its
    * words, or else why it has none, as "silent", "long", "not_connected" or anything
-   * else that was in the way. Empty for every other file. /files/ and its id, with
-   * ?play behind it, plays it.
+   * else that was in the way; "said" for one of an agent's, which speaks the words. Empty
+   * for every other file. /files/ and its id, with ?play behind it, plays it.
    *
    * @generated from field: string voice = 8;
    */

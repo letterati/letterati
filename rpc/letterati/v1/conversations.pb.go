@@ -895,8 +895,8 @@ type File struct {
 	Small bool `protobuf:"varint,7,opt,name=small,proto3" json:"small,omitempty"`
 	// What became of a voice message of the user's: "heard" when the message has its
 	// words, or else why it has none, as "silent", "long", "not_connected" or anything
-	// else that was in the way. Empty for every other file. /files/ and its id, with
-	// ?play behind it, plays it.
+	// else that was in the way; "said" for one of an agent's, which speaks the words. Empty
+	// for every other file. /files/ and its id, with ?play behind it, plays it.
 	Voice string `protobuf:"bytes,8,opt,name=voice,proto3" json:"voice,omitempty"`
 	// What it is as a sticker or a custom emoji; not there for any other file. It is shown as
 	// one then, and small is a still picture of one that moves.

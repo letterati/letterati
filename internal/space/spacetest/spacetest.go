@@ -4,6 +4,7 @@ package spacetest
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +28,7 @@ import (
 	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/space/daemon"
 	"github.com/letterati/letterati/internal/space/kibotostest"
 	"github.com/letterati/letterati/internal/testdocker"
 	"github.com/letterati/letterati/internal/testpg"
@@ -222,10 +224,23 @@ func InCloud(t *testing.T) *Fixture {
 	return f
 }
 
-// Rent makes a Space that is a machine in the cloud, waits for it and gives it to
-// Agent alone.
+// Furnish has the machines of the cloud come with the daemon. To put it there takes
+// seconds each time under the race detector, nearly all of them to compress it, so
+// only the tests about how a machine is made leave that to the core.
+func (f *Fixture) Furnish() {
+	f.T.Helper()
+	bins, err := Daemons()
+	if err != nil {
+		f.T.Fatal(err)
+	}
+	f.Cloud.Furnish(fmt.Sprintf("%s/bin/%s%x", daemon.Directory, daemon.BinaryPrefix, sha256.Sum256(bins[0])), bins[0])
+}
+
+// Rent makes a Space that is a machine in the cloud, which has the daemon already,
+// waits for it and gives it to Agent alone.
 func (f *Fixture) Rent(name string) space.Space {
 	f.T.Helper()
+	f.Furnish()
 	id, err := f.CreateWorkspace(f.T.Context(), name, "", space.Size{})
 	if err != nil {
 		f.T.Fatal(err)

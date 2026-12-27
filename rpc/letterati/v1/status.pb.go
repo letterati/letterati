@@ -270,7 +270,7 @@ type UseCheck struct {
 	// As in SetModelsRequest.
 	Usage string `protobuf:"bytes,1,opt,name=usage,proto3" json:"usage,omitempty"`
 	// The one that is asked first, or, when none of the list is connected, the first in it.
-	// Not set where nobody chose any.
+	// Not set where nobody chose any, which is in order for all uses but "chat".
 	Model *ChosenModel `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	// Nobody chose one, and it is the one to talk with.
 	AsChat        bool `protobuf:"varint,3,opt,name=as_chat,json=asChat,proto3" json:"as_chat,omitempty"`

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -122,9 +123,12 @@ func (l *Lark) words(ctx context.Context, a *app, m im.Outgoing) im.Answer {
 	return answer
 }
 
-// file sends a picture as one that is seen in the chat, and anything else as a
-// file; so too a picture that Lark does not want so.
+// file sends a picture as one that is seen in the chat, a voice message as one, and anything
+// else as a file; so too a picture that Lark does not want so.
 func (l *Lark) file(ctx context.Context, a *app, m im.Outgoing) im.Answer {
+	if m.File.Voice == events.VoiceSaid {
+		return l.upload(ctx, a, m, "audio")
+	}
 	side := maxSide
 	if m.File.Type == "image/gif" {
 		side = maxMoving
@@ -137,16 +141,22 @@ func (l *Lark) file(ctx context.Context, a *app, m im.Outgoing) im.Answer {
 	return l.upload(ctx, a, m, "file")
 }
 
-// upload gives Lark a file, and sends what it is called there then.
+// upload gives Lark a file, and sends what it is called there then, as a message of a kind:
+// an image, a file, or audio, which is a file too but for its message.
 func (l *Lark) upload(ctx context.Context, a *app, m im.Outgoing, kind string) im.Answer {
-	form := wire.Form{File: kind, Name: m.File.Name, Size: m.File.Size, Open: m.File.Open}
-	path := "/open-apis/im/v1/" + kind + "s"
-	if kind == "image" {
+	form, as := wire.Form{File: "file", Name: m.File.Name, Size: m.File.Size, Open: m.File.Open}, "file"
+	switch kind {
+	case "image":
+		form.File, as = "image", "image"
 		form.Fields = map[string]string{"image_type": "message"}
-	} else {
+	case "audio":
+		// Without its length it is shown as one of no seconds.
+		form.Fields = map[string]string{"file_type": "opus", "file_name": m.File.Name, "duration": strconv.FormatInt(m.File.Length, 10)}
+	default:
 		// Any other type would have to be sent as another kind of message.
 		form.Fields = map[string]string{"file_type": "stream", "file_name": m.File.Name}
 	}
+	path := "/open-apis/im/v1/" + as + "s"
 	if key := kind + " " + m.Key; a.sending != key {
 		var got struct {
 			Data struct {
@@ -167,7 +177,7 @@ func (l *Lark) upload(ctx context.Context, a *app, m im.Outgoing, kind string) i
 		}
 		a.sending, a.uploaded = key, cmp.Or(got.Data.Image, got.Data.File)
 	}
-	return l.send(ctx, a, m, kind, map[string]string{kind + "_key": a.uploaded})
+	return l.send(ctx, a, m, kind, map[string]string{as + "_key": a.uploaded})
 }
 
 func (l *Lark) send(ctx context.Context, a *app, m im.Outgoing, kind string, content any) im.Answer {

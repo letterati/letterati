@@ -19,6 +19,7 @@ import (
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/timeline"
+	"github.com/letterati/letterati/internal/voices"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -96,11 +97,15 @@ func (s *statusService) GetStatus(ctx context.Context, _ *connect.Request[letter
 // chosenModels are all lists, and which of their models can be asked.
 type chosenModels struct {
 	models.Lists
+	voices    map[uuid.UUID][]voices.Voice
 	connected map[string]bool
 }
 
 func (s *statusService) chosen(ctx context.Context) (c chosenModels, err error) {
 	if c.Lists, err = s.Models.Lists(ctx); err != nil {
+		return c, err
+	}
+	if c.voices, err = s.Voices.All(ctx); err != nil {
 		return c, err
 	}
 	connected, err := s.Models.Providers(ctx)
@@ -135,7 +140,8 @@ func (c chosenModels) first(list []llm.Target) (*llm.Target, bool) {
 }
 
 // checks are one for each use by default, and those of the agents' own lists of which no
-// model can be asked. An empty one of an agent's own is meant to be so.
+// model can be asked. An empty one of an agent's own is meant to be so, and so is one by
+// default: nobody can do without a model to talk with, but without all others.
 func (c chosenModels) checks(here []agents.Agent) []*letterativ1.Check {
 	var out []*letterativ1.Check
 	add := func(agent, use string, t *llm.Target, ok, asChat bool) {
@@ -154,7 +160,7 @@ func (c chosenModels) checks(here []agents.Agent) []*letterativ1.Check {
 			}
 			asChat = t != nil
 		}
-		add("", use, t, ok, asChat)
+		add("", use, t, ok || t == nil && use != models.Chat, asChat)
 	}
 	for _, a := range here {
 		for _, use := range models.Uses {
@@ -167,7 +173,8 @@ func (c chosenModels) checks(here []agents.Agent) []*letterativ1.Check {
 }
 
 // has reports whether a model in trouble is in any list, and whose, when it is in none of
-// the default ones.
+// the default ones. A provider may also be in use for nothing but the voices of an agent; of
+// a single voice in trouble the agent's own page tells.
 func (c chosenModels) has(o models.Outage, here []agents.Agent) (in bool, agent string) {
 	among := func(lists map[string][]llm.Target) bool {
 		for _, list := range lists {
@@ -183,7 +190,7 @@ func (c chosenModels) has(o models.Outage, here []agents.Agent) (in bool, agent 
 		return true, ""
 	}
 	for _, a := range here {
-		if among(c.Own[a.ID]) {
+		if among(c.Own[a.ID]) || o.Model == "" && slices.ContainsFunc(c.voices[a.ID], func(v voices.Voice) bool { return v.Provider == o.Provider }) {
 			return true, a.ID.String()
 		}
 	}

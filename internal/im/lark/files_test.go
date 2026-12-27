@@ -198,6 +198,16 @@ func TestSendFiles(t *testing.T) {
 		}
 	}
 
+	// A voice message is sent as one or not at all.
+	spoken := upload(events.File{Name: "voice.ogg", Type: "audio/ogg", Voice: events.VoiceSaid, Length: 2100}, "OggS")
+	if got := send(spoken); got.Outcome != im.Sent || last() != "audio voice.ogg=OggS" || a.Uploaded(a.Sent()[len(a.Sent())-1]).Length != "2100" {
+		t.Errorf("%+v: %s", got, last())
+	}
+	s.Next(uploads, larktest.Refuse(400, 234001, "Invalid request param."))
+	if got := send(spoken); got.Outcome != im.Refused {
+		t.Errorf("%+v: %s", got, last())
+	}
+
 	before := len(a.Sent())
 	for _, c := range []struct {
 		path   string

@@ -207,8 +207,9 @@ SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL AND 
 -- one that is still to be sent, and once for each of its files. A reaction that did not
 -- arrive is not on the message (ReactionsOn), and that is all there is to show of it.
 SELECT * FROM (
-    SELECT DISTINCT ON (o.event_id, o.file_id) o.id, o.event_id, o.reason, o.detail, COALESCE(f.name, '')::text AS file
+    SELECT DISTINCT ON (o.event_id, o.file_id) o.id, o.event_id, o.reason, o.detail, CASE WHEN v.said THEN '' ELSE COALESCE(f.name, '') END::text AS file, v.said AS aloud
     FROM im_outgoing o JOIN events e ON e.id = o.event_id LEFT JOIN files f ON f.id = o.file_id
+        CROSS JOIN LATERAL (SELECT COALESCE(o.file_id IS NOT NULL AND e.payload->'files'->0->>'voice' = 'said', false)::boolean AS said) v
     WHERE e.conversation_id = @conversation_id AND o.state <> 'sent' AND o.reaction IS NULL
     ORDER BY o.event_id, o.file_id, (o.state = 'failed') DESC, o.id
 ) one

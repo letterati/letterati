@@ -24,8 +24,6 @@ export async function lark() {
     /** The user scans the code and agrees. The app stands as 2 when all is
      * well, and as 0 while an administrator has to allow it. */
     agree: (status = 2) => ask("agree", { status: `${status}` }),
-    /** How the scan stands from now on, such as access_denied. */
-    say: (state: string) => ask("say", { state }),
     write: (text: string) => ask("write", { text }),
     /** What the latest bot said. */
     sent: async () => (await (await ask("sent")).json()) as string[],

@@ -89,6 +89,9 @@ func (s *Service) ConnectCompatible(ctx context.Context, c Compatible) (string, 
 // when the model is asked (llm.KindEffort).
 func (s *Service) Try(ctx context.Context, t llm.Target) error {
 	t.Effort = ""
+	if llm.OnlySpeaks(t.Provider) {
+		return ErrUnknown
+	}
 	if !llm.IsCompatible(t.Provider) {
 		s.Outages.Worked(t)
 		return nil

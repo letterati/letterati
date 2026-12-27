@@ -9,6 +9,7 @@ import { FavoritesPart } from "@/favorites"
 import { useAddressed } from "@/lib/addressed"
 import { MessagingPart } from "@/messaging"
 import { Leaving } from "@/pausing"
+import { VoicesPart } from "@/voices"
 import { WakeRulesPart } from "@/wake-rules"
 
 export const Route = createFileRoute("/agents/$agentId/profile")({
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/agents/$agentId/profile")({
     typeof give === "string" ? { give } : {},
 })
 
-/** What is between the user and an agent: who it is, what it is given, where it
+/** What is between the user and an agent: who it is, how it sounds, what it is given, where it
  * can be reached, and the ways to pause it and to say goodbye. */
 function One() {
   const id = useAddressed(Route.useParams().agentId)
@@ -29,6 +30,7 @@ function One() {
         <>
           <AgentAvatar agent={agent} />
           <AgentSelf agent={agent} />
+          <VoicesPart agent={agent} />
           <SpacesPart agent={agent} give={give} />
           <MessagingPart agent={agent} />
           <ContactsPart agent={agent} />

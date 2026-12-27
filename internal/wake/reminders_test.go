@@ -328,6 +328,7 @@ func TestTheDailyWakeBringsNoNap(t *testing.T) {
 }
 
 func TestEveryAgentHasADailyReminder(t *testing.T) {
+	t.Parallel()
 	for language, want := range map[string]string{
 		"en":      "[2026-12-24 Thu 17:00, reminder 1, which was there from the start; not something Kim said]\n[It comes every day. Next: 2026-12-25 Fri 17:00. Once it is of no more use, cancel it.]\nNobody wants anything of you now",
 		"zh-Hans": "[2026-12-24 周四 17:00，提醒 1，一开始就在的那条。不是Kim说的话]\n[每天一次，下次是 2026-12-25 周五 17:00。用不上了就取消它。]\n现在没有人找你",
@@ -429,6 +430,7 @@ func TestAgentsFromBeforeThereWasADailyReminder(t *testing.T) {
 // A core may be killed after any of its transactions: each time comes once, is
 // answered once, and is followed by the next.
 func TestACoreIsKilledWhileRemindersAreDue(t *testing.T) {
+	t.Parallel()
 	const kills = 35
 	var survived atomic.Int32
 	for n := range int32(kills) {

@@ -76,7 +76,8 @@ func TestAPageHasTheStatus(t *testing.T) {
 			t.Errorf("%s: %d in order, and to be done\n%s\nwant %d and\n%s", when, n, strings.Join(open, "\n"), ok, strings.Join(want, "\n"))
 		}
 	}
-	expect("nothing is set up", 0, "chat", "outside", "search", "hearing")
+	// Without the other uses one can do.
+	expect("nothing is set up", 4, "chat")
 
 	var asked atomic.Int32
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -144,8 +145,8 @@ func TestAPageHasTheStatus(t *testing.T) {
 	exec("INSERT INTO skills (agent_id, name, version, description, created_at) VALUES ($1, 'bake-bread', 1, 'How to bake.', now())", ids["Ada"])
 	exec(`INSERT INTO skill_syncs (agent_id, refused, problem, tried_at) VALUES ($1, '[{"name":"kept","why":"not_put_back"}]', 'away', now())`, ids["Ada"])
 	asked.Store(0)
-	// Four uses, two bots, two Spaces and one agent's Skills.
-	expect("all is in order", 9)
+	// Five uses, two bots, two Spaces and one agent's Skills.
+	expect("all is in order", 10)
 
 	running, stop := context.WithCancel(ctx)
 	over := make(chan struct{})
@@ -161,7 +162,7 @@ func TestAPageHasTheStatus(t *testing.T) {
 		}
 	}
 	const desk = "Desk SPACE_STATE_FAILED KIND_HANDSHAKE"
-	expect("a machine does not answer", 8, desk)
+	expect("a machine does not answer", 9, desk)
 	c.clock.Advance(time.Minute)
 	defer (<-tries).Close() //nolint:errcheck // it is no better off while it is tried again
 
@@ -184,18 +185,20 @@ func TestAPageHasTheStatus(t *testing.T) {
 	c.models.Outages.Failed(llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}, refused)
 	c.models.Outages.Failed(llm.Target{Provider: llm.ProviderGemini, Model: "m-1"}, &llm.Error{Kind: llm.KindLimit, Provider: llm.ProviderGemini}) // nobody has it
 	c.models.Outages.Failed(llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}, &llm.Error{Kind: llm.KindUnavailable, Provider: llm.ProviderOpenAI})
+	exec("INSERT INTO agent_voices (agent_id, place, provider, voice, name) VALUES ($1, 1, 'vocu', 'v-1', 'Warm')", ids["Ada"])
+	c.models.Outages.Failed(llm.Target{Provider: llm.ProviderVocu, Model: "v-1"}, &llm.Error{Kind: llm.KindAuth, Provider: llm.ProviderVocu})
 	exec("UPDATE im_accounts SET problem = 'refused' WHERE agent_id <> $1", ids["Ada"])
 	exec("UPDATE im_accounts SET peer_id = NULL, paired_at = NULL WHERE agent_id = $1", ids["Ada"])
 	exec(`UPDATE skill_syncs SET refused = '[{"name":"kept","why":"not_put_back"},{"name":"a","why":"name"},{"name":"b","why":"big"}]', problem = 'machine'`)
 	broken := []string{
-		desk, "hearing", "anthropic KIND_AUTH", "Ada Telegram IM_PROBLEM_UNSPECIFIED", "Bea Telegram IM_PROBLEM_REFUSED", "Ada PROBLEM_MACHINE xx",
+		desk, "anthropic KIND_AUTH", "Ada vocu KIND_AUTH", "Ada Telegram IM_PROBLEM_UNSPECIFIED", "Bea Telegram IM_PROBLEM_REFUSED", "Ada PROBLEM_MACHINE xx",
 	}
-	// Claude cannot search the web, and nobody chose one that does.
-	expect("something is wrong everywhere", 3, append(broken, "search")...)
+	// Claude cannot search the web, nobody chose one that does, and that is in order.
+	expect("something is wrong everywhere", 6, broken...)
 	if _, err := lists.Disconnect(ctx, connect.NewRequest(&letterativ1.DisconnectRequest{Provider: llm.ProviderOpenAI})); err != nil {
 		t.Fatal(err)
 	}
-	expect("an agent's own list is of no use", 3, append(broken, "search", "Ada outside openai")...)
+	expect("an agent's own list is of no use", 6, append(broken, "Ada outside openai")...)
 
 	// Which model each agent talks with.
 	member := func(agent uuid.UUID, conversation string) (id uuid.UUID) {

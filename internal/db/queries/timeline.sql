@@ -34,7 +34,7 @@ FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p
 WHERE e.id = ANY(@ids::bigint[]);
 
 -- name: HasSaid :one
--- Whether a member has said exactly this, to the same or as a whisper, with files
+-- Whether a member has said exactly this, to the same or as a whisper, aloud or with files
 -- of the same names and sizes, in its conversation since it last
 -- heard something there. The same agent may be awake elsewhere, and what it
 -- says and hears in that place counts there.
@@ -45,7 +45,8 @@ WITH here AS (
 SELECT EXISTS (
     SELECT 1 FROM here h JOIN events e ON e.id = h.event_id
     WHERE h.kind = 'said' AND e.payload->>'text' = @text::text AND (e.payload ? 'whisper') = @whisper::boolean
-      AND COALESCE((SELECT jsonb_agg(jsonb_build_array(f->'name', f->'size')) FROM jsonb_array_elements(e.payload->'files') f), '[]') = @files::jsonb
+      AND COALESCE(e.payload->'files'->0->>'voice' = 'said', false) = @aloud::boolean
+      AND (@aloud::boolean OR COALESCE((SELECT jsonb_agg(jsonb_build_array(f->'name', f->'size')) FROM jsonb_array_elements(e.payload->'files') f), '[]') = @files::jsonb)
       AND h.seq > (SELECT COALESCE(max(o.seq), 0) FROM here o WHERE o.kind = 'heard')
 );
 

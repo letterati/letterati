@@ -78,6 +78,7 @@ func (d *desk) sent() string {
 
 // What the user sends lies on its machine when its turn begins.
 func TestFilesForACodingAgent(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		picture := tests3.PNG(60, 40)
 		cat, plan := d.keep("a cat.png", picture), d.keep("Plan für Oslo.txt", []byte("the plan"))
@@ -148,6 +149,7 @@ func TestACoreStopsWhileAFileIsOnItsWay(t *testing.T) {
 }
 
 func TestACodingAgentSendsFiles(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, d *desk) {
 		d.Machine.Root("cd " + d.Machine.Home + " && mkdir -p .ssh work && echo secret > .ssh/key && chown -R $(stat -c %u .) .ssh work")
 		d.room = uuid.New()

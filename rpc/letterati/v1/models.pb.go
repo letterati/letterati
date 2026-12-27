@@ -157,6 +157,9 @@ type GetModelsResponse struct {
 	// For private chats with people other than the user, and for groups. Without any an agent talks there
 	// with the models it talks with otherwise.
 	Outside *ModelList `protobuf:"bytes,10,opt,name=outside,proto3" json:"outside,omitempty"`
+	// These draw pictures for agents, with "letterati draw" in a Space. Without any that is
+	// connected no agent can.
+	Draw *ModelList `protobuf:"bytes,11,opt,name=draw,proto3" json:"draw,omitempty"`
 	// These turn what the user says into words, for all agents. Until the user has chosen
 	// it is one of Gemini's or OpenAI's, if either is connected. Without any nothing is
 	// transcribed.
@@ -244,6 +247,13 @@ func (x *GetModelsResponse) GetOutside() *ModelList {
 	return nil
 }
 
+func (x *GetModelsResponse) GetDraw() *ModelList {
+	if x != nil {
+		return x.Draw
+	}
+	return nil
+}
+
 func (x *GetModelsResponse) GetHearing() *ModelList {
 	if x != nil {
 		return x.Hearing
@@ -252,7 +262,8 @@ func (x *GetModelsResponse) GetHearing() *ModelList {
 }
 
 // ModelList are models in the order in which they are taken: the next one when one of them
-// cannot be asked. Those whose provider is not connected are passed over. For "search" the first is the default, and an agent may name another.
+// cannot be asked. Those whose provider is not connected are passed over. For "search"
+// and "draw" the first is the default, and an agent may name another.
 type ModelList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Models        []*ChosenModel         `protobuf:"bytes,1,rep,name=models,proto3" json:"models,omitempty"`
@@ -305,7 +316,7 @@ type ChosenModel struct {
 	// "max", or empty for the model's own default. It belongs to the place in this list.
 	// An answer always has it. In a request it may be absent, and then the model keeps the
 	// one it has in the list, or in the default list that an agent's own begins with: nobody
-	// takes it away by adding or moving another. There is none for "hearing".
+	// takes it away by adding or moving another. There is none for "hearing" and "draw".
 	Effort        *string `protobuf:"bytes,3,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -436,7 +447,7 @@ func (x *ModelOutage) GetEffort() string {
 
 type Provider struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "chatgpt", "anthropic", "openai", "gemini" or "openrouter", or the id that
+	// "chatgpt", "anthropic", "openai", "gemini", "openrouter" or "vocu", or the id that
 	// the core gave a compatible one.
 	Id        string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Connected bool   `protobuf:"varint,2,opt,name=connected,proto3" json:"connected,omitempty"`
@@ -449,7 +460,11 @@ type Provider struct {
 	Name string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
 	// The efforts to offer for its models that are not in its list, or as long as that is
 	// not to be had.
-	Efforts       []string `protobuf:"bytes,8,rep,name=efforts,proto3" json:"efforts,omitempty"`
+	Efforts []string `protobuf:"bytes,8,rep,name=efforts,proto3" json:"efforts,omitempty"`
+	// Whether it has voices for agents to say something aloud with (VoiceService), and whether
+	// that is all it has: then it has no models for any use.
+	Speaks        bool `protobuf:"varint,9,opt,name=speaks,proto3" json:"speaks,omitempty"`
+	OnlySpeaks    bool `protobuf:"varint,10,opt,name=only_speaks,json=onlySpeaks,proto3" json:"only_speaks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -531,6 +546,20 @@ func (x *Provider) GetEfforts() []string {
 		return x.Efforts
 	}
 	return nil
+}
+
+func (x *Provider) GetSpeaks() bool {
+	if x != nil {
+		return x.Speaks
+	}
+	return false
+}
+
+func (x *Provider) GetOnlySpeaks() bool {
+	if x != nil {
+		return x.OnlySpeaks
+	}
+	return false
 }
 
 // How many tokens a model takes; 0 where it is not known.
@@ -1056,8 +1085,10 @@ func (*DisconnectResponse) Descriptor() ([]byte, []int) {
 }
 
 type ListProviderModelsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Provider string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	// Asks for the models that draw. Otherwise it is those to talk with.
+	Draw          bool `protobuf:"varint,2,opt,name=draw,proto3" json:"draw,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1097,6 +1128,13 @@ func (x *ListProviderModelsRequest) GetProvider() string {
 		return x.Provider
 	}
 	return ""
+}
+
+func (x *ListProviderModelsRequest) GetDraw() bool {
+	if x != nil {
+		return x.Draw
+	}
+	return false
 }
 
 type ListProviderModelsResponse struct {
@@ -1148,7 +1186,7 @@ type SetModelsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Whose own list it is; without it the default one.
 	AgentId *string `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3,oneof" json:"agent_id,omitempty"`
-	// "chat", "search", "outside" or "hearing". No agent has a list of its own for the last.
+	// "chat", "search", "draw", "outside" or "hearing". No agent has a list of its own for the last.
 	Usage string `protobuf:"bytes,2,opt,name=usage,proto3" json:"usage,omitempty"`
 	// Without it an agent has the default list again.
 	List          *ModelList `protobuf:"bytes,3,opt,name=list,proto3" json:"list,omitempty"`
@@ -1574,7 +1612,7 @@ var File_letterati_v1_models_proto protoreflect.FileDescriptor
 const file_letterati_v1_models_proto_rawDesc = "" +
 	"\n" +
 	"\x19letterati/v1/models.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x12\n" +
-	"\x10GetModelsRequest\"\xbf\x03\n" +
+	"\x10GetModelsRequest\"\xec\x03\n" +
 	"\x11GetModelsResponse\x124\n" +
 	"\tproviders\x18\x01 \x03(\v2\x16.letterati.v1.ProviderR\tproviders\x12)\n" +
 	"\x10smallest_context\x18\x03 \x01(\x05R\x0fsmallestContext\x123\n" +
@@ -1583,7 +1621,8 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\x04chat\x18\a \x01(\v2\x17.letterati.v1.ModelListR\x04chat\x12/\n" +
 	"\x06search\x18\b \x01(\v2\x17.letterati.v1.ModelListR\x06search\x121\n" +
 	"\aoutside\x18\n" +
-	" \x01(\v2\x17.letterati.v1.ModelListR\aoutside\x121\n" +
+	" \x01(\v2\x17.letterati.v1.ModelListR\aoutside\x12+\n" +
+	"\x04draw\x18\v \x01(\v2\x17.letterati.v1.ModelListR\x04draw\x121\n" +
 	"\ahearing\x18\t \x01(\v2\x17.letterati.v1.ModelListR\ahearingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06R\x06usagesR\abackups\">\n" +
 	"\tModelList\x121\n" +
 	"\x06models\x18\x01 \x03(\v2\x19.letterati.v1.ChosenModelR\x06models\"g\n" +
@@ -1596,7 +1635,7 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\aproblem\x18\x01 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x120\n" +
 	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x16\n" +
-	"\x06effort\x18\x04 \x01(\tR\x06effort\"\xd1\x01\n" +
+	"\x06effort\x18\x04 \x01(\tR\x06effort\"\x8a\x02\n" +
 	"\bProvider\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tconnected\x18\x02 \x01(\bR\tconnected\x12\x18\n" +
@@ -1606,7 +1645,11 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"compatible\x18\x05 \x01(\bR\n" +
 	"compatible\x12\x12\n" +
 	"\x04name\x18\x06 \x01(\tR\x04name\x12\x18\n" +
-	"\aefforts\x18\b \x03(\tR\aeffortsJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
+	"\aefforts\x18\b \x03(\tR\aefforts\x12\x16\n" +
+	"\x06speaks\x18\t \x01(\bR\x06speaks\x12\x1f\n" +
+	"\vonly_speaks\x18\n" +
+	" \x01(\bR\n" +
+	"onlySpeaksJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
 	"\vModelLength\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
@@ -1633,9 +1676,10 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\x1aFinishChatGPTLoginResponse\"/\n" +
 	"\x11DisconnectRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\"\x14\n" +
-	"\x12DisconnectResponse\"7\n" +
+	"\x12DisconnectResponse\"K\n" +
 	"\x19ListProviderModelsRequest\x12\x1a\n" +
-	"\bprovider\x18\x01 \x01(\tR\bprovider\"\xc7\x01\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x12\n" +
+	"\x04draw\x18\x02 \x01(\bR\x04draw\"\xc7\x01\n" +
 	"\x1aListProviderModelsResponse\x12F\n" +
 	"\x06models\x18\x01 \x03(\v2..letterati.v1.ListProviderModelsResponse.ModelR\x06models\x1aa\n" +
 	"\x05Model\x12\x0e\n" +
@@ -1743,38 +1787,39 @@ var file_letterati_v1_models_proto_depIdxs = []int32{
 	3,  // 3: letterati.v1.GetModelsResponse.chat:type_name -> letterati.v1.ModelList
 	3,  // 4: letterati.v1.GetModelsResponse.search:type_name -> letterati.v1.ModelList
 	3,  // 5: letterati.v1.GetModelsResponse.outside:type_name -> letterati.v1.ModelList
-	3,  // 6: letterati.v1.GetModelsResponse.hearing:type_name -> letterati.v1.ModelList
-	4,  // 7: letterati.v1.ModelList.models:type_name -> letterati.v1.ChosenModel
-	26, // 8: letterati.v1.ModelOutage.problem:type_name -> letterati.v1.ModelProblem
-	28, // 9: letterati.v1.ModelOutage.until:type_name -> google.protobuf.Timestamp
-	27, // 10: letterati.v1.ListProviderModelsResponse.models:type_name -> letterati.v1.ListProviderModelsResponse.Model
-	3,  // 11: letterati.v1.SetModelsRequest.list:type_name -> letterati.v1.ModelList
-	0,  // 12: letterati.v1.ModelProblem.kind:type_name -> letterati.v1.ModelProblem.Kind
-	1,  // 13: letterati.v1.ModelService.GetModels:input_type -> letterati.v1.GetModelsRequest
-	8,  // 14: letterati.v1.ModelService.Connect:input_type -> letterati.v1.ConnectRequest
-	10, // 15: letterati.v1.ModelService.ConnectCompatible:input_type -> letterati.v1.ConnectCompatibleRequest
-	12, // 16: letterati.v1.ModelService.StartChatGPTLogin:input_type -> letterati.v1.StartChatGPTLoginRequest
-	14, // 17: letterati.v1.ModelService.FinishChatGPTLogin:input_type -> letterati.v1.FinishChatGPTLoginRequest
-	16, // 18: letterati.v1.ModelService.Disconnect:input_type -> letterati.v1.DisconnectRequest
-	18, // 19: letterati.v1.ModelService.ListProviderModels:input_type -> letterati.v1.ListProviderModelsRequest
-	20, // 20: letterati.v1.ModelService.SetModels:input_type -> letterati.v1.SetModelsRequest
-	22, // 21: letterati.v1.ModelService.TryModel:input_type -> letterati.v1.TryModelRequest
-	24, // 22: letterati.v1.ModelService.SetModelLength:input_type -> letterati.v1.SetModelLengthRequest
-	2,  // 23: letterati.v1.ModelService.GetModels:output_type -> letterati.v1.GetModelsResponse
-	9,  // 24: letterati.v1.ModelService.Connect:output_type -> letterati.v1.ConnectResponse
-	11, // 25: letterati.v1.ModelService.ConnectCompatible:output_type -> letterati.v1.ConnectCompatibleResponse
-	13, // 26: letterati.v1.ModelService.StartChatGPTLogin:output_type -> letterati.v1.StartChatGPTLoginResponse
-	15, // 27: letterati.v1.ModelService.FinishChatGPTLogin:output_type -> letterati.v1.FinishChatGPTLoginResponse
-	17, // 28: letterati.v1.ModelService.Disconnect:output_type -> letterati.v1.DisconnectResponse
-	19, // 29: letterati.v1.ModelService.ListProviderModels:output_type -> letterati.v1.ListProviderModelsResponse
-	21, // 30: letterati.v1.ModelService.SetModels:output_type -> letterati.v1.SetModelsResponse
-	23, // 31: letterati.v1.ModelService.TryModel:output_type -> letterati.v1.TryModelResponse
-	25, // 32: letterati.v1.ModelService.SetModelLength:output_type -> letterati.v1.SetModelLengthResponse
-	23, // [23:33] is the sub-list for method output_type
-	13, // [13:23] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	3,  // 6: letterati.v1.GetModelsResponse.draw:type_name -> letterati.v1.ModelList
+	3,  // 7: letterati.v1.GetModelsResponse.hearing:type_name -> letterati.v1.ModelList
+	4,  // 8: letterati.v1.ModelList.models:type_name -> letterati.v1.ChosenModel
+	26, // 9: letterati.v1.ModelOutage.problem:type_name -> letterati.v1.ModelProblem
+	28, // 10: letterati.v1.ModelOutage.until:type_name -> google.protobuf.Timestamp
+	27, // 11: letterati.v1.ListProviderModelsResponse.models:type_name -> letterati.v1.ListProviderModelsResponse.Model
+	3,  // 12: letterati.v1.SetModelsRequest.list:type_name -> letterati.v1.ModelList
+	0,  // 13: letterati.v1.ModelProblem.kind:type_name -> letterati.v1.ModelProblem.Kind
+	1,  // 14: letterati.v1.ModelService.GetModels:input_type -> letterati.v1.GetModelsRequest
+	8,  // 15: letterati.v1.ModelService.Connect:input_type -> letterati.v1.ConnectRequest
+	10, // 16: letterati.v1.ModelService.ConnectCompatible:input_type -> letterati.v1.ConnectCompatibleRequest
+	12, // 17: letterati.v1.ModelService.StartChatGPTLogin:input_type -> letterati.v1.StartChatGPTLoginRequest
+	14, // 18: letterati.v1.ModelService.FinishChatGPTLogin:input_type -> letterati.v1.FinishChatGPTLoginRequest
+	16, // 19: letterati.v1.ModelService.Disconnect:input_type -> letterati.v1.DisconnectRequest
+	18, // 20: letterati.v1.ModelService.ListProviderModels:input_type -> letterati.v1.ListProviderModelsRequest
+	20, // 21: letterati.v1.ModelService.SetModels:input_type -> letterati.v1.SetModelsRequest
+	22, // 22: letterati.v1.ModelService.TryModel:input_type -> letterati.v1.TryModelRequest
+	24, // 23: letterati.v1.ModelService.SetModelLength:input_type -> letterati.v1.SetModelLengthRequest
+	2,  // 24: letterati.v1.ModelService.GetModels:output_type -> letterati.v1.GetModelsResponse
+	9,  // 25: letterati.v1.ModelService.Connect:output_type -> letterati.v1.ConnectResponse
+	11, // 26: letterati.v1.ModelService.ConnectCompatible:output_type -> letterati.v1.ConnectCompatibleResponse
+	13, // 27: letterati.v1.ModelService.StartChatGPTLogin:output_type -> letterati.v1.StartChatGPTLoginResponse
+	15, // 28: letterati.v1.ModelService.FinishChatGPTLogin:output_type -> letterati.v1.FinishChatGPTLoginResponse
+	17, // 29: letterati.v1.ModelService.Disconnect:output_type -> letterati.v1.DisconnectResponse
+	19, // 30: letterati.v1.ModelService.ListProviderModels:output_type -> letterati.v1.ListProviderModelsResponse
+	21, // 31: letterati.v1.ModelService.SetModels:output_type -> letterati.v1.SetModelsResponse
+	23, // 32: letterati.v1.ModelService.TryModel:output_type -> letterati.v1.TryModelResponse
+	25, // 33: letterati.v1.ModelService.SetModelLength:output_type -> letterati.v1.SetModelLengthResponse
+	24, // [24:34] is the sub-list for method output_type
+	14, // [14:24] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_models_proto_init() }

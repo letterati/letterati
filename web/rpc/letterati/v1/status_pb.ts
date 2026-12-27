@@ -146,7 +146,7 @@ export type UseCheck = Message<"letterati.v1.UseCheck"> & {
 
   /**
    * The one that is asked first, or, when none of the list is connected, the first in it.
-   * Not set where nobody chose any.
+   * Not set where nobody chose any, which is in order for all uses but "chat".
    *
    * @generated from field: letterati.v1.ChosenModel model = 2;
    */

@@ -247,6 +247,9 @@ func ReplyTo(e Event, by uuid.UUID) (*Reply, error) {
 			r.Sticker = &Sticker{Format: f.Sticker.Format, Emoji: f.Sticker.Emoji, Name: f.Sticker.Name}
 			continue
 		}
+		if f.Voice == VoiceSaid {
+			continue // its words are there, and nobody gave it a name
+		}
 		r.Files = append(r.Files, f.Name)
 	}
 	for _, f := range m.Named {
@@ -367,9 +370,11 @@ type File struct {
 	CopySize int32 `json:"copy_size,omitempty"`
 	// Voice says that this is a voice message of the user's, and what became of it:
 	// VoiceHeard when the message has the words, or else why it has none, which is
-	// VoiceSilent, VoiceLong, VoiceLate, VoiceFailed or an llm.ErrorKind. Empty for
-	// any other file.
+	// VoiceSilent, VoiceLong, VoiceLate, VoiceFailed or an llm.ErrorKind. VoiceSaid says
+	// that it is an agent's, which speaks the words of the message. Empty for any other file.
 	Voice string `json:"voice,omitempty"`
+	// Length is how long that of an agent is, in milliseconds.
+	Length int64 `json:"length,omitempty"`
 	// Sticker says what it is as a sticker or a custom emoji; nil for any other file. The
 	// copy of one that moves is a still picture of it.
 	Sticker *Sticker `json:"sticker,omitempty"`
@@ -470,6 +475,8 @@ const (
 	// VoiceLate means that the words did not come in time.
 	VoiceLate   = "late"
 	VoiceFailed = "failed"
+	// VoiceSaid is that of an agent. The queries ask for it by its name.
+	VoiceSaid = "said"
 )
 
 // Turn is what a coding agent did until it rested, in brief and as it was when
@@ -729,6 +736,8 @@ type IM struct {
 	File   string `json:"file,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Aloud says that Text was a voice message.
+	Aloud bool `json:"aloud,omitempty"`
 	// Sticker is what the agent called the sticker that this is about, in the place of File,
 	// and Astray are the names of the custom emoji that arrived as plain ones.
 	Sticker string   `json:"sticker,omitempty"`

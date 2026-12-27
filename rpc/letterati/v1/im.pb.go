@@ -230,6 +230,8 @@ const (
 	Undelivered_REASON_ORIGINAL Undelivered_Reason = 10
 	// It was to follow a reply, which did not arrive.
 	Undelivered_REASON_NEEDS Undelivered_Reason = 11
+	// Whoever it is for takes no voice messages, or none from this account.
+	Undelivered_REASON_NO_VOICE Undelivered_Reason = 12
 )
 
 // Enum value maps for Undelivered_Reason.
@@ -247,6 +249,7 @@ var (
 		9:  "REASON_SHUT",
 		10: "REASON_ORIGINAL",
 		11: "REASON_NEEDS",
+		12: "REASON_NO_VOICE",
 	}
 	Undelivered_Reason_value = map[string]int32{
 		"REASON_UNSPECIFIED":  0,
@@ -261,6 +264,7 @@ var (
 		"REASON_SHUT":         9,
 		"REASON_ORIGINAL":     10,
 		"REASON_NEEDS":        11,
+		"REASON_NO_VOICE":     12,
 	}
 )
 
@@ -1397,8 +1401,10 @@ type Undelivered struct {
 	Reason  Undelivered_Reason     `protobuf:"varint,2,opt,name=reason,proto3,enum=letterati.v1.Undelivered_Reason" json:"reason,omitempty"`
 	// What the platform said.
 	Detail string `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
-	// The name of the file that this is about; empty for the words of the message.
+	// The name of the file that this is about; empty for the words of the message, and for a
+	// voice message, which aloud says that it is.
 	File          string `protobuf:"bytes,4,opt,name=file,proto3" json:"file,omitempty"`
+	Aloud         bool   `protobuf:"varint,5,opt,name=aloud,proto3" json:"aloud,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1459,6 +1465,13 @@ func (x *Undelivered) GetFile() string {
 		return x.File
 	}
 	return ""
+}
+
+func (x *Undelivered) GetAloud() bool {
+	if x != nil {
+		return x.Aloud
+	}
+	return false
 }
 
 var File_letterati_v1_im_proto protoreflect.FileDescriptor
@@ -1543,12 +1556,13 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\x16ListUndeliveredRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\"P\n" +
 	"\x17ListUndeliveredResponse\x125\n" +
-	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\x8c\x03\n" +
+	"\bmessages\x18\x01 \x03(\v2\x19.letterati.v1.UndeliveredR\bmessages\"\xb7\x03\n" +
 	"\vUndelivered\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\x03R\aeventId\x128\n" +
 	"\x06reason\x18\x02 \x01(\x0e2 .letterati.v1.Undelivered.ReasonR\x06reason\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x12\n" +
-	"\x04file\x18\x04 \x01(\tR\x04file\"\xfb\x01\n" +
+	"\x04file\x18\x04 \x01(\tR\x04file\x12\x14\n" +
+	"\x05aloud\x18\x05 \x01(\bR\x05aloud\"\x90\x02\n" +
 	"\x06Reason\x12\x16\n" +
 	"\x12REASON_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eREASON_BLOCKED\x10\x01\x12\x13\n" +
@@ -1562,7 +1576,8 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\vREASON_SHUT\x10\t\x12\x13\n" +
 	"\x0fREASON_ORIGINAL\x10\n" +
 	"\x12\x10\n" +
-	"\fREASON_NEEDS\x10\v*\xbb\x01\n" +
+	"\fREASON_NEEDS\x10\v\x12\x13\n" +
+	"\x0fREASON_NO_VOICE\x10\f*\xbb\x01\n" +
 	"\tIMProblem\x12\x1a\n" +
 	"\x16IM_PROBLEM_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12IM_PROBLEM_REFUSED\x10\x01\x12\x18\n" +

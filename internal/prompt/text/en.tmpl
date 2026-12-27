@@ -115,7 +115,7 @@ To {{.To}}
 [{{template "named_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
-{{define "file"}}{{if .Sticker}}{{template "sticker_line" .}}{{else}}file {{.Number}}: {{plain .Name}}, {{template "file_kind" .}}{{with .Voice}}. {{template "voice" .}}{{end}}{{end}}{{end}}
+{{define "file"}}{{if .Sticker}}{{template "sticker_line" .}}{{else if eq .Voice "said"}}said aloud{{else}}file {{.Number}}: {{plain .Name}}, {{template "file_kind" .}}{{with .Voice}}. {{template "voice" .}}{{end}}{{end}}{{end}}
 {{define "sticker_line"}}{{if .Own}}sticker “{{.Own}}”, which is in your library{{else}}sticker{{with .Sticker.Name}}, called “{{plain .}}” by whoever sent it{{end}}{{end}}{{with .Sticker.Emoji}}, stands for {{plain .}}{{end}}{{if ne .Sticker.Format "static"}}, moves{{end}}, file {{.Number}}{{end}}
 {{define "voice"}}{{if eq . "heard"}}Voice message, transcribed; some words may be misheard{{else if eq . "silent"}}Voice message in which nothing could be heard{{else}}Voice message, not transcribed: {{if eq . "long"}}it is too long{{else if eq . "not_connected"}}no service for that is connected or chosen (Administration → Models and uses){{else if eq . "auth"}}the service refused the key{{else if eq . "limit"}}the credit with the service is used up{{else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}the service gave no answer in time{{else}}something went wrong{{end}}{{end}}{{end}}
 {{define "file_kind"}}{{if .Width}}picture, {{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}, {{size .Size}}{{end}}
@@ -253,7 +253,8 @@ This time you speak first, with say. What you say is up to you.{{end}}
 {{- else if and $.Group (eq .Reason "blocked")}} {{template "group_blocked"}}
 {{- else if ne .Reason "unknown"}} {{template "im_reason" .}}{{end}} The web shows what you had on it before.{{end}}{{end}}
 
-{{define "im_reason"}}{{if eq .Reason "blocked"}}The bot is blocked there, or the account it was for is gone.
+{{define "im_reason"}}{{if .Aloud}}You said it aloud, and it was not sent in writing either. {{end}}{{if eq .Reason "no_voice"}}Voice messages from you are not taken there; write there from now on.
+{{- else if eq .Reason "blocked"}}The bot is blocked there, or the account it was for is gone.
 {{- else if eq .Reason "late"}}For a whole day it could not be sent.
 {{- else if eq .Reason "unpaired"}}Nobody was paired with your bot any more.
 {{- else if eq .Reason "unallowed"}}Your bot there is not allowed to send files. The web shows how to change that.
@@ -302,6 +303,19 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "say_text"}}What to say, sent one by one in this order. A message may have several lines. {{template "say_emoji"}} The list may be empty when {{if .Spaces}}files or a sticker are sent; files go with the last message otherwise{{else}}a sticker is sent{{end}}.{{end}}
 {{define "say_emoji"}}A custom emoji of your library is written as <emoji>its name</emoji>, but not in code.{{end}}
 {{define "say_sticker"}}The name of a sticker in your library, which goes out after the rest as a message of its own; null for none. A platform that takes no stickers or custom emoji gets nothing of what you say then, and you are told.{{end}}
+{{define "say_voice"}}true to say all of text aloud, in your voice, as one voice message; files and a sticker follow it. Write only what can be read out: at most {{maxAloud}} characters, no tables, code or custom emoji, and no links. When to do so is yours to judge, but what {{template "user" .}} asked for goes first. If it fails, nothing is said, not in writing either. null otherwise.{{end}}
+{{define "unspoken"}}Nothing was said, and it was not sent in writing either: {{with .Unspoken}}
+{{- if eq . "none"}}you have no voice that can be used now.
+{{- else if eq . "emoji"}}there can be no custom emoji in what is said aloud.
+{{- else if eq . "rich"}}tables and code cannot be said aloud.
+{{- else if eq . "words"}}at most {{maxAloud}} characters can be said aloud at once.
+{{- else if eq . "long"}}it is too long for the speech service.
+{{- else if or (eq . "auth") (eq . "not_connected")}}the speech service refuses the key, which has to be entered again under Administration → Providers.
+{{- else if eq . "limit"}}the credit with the speech service is used up.
+{{- else if eq . "no_model"}}the speech service says that this voice of yours cannot be used; another one can be chosen on your profile page.
+{{- else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}the speech service gave no answer in time.
+{{- else if eq . "bad_request"}}the speech service refuses to say this.
+{{- else}}something went wrong.{{end}}{{end}} If it still needs to be said, you can write it.{{end}}
 {{define "say_unnamed"}}Nothing was said:
 {{- range .Stickers.Whys}}
 - {{.}}{{end}}{{end}}
@@ -962,7 +976,7 @@ This is how they were when this context began; what changes after that is told i
 {{- else if eq .Why "not_put_back"}}it is kept, but could not be put back on this machine; that is tried again
 {{- else}}something in it cannot be read{{if .Detail}}: {{plain .Detail}}{{end}}{{end}}{{end}}
 
-{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you wake when it ends and see what came of it, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. To make a sticker of a picture or a video, use letterati sticker add. letterati help tells more, and how to change your avatar.{{end}}
+{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you wake when it ends and see what came of it, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. To make a sticker of a picture or a video, use letterati sticker add.{{if .Draws}} letterati draw draws a picture.{{end}} letterati help tells more, and how to change your avatar.{{end}}
 {{define "run_command_command"}}The command or script to run.{{end}}
 {{define "begins"}}{{if .Works.Name}}this room’s directory, or in another Space the home directory{{else}}the home directory{{end}}{{end}}
 {{define "run_command_directory"}}The directory to run it in, relative to {{template "begins" .}}; null for that itself.{{end}}
@@ -1270,3 +1284,31 @@ Waits until {{template "user" $}} approves it: {{template "coding_request" .}}{{
 
 {{/* Takes the place of what does not fit into the context of a small model. */}}
 {{define "left_out"}}[Letterati left something out here: this is too long for your model. Characters left out: {{.Text}}.]{{end}}
+
+{{/* What letterati draw answers. */}}
+{{define "drawn"}}Drawn, and saved at {{plain .Draw.Path}} ({{.Draw.Type}}).
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_cost"}}Model: {{.Model}}. {{if not .Priced}}What it cost is not known.{{else if .Estimated}}It cost about ${{printf "%.4f" .Cost}}, reckoned from public prices.{{else}}It cost ${{printf "%.4f" .Cost}}.{{end}}{{end}}
+{{define "draw_others"}}{{range $i, $m := .Others}}{{if $i}}, {{end}}{{$m}}{{end}}{{end}}
+{{define "draw_failed"}}No picture came of this. {{template "draw_problem" .Draw}}{{if .Draw.Detail}} Its provider says: “{{plain .Draw.Detail}}”.{{end}}{{if .Draw.Unsure}} It may have cost money all the same.{{end}} No other model was asked instead.{{if .Draw.Others}} You can call it again and name one of these with --model: {{template "draw_others" .Draw}}.{{end}}{{end}}
+{{define "draw_problem"}}{{if eq .Problem "late"}}{{.Model}} did not finish within {{.Minutes}} minutes.
+{{- else if eq .Problem "empty"}}{{.Model}} answered without a picture. Another description may help.
+{{- else}}{{template "search_problem" .}}{{end}}{{end}}
+{{define "draw_nobody"}}Not drawn: no model for drawing is chosen, or its provider is not connected. Only the user can change that, under Administration → Models and uses.{{end}}
+{{define "draw_unknown"}}Not drawn: there is no model “{{plain .Draw.Wanted}}” that you can have draw. There are: {{template "draw_others" .Draw}}.{{end}}
+{{define "draw_asleep"}}Not drawn: you are paused, or you and the user are saying goodbye. Nothing is drawn meanwhile.{{end}}
+{{define "draw_missing"}}Not drawn: there is no {{plain .Draw.Path}}.{{end}}
+{{define "draw_kind"}}Not drawn: {{plain .Draw.Path}} is not a PNG, JPEG, WebP or GIF picture.{{end}}
+{{define "draw_shut"}}Not drawn: {{plain .Draw.Path}} is damaged or too big. A picture to go by has {{size .Draw.MaxReference}} at most.{{end}}
+{{define "draw_there"}}Not drawn: {{plain .Draw.Path}} is there already, and no file is overwritten. Say with --out where else to put it.{{end}}
+{{define "draw_unreadable"}}Not drawn. {{plain .Draw.Path}}: {{plain .Draw.Reason}}{{end}}
+{{define "draw_away"}}Not drawn: the connection to this Space broke off. Try again in a moment.{{end}}
+{{define "draw_storage"}}Not drawn: Letterati cannot get at its file storage now. Try again later.{{end}}
+{{define "draw_no_space"}}Not drawn: this Space is not yours any more.{{end}}
+{{define "draw_what"}}Not drawn: Letterati does not know this use of letterati draw. See: letterati draw help{{end}}
+{{define "draw_taken"}}Drawn, but not saved: meanwhile there is another file at {{plain .Draw.Path}}, and none is overwritten. The picture is lost, and has to be paid for.
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_unsaved"}}Drawn, but not saved at {{plain .Draw.Path}}: {{plain .Draw.Reason}}. The picture is lost, and has to be paid for.
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_lost"}}Drawn, but not saved: this Space is not yours any more. The picture is lost, and has to be paid for.
+{{template "draw_cost" .Draw}}{{end}}

@@ -48,7 +48,7 @@ message UseCheck {
   // As in SetModelsRequest.
   string usage = 1;
   // The one that is asked first, or, when none of the list is connected, the first in it.
-  // Not set where nobody chose any.
+  // Not set where nobody chose any, which is in order for all uses but "chat".
   ChosenModel model = 2;
   // Nobody chose one, and it is the one to talk with.
   bool as_chat = 3;

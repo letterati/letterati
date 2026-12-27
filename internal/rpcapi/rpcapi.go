@@ -28,6 +28,7 @@ import (
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/speech"
+	"github.com/letterati/letterati/internal/voices"
 	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
@@ -57,6 +58,7 @@ type Options struct {
 	Skills   *skills.Store
 	IM       *im.Service
 	Speech   *speech.Service
+	Voices   *voices.Service
 	// Telegram checks the bots that are to be connected.
 	Telegram *telegram.Telegram
 	// Lark are the codes that are scanned to make a bot there.
@@ -110,6 +112,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewStickerServiceHandler(&stickerService{o}, with))
 	mux.Handle(letterativ1connect.NewSystemServiceHandler(&system{o}, with))
 	mux.Handle(letterativ1connect.NewTerminalServiceHandler(&terminalService{o}, with))
+	mux.Handle(letterativ1connect.NewVoiceServiceHandler(&voiceService{o}, with))
 	mux.Handle(letterativ1connect.NewWorkplaceServiceHandler(&workplaceService{o}, with))
 	mux.Handle(letterativ1connect.NewTimelineServiceHandler(&timelineService{o}, with))
 	return http.StripPrefix(Prefix, &guard{Options: o, next: mux, errors: connect.NewErrorWriter()})

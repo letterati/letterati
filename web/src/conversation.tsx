@@ -819,7 +819,7 @@ function Invited({
 /** Which model answers from here on, and why not the first one. */
 function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
   const provider = problem?.provider ?? ""
-  const called = useNamed([provider, byProvider])
+  const called = useNamed({ of: [provider, byProvider] })
   return m.model_replaced({
     model: plain(called({ provider, model }).label),
     why: problem ? briefly(problem.kind) : m.why_failed(),
@@ -1056,6 +1056,7 @@ const lost: Record<Reason, ((of: { platform: string; agent: string }) => string)
   [Reason.SHUT]: m.im_lost_shut,
   [Reason.ORIGINAL]: m.im_lost_original,
   [Reason.NEEDS]: m.im_lost_needs,
+  [Reason.NO_VOICE]: m.im_lost_no_voice,
 }
 
 /** What is another matter where it was not for the user. */

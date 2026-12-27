@@ -7,6 +7,7 @@ import {
   chooseFirst,
   firstOf,
   listOf,
+  modelProviders,
   providerName,
   type Reason,
   type Target,
@@ -33,7 +34,7 @@ interface OwnModel {
  * gone since it was chosen. */
 export function useOwnModel(chosen: Draft["model"], allowed: boolean): OwnModel {
   const { data } = useModels()
-  const there = data?.providers.some((p) => p.connected && p.id === chosen?.provider)
+  const there = !!chosen && modelProviders(data).includes(chosen.provider)
   const model = allowed && there ? chosen : undefined
   return { allowed, model, ready: !!model || !!firstOf(data) }
 }
@@ -69,7 +70,7 @@ export function FirstModel({
   const named = useNamed()
   const byDefault = firstOf(data)
   const wants = !!trouble || (held && !ready)
-  const connected = data?.providers.filter((p) => p.connected).map((p) => p.id) ?? []
+  const connected = modelProviders(data)
   const offering = !!data && (connected.length === 0 || other)
 
   useEffect(() => {
@@ -208,7 +209,8 @@ function AnyKey({ close, connected }: { close(): void; connected(provider: strin
   const id = useId()
   const { data } = useModels()
   const [whose, setWhose] = useState("anthropic")
-  const all = data?.providers.filter((p) => p.id !== "chatgpt" && !p.compatible) ?? []
+  const all =
+    data?.providers.filter((p) => p.id !== "chatgpt" && !p.compatible && !p.onlySpeaks) ?? []
   const provider = all.find((p) => p.id === whose)
   if (!provider) return null
   return (

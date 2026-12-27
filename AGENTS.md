@@ -49,6 +49,8 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/testssh` | A user of its own on a machine with SSH for each test |
 | `internal/timeline` | What an agent went through, what a model was shown of it, and the wakes it is read back by |
 | `internal/vault` | Seals credentials before they go into the database |
+| `internal/voices` | The voices that the user gave each agent, and what an agent says aloud with them |
+| `internal/voices/opus` | Turns speech into Ogg Opus, which every platform takes as a voice message: libopus as WebAssembly, which `build/build.sh` there makes anew with Docker |
 | `internal/wake` | Runs the agents: one wakes, thinks, acts and rests |
 | `proto/` | The API. `rpc/` (Go) and `web/rpc/` (TypeScript) are generated from it |
 | `web/` | The Web UI: Vite and React. `src/ui` is shadcn/ui, `packages/` the design system |

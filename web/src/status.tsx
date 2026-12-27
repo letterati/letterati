@@ -117,9 +117,11 @@ function words(
         title: agentId ? m.use_of({ use, name }) : use,
         state: !of ? (
           // Without the others one can do.
-          <span className={usage === "chat" ? "text-stuck" : "text-caution"}>
-            {m.status_no_model()}
-          </span>
+          ok ? (
+            m.status_unused()
+          ) : (
+            <span className="text-stuck">{m.status_no_model()}</span>
+          )
         ) : (
           <>
             {asChat ? m.status_as_chat({ model: of }) : of}{" "}

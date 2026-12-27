@@ -273,13 +273,13 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 	}
 	const rounds = 20
 	survived := 0
+	restart()
 	for n := range rounds {
 		// Half of them are waited for, and half go to the background at once.
 		name, wait := fmt.Sprintf("round-%d-", n), any(100)
 		if n%2 == 1 {
 			wait = 0
 		}
-		restart()
 		w.mind("Ada", "home: ]\n"+name, command("echo ran >> "+name+"; sleep 0.1; echo went", wait))
 		var once sync.Once
 		killed := make(chan struct{})

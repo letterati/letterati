@@ -652,12 +652,15 @@ function Answers({ of, agent }: { of: Reply; agent: string }) {
 function Said({ entry, of: { text, emoji, files, via, whisper, replyTo } }: Shown<TimelineSaid>) {
   const whose = use(Whose)
   const { name } = whose
+  const kept = files.map(keptOf)
+  const spoken = isSpoken(kept)
   return (
     <div data-still className={cn(row, "py-1.5")}>
       <Seal {...portraitOf(whose)} size={24} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
         <span className="sr-only">{name}</span>
         {replyTo && <Answers of={replyTo} agent={name} />}
+        {spoken && <Files files={kept} />}
         <Words
           of={text}
           emoji={emoji}
@@ -665,7 +668,7 @@ function Said({ entry, of: { text, emoji, files, via, whisper, replyTo } }: Show
           className="message"
           pick={({ body }) => (body.case === "said" ? body.value.text : undefined)}
         />
-        <Files files={files.map(keptOf)} among="records" />
+        {!spoken && <Files files={kept} among="records" />}
         {(via || whisper) && (
           <p className="label text-muted-foreground">
             {whisper ? m.contact_whispered() : platformName(via)}

@@ -34,14 +34,15 @@ type put struct {
 }
 
 // filesOf are those of a message that are brought to the machine: a sticker is told of in
-// words, since a coding agent has no use for its file.
+// words, since a coding agent has no use for its file, and what an agent said aloud is there
+// in words too.
 func filesOf(e events.Event) ([]events.File, error) {
 	var m events.Message
 	if e.Kind != events.KindMessage {
 		return nil, nil
 	}
 	err := e.Decode(&m)
-	return slices.DeleteFunc(m.Files, func(f events.File) bool { return f.Sticker != nil }), err
+	return slices.DeleteFunc(m.Files, func(f events.File) bool { return f.Sticker != nil || f.Voice == events.VoiceSaid }), err
 }
 
 // brought is as much of the inbox as the machine has all files of. The next one
@@ -121,6 +122,7 @@ func (w *worker) bringTo(ctx context.Context, in uuid.UUID, path string, f event
 // sent are the files of a message as the coding agent is told of them: where
 // they are, for those that were brought to it.
 func (w *worker) sent(list []events.File) []prompt.Sent {
+	list = slices.DeleteFunc(slices.Clone(list), func(f events.File) bool { return f.Voice == events.VoiceSaid })
 	out := make([]prompt.Sent, len(list))
 	for i, f := range list {
 		out[i].File = f

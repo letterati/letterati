@@ -17,6 +17,9 @@ func IsEffort(effort string) bool { return slices.Contains(efforts, effort) }
 // Efforts are the levels to offer for a provider's models where its list does not say
 // which of them a model takes.
 func Efforts(provider string) []string {
+	if OnlySpeaks(provider) {
+		return nil
+	}
 	switch provider {
 	case ProviderAnthropic, ProviderOpenAI:
 		return []string{"low", "medium", "high", "xhigh", "max"}
