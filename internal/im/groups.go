@@ -70,7 +70,7 @@ func accountOf(ctx context.Context, q *dbq.Queries, platform string, p Person) (
 // inGroup is a message from a group, as internal/rooms takes it.
 func (s *Service) inGroup(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m taken, by rooms.Speaker) (rooms.HeardInGroup, error) {
 	out := rooms.HeardInGroup{
-		Agent: r.AgentID, Account: r.ID, Via: s.via(r), Group: rooms.Group{ID: m.In.ID, Name: m.In.Name, Apart: m.In.Apart}, By: by, Meant: m.Meant,
+		Agent: r.AgentID, Account: r.ID, Via: s.via(r), Group: rooms.Group{ID: m.In.ID, Name: m.In.Name, Apart: m.In.Apart}, By: by, Meant: m.Meant, ToAll: m.ToAll,
 		Text: m.Text, Written: m.Text, Files: m.files, Named: m.named, Stickers: m.stickers, Emoji: m.emoji, Voice: m.voice, Unshown: m.Other, ForwardedFrom: originOf(r, m.Forwarded),
 		ID: m.ID, Request: groupKey(r, m.In.ID, m.In.Apart) + m.ID, At: m.At,
 	}

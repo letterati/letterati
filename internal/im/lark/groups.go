@@ -395,7 +395,7 @@ func (r *receiver) inGroup(ctx context.Context, p *place, m message, live bool) 
 	}
 	r.hears(ctx)
 	// Something that names nobody shows that the app has got the permission meanwhile.
-	r.all = r.all || live && len(m.Mentions) == 0
+	r.all = r.all || live && len(m.Mentions) == 0 && !m.toAll()
 	named, err := r.named(ctx, m, live)
 	if err != nil && !live {
 		return in, false, err
@@ -404,7 +404,7 @@ func (r *receiver) inGroup(ctx context.Context, p *place, m message, live bool) 
 	if err != nil && !live {
 		return in, false, err
 	}
-	in.ReplyTo, in.Meant = to, named || own
+	in.ReplyTo, in.Meant, in.ToAll = to, named || own, m.toAll()
 	in.In = &im.Group{ID: p.chat, Name: r.called(ctx, p.chat)}
 	switch {
 	case m.Bot && live:

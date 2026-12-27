@@ -40,7 +40,7 @@ type Said struct {
 	ID, Type, Content string
 	At                time.Time
 	// By is a person, or the id of an app; Me where it is empty. Names are those who are
-	// named, the first as @_user_1; all as @_all.
+	// named, the first as @_user_1. All are @_all in the content alone.
 	By    string
 	Names []string
 	// Parent is the message it is a reply to, and Topic any message of the topic that it is
@@ -241,9 +241,6 @@ func (g *Group) Say(m Said) Said {
 // the same for all.
 func (g *Group) mention(a *App, i int, who string, again bool) map[string]string {
 	key := "@_user_" + strconv.Itoa(i+1)
-	if who == "all" {
-		return map[string]string{"key": "@_all", "name": "Everybody", "id": ""}
-	}
 	if bot := g.s.apps[who]; bot != nil {
 		out := map[string]string{"key": key, "name": bot.Name, "id": a.Open(who), "id_type": "open_id", "mentioned_type": "bot"}
 		if g.Twisted {
