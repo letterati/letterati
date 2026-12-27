@@ -282,6 +282,10 @@ type words struct {
 	IM        events.IM
 	Platforms []im.Platform
 	Route     im.Route
+	// Emoji are some that a platform takes as reactions, and Unreached says that one of the
+	// agent's stays on the web, though the message is from a platform.
+	Emoji     []string
+	Unreached bool
 	// Program is what a program told the agent.
 	Program events.Program
 	// Rebuilt is the Space that is a new container.
@@ -409,6 +413,24 @@ func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r
 // NotThere tells the agent that it cannot reply to a message where what it says would go.
 func (v Voice) NotThere(r im.Route, number int64) string {
 	return v.write("reply_elsewhere", words{Route: r, Number: number})
+}
+
+// Reacted tells the agent what it has on a message now. unreached says that nobody but the
+// user sees that, since it cannot get to where the message is.
+func (v Voice) Reacted(r rooms.Result, unreached bool) string {
+	return v.write(r.Say, words{Room: r, Unreached: unreached})
+}
+
+// NoReaction tells the agent why nothing came of a reaction, by the text of that name, to
+// the message with that number.
+func (v Voice) NoReaction(name string, number int64) string {
+	return v.write(name, words{Number: number})
+}
+
+// NotTaken tells the agent that the platform a message is on does not take an emoji, and
+// some that it does.
+func (v Voice) NotTaken(r im.Route, emoji string, others []string) string {
+	return v.write("react_not_taken", words{Route: r, Text: emoji, Emoji: others})
 }
 
 // Space tells what became of a call that works in a Space.
@@ -724,6 +746,9 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&w.IM); err != nil {
 			return llm.Message{}, err
 		}
+		if w.IM.Of != nil {
+			return llm.Message{Role: llm.RoleUser, Text: v.write("not_reacted", w)}, nil
+		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("im", w)}, nil
 	}
 	if e.Kind == events.KindRebuilt {
@@ -792,7 +817,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		w.There, w.Away = v.Time(w.Met.Since, e.TZ), e.At.Sub(w.Met.Since)
 		return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
 	}
-	if v.InRoom || e.Kind == events.KindPass {
+	if v.InRoom || e.Kind == events.KindPass || e.Kind == events.KindReaction {
 		line, err := rooms.LineOf(*e, v.Names)
 		if err != nil {
 			return llm.Message{}, err
@@ -810,7 +835,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			}
 		}
 		name := "happened"
-		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge {
+		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge || e.Kind == events.KindReaction {
 			name = e.Kind
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil
