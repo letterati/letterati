@@ -1,6 +1,8 @@
 package lark
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -144,7 +146,9 @@ func TestWhatWasMissedInGroups(t *testing.T) {
 	g.Say(inTopic(begun.ID, "One."))
 	until(t, "these are heard", func() bool { return len(e.told()) == 3 })
 	e.stop()
-	<-e.done
+	if err := <-e.done; !errors.Is(err, context.Canceled) {
+		t.Errorf("it ended with %v", err)
+	}
 	at.Cursor = e.at()
 	if p, err := readPlaces(at.Cursor); err != nil || p.String() != at.Cursor || len(p.groups) != 1 {
 		t.Fatalf("%v, at %s", err, at.Cursor)
@@ -179,7 +183,9 @@ func TestWhatWasMissedInGroups(t *testing.T) {
 		}
 	}
 	e.stop()
-	<-e.done
+	if err := <-e.done; !errors.Is(err, context.Canceled) {
+		t.Errorf("it ended with %v", err)
+	}
 
 	// Taken out while nobody was connected, and never told so.
 	at.Cursor = e.at()

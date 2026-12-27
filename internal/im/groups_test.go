@@ -2,6 +2,7 @@ package im_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -118,7 +119,7 @@ func TestGroup(t *testing.T) {
 				t.Helper()
 				said++
 				for _, account := range order {
-					m := im.Incoming{ID: "m" + string(rune('a'+said)), From: by, Text: text, At: start.Add(time.Duration(said) * time.Second), In: &garden, Meant: account == meant}
+					m := im.Incoming{ID: "m" + strconv.Itoa(said), From: by, Text: text, At: start.Add(time.Duration(said) * time.Second), In: &garden, Meant: account == meant}
 					if one.apart {
 						m.ID = account + m.ID
 					}

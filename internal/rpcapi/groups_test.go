@@ -63,7 +63,7 @@ func TestAPageHasGroups(t *testing.T) {
 		must(pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
 			return rooms.HearInGroup(ctx, tx, rooms.HeardInGroup{
 				Agent: uuid.MustParse(ferney), Account: account, Via: via, Group: garden, By: rooms.Speaker{Key: "mira", Name: "Mira", Handle: "mira_t"}, Text: text, Written: text,
-				Topic: &events.Topic{ID: "7", Name: "Beans"}, ID: string(rune('0' + n)), Request: "im:telegram:group:-100:" + string(rune('0'+n)), At: c.clock.Now(),
+				Topic: &events.Topic{ID: "7", Name: "Beans"}, ID: strconv.Itoa(n), Request: "im:telegram:group:-100:" + strconv.Itoa(n), At: c.clock.Now(),
 			}, c.clock.Now())
 		}))
 	}

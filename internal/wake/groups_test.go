@@ -195,7 +195,9 @@ func TestAWhisperInAGroup(t *testing.T) {
 func TestTurnsInAGroup(t *testing.T) {
 	m, group := gardeners(t, "Ada", "Bea")
 	m.must(m.rooms.SetGroupRules(t.Context(), m.ids["Ada"], 2))
-	taken := func() int { return m.count(fmt.Sprintf("SELECT count(*) FROM group_wakes WHERE agent_id = '%s'", m.ids["Ada"])) }
+	taken := func() int {
+		return m.count(fmt.Sprintf("SELECT count(*) FROM group_wakes WHERE agent_id = '%s'", m.ids["Ada"]))
+	}
 	asked := func() int { return len(m.inside("Ada")) }
 	for _, one := range []struct {
 		does         func()
