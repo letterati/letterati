@@ -40,7 +40,7 @@ func cut(text string, head int, l Limits) (piece, rest string, reopened int) {
 	}
 	// A custom emoji goes into the next one as a whole. Only the first that is there does not
 	// fit into any: it is longer than the platform takes.
-	if tag := around(text, end); tag > head {
+	if tag := events.WithinEmoji(text, end); tag > head {
 		end = tag
 	}
 
@@ -80,7 +80,7 @@ func cut(text string, head int, l Limits) (piece, rest string, reopened int) {
 	case row == 0:
 		// Not a line is short enough. open is that of the last line.
 		at = strings.LastIndexAny(text[:end], " \t")
-		for tag := around(text, at); tag >= 0; tag = around(text, at) {
+		for tag := events.WithinEmoji(text, at); tag >= 0; tag = events.WithinEmoji(text, at) {
 			at = strings.LastIndexAny(text[:tag], " \t")
 		}
 		if at <= head || strings.TrimSpace(text[head:at]) == "" {
@@ -141,16 +141,6 @@ func whole(text string, at int) int {
 		i -= n
 	}
 	return at
-}
-
-// around is where the custom emoji begins that a place is within, or else -1.
-func around(text string, at int) int {
-	for _, tag := range events.EmojiAt(text) {
-		if tag[0] < at && at < tag[1] {
-			return tag[0]
-		}
-	}
-	return -1
 }
 
 const joiner = '\u200d'

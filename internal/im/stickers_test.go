@@ -72,7 +72,7 @@ func TestStickersAndCustomEmoji(t *testing.T) {
 	w.until("both are sent", func() bool { return len(w.carrier.Sent("c1")) == 2 })
 	w.until("the agent knows", func() bool { return len(w.told(w.ada)) == 3 })
 	sent, told := w.carrier.Sent("c1"), w.told(w.ada)
-	if sent[0].Text != `Hi <emoji id="7">👋</emoji>` || sent[1].File == nil || sent[1].File.Sent != "sent "+picture || *sent[1].File.Sticker != is {
+	if sent[0].Text != `Hi <emoji id="7">👋</emoji>` || sent[1].File == nil || sent[1].File.Sent != "sent u1" || *sent[1].File.Sticker != is {
 		t.Errorf("%+v, %+v", sent[0], sent[1])
 	}
 	if told[1].What != events.IMAstray || !slices.Equal(told[1].Emoji, []string{"wave"}) || told[2].What != events.IMAstray || told[2].Sticker != "cat" {

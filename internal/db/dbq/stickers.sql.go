@@ -218,6 +218,21 @@ func (q *Queries) InsertStickerChange(ctx context.Context, arg InsertStickerChan
 	return err
 }
 
+const isSticker = `-- name: IsSticker :one
+SELECT (EXISTS (SELECT FROM stickers s WHERE s.file_id = f.id) OR EXISTS (SELECT FROM custom_emoji c WHERE c.file_id = f.id)
+    OR EXISTS (SELECT FROM events e, jsonb_array_elements(e.payload->'files') x WHERE e.id = f.event_id AND e.kind = 'message' AND x->>'id' = f.id::text AND x ? 'sticker'))::boolean
+FROM files f WHERE f.id = $1
+`
+
+// Whether a file is one of a sticker or a custom emoji: in a library, in a message, or
+// within words.
+func (q *Queries) IsSticker(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isSticker, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const noteSticker = `-- name: NoteSticker :one
 UPDATE stickers SET note = $1 WHERE agent_id = $2 AND name = $3 AND deleted_at IS NULL RETURNING id, agent_id, kind, name, note, favorite, file_id, sha256, format, emoji, platform, unique_id, emoji_id, set_name, created_at, deleted_at
 `

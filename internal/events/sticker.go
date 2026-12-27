@@ -107,9 +107,16 @@ func EachEmoji(text string, with func(id, emoji string) string) string {
 	})
 }
 
-// EmojiAt are where custom emoji stand in a text by their ids, each from and to: whatever
-// divides the text must not do so within one.
-func EmojiAt(text string) [][]int { return emojiByID.FindAllStringIndex(text, -1) }
+// WithinEmoji is where the custom emoji begins that a place in a text is within, or else -1:
+// whatever divides the text must not do so within one.
+func WithinEmoji(text string, at int) int {
+	for _, tag := range slices.Concat(emojiByID.FindAllStringIndex(text, -1), emojiByName.FindAllStringIndex(text, -1)) {
+		if tag[0] < at && at < tag[1] {
+			return tag[0]
+		}
+	}
+	return -1
+}
 
 // Stuck are the stickers among the files of a message and the custom emoji in its text, each
 // once. One without a picture is there as well, as one of the platform.

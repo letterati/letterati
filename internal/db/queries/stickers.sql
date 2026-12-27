@@ -65,3 +65,10 @@ GROUP BY i.item;
 SELECT sqlc.embed(s), sqlc.embed(f) FROM members m JOIN stickers s ON s.agent_id = m.person_id JOIN files f ON f.id = s.file_id
 WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND s.kind = 'custom_emoji' AND s.deleted_at IS NULL
 ORDER BY s.favorite DESC, m.joined_at, s.agent_id, s.created_at DESC, s.id;
+
+-- name: IsSticker :one
+-- Whether a file is one of a sticker or a custom emoji: in a library, in a message, or
+-- within words.
+SELECT (EXISTS (SELECT FROM stickers s WHERE s.file_id = f.id) OR EXISTS (SELECT FROM custom_emoji c WHERE c.file_id = f.id)
+    OR EXISTS (SELECT FROM events e, jsonb_array_elements(e.payload->'files') x WHERE e.id = f.event_id AND e.kind = 'message' AND x->>'id' = f.id::text AND x ? 'sticker'))::boolean
+FROM files f WHERE f.id = @id;
