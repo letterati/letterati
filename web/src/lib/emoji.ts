@@ -1,8 +1,13 @@
 import { shared } from "./preference"
+import { customEmoji, customTag } from "./stickers"
 
-/** The form in which two are compared: a platform may leave out the selectors that
- * Unicode writes, and it is the same emoji. */
-const bare = (emoji: string) => emoji.replaceAll("\ufe0f", "")
+/** The form in which two are compared, and in which one is sent: a platform may leave out
+ * the selectors that Unicode writes, and it is the same emoji; a custom one is known by its
+ * id alone, whatever it is said to stand for. */
+export function bare(emoji: string) {
+  const custom = customEmoji(emoji)
+  return custom ? customTag(custom.id) : emoji.replaceAll("\ufe0f", "")
+}
 
 export const sameEmoji = (a: string, b: string) => bare(a) === bare(b)
 export const hasEmoji = (all: string[], emoji: string) => all.some((e) => sameEmoji(e, emoji))
@@ -14,8 +19,8 @@ export const inColour = (emoji: string) =>
     /\p{Emoji_Presentation}/u.test(sign) ? sign : `${sign}\ufe0f`,
   )
 
-/** Two rows of them are shown, however wide a row is. */
-const most = 16
+/** More than are shown: a custom one is only there where an agent has it. */
+const most = 32
 
 /** Those the user put on messages in this browser, the last one first. */
 const recent = shared("letterati.recent-emoji", (kept): string[] => {

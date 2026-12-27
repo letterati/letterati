@@ -8,6 +8,7 @@ import {
   type ReactNode,
   use,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -24,6 +25,7 @@ import { locale } from "@/lib/look"
 import { briefly, providerName, useModels, written } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { portraitOf } from "@/lib/portrait"
+import { type Stuck, uncut } from "@/lib/stickers"
 import {
   at,
   byWake,
@@ -59,20 +61,27 @@ import {
 import { Quoted } from "@/quoted"
 import { Replied, saidBy } from "@/replied"
 import { toldReply } from "@/lib/reply"
+import { Typed } from "@/sticker"
 import type { Reply } from "@rpc/letterati/v1/conversations_pb"
 import { Button } from "@/ui/button"
 import { Input } from "@/ui/input"
 
 /** What an agent went through, to look at: what woke it, and what it thought, did
  * and said then. All of it is the words of others, and shown as text alone. */
-export function Timeline({ agent }: { agent: Agent }) {
-  const [filter, setFilter] = useState<Filter>({})
+export function Timeline({ agent, step }: { agent: Agent; step?: number }) {
+  const [filter, setFilter] = useState<Filter>({ step })
   const [rooms, setRooms] = useState<TimelineRoom[]>([])
   // The providers' names are read by those who write them.
   useModels()
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-      <Filters agent={agent} rooms={rooms} filter={filter} change={setFilter} />
+      <Filters
+        agent={agent}
+        rooms={rooms}
+        filter={filter}
+        // Whatever one chooses then is looked for from the latest on.
+        change={(to) => setFilter({ ...to, step: undefined })}
+      />
       <Wakes
         key={JSON.stringify(filter)}
         agent={agent}
@@ -107,7 +116,7 @@ function Filters({
   filter: Filter
   change(filter: Filter): void
 }) {
-  const { conversationId, kind = Kind.UNSPECIFIED, until } = filter
+  const { conversationId, kind = Kind.UNSPECIFIED, until, step } = filter
   return (
     <div className="-mx-2 flex items-center gap-1">
       <OneOf
@@ -126,7 +135,7 @@ function Filters({
         choices={kinds.map(([one, name]) => [String(one), name()])}
         choose={(to) => change({ ...filter, kind: Number(to) || undefined })}
       />
-      <Until until={until} change={(to) => change({ ...filter, until: to })} />
+      <Until until={until} step={!!step} change={(to) => change({ ...filter, until: to })} />
     </div>
   )
 }
@@ -138,7 +147,16 @@ function local(time: number) {
 }
 
 /** The time up to which one looks at it. */
-function Until({ until, change }: { until?: number; change(until?: number): void }) {
+function Until({
+  until,
+  step,
+  change,
+}: {
+  until?: number
+  /** It is read from one step on instead. */
+  step: boolean
+  change(until?: number): void
+}) {
   const [open, setOpen] = useState(false)
   const [now, setNow] = useState(0)
   return (
@@ -154,7 +172,11 @@ function Until({ until, change }: { until?: number; change(until?: number): void
       }}
       shows={
         <span className="truncate">
-          {until === undefined ? m.timeline_now() : m.timeline_until({ time: when(until) })}
+          {step
+            ? m.timeline_from_step()
+            : until === undefined
+              ? m.timeline_now()
+              : m.timeline_until({ time: when(until) })}
         </span>
       }
     >
@@ -183,7 +205,7 @@ function Until({ until, change }: { until?: number; change(until?: number): void
           <Button type="submit" className="max-md:h-11">
             {m.timeline_show()}
           </Button>
-          {until !== undefined && (
+          {(step || until !== undefined) && (
             <Button
               variant="outline"
               className="max-md:h-11"
@@ -206,6 +228,21 @@ const Whose = createContext<Agent>(undefined!)
 
 /** The wake that stands around it. */
 const Around = createContext<Wake>(undefined!)
+
+/** The step one has come to look at, for a moment. */
+const Marked = createContext<number | undefined>(undefined)
+
+/** Goes to the step that was asked for, once it is read. */
+function useStep(step: number | undefined, read: boolean) {
+  const [now, setNow] = useState(step)
+  useEffect(() => {
+    if (!step || !read) return undefined
+    document.querySelector(`[data-step="${step}"]`)?.scrollIntoView({ block: "center" })
+    const over = setTimeout(() => setNow(undefined), 2_500)
+    return () => clearTimeout(over)
+  }, [step, read])
+  return now
+}
 
 /** The day of a wake stands over it, and is not said again with every step. */
 function Time({ of }: { of: TimelineEntry }) {
@@ -234,6 +271,7 @@ function Wakes({
   const [{ reading, more }] = useState(() => follow(agent.id, filter))
   const { read, failed, busy } = reading.use()
   const { ref, above, up } = useStill(read)
+  const marked = useStep(filter.step, !!read)
   const topics = read?.rooms ?? known
   const same = topics.length === known.length && topics.every((r, i) => r.id === known[i]!.id)
   useLayoutEffect(() => {
@@ -269,9 +307,11 @@ function Wakes({
               {m.timeline_newer()}
             </More>
           )}
-          {wakes.map((told) => (
-            <WakeCard key={told.wake.id} told={told} read={read} more={more} />
-          ))}
+          <Marked value={marked}>
+            {wakes.map((told) => (
+              <WakeCard key={told.wake.id} told={told} read={read} more={more} />
+            ))}
+          </Marked>
           {trouble("older")}
           {read.older && (
             <More busy={busy === "older"} read={() => void more("older")}>
@@ -533,7 +573,7 @@ const pickHeard: Pick = ({ body }) => (body.case === "heard" ? body.value.text :
 /** What somebody wrote stands there. What the core told is for the agent, and long:
  * it is folded, and needs no name where the wake has it already. */
 function Heard({ entry, of }: Shown<TimelineHeard>) {
-  const { what, by, text, files, via, whisper, quote, forwardedFrom, replyTo } = of
+  const { what, by, text, emoji, files, via, whisper, quote, forwardedFrom, replyTo } = of
   const { why: title } = use(Around)
   const { name } = use(Whose)
   if (what !== Occasion.MESSAGE && what !== Occasion.LETTER)
@@ -558,8 +598,8 @@ function Heard({ entry, of }: Shown<TimelineHeard>) {
         {replyTo && <Answers of={replyTo} agent={name} />}
         {quote && <Quoted of={quote} className="my-1" />}
         {spoken && <Files files={kept} />}
-        <Words of={text} id={entry.id} className="ui" pick={pickHeard} />
-        {!spoken && <Files files={kept} />}
+        <Words of={text} emoji={emoji} id={entry.id} className="ui" pick={pickHeard} />
+        {!spoken && <Files files={kept} among="records" />}
         {lacking(of).map((one, i) => (
           // oxlint-disable-next-line react/no-array-index-key -- two may be called the same, and they stay as they are
           <p key={i} className="ui text-muted-foreground">
@@ -578,7 +618,7 @@ function Answers({ of, agent }: { of: Reply; agent: string }) {
   return <Replied of={reply} by={saidBy(reply, () => of)} agent={agent} className="my-1" />
 }
 
-function Said({ entry, of: { text, files, via, whisper, replyTo } }: Shown<TimelineSaid>) {
+function Said({ entry, of: { text, emoji, files, via, whisper, replyTo } }: Shown<TimelineSaid>) {
   const whose = use(Whose)
   const { name } = whose
   return (
@@ -589,11 +629,12 @@ function Said({ entry, of: { text, files, via, whisper, replyTo } }: Shown<Timel
         {replyTo && <Answers of={replyTo} agent={name} />}
         <Words
           of={text}
+          emoji={emoji}
           id={entry.id}
           className="message"
           pick={({ body }) => (body.case === "said" ? body.value.text : undefined)}
         />
-        <Files files={files.map(keptOf)} />
+        <Files files={files.map(keptOf)} among="records" />
         {(via || whisper) && (
           <p className="label text-muted-foreground">
             {whisper ? m.contact_whispered() : platformName(via)}
@@ -624,7 +665,11 @@ const Cost = ({
 }) => (
   <p
     data-still
-    className="caption mx-4.5 mt-1.5 flex flex-wrap gap-x-3 border-t pt-2.5 pb-1 text-muted-foreground tabular-nums first:mt-0 first:border-t-0 first:pt-1.5"
+    data-step={entry.id}
+    className={cn(
+      "caption mt-1.5 flex flex-wrap gap-x-3 border-t pt-2.5 pb-1 text-muted-foreground tabular-nums transition-colors duration-160 first:mt-0 first:border-t-0 first:pt-1.5",
+      use(Marked) === Number(entry.id) ? "mx-2.5 bg-accent px-2" : "mx-4.5",
+    )}
   >
     <span className="wrap-anywhere">
       {providerName(provider)} · {plain(model)}
@@ -809,7 +854,7 @@ function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: str
           pick={(whole) => same(whole)?.result}
         />
       )}
-      <Files files={pictures.map(keptOf)} />
+      <Files files={pictures.map(keptOf)} among="records" />
     </Opens>
   )
 }
@@ -871,12 +916,15 @@ const characters = 600
 function Words({
   id,
   of,
+  emoji,
   className,
   long,
   pick,
 }: {
   id: bigint
   of?: Passage
+  /** The pictures of its custom emoji, where it can have some. */
+  emoji?: Stuck[]
   className: string
   /** It was opened, so all of it is to be seen. */
   long?: boolean
@@ -895,7 +943,7 @@ function Words({
           folds && !open && "line-clamp-8",
         )}
       >
-        {text}
+        {emoji ? <Typed text={whole ? uncut(text) : text} emoji={emoji} /> : text}
       </p>
       {folds && (
         <Quiet press={() => setOpen(!open)}>{open ? m.timeline_less() : m.timeline_more()}</Quiet>

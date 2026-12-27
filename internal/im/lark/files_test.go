@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -210,7 +211,7 @@ func TestSendFiles(t *testing.T) {
 		{messages, larktest.Refuse(400, 230053, "Stopped."), im.Answer{Outcome: im.Refused, Reason: im.ReasonBlocked, Detail: "Stopped (230053)"}},
 	} {
 		s.Next(c.path, c.answer)
-		if got := send(upload(events.File{Name: "a"}, "a")); got != c.want {
+		if got := send(upload(events.File{Name: "a"}, "a")); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%+v, not %+v", got, c.want)
 		}
 	}
@@ -226,7 +227,7 @@ func TestSendFiles(t *testing.T) {
 	}
 	a.Bare()
 	for _, f := range []*im.Upload{picture("image/png", 6, 4), upload(events.File{Name: "a"}, "a")} {
-		if got := send(f); got != (im.Answer{Outcome: im.Refused, Reason: im.ReasonUnallowed}) {
+		if got := send(f); !reflect.DeepEqual(got, im.Answer{Outcome: im.Refused, Reason: im.ReasonUnallowed}) {
 			t.Errorf("%+v", got)
 		}
 	}

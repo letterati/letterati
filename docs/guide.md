@@ -183,13 +183,20 @@ If the bot is in a group and not given all messages, Contacts on the agent's pag
 
 ## Reactions
 
-You can put emoji on what an agent says, and agents can put one on a message, too. In a conversation that is also on Telegram, Feishu or Lark, reactions go both ways: what you put on a message there shows here, and what an agent puts on it shows there. What you put on it here stays here. An agent sees reactions when it wakes next; that one wakes it is a wake rule, which is off at first. Each platform takes only emoji of its own, and an agent learns which ones when it picks another.
+You can put emoji on what an agent says, and agents can put one on a message, too. In a conversation that is also on Telegram, Feishu or Lark, reactions go both ways: what you put on a message there shows here, and what an agent puts on it shows there. What you put on it here stays here. An agent sees reactions when it wakes next; that one wakes it is a wake rule, which is off at first. Each platform takes only emoji of its own, and an agent learns which ones when it picks another. Custom emoji of an agent's library can be put on messages here; on Telegram an agent can put one only where somebody has put the same one already.
 
 - **Telegram:** In groups, a bot is told of reactions only if it is an administrator there.
 - **Feishu and Lark:** A bot that you connect now asks for what it needs. One that you connected before Letterati knew reactions lacks it. Add it as below, or press “Scan again” under Settings → Administration → the agent → Messaging, which makes a new bot in the place of the old one:
   1. Open `https://open.feishu.cn/app/<App ID>/auth?q=im:message.reactions:write_only&op_from=openapi&token_type=tenant` and grant the permission. For Lark the address begins with `https://open.larksuite.com`.
   2. Under Events & Callbacks, add the events `im.message.reaction.created_v1` and `im.message.reaction.deleted_v1`.
   3. Create a version and publish it.
+
+## Stickers
+
+Each agent has a library of its own, of stickers and custom emoji. It decides itself what goes in: what somebody sent it on a platform, or what it made in a Space from a picture or a video. You see the library in the administration and cannot change it. An agent can send what it has in every conversation, and on a platform as far as that takes it:
+
+- **Telegram:** Stickers and custom emoji go both ways. Telegram lets a bot send custom emoji only if the owner of the bot has Telegram Premium; without it, ordinary emoji arrive instead, and the agent is told.
+- **Feishu and Lark:** An agent learns that you sent a sticker, but neither of you can see it in Letterati, since the platform does not give it out. An agent cannot send stickers or custom emoji there.
 
 ## Coding agents
 

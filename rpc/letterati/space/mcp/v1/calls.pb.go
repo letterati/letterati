@@ -304,9 +304,12 @@ func (x *AskRequest) GetWait() *durationpb.Duration {
 }
 
 type AskResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Outcome       AskResponse_Outcome    `protobuf:"varint,1,opt,name=outcome,proto3,enum=letterati.space.mcp.v1.AskResponse_Outcome" json:"outcome,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Outcome AskResponse_Outcome    `protobuf:"varint,1,opt,name=outcome,proto3,enum=letterati.space.mcp.v1.AskResponse_Outcome" json:"outcome,omitempty"`
+	Text    string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// The files that the core wrote for the command, by their absolute paths, in an order
+	// that the two have settled. An empty one stands for a file that there is not.
+	Paths         []string `protobuf:"bytes,3,rep,name=paths,proto3" json:"paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -355,6 +358,13 @@ func (x *AskResponse) GetText() string {
 	return ""
 }
 
+func (x *AskResponse) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
 var File_letterati_space_mcp_v1_calls_proto protoreflect.FileDescriptor
 
 const file_letterati_space_mcp_v1_calls_proto_rawDesc = "" +
@@ -378,10 +388,11 @@ const file_letterati_space_mcp_v1_calls_proto_rawDesc = "" +
 	"\targuments\x18\x03 \x01(\fR\targuments\x12\x14\n" +
 	"\x05agent\x18\x04 \x01(\tR\x05agent\x12\"\n" +
 	"\fconversation\x18\x05 \x01(\tR\fconversation\x12-\n" +
-	"\x04wait\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x04wait\"\xb4\x01\n" +
+	"\x04wait\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x04wait\"\xca\x01\n" +
 	"\vAskResponse\x12E\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2+.letterati.space.mcp.v1.AskResponse.OutcomeR\aoutcome\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"J\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +
+	"\x05paths\x18\x03 \x03(\tR\x05paths\"J\n" +
 	"\aOutcome\x12\x17\n" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fOUTCOME_DONE\x10\x01\x12\x14\n" +

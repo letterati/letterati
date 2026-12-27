@@ -311,7 +311,11 @@ func (w *wake) look() error {
 				}
 				continue
 			}
-			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindHeard, d.Event.ID, nil); err != nil {
+			as, err := w.heardAs(tx, events.FromRow(d.Event, nil))
+			if err != nil {
+				return err
+			}
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindHeard, d.Event.ID, as); err != nil {
 				return err
 			}
 			note := ""
@@ -555,16 +559,17 @@ func saysOnly(s timeline.Step) bool {
 	return len(s.Calls) > 0 && !slices.ContainsFunc(s.Calls, func(c llm.ToolCall) bool { return c.Name != toolSay && c.Name != toolReact })
 }
 
-// sayWords is what a call of say was to say, with its files; empty for nothing at all.
+// sayWords is what a call of say was to say, with its files and its sticker; empty for nothing at all.
 func sayWords(c llm.ToolCall) string {
 	var args struct {
-		Text  texts    `json:"text"`
-		Files []string `json:"files"`
+		Text    texts    `json:"text"`
+		Files   []string `json:"files"`
+		Sticker string   `json:"sticker"`
 	}
 	if c.Raw != "" || json.Unmarshal(c.Args, &args) != nil {
 		return "\x00" // nobody can tell
 	}
-	return strings.TrimSpace(events.Clean(strings.Join(args.Text, "\n")) + "\n" + strings.Join(args.Files, "\n"))
+	return strings.TrimSpace(events.Clean(strings.Join(args.Text, "\n")) + "\n" + strings.Join(args.Files, "\n") + "\n" + args.Sticker)
 }
 
 // answer is what a model said, and how it was asked.

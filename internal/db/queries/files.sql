@@ -17,16 +17,32 @@ SELECT * FROM files WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR UPDATE;
 UPDATE files SET state = 'kept', event_id = sqlc.narg(event_id) WHERE id = ANY(@ids::uuid[]) AND state = 'ready';
 
 -- name: FileForAgent :one
--- By its number, when it was said in a conversation the agent is in now.
-SELECT f.* FROM files f JOIN events e ON e.id = f.event_id
-WHERE f.number = @number AND f.state = 'kept' AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
-  AND EXISTS (SELECT 1 FROM members m WHERE m.conversation_id = e.conversation_id AND m.person_id = @agent_id::uuid AND m.left_at IS NULL);
+-- By its number, when it was said in a conversation the agent is in now. A sticker that an
+-- agent sent is in the library of that one, and in no message alone: it goes by those that
+-- have it.
+SELECT f.* FROM files f
+WHERE f.number = @number AND f.state = 'kept' AND (
+    EXISTS (
+        SELECT 1 FROM events e JOIN members m ON m.conversation_id = e.conversation_id AND m.person_id = @agent_id::uuid AND m.left_at IS NULL
+        WHERE e.id = f.event_id AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
+    ) OR EXISTS (
+        SELECT 1 FROM events e JOIN members m ON m.conversation_id = e.conversation_id AND m.person_id = @agent_id::uuid AND m.left_at IS NULL
+        WHERE (e.payload ? 'emoji' OR e.payload->'files'->0 ? 'sticker') AND e.payload->'files'->0->>'id' = f.id::text
+          AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
+    ));
 
 -- name: FileOfConversation :one
--- By its number, when it was said there and the agent may find it.
-SELECT f.* FROM files f JOIN events e ON e.id = f.event_id
-WHERE f.number = @number AND f.state = 'kept' AND e.conversation_id = @conversation_id::uuid
-  AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid);
+-- By its number, when it was said there and the agent may find it, stickers as above.
+SELECT f.* FROM files f
+WHERE f.number = @number AND f.state = 'kept' AND (
+    EXISTS (
+        SELECT 1 FROM events e
+        WHERE e.id = f.event_id AND e.conversation_id = @conversation_id::uuid AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
+    ) OR EXISTS (
+        SELECT 1 FROM events e
+        WHERE e.conversation_id = @conversation_id::uuid AND (e.payload ? 'emoji' OR e.payload->'files'->0 ? 'sticker') AND e.payload->'files'->0->>'id' = f.id::text
+          AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
+    ));
 
 -- name: GiveUpFile :exec
 UPDATE files SET state = 'gone' WHERE id = @id AND state IN ('arriving', 'ready');

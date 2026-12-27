@@ -2,6 +2,7 @@ package lark
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestReact(t *testing.T) {
 		}
 		got := l.React(t.Context(), c, im.Reaction{To: a.User, Message: m.ID, Emoji: step.emoji, Had: had, Again: step.again})
 		id := got.ID
-		if got.ID, got.After = "", 0; got != step.want || s.On(m.ID) != step.on {
+		if got.ID, got.After = "", 0; !reflect.DeepEqual(got, step.want) || s.On(m.ID) != step.on {
 			t.Errorf("%s: %+v, and there is %q", step.name, got, s.On(m.ID))
 		}
 		if got.Outcome == im.Sent && step.name != "taken back" {

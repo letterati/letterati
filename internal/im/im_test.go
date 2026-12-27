@@ -212,16 +212,21 @@ func (w *world) say(agent uuid.UUID, text string, names ...string) im.Route {
 
 func (w *world) sends(agent uuid.UUID, text string, files ...events.File) im.Route {
 	w.t.Helper()
+	return w.says(agent, rooms.Saying{Text: text, Files: files})
+}
+
+func (w *world) says(agent uuid.UUID, all ...rooms.Saying) im.Route {
+	w.t.Helper()
 	var r im.Route
 	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
 		if r, err = w.Route(w.t.Context(), tx, agent, w.member[agent]); err != nil {
 			return err
 		}
-		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, []rooms.Saying{{Text: text, Files: files}}, nil)
+		res, err := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}.Say(w.t.Context(), tx, all, nil)
 		if err != nil {
 			return err
 		}
-		_, err = w.Queue(w.t.Context(), tx, r, []rooms.Saying{{Text: text, Files: files}}, res.Events)
+		_, err = w.Queue(w.t.Context(), tx, r, all, res.Events)
 		return err
 	}))
 	w.Bell.Ring()

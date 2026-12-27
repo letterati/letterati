@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,14 +33,15 @@ type put struct {
 	again bool
 }
 
-// filesOf are those of a message.
+// filesOf are those of a message that are brought to the machine: a sticker is told of in
+// words, since a coding agent has no use for its file.
 func filesOf(e events.Event) ([]events.File, error) {
 	var m events.Message
 	if e.Kind != events.KindMessage {
 		return nil, nil
 	}
 	err := e.Decode(&m)
-	return m.Files, err
+	return slices.DeleteFunc(m.Files, func(f events.File) bool { return f.Sticker != nil }), err
 }
 
 // brought is as much of the inbox as the machine has all files of. The next one

@@ -78,6 +78,8 @@ type Caller struct {
 	Language string
 	// parting says that the user has said goodbye to it.
 	parting bool
+	// within says that the program was started in Conversation, and that it said so.
+	within bool
 }
 
 func (c *Commands) asked(ctx context.Context, a space.Asked) (space.Answer, error) {
@@ -148,7 +150,7 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 		}
 		by.started = there.MemberID
 		if !there.Archived {
-			by.Conversation, by.Member = id, there.MemberID
+			by.Conversation, by.Member, by.within = id, there.MemberID, true
 			return by, "", nil
 		}
 	}

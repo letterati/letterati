@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -321,6 +322,16 @@ func Private(id, from int64, with map[string]any) map[string]any {
 	return InGroup(map[string]any{"id": from, "type": "private"}, id, from, with)
 }
 
+// customEmoji is one as the Markdown of a rich message has it.
+var customEmoji = regexp.MustCompile(`\(tg://emoji\?id=(\d+)\)`)
+
+// Answer is a result, instead of what a method would give.
+func Answer(result any) func(http.ResponseWriter) {
+	return func(w http.ResponseWriter) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
+	}
+}
+
 // Sent is what a bot was told to send.
 func (s *Server) Sent(token string) []Call {
 	s.mu.Lock()
@@ -493,11 +504,34 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		default:
 			ok(map[string]any{"file_id": id, "file_size": len(content), "file_path": "documents/" + id})
 		}
-	case "sendMessage", "sendRichMessage", "sendPhoto", "sendAnimation", "sendDocument":
+	case "sendMessage", "sendRichMessage", "sendPhoto", "sendAnimation", "sendDocument", "sendSticker":
 		field := map[string]string{"sendPhoto": "photo", "sendAnimation": "animation", "sendDocument": "document"}[method]
 		if field != "" && (params[field] == nil || call.File == "") {
 			Refuse(http.StatusBadRequest, "Bad Request: file must be non-empty", 0)(w)
 			return
+		}
+		result := map[string]any{}
+		if method == "sendSticker" {
+			// By what the bot calls it, or as a file, which is called something then.
+			id, named := params["sticker"].(string)
+			s.mu.Lock()
+			_, there := s.files[id]
+			s.mu.Unlock()
+			if named && !there || !named && call.File == "" {
+				Refuse(http.StatusBadRequest, "Bad Request: wrong file identifier/HTTP URL specified", 0)(w)
+				return
+			}
+			if !named {
+				id = "new"
+			}
+			result["sticker"] = map[string]any{"file_id": id}
+		}
+		if method == "sendRichMessage" {
+			var emoji []any
+			for _, m := range customEmoji.FindAllStringSubmatch(call.Text(), -1) {
+				emoji = append(emoji, map[string]any{"type": "custom_emoji", "custom_emoji_id": m[1]})
+			}
+			result["rich_message"] = map[string]any{"blocks": []any{map[string]any{"text": emoji}}}
 		}
 		// Of a form it is a string.
 		chat, _ := strconv.ParseInt(fmt.Sprint(params["chat_id"]), 10, 64)
@@ -522,11 +556,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			id = g.next(token)
 		}
 		s.mu.Unlock()
-		ok(map[string]any{"message_id": id, "chat": in})
+		result["message_id"], result["chat"] = id, in
+		ok(result)
 	case "setMessageReaction":
 		all, _ := params["reaction"].([]any)
 		for _, one := range all {
-			if e, _ := one.(map[string]any); e["type"] != "emoji" || strings.ContainsAny(fmt.Sprint(e["emoji"]), "🏻🏼🏽🏾🏿") {
+			if e, _ := one.(map[string]any); e["type"] == "custom_emoji" && e["custom_emoji_id"] != "" {
+				continue
+			} else if e["type"] != "emoji" || strings.ContainsAny(fmt.Sprint(e["emoji"]), "🏻🏼🏽🏾🏿") {
 				Refuse(http.StatusBadRequest, "Bad Request: REACTION_INVALID", 0)(w)
 				return
 			}

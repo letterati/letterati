@@ -73,16 +73,46 @@ type Said struct {
 	// Voice is what became of a voice message (events.File), which is the one file
 	// that it has; empty for anything else.
 	Voice string
+	// Stickers are what some of the files are, by the ids of these, and Emoji the pictures of
+	// the custom emoji in the text.
+	Stickers map[uuid.UUID]events.Sticker
+	Emoji    []events.File
+	// Named are the stickers of which nothing more is known.
+	Named []events.NamedFile
 	// ForwardedFrom is where it was first, when the user has forwarded it.
 	ForwardedFrom *events.Origin
 }
 
 func (m *Said) clean() error {
 	m.Text, m.TZ = events.Clean(m.Text), events.Zone(m.TZ)
-	if m.Text == "" && len(m.Files) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText || m.Quote != nil && !m.Quote.Clean() {
+	if m.Via == nil {
+		m.Text = events.Untagged(m.Text) // a page has no custom emoji to give
+	}
+	if m.Text == "" && len(m.Files)+len(m.Named) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText || m.Quote != nil && !m.Quote.Clean() {
 		return ErrInvalid
 	}
 	return nil
+}
+
+// take takes the files of a message, and says of each what it is besides: a voice message,
+// or a sticker.
+func take(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, stickers map[uuid.UUID]events.Sticker, voice string) ([]events.File, error) {
+	sent, ok, err := events.Take(ctx, tx, ids)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrFiles
+	}
+	if voice != "" && len(sent) == 1 {
+		sent[0].Voice = voice
+	}
+	for i, f := range sent {
+		if s, ok := stickers[f.ID]; ok {
+			sent[i].Sticker = &s
+		}
+	}
+	return sent, nil
 }
 
 // Say records what the user says, in a main conversation or in a room, and
@@ -108,15 +138,9 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if known, err := dbq.New(tx).HasEvent(ctx, request); err != nil || known {
 		return err // and its files are part of it
 	}
-	sent, ok, err := events.Take(ctx, tx, m.Files)
+	sent, err := take(ctx, tx, m.Files, m.Stickers, m.Voice)
 	if err != nil {
 		return err
-	}
-	if !ok {
-		return ErrFiles
-	}
-	if m.Voice != "" && len(sent) == 1 {
-		sent[0].Voice = m.Voice
 	}
 	if err := p.join(ctx, tx, m.Joining, m.JoiningCoding, now); err != nil {
 		return err
@@ -159,7 +183,7 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.outside()}
+	msg := events.Message{Text: m.Text, Emoji: m.Emoji, Files: sent, Named: m.Named, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.outside()}
 	// Whom it is for is a matter only where there are several. In a group others may come,
 	// and none of them is ever to find it.
 	if len(p.others()) > 1 || len(named) > 0 || p.group {

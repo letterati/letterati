@@ -2,22 +2,30 @@ import { cn } from "cn"
 import { ChevronLeft, ChevronRight, Download, File as Icon, X } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
+import { inColour } from "@/lib/emoji"
 import { address, type Kept, sized } from "@/lib/files"
 import { locale } from "@/lib/look"
+import { plain } from "@/lib/plain"
+import { stickerWord } from "@/lib/stickers"
 import { m } from "@/paraglide/messages"
+import { Sticker } from "@/sticker"
 import { Button, buttonVariants } from "@/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/ui/dialog"
 import { Voice } from "@/voice"
 
-/** The files of a message, whoever sent it: the pictures as they are, and
- * whatever else there is as something to save. */
-export function Files({ files }: { files: Kept[] }) {
+/** The files of a message, whoever sent it: the pictures as they are, stickers as what
+ * they are, and whatever else there is as something to save. */
+export function Files({ files, among }: { files: Kept[]; among?: "records" }) {
   const [open, setOpen] = useState<number>()
-  const pictures = files.filter((f) => f.width > 0)
-  const others = files.filter((f) => f.width === 0 && !f.voice)
+  const stickers = files.filter((f) => f.sticker)
+  const pictures = files.filter((f) => f.width > 0 && !f.sticker)
+  const others = files.filter((f) => f.width === 0 && !f.voice && !f.sticker)
   if (files.length === 0) return null
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 py-1">
+      {stickers.map((file) => (
+        <Alone key={file.id} file={file} className={among ? "size-24" : "size-40"} />
+      ))}
       {pictures.length > 0 && (
         <div
           className={cn(
@@ -61,6 +69,34 @@ export function Files({ files }: { files: Kept[] }) {
       ))}
       {open !== undefined && pictures[open] && <One pictures={pictures} at={open} show={setOpen} />}
     </div>
+  )
+}
+
+/** A sticker is a message of its own, and what cannot be shown of it is told by the emoji
+ * it stands for. */
+function Alone({ file, className }: { file: Kept; className: string }) {
+  const { name, emoji } = file.sticker!
+  return (
+    <Sticker
+      of={file}
+      label={name ? m.sticker_named({ name }) : stickerWord(emoji)}
+      instead={
+        emoji ? (
+          <>
+            <span className="sr-only">{stickerWord(emoji)}</span>
+            <span aria-hidden className="block font-emoji text-6xl leading-tight">
+              {inColour(plain(emoji))}
+            </span>
+          </>
+        ) : (
+          <p className="ui text-muted-foreground">{m.sticker_unseen()}</p>
+        )
+      }
+      className={cn(
+        "block max-w-full bg-left object-left in-[.lt-message--own]:bg-right in-[.lt-message--own]:object-right",
+        className,
+      )}
+    />
   )
 }
 

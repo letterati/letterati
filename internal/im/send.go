@@ -196,7 +196,7 @@ func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, all []rooms.Sa
 		return nil
 	}
 	for i, one := range all {
-		text := to.calling(one.Text)
+		text := to.calling(events.EmojiByID(one.Text, one.Emoji))
 		if text != "" {
 			to.named = nil
 		}
@@ -225,7 +225,7 @@ func (s *Service) queue(ctx context.Context, tx pgx.Tx, to Route, event int64, t
 	}
 	var left []events.File
 	for i, f := range all {
-		if !limits.Takes(f) {
+		if f.Sticker == nil && !limits.Takes(f) {
 			left = append(left, f)
 		} else if err := add(fmt.Sprintf("event:%d:file:%d", event, i), "", &f.ID); err != nil {
 			return nil, err
@@ -472,8 +472,11 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 				return err
 			}
 		}
-		if err := q.EndOutgoing(ctx, e); err != nil || a.Outcome == Sent || o.EventID == nil || e.Reason == ReasonReplaced {
+		if err := q.EndOutgoing(ctx, e); err != nil || o.EventID == nil || e.Reason == ReasonReplaced {
 			return err
+		}
+		if a.Outcome == Sent {
+			return s.wentAstray(ctx, tx, q, r, o, a.Astray)
 		}
 		if o.Reaction != nil {
 			return s.notReacted(ctx, tx, q, r, o, e)
@@ -489,13 +492,18 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 		}
 		if o.FileID == nil {
 			// Once for each thing it said, however many parts that has.
-			about.Text = rooms.Plain(o.Text, maxStart)
+			about.Text = rooms.Plain(events.WithoutTags(o.Text, nil), maxStart)
 		} else {
 			f, err := q.GetFile(ctx, *o.FileID)
 			if err != nil {
 				return err
 			}
 			about.File, key = f.Name, o.Key
+			if is, err := stickerOf(ctx, q, o); err != nil {
+				return err
+			} else if is != nil {
+				about.File, about.Sticker = "", is.Name
+			}
 		}
 		key = "im:" + events.IMNotArrived + ":" + key
 		if o.PeerID != nil {

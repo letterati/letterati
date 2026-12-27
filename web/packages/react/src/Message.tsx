@@ -62,6 +62,8 @@ export interface MessageProps {
   /** seen by its addressee only */
   whisper?: boolean
   quote?: { name: string; text: string }
+  /** nothing but a sticker: the reader's own has no ground then */
+  bare?: boolean
   state?: "sending" | "failed"
   /** the speaker's portrait, to give to `Light` as its source while he works */
   portraitRef?: Ref<HTMLSpanElement>
@@ -82,6 +84,7 @@ export function Message({
   unnamed = false,
   whisper = false,
   quote,
+  bare = false,
   state,
   portraitRef,
   actions,
@@ -102,6 +105,7 @@ export function Message({
         follows && "lt-message--follows",
         unnamed && "lt-message--unnamed",
         whisper && "lt-message--whisper",
+        bare && "lt-message--bare",
         state && `lt-message--${state}`,
         className,
       )}

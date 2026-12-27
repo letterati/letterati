@@ -1,0 +1,7 @@
+thorvg v1.1.2 b004a778f53a5df61f06be45748761ae42c52dda
+wasi-sdk 34.0
+clang clang version 23.1.0-wasi-sdk (https://github.com/llvm/llvm-project 895aa2c896ada719451be2e3673c83da8ddf1141)
+meson 1.7.0
+ninja 1.12.1
+sha256 05f59c8010b87cdfbcca3c4348bebf484ee17021627f1e5b48e53ac5614e4682
+size 396487

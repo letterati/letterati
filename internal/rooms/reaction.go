@@ -14,6 +14,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/stickers"
 )
 
 // Whoever is in a conversation can put emoji on what was said there. That is an event each
@@ -37,7 +38,9 @@ type react struct {
 	event int64
 	by    uuid.UUID
 	emoji []string
-	via   *events.Via
+	// pictures are those of the custom emoji, and maybe of others.
+	pictures []events.File
+	via      *events.Via
 	// put is when that was by the platform's clock; zero for the web.
 	put, at time.Time
 	request string
@@ -64,7 +67,7 @@ func (p place) react(ctx context.Context, tx pgx.Tx, r react, now time.Time) (in
 	if err != nil {
 		return 0, err
 	}
-	payload := events.Reaction{Emoji: r.emoji, Of: *of, Via: r.via, At: r.put, Whisper: of.Whisper}
+	payload := events.Reaction{Emoji: r.emoji, Pictures: events.PicturesOf(r.emoji, r.pictures), Of: *of, Via: r.via, At: r.put, Whisper: of.Whisper}
 	if of.Whisper {
 		var m events.Message
 		if err := row.Decode(&m); err != nil {
@@ -112,7 +115,8 @@ func (p place) react(ctx context.Context, tx pgx.Tx, r react, now time.Time) (in
 
 // put is what somebody had on a message from some time on.
 type put struct {
-	emoji []string
+	emoji    []string
+	pictures []events.File
 	// recorded is when, by the core's clock, and at when they did it by the platform's,
 	// which is zero for the web. request is what it was recorded by.
 	recorded, at time.Time
@@ -131,7 +135,7 @@ func reactions(ctx context.Context, tx pgx.Tx, message int64, by uuid.UUID) ([]p
 		if err := events.FromRow(r, nil).Decode(&one); err != nil {
 			return nil, err
 		}
-		out[i] = put{emoji: one.Emoji, recorded: r.OccurredAt, at: one.At, request: r.RequestID}
+		out[i] = put{emoji: one.Emoji, pictures: one.Pictures, recorded: r.OccurredAt, at: one.At, request: r.RequestID}
 	}
 	return out, nil
 }
@@ -142,6 +146,45 @@ func had(all []put) []string {
 		return nil
 	}
 	return all[0].emoji
+}
+
+// pictured are the pictures of what that was in the end.
+func pictured(all []put) []events.File {
+	if len(all) == 0 {
+		return nil
+	}
+	return all[0].pictures
+}
+
+// offered is a custom emoji that the user can put on a message, with its picture: one that
+// somebody has there already, or one in the library of an agent of the conversation. It is
+// empty when there is none with this id.
+func (p place) offered(ctx context.Context, tx pgx.Tx, message int64, id string) (string, []events.File, error) {
+	found, err := events.Reactions(ctx, tx, message)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, one := range found[message] {
+		for _, e := range one.Emoji {
+			if is, _, ok := events.CustomEmoji(e); ok && is == id {
+				return e, events.PicturesOf([]string{e}, one.Pictures), nil
+			}
+		}
+	}
+	all, err := stickers.EmojiIn(ctx, tx, p.ID)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, i := range all {
+		if is := i.File.Sticker; is.EmojiID == id {
+			// What the agent calls it, and that it has it, is that agent's own.
+			of := *is
+			of.Item, of.Name = uuid.Nil, ""
+			i.File.Sticker = &of
+			return events.EmojiTag(id, of.Emoji), []events.File{i.File}, nil
+		}
+	}
+	return "", nil, nil
 }
 
 // changed is when somebody last put an emoji on the message or took it back; nil when they
@@ -157,7 +200,8 @@ func changed(all []put, emoji string) *put {
 
 // SetReaction puts an emoji of the user's on a message, or takes it back, and returns all
 // that are on it then, with the last event there is. Nothing is recorded when it is so
-// already. ErrInvalid means that it is no emoji, and ErrNobody that there is no such
+// already. A custom emoji is given by its id, as in a text. ErrInvalid means that it is no
+// emoji, or a custom one that nobody has on the message and no agent there in its library, and ErrNobody that there is no such
 // message or that this is no place for it: people from outside would not see it, and an
 // agent that the user has parted from hears nothing more.
 func (s *Store) SetReaction(ctx context.Context, conversation uuid.UUID, message int64, emoji string, on bool, tz string) (all []events.Standing, last int64, err error) {
@@ -181,6 +225,19 @@ func (s *Store) SetReaction(ctx context.Context, conversation uuid.UUID, message
 			return err
 		}
 		is, there := had(before), events.HasEmoji(had(before), emoji)
+		pictures := pictured(before)
+		if id, _, ok := events.CustomEmoji(emoji); ok && !there {
+			known = !on // that it is gone already is as wanted
+			if on {
+				one, of, err := p.offered(ctx, tx, message, id)
+				if err != nil {
+					return err
+				}
+				if known = one != ""; known {
+					emoji, pictures = one, append(slices.Clone(pictures), of...)
+				}
+			}
+		}
 		switch {
 		case !there && !known, on && !there && len(is) >= maxReactions:
 			return ErrInvalid
@@ -188,7 +245,7 @@ func (s *Store) SetReaction(ctx context.Context, conversation uuid.UUID, message
 			if is = events.WithoutEmoji(is, emoji); on {
 				is = append(is, emoji)
 			}
-			if _, err := p.react(ctx, tx, react{event: message, by: p.user(), emoji: is, at: now, request: "react:" + uuid.NewString(), tz: events.Zone(tz)}, now); err != nil {
+			if _, err := p.react(ctx, tx, react{event: message, by: p.user(), emoji: is, pictures: pictures, at: now, request: "react:" + uuid.NewString(), tz: events.Zone(tz)}, now); err != nil {
 				return err
 			}
 		}
@@ -214,6 +271,8 @@ type Reacted struct {
 	// All, Changed and Removed are as in internal/im.
 	All              []string
 	Changed, Removed bool
+	// Pictures are those of the custom emoji among All, as far as there are any.
+	Pictures []events.File
 	// Request makes it count once for the account, and begins with Account as all that
 	// the account is given does.
 	Request, Account string
@@ -295,7 +354,7 @@ func ReactedThere(ctx context.Context, tx pgx.Tx, m Reacted, now time.Time) erro
 			return err
 		}
 	}
-	r := react{event: m.Message, by: by, emoji: is, via: &m.Via, put: m.At, at: now, request: m.Request}
+	r := react{event: m.Message, by: by, emoji: is, pictures: slices.Concat(m.Pictures, pictured(before)), via: &m.Via, put: m.At, at: now, request: m.Request}
 	if now.Sub(m.At) > late {
 		r.at = m.At
 	}
@@ -314,6 +373,12 @@ func (m Reacted) from(before []put) []string {
 		// Some platforms have signs of their own, by a name in brackets.
 		if one, ok := events.OneEmoji(e); ok {
 			e = one
+		} else if id, emoji, ok := events.CustomEmoji(e); ok {
+			// Not every platform says what it stands for, but its picture does.
+			if of := events.PicturesOf([]string{e}, m.Pictures); emoji == "" && len(of) > 0 {
+				emoji = of[0].Sticker.Emoji
+			}
+			e = events.EmojiTag(id, emoji)
 		} else if e = strings.TrimSpace(e); !named.MatchString(e) {
 			e = Plain(e, maxReaction)
 		}
@@ -350,9 +415,9 @@ func (m Reacted) from(before []put) []string {
 }
 
 // React has the agent put an emoji on a message in the conversation it is in (Replied), in
-// the place of what it had there, or with none take that back. The result has the event,
-// unless it was so already.
-func (c Call) React(ctx context.Context, tx pgx.Tx, message *events.Reply, emoji string) (Result, error) {
+// the place of what it had there, or with none take that back. A custom one is given by its
+// id, with its picture. The result has the event, unless it was so already.
+func (c Call) React(ctx context.Context, tx pgx.Tx, message *events.Reply, emoji string, pictures ...events.File) (Result, error) {
 	p, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return Result{}, err
@@ -375,7 +440,7 @@ func (c Call) React(ctx context.Context, tx pgx.Tx, message *events.Reply, emoji
 	if events.SameEmoji(is, had(before)) {
 		return res, nil
 	}
-	r := react{event: message.Event, by: c.Member, emoji: is, via: c.Via, at: c.Now, request: "react:" + c.ID}
+	r := react{event: message.Event, by: c.Member, emoji: is, pictures: pictures, via: c.Via, at: c.Now, request: "react:" + c.ID}
 	if r.tz, err = dbq.New(tx).UserZone(ctx); err != nil {
 		return Result{}, err
 	}

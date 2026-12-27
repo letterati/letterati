@@ -176,7 +176,7 @@ func (s *service) Ask(ctx context.Context, req *connect.Request[mcpv1.AskRequest
 	if err != nil {
 		return nil, err
 	}
-	res := &mcpv1.AskResponse{Outcome: mcpv1.AskResponse_OUTCOME_DONE, Text: a.GetText()}
+	res := &mcpv1.AskResponse{Outcome: mcpv1.AskResponse_OUTCOME_DONE, Text: a.GetText(), Paths: a.GetPaths()}
 	switch {
 	case a.GetUnknown():
 		res.Outcome = mcpv1.AskResponse_OUTCOME_UNSPECIFIED

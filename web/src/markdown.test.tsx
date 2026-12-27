@@ -1,6 +1,8 @@
 import { renderToStaticMarkup as html } from "react-dom/server"
 import { expect, test } from "vitest"
 
+import { Sticker_Format as Format } from "@rpc/letterati/v1/conversations_pb"
+
 import { Article } from "./markdown"
 
 const of = (text: string) => html(<Article>{text}</Article>)
@@ -84,4 +86,48 @@ test("asterisks that are none of these stay as they are", () => {
   )
   expect(of("[a](https://example.org/。**b)")).not.toContain("\u2060")
   expect(of("**中文。**后面 `。**后`")).not.toContain("\u2060")
+})
+
+test("a custom emoji is a picture wherever words are, and as written where they are none", () => {
+  const cat = { format: Format.STATIC, emoji: "😽", emojiId: "7", name: "*cat* | `_`" }
+  const emoji = [{ id: "f", small: false, sticker: cat }]
+  const by = (text: string) => html(<Article emoji={emoji}>{text}</Article>)
+  const seen = /<img src="\/files\/f" alt="😽"[^>]*>/
+  const tags = ['<emoji id="7">😽</emoji>', `<emoji>${cat.name}</emoji>`]
+  for (const tag of tags) {
+    for (const text of [
+      tag,
+      `a ${tag} b`,
+      `**好。${tag}**后面`,
+      `- one\n- ${tag}`,
+      `[a ${tag}](https://example.org)`,
+      `# ${tag}`,
+      `| a |\n|---|\n| ${tag} |`,
+    ]) {
+      expect(by(text), text).toMatch(seen)
+      expect(by(text), text).not.toMatch(/&lt;|[\u{f0000}-\u{ffffd}]/u)
+    }
+    expect(by(`**好。${tag}**后面`)).toMatch(/<strong>好。<img[^>]*><\/strong>后面/)
+    const written = tag.replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+    expect(by(`${tag}\n\n\`\`\`\n${tag}\n\`\`\``)).toContain(`>${written}</code>`)
+  }
+  expect(by(`\`${tags[0]}\``)).toContain(">&lt;emoji id=&quot;7&quot;&gt;😽&lt;/emoji&gt;</code>")
+  // Without its picture it is what it stands for.
+  const without = by('a <emoji id="8">🎈</emoji> <emoji>dog</emoji>')
+  expect(without).toMatch(/<p>a <span[^>]*>🎈<\/span> dog<\/p>/)
+  expect(of(tags[0]!)).toContain("&lt;emoji")
+})
+
+test("a custom emoji brings no HTML with it", () => {
+  const sticker = { format: Format.STATIC, emoji: '"><b>x', emojiId: "7", name: "" }
+  const emoji = [{ id: "f", small: false, sticker }]
+  const all = html(
+    <Article emoji={emoji}>
+      {
+        '<emoji id="7">" onerror="x()</emoji> <emoji id="8"><img src=x></emoji> <emoji>&lt;b&gt;</emoji> <emoji onclick="x()">y</emoji>'
+      }
+    </Article>,
+  )
+  expect(all).not.toMatch(/<(?:emoji|b)\b| onerror="| onclick="/)
+  expect(all.match(/<img/g)).toHaveLength(1)
 })

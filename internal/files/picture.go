@@ -14,6 +14,7 @@ import (
 	_ "image/png"
 	"io"
 	"math"
+	"net/http"
 
 	"github.com/google/uuid"
 	scale "golang.org/x/image/draw"
@@ -129,6 +130,22 @@ func (s *Store) picture(ctx context.Context, id uuid.UUID, f dbq.FinishFileParam
 			return p, nil
 		}
 	}
+}
+
+// frame is the copy that a still picture of something that moves makes: the picture as it
+// is, or nothing where it is of another kind or too big, or does not come. The file is
+// worth having without it.
+func frame(still io.Reader) picture {
+	raw, err := io.ReadAll(io.LimitReader(still, maxCopy+1))
+	kind := http.DetectContentType(raw)
+	if err != nil || len(raw) > maxCopy || !Picture(kind) || kind == "image/gif" {
+		return picture{}
+	}
+	c, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || c.Width <= 0 || c.Height <= 0 || max(c.Width, c.Height) > CopySide {
+		return picture{}
+	}
+	return picture{width: int32(c.Width), height: int32(c.Height), copy: raw, copyType: kind} //nolint:gosec // checked above
 }
 
 // Square is how many pixels each side of an avatar has: as many as Telegram keeps, and

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/wire"
 )
@@ -430,6 +431,11 @@ func (r *receiver) hear(ctx context.Context, p *place, all []message) error {
 func (r *receiver) incoming(m message) (im.Incoming, bool) {
 	var files []im.Attachment
 	in, ok := m.read(func(kind, key, name string) {
+		if kind == "sticker" {
+			// Lark gives out neither the picture of one nor the emoji that it stands for.
+			files = append(files, im.Attachment{Sticker: &events.Sticker{}, Open: func(context.Context) (io.ReadCloser, int64, error) { return nil, 0, im.ErrNoFile }})
+			return
+		}
 		files = append(files, im.Attachment{Name: name, Voice: m.Type == "audio", Open: func(ctx context.Context) (io.ReadCloser, int64, error) {
 			return r.l.open(ctx, r.app, m.ID, kind, key)
 		}})

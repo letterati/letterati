@@ -759,6 +759,13 @@
   border: 1px dashed var(--lt-border);
   padding: 6px 13px 7px;
 }
+/* what shows itself, such as a sticker, needs no ground and no edge */
+.lt-message--own.lt-message--bare .lt-message-body {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+}
 .lt-message--sending .lt-message-body {
   color: var(--lt-ink-soft);
 }

@@ -86,6 +86,7 @@ var subcommands = []subcommand{
 	{"event", (*cli).event},
 	{"forward", (*cli).forward},
 	{"self", (*cli).self},
+	{"sticker", (*cli).sticker},
 }
 
 type subcommand struct {
@@ -189,11 +190,16 @@ func (c *cli) flags(fs *flag.FlagSet, args []string) ([]string, bool) {
 }
 
 // words reads flags that may stand anywhere and returns what is between them: whoever
-// has a path at hand adds a flag after it. When it cannot, it has said why.
+// has a path at hand adds a flag after it. After -- there are only words. When it
+// cannot, it has said why.
 func (c *cli) words(fs *flag.FlagSet, args []string) (words []string, ok bool) {
 	for len(args) > 0 {
-		if args, ok = c.flags(fs, args); !ok {
+		all := args
+		if args, ok = c.flags(fs, all); !ok {
 			return nil, false
+		}
+		if read := len(all) - len(args); read > 0 && all[read-1] == "--" {
+			return append(words, args...), true
 		}
 		if len(args) > 0 {
 			words, args = append(words, args[0]), args[1:]
@@ -214,12 +220,18 @@ type about struct {
 	// MaxEvent is how much text an event has at most, in KiB, and MaxWaiting how many
 	// may wait.
 	MaxEvent, MaxWaiting int
+	// File is one that `letterati sticker` made, or could not make something of.
+	File help.File
 }
 
 func (c *cli) say(name string) string { return c.sayOf(name, "") }
 
-func (c *cli) sayOf(name, detail string) string {
-	return help.Say(c.Language, name, about{Path: c.l.command(), Agent: c.Agent, Name: c.name, Detail: detail, MaxEvent: MaxEvent >> 10, MaxWaiting: MaxWaiting})
+func (c *cli) sayOf(name, detail string) string { return c.sayOfFile(name, detail, help.File{}) }
+
+func (c *cli) sayOfFile(name, detail string, f help.File) string {
+	return help.Say(c.Language, name, about{
+		Path: c.l.command(), Agent: c.Agent, Name: c.name, Detail: detail, MaxEvent: MaxEvent >> 10, MaxWaiting: MaxWaiting, File: f,
+	})
 }
 
 func (c *cli) print(to io.Writer, text string) { fmt.Fprintln(to, strings.TrimRight(text, "\n")) }
@@ -230,21 +242,33 @@ func (c *cli) refuse(name, detail string) int {
 	return exitNotDone
 }
 
-// AskWait is how long the core has to answer, all in all.
-const AskWait = 30 * time.Second
+// AskWait is how long the core has to answer a subcommand, all in all. For a sheet of
+// stickers it may have to bring a whole library over, on whatever line there is.
+func AskWait(subcommand string) time.Duration {
+	if subcommand == "sticker" {
+		return 5 * time.Minute
+	}
+	return 30 * time.Second
+}
 
 // ask has the core do what this subcommand is for, as arguments say, which become
 // JSON. It prints what the core answers and returns how the command ends. Nothing is
 // kept for a core that is away, and nothing is done twice.
 func (c *cli) ask(arguments any) int {
+	_, code := c.askFor(arguments)
+	return code
+}
+
+// askFor does the same, and returns the files that the core wrote, if it is done.
+func (c *cli) askFor(arguments any) (paths []string, code int) {
 	raw, err := json.Marshal(arguments)
 	if err != nil {
-		return c.refuse("not_asked", err.Error())
+		return nil, c.refuse("not_asked", err.Error())
 	}
 	if len(raw) > MaxArguments {
-		return c.refuse("too_much", "")
+		return nil, c.refuse("too_much", "")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), AskWait)
+	ctx, cancel := context.WithTimeout(context.Background(), AskWait(c.name))
 	defer cancel()
 	client := callService(c.l.socket())
 	unheard := time.Now().Add(askUnheard)
@@ -260,13 +284,13 @@ func (c *cli) ask(arguments any) int {
 				if text != "" {
 					c.print(c.out, text)
 				}
-				return exitDone
+				return res.Msg.GetPaths(), exitDone
 			case mcpv1.AskResponse_OUTCOME_NOT_DONE:
 				c.print(c.err, Command+": "+text)
-				return exitNotDone
+				return nil, exitNotDone
 			}
 			c.refuse("unknown", "")
-			return exitUnknown
+			return nil, exitUnknown
 		}
 		if errors.Is(err, errAway) {
 			// The daemon is being replaced, or the core starts it again.
@@ -274,18 +298,18 @@ func (c *cli) ask(arguments any) int {
 				time.Sleep(tryAgain)
 				continue
 			}
-			return c.refuse("away", "")
+			return nil, c.refuse("away", "")
 		}
 		if connect.IsWireError(err) {
 			switch connect.CodeOf(err) {
 			case connect.CodeUnavailable:
-				return c.refuse("away", "")
+				return nil, c.refuse("away", "")
 			case connect.CodeResourceExhausted, connect.CodeInvalidArgument, connect.CodeUnimplemented:
-				return c.refuse("not_asked", err.Error())
+				return nil, c.refuse("not_asked", err.Error())
 			}
 		}
 		c.refuse("unknown", "")
-		return exitUnknown
+		return nil, exitUnknown
 	}
 }
 

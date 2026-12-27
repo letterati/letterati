@@ -25,9 +25,9 @@ import (
 	"github.com/letterati/letterati/internal/skills"
 )
 
-// Kinds of entries. Heard and said point at an event and have no body.
+// Kinds of entries. Heard and said point at an event, and only the first has a body.
 const (
-	KindHeard  = "heard"  // an event reached the agent
+	KindHeard  = "heard"  // an event reached the agent; Heard
 	KindSaid   = "said"   // the agent caused one; the call it did so with shows it
 	KindStep   = "step"   // Step
 	KindResult = "result" // Result
@@ -35,6 +35,13 @@ const (
 	// KindSummary is a Summary.
 	KindSummary = "summary"
 )
+
+// Heard is what the agent was told of an event besides what is in that.
+type Heard struct {
+	// Own are the names by which its library had the stickers and custom emoji in it when it
+	// was told, by events.File.Key: what they are called later must not change a context.
+	Own map[string]string `json:"own,omitempty"`
+}
 
 // Step is what one model call wrote. Its text is thought: nobody is told.
 type Step struct {

@@ -28,6 +28,8 @@ export interface Filter {
   kind?: TimelineKind
   /** Nothing the agent came to know after this, in milliseconds. */
   until?: number
+  /** The entry it is read from, and on from there. */
+  step?: number
 }
 
 /** What was read of a timeline so far: one piece of it, without gaps. */
@@ -126,7 +128,7 @@ const pause = 1000
 
 /** Reads a timeline, and follows it as long as anybody looks: what is new comes
  * by itself, unless one looks at an earlier time. */
-export function follow(agentId: string, { conversationId, kind, until }: Filter) {
+export function follow(agentId: string, { conversationId, kind, until, step }: Filter) {
   type From = MessageInitShape<typeof ListTimelineRequestSchema>["from"]
   const ask = (from: From, wakes: bigint[] = []) =>
     api.listTimeline({ agentId, conversationId, kind, from, wakes })
@@ -142,6 +144,7 @@ export function follow(agentId: string, { conversationId, kind, until }: Filter)
     const { read } = reading.get()
     if (!read) {
       const at: Timestamp | undefined = until === undefined ? undefined : timestampFromMs(until)
+      if (step) return got(await ask({ case: "after", value: BigInt(step) - 1n }), "older")
       return got(await ask(at ? { case: "at", value: at } : { case: undefined }), "older")
     }
     if (read.newer) return undefined

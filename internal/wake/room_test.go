@@ -271,13 +271,13 @@ func TestARoundInARoom(t *testing.T) {
 	if got := len(h.asked("Bea")); got != n+2 {
 		t.Errorf("Bea was asked %d times more", got-n)
 	}
-	if tools := toolNames(bea); tools != "say react read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
+	if tools := toolNames(bea); tools != "say react read_memory search_past view_picture sticker reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
 		t.Errorf("the tools of a room: %s", tools)
 	}
 	h.tells(h.home("Ada").Conversation, "Hello at home.")
 	h.passed()
 	home := h.asked("Ada")
-	if tools := toolNames(home[len(home)-1]); tools != "say react choose_color change_self edit_memory read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
+	if tools := toolNames(home[len(home)-1]); tools != "say react choose_color change_self edit_memory read_memory search_past view_picture sticker reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
 		t.Errorf("the tools at home: %s", tools)
 	}
 
@@ -603,7 +603,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
-	if got := toolNames(ada[1]); got != "say react read_memory search_past view_picture reminder wake_rules await open_room list_rooms room_history pass_on change_room invite" {
+	if got := toolNames(ada[1]); got != "say react read_memory search_past view_picture sticker reminder wake_rules await open_room list_rooms room_history pass_on change_room invite" {
 		t.Errorf("Ada can %s", got)
 	}
 	// Ada hears that Bea is gone when she wakes, and Bea does not.

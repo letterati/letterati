@@ -191,6 +191,13 @@ type Conversation struct {
 	OpenedFrom  *uuid.UUID
 }
 
+type CustomEmoji struct {
+	Platform string
+	EmojiID  string
+	FileID   uuid.UUID
+	IsOf     []byte
+}
+
 type Delivery struct {
 	EventID      int64
 	MemberID     uuid.UUID
@@ -321,6 +328,12 @@ type ImPairingLink struct {
 	AccountID  uuid.UUID
 	ExpiresAt  time.Time
 	UsedAt     *time.Time
+}
+
+type ImStickerFile struct {
+	AccountID  uuid.UUID
+	Sha256     []byte
+	PlatformID string
 }
 
 type Installation struct {
@@ -568,6 +581,37 @@ type SpaceLog struct {
 	OutputCut bool
 	StartedAt time.Time
 	EndedAt   *time.Time
+}
+
+type Sticker struct {
+	ID        uuid.UUID
+	AgentID   uuid.UUID
+	Kind      string
+	Name      string
+	Note      string
+	Favorite  bool
+	FileID    uuid.UUID
+	Sha256    []byte
+	Format    string
+	Emoji     string
+	Platform  string
+	UniqueID  string
+	EmojiID   string
+	SetName   string
+	CreatedAt time.Time
+	DeletedAt *time.Time
+}
+
+type StickerChange struct {
+	ID        int64
+	StickerID uuid.UUID
+	Change    string
+	Name      string
+	Note      string
+	Favorite  bool
+	AgentID   uuid.UUID
+	Step      *int64
+	CreatedAt time.Time
 }
 
 type Terminal struct {

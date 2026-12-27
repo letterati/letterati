@@ -31,6 +31,8 @@ service ConversationService {
 message SetReactionRequest {
   string conversation_id = 1;
   int64 event_id = 2;
+  // One of Unicode's, or a custom one that is on the message or in the library of an agent
+  // that is there, as <emoji id="…"></emoji>.
   string emoji = 3;
   bool on = 4;
   // The IANA name of the zone it is done in.
@@ -49,8 +51,10 @@ message SetReactionResponse {
 message Reaction {
   // The agent or the external person it is by; empty when it is by the user.
   string agent_id = 1;
-  // In the order in which they were put there.
+  // In the order in which they were put there. A custom one is written as in a message.
   repeated string emoji = 2;
+  // The pictures of the custom ones.
+  repeated File files = 3;
 }
 
 // Reacted is what is on a message from then on, of all who are there.
@@ -142,6 +146,28 @@ message File {
   // else that was in the way. Empty for every other file. /files/ and its id, with
   // ?play behind it, plays it.
   string voice = 8;
+  // What it is as a sticker or a custom emoji; not there for any other file. It is shown as
+  // one then, and small is a still picture of one that moves.
+  Sticker sticker = 9;
+}
+
+message Sticker {
+  enum Format {
+    FORMAT_UNSPECIFIED = 0;
+    // A picture.
+    FORMAT_STATIC = 1;
+    // A gzipped Lottie document.
+    FORMAT_ANIMATED = 2;
+    // A WebM without sound.
+    FORMAT_VIDEO = 3;
+  }
+  Format format = 1;
+  // The emoji that it stands for.
+  string emoji = 2;
+  // A custom emoji's id; empty for a sticker.
+  string emoji_id = 3;
+  // What an agent called it when it sent it.
+  string name = 4;
 }
 
 // Heard is the answer of /files/hear, where a page sends a recording of the user's
@@ -184,6 +210,10 @@ message Message {
   // The topic of the group that it was said in, by its name; empty when that is not
   // known, and where the group has none.
   string topic = 14;
+  // The pictures of the custom emoji in the text, which has each as
+  // <emoji id="…">😽</emoji>, by Sticker.emoji_id, or as <emoji>name</emoji>, by
+  // Sticker.name. Where there is none, what stands in between is shown.
+  repeated File emoji = 15;
 }
 
 // Invited is a group on a messaging platform, as it was then.
@@ -216,6 +246,9 @@ message Reply {
   // What the files are called that it came with.
   repeated string files = 5;
   Origin forwarded_from = 6;
+  // What is known of the sticker that it was; not there for any other message. Its format
+  // is not set when nobody could see it.
+  Sticker sticker = 8;
 }
 
 // Origin is where a forwarded message was first, as far as the platform tells. When
@@ -239,6 +272,9 @@ message Origin {
 message NamedFile {
   string name = 1;
   bool voice = 2;
+  bool sticker = 3;
+  // The emoji that a sticker stands for; empty when the platform does not tell.
+  string emoji = 4;
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.

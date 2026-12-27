@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/speech"
@@ -118,8 +119,9 @@ var audible = map[string]string{
 // give sends a file, or a part of it. Whatever somebody sent, none of it runs
 // as a page of Letterati's: only pictures are shown, of the kinds that cannot
 // do anything, and everything else is there to be saved, without a word of what
-// it is. A page that plays a voice message asks with ?play, and is told what kind of
-// sound it is; opened by itself, that too is only saved.
+// it is. A page that plays a voice message, or a sticker that is a video, asks with
+// ?play, and is told what kind of sound or film it is; opened by itself, that too is
+// only saved.
 func (s *fileServer) give(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -142,6 +144,17 @@ func (s *fileServer) give(w http.ResponseWriter, r *http.Request) {
 		kind, tag, open = row.CopyType, tag+"-small", s.Files.OpenCopy
 	} else if q.Has("play") && audible[row.Type] != "" {
 		kind = audible[row.Type]
+		if row.Type == "video/webm" {
+			// A sticker that moves is one without sound.
+			is, err := dbq.New(s.Pool).IsSticker(r.Context(), id)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if is {
+				kind = row.Type
+			}
+		}
 	}
 	h := w.Header()
 	h.Set("Content-Type", kind)
@@ -174,8 +187,8 @@ func (s *fileServer) give(w http.ResponseWriter, r *http.Request) {
 func small(kind, copied string) bool { return copied != "" && kind != "image/gif" }
 
 func file(f events.File) *letterativ1.File {
-	out := &letterativ1.File{Id: f.ID.String(), Name: f.Name, Type: f.Type, Size: f.Size, Small: small(f.Type, f.Copy), Voice: f.Voice}
-	if files.Picture(f.Type) {
+	out := &letterativ1.File{Id: f.ID.String(), Name: f.Name, Type: f.Type, Size: f.Size, Small: small(f.Type, f.Copy), Voice: f.Voice, Sticker: sticker(f.Sticker)}
+	if files.Picture(f.Type) || f.Sticker != nil {
 		out.Width, out.Height = f.Width, f.Height
 	}
 	return out

@@ -110,6 +110,11 @@ type Message struct {
 	// Files are in the order they were given. What is in them is with
 	// internal/files.
 	Files []File `json:"files,omitempty"`
+	// Emoji are the pictures of the custom emoji in the text, each once, as far as there are
+	// any. The text has each as <emoji id="…">😽</emoji>, by Sticker.EmojiID and with the
+	// emoji that it stands for, or, when an agent wrote it, as <emoji>name</emoji>, by
+	// Sticker.Name.
+	Emoji []File `json:"emoji,omitempty"`
 	// To are the members it is for, where it names any. Whom it wakes goes by
 	// that, and never by what the text says.
 	To []uuid.UUID `json:"to,omitempty"`
@@ -171,6 +176,10 @@ type Reply struct {
 	Text  string   `json:"text,omitempty"`
 	Part  bool     `json:"part,omitempty"`
 	Files []string `json:"files,omitempty"`
+	// Sticker is what is known of the sticker that it was: its Format, which is empty when
+	// nobody could see it, its Emoji, and the Name that an agent has it by. Nil for any
+	// other message.
+	Sticker *Sticker `json:"sticker,omitempty"`
 	// Whisper and ForwardedFrom are as the message has them.
 	Whisper       bool    `json:"whisper,omitempty"`
 	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
@@ -179,8 +188,11 @@ type Reply struct {
 // Reaction is what whoever it is by has on a message from then on: all of it, and not only
 // what changed. What a platform did not take does not count.
 type Reaction struct {
-	// Emoji are in the order in which they were put there; none when all were taken back.
-	Emoji []string `json:"emoji,omitempty"`
+	// Emoji are in the order in which they were put there; none when all were taken back. A
+	// custom one is written by its id, whoever put it there, and Pictures has the picture of
+	// each of those, as far as there is one.
+	Emoji    []string `json:"emoji,omitempty"`
+	Pictures []File   `json:"pictures,omitempty"`
 	// Of is the message. Its Event is always there.
 	Of Reply `json:"of"`
 	// Via is where it was put on it; nil for the web.
@@ -208,7 +220,7 @@ func (r *Reply) Clean() {
 	if r.Part = r.Part && strings.TrimSpace(r.Text) != ""; r.Part {
 		most = maxPart
 	}
-	r.Text = strings.Join(strings.Fields(oneLine(r.Text)), " ")
+	r.Text = strings.Join(strings.Fields(oneLine(WithoutTags(r.Text, nil))), " ")
 	if all := []rune(r.Text); len(all) > most {
 		r.Text = string(all[:most]) + "…"
 	}
@@ -227,12 +239,18 @@ func ReplyTo(e Event, by uuid.UUID) (*Reply, error) {
 	} else if err := e.Decode(&m); err != nil {
 		return nil, err
 	}
-	r := &Reply{Event: e.ID, By: by, Text: m.Text, Whisper: m.Whisper, ForwardedFrom: m.ForwardedFrom}
+	r := &Reply{Event: e.ID, By: by, Text: WithoutTags(m.Text, m.Emoji), Whisper: m.Whisper, ForwardedFrom: m.ForwardedFrom}
 	for _, f := range m.Files {
+		if f.Sticker != nil {
+			r.Sticker = &Sticker{Format: f.Sticker.Format, Emoji: f.Sticker.Emoji, Name: f.Sticker.Name}
+			continue
+		}
 		r.Files = append(r.Files, f.Name)
 	}
 	for _, f := range m.Named {
-		if f.Name != "" {
+		if f.Sticker {
+			r.Sticker = &Sticker{Emoji: f.Emoji}
+		} else if f.Name != "" {
 			r.Files = append(r.Files, f.Name)
 		}
 	}
@@ -268,8 +286,11 @@ const (
 // NamedFile is a file of which nothing is known but its name, which is empty when it
 // has none.
 type NamedFile struct {
-	Name  string `json:"name"`
-	Voice bool   `json:"voice,omitempty"`
+	Name    string `json:"name"`
+	Voice   bool   `json:"voice,omitempty"`
+	Sticker bool   `json:"sticker,omitempty"`
+	// Emoji is the one that a sticker stands for, where the platform tells.
+	Emoji string `json:"emoji,omitempty"`
 }
 
 // Quote is a line of a file where a coding agent works, as the user saw it. Path is
@@ -347,7 +368,36 @@ type File struct {
 	// VoiceSilent, VoiceLong, VoiceLate, VoiceFailed or an llm.ErrorKind. Empty for
 	// any other file.
 	Voice string `json:"voice,omitempty"`
+	// Sticker says what it is as a sticker or a custom emoji; nil for any other file. The
+	// copy of one that moves is a still picture of it.
+	Sticker *Sticker `json:"sticker,omitempty"`
 }
+
+// Sticker is what is known of a sticker, or of a custom emoji, besides its file.
+type Sticker struct {
+	// Format is one of the constants below, and Emoji the emoji that it stands for.
+	Format string `json:"format"`
+	Emoji  string `json:"emoji,omitempty"`
+	// Platform is the one that it is from, by its name in the database, and empty for one
+	// out of a Space. UniqueID is the id that its file has there for every account, EmojiID
+	// that of a custom emoji, which is empty for a sticker, and Set the set it belongs to.
+	Platform string `json:"platform,omitempty"`
+	UniqueID string `json:"unique_id,omitempty"`
+	EmojiID  string `json:"emoji_id,omitempty"`
+	Set      string `json:"set,omitempty"`
+	// Item is the one of the agent's library that an agent sent, and Name what it was
+	// called there then.
+	Item uuid.UUID `json:"item,omitzero"`
+	Name string    `json:"name,omitempty"`
+}
+
+const (
+	// StickerStatic is a picture, StickerAnimated a gzipped Lottie document, as Telegram
+	// has them, and StickerVideo a WebM without sound.
+	StickerStatic   = "static"
+	StickerAnimated = "animated"
+	StickerVideo    = "video"
+)
 
 // FileName makes what a file is called fit to be shown and to be one name in a
 // directory: without a path, control characters and marks that turn the writing
@@ -652,6 +702,10 @@ type IM struct {
 	File   string `json:"file,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Sticker is what the agent called the sticker that this is about, in the place of File,
+	// and Astray are the names of the custom emoji that arrived as plain ones.
+	Sticker string   `json:"sticker,omitempty"`
+	Astray  []string `json:"astray,omitempty"`
 	// Rest says that it was a reply, and that what the agent said at once with it was
 	// not sent either.
 	Rest bool `json:"rest,omitempty"`
@@ -667,6 +721,9 @@ const (
 	IMUnpaired     = "unpaired"
 	IMDisconnected = "disconnected"
 	IMNotArrived   = "not_arrived"
+	// IMAstray means that something arrived, but not as it was meant: a sticker as a file, or
+	// custom emoji as the emoji that they stand for.
+	IMAstray = "astray"
 	// IMNotReacted means that a reaction did not arrive. What the message had from the
 	// agent before is still there. The queries ask for it by its name.
 	IMNotReacted = "not_reacted"
@@ -998,11 +1055,15 @@ func Record(ctx context.Context, tx pgx.Tx, n New) (int64, bool, error) {
 	if err != nil {
 		return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
 	}
-	if m, ok := n.Payload.(Message); ok && len(m.Files) > 0 {
-		ids := make([]uuid.UUID, len(m.Files))
-		for i, f := range m.Files {
-			ids[i] = f.ID
+	var ids []uuid.UUID
+	if m, ok := n.Payload.(Message); ok {
+		for _, f := range m.Files {
+			if f.Sticker == nil || f.Sticker.Item == uuid.Nil { // that is the library's, and kept
+				ids = append(ids, f.ID)
+			}
 		}
+	}
+	if len(ids) > 0 {
 		kept, err := dbq.New(tx).KeepFiles(ctx, dbq.KeepFilesParams{EventID: &id, Ids: ids})
 		if err == nil && int(kept) != len(ids) {
 			err = fmt.Errorf("only %d of its %d files were there", kept, len(ids)) // whoever calls has taken them

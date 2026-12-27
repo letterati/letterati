@@ -34,6 +34,8 @@ type Platform struct {
 	Pictures bool
 	// Hears says that bots are given all that is said in groups.
 	Hears bool
+	// Emoji are the custom emoji that there are, by their ids.
+	Emoji map[string]im.Attachment
 
 	mu      sync.Mutex
 	bots    map[string]*bot
@@ -43,6 +45,7 @@ type Platform struct {
 	refuses string
 	dislike string
 	tried   int
+	asked   int
 	ring    chan struct{}
 }
 
@@ -362,13 +365,15 @@ func (p *Platform) Used(account string) []string {
 }
 
 // Two are platforms that differ in all they may: one that is asked and cannot
-// tell a message that is sent again, and one that pushes and can. Neither takes a
-// file of more than a hundred bytes, nor any emoji on a message but a few.
+// tell a message that is sent again, but takes stickers and custom emoji, and one that
+// pushes and can, but takes neither. No file of more than a hundred bytes gets to them, nor
+// any emoji on a message but a few.
 func Two() (carrier, pigeon *Platform) {
 	small := func(f events.File) bool { return f.Size <= 100 }
 	reacts := func(e string) bool { return events.HasEmoji([]string{"👍", "❤", "🎉"}, e) }
-	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }, Takes: small, Reacts: reacts}},
-		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Takes: small, Reacts: reacts, Repeat: time.Hour}}
+	all, none := func(string) bool { return true }, func(string) bool { return false }
+	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }, Takes: small, Reacts: reacts, Stickers: all, Emoji: true}},
+		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Takes: small, Reacts: reacts, Stickers: none, Repeat: time.Hour}}
 }
 
 // Leave has a bot leave a group, unless it was told to answer otherwise.
@@ -397,6 +402,35 @@ func (p *Platform) Left(account string) []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([]string(nil), p.of(account).left...)
+}
+
+// CustomEmoji are those of Emoji.
+func (p *Platform) CustomEmoji(_ context.Context, _ im.Connection, ids []string) ([]im.Attachment, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.asked += len(ids)
+	var out []im.Attachment
+	for _, id := range ids {
+		if a, ok := p.Emoji[id]; ok {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// Asked is for how many custom emoji it was asked.
+func (p *Platform) Asked() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.asked
+}
+
+// Sticker is one that somebody sends, or a custom emoji, with what is in it. The platform
+// calls it "sent" and its unique id.
+func Sticker(content string, is events.Sticker) im.Attachment {
+	out := File("sticker.webp", content)
+	out.Sticker, out.Sent = &is, "sent "+is.UniqueID
+	return out
 }
 
 // HearsGroups is what Hears says.

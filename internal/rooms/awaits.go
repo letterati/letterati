@@ -205,7 +205,7 @@ func Awaited(ctx context.Context, tx pgx.Tx, d AwaitDue, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		e := events.Await{Last: m.Text, Event: last.Event.ID}
+		e := events.Await{Last: events.WithoutTags(m.Text, m.Emoji), Event: last.Event.ID}
 		if !last.ByUser {
 			e.By = called[*last.Author]
 		}

@@ -142,7 +142,7 @@ func (s *Service) work(ctx context.Context, adapter Adapter, r dbq.ImAccount) {
 func (s *Service) receive(ctx context.Context, log *slog.Logger, adapter Adapter, r dbq.ImAccount, c Connection) {
 	wait, since := firstTry, time.Time{}
 	take := func(ctx context.Context, came []Incoming, cursor string) error {
-		err := s.take(ctx, log, r, came, cursor)
+		err := s.take(ctx, log, source{adapter, c, r}, came, cursor)
 		if err == nil {
 			since = time.Time{}
 		}
@@ -204,8 +204,11 @@ type taken struct {
 	Incoming
 	files []uuid.UUID
 	// named are the names of those that were not fetched, of somebody who is not the
-	// user.
+	// user, or the stickers that nobody can see.
 	named []events.NamedFile
+	// stickers are what some of the files are, and emoji the pictures of the custom emoji.
+	stickers map[uuid.UUID]events.Sticker
+	emoji    []events.File
 	// voice is what became of a voice message, as events.File has it, and written what
 	// was written below it: Text has what was said as well then.
 	voice, written string
@@ -214,13 +217,15 @@ type taken struct {
 	instead string
 }
 
-// take takes in what came to an account, and how far the adapter is. Files are
-// fetched before the message that has them is written down. What came before
-// that does not wait for them: were it given again, it would count once.
-func (s *Service) take(ctx context.Context, log *slog.Logger, r dbq.ImAccount, came []Incoming, cursor string) error {
+// take takes in what came to an account, and how far the adapter is. Files, and the
+// pictures of custom emoji that are new, are fetched before the message or the reaction that
+// has them is written down. What came before that does not wait for them: were it given
+// again, it would count once.
+func (s *Service) take(ctx context.Context, log *slog.Logger, from source, came []Incoming, cursor string) error {
 	var ready []taken
+	r := from.r
 	for _, m := range came {
-		if len(m.Files) == 0 {
+		if m.Reacted == nil && len(m.Files) == 0 && len(events.EmojiIDs(m.Text)) == 0 {
 			ready = append(ready, taken{Incoming: m})
 			continue
 		}
@@ -228,7 +233,15 @@ func (s *Service) take(ctx context.Context, log *slog.Logger, r dbq.ImAccount, c
 			return err
 		}
 		ready = nil
-		one, wanted, err := s.fetch(ctx, log, r, m)
+		if m.Reacted != nil {
+			one, err := s.reactedWith(ctx, log, from, m)
+			if err != nil {
+				return err
+			}
+			ready = append(ready, one)
+			continue
+		}
+		one, wanted, err := s.fetch(ctx, log, from, m)
 		if err != nil {
 			return err
 		}
@@ -292,7 +305,7 @@ func keyOf(r dbq.ImAccount, id string) string { return "im:" + r.Platform + ":" 
 // whoever opens a link that was made here: anybody can write to a bot.
 func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
 	if m.Reacted != nil {
-		return s.reacted(ctx, tx, q, r, m.Incoming)
+		return s.reacted(ctx, tx, q, r, m)
 	}
 	if m.In != nil {
 		return s.hearInGroup(ctx, tx, q, r, m)
@@ -362,7 +375,7 @@ func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImA
 	if err != nil {
 		return err
 	}
-	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Via: &via, Request: key, At: m.At, Voice: m.voice, ForwardedFrom: originOf(r, m.Forwarded), ReplyTo: reply}, now); err != nil {
+	if err := rooms.Say(ctx, tx, rooms.Said{Conversation: home, Text: m.Text, Files: m.files, Named: m.named, Stickers: m.stickers, Emoji: m.emoji, Via: &via, Request: key, At: m.At, Voice: m.voice, ForwardedFrom: originOf(r, m.Forwarded), ReplyTo: reply}, now); err != nil {
 		return err
 	}
 	if a.DormantSince != nil {

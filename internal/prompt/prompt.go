@@ -27,6 +27,7 @@ import (
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
+	"github.com/letterati/letterati/internal/stickers"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -76,6 +77,8 @@ var functions = template.FuncMap{
 	"maxEntries":     func() int { return skills.MaxEntries },
 	"maxSkills":      func() int { return skills.MaxSkills },
 	"maxDescription": func() int { return skills.MaxDescription },
+	"maxSticker":     func() int { return stickers.MaxName },
+	"maxStickerNote": func() int { return stickers.MaxNote },
 	"add":            func(a, b int) int { return a + b },
 }
 
@@ -188,6 +191,9 @@ type Voice struct {
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
 	Names map[uuid.UUID]string
+	// Own are the names by which the agent's library has the stickers and custom emoji that
+	// something is about (stickers.Own).
+	Own map[string]string
 
 	// MaxFile is how big a file may be that is sent, in bytes.
 	MaxFile int64
@@ -231,6 +237,22 @@ func (v Voice) pictures(files []events.File) []llm.Picture {
 		}
 	}
 	return out
+}
+
+// Attached is a file as it is told of, with the name by which the agent's library has it
+// when it is a sticker that is there.
+type Attached struct {
+	events.File
+	Own string
+}
+
+// Attached tells of a file.
+func (v Voice) Attached(f events.File) Attached { return Attached{f, v.Own[f.Key()]} }
+
+// unstuck are files without the stickers. The picture of one is shown to an agent only when
+// it looks at that: it knows what it stands for, and people send many.
+func unstuck(files []events.File) []events.File {
+	return slices.DeleteFunc(slices.Clone(files), func(f events.File) bool { return f.Sticker != nil })
 }
 
 // Who is what somebody is called.
@@ -300,6 +322,8 @@ type words struct {
 	// it asked for itself.
 	Avatar  events.Avatar
 	Avatars Avatars
+	// Library is what became of its call of `letterati sticker`.
+	Library Library
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
 	// Terminal is the Space at whose terminal the user is.
@@ -316,6 +340,32 @@ type words struct {
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
+	// Stickers is what a call was about that had to do with the agent's library.
+	Stickers Stickers
+}
+
+// Stickers is what the tool sticker speaks of, and say where something in its library is not
+// as the agent thought: stickers and custom emoji, or what was wanted of one.
+type Stickers struct {
+	// Items are some of those in the library, of which it has Total. Searched says that they
+	// were looked for by words; then Found is how many had one, and More how many of those
+	// are not among Items.
+	Items              []stickers.Item
+	Total, Found, More int
+	Searched           bool
+	// One is what a call is about, and Item the same as the library has it. That has no Name
+	// when it is not there.
+	One  events.File
+	Item stickers.Item
+	// Name, Number and ID are what the call named: something in the library, a message, and a
+	// custom emoji.
+	Name   string
+	Number int64
+	ID     string
+	// Wrong is why a file cannot be one of a sticker (stickers.FileError), and Whys are all
+	// the reasons for which nothing was said.
+	Wrong string
+	Whys  []string
 }
 
 // Version is what an agent was from some time on, for it to look back at.
@@ -408,7 +458,24 @@ func (v Voice) Say(name string) string { return v.write(name, words{}) }
 func (v Voice) Memory(r memory.Result) string { return v.write(r.Say, words{Memory: r}) }
 
 // Room tells what became of a call about rooms, and of the room itself.
-func (v Voice) Room(r rooms.Result) string { return v.write(r.Say, words{Room: r, Numbers: r.Events}) }
+func (v Voice) Room(r rooms.Result) string {
+	if len(v.Own) > 0 {
+		r.Page.Lines = slices.Clone(r.Page.Lines)
+		for i, l := range r.Page.Lines {
+			r.Page.Lines[i] = v.own(l)
+		}
+	}
+	return v.write(r.Say, words{Room: r, Numbers: r.Events})
+}
+
+// own writes the custom emoji that the agent has by the names it gave them.
+func (v Voice) own(l rooms.Line) rooms.Line {
+	l.Text, l.Emoji = events.EmojiByName(l.Text, v.Own), slices.Clone(l.Emoji)
+	for i, e := range l.Emoji {
+		l.Emoji[i] = events.EmojiByName(e, v.Own)
+	}
+	return l
+}
 
 // NotThere tells the agent that it cannot reply to a message where what it says would go.
 func (v Voice) NotThere(r im.Route, number int64) string {
@@ -431,6 +498,12 @@ func (v Voice) NoReaction(name string, number int64) string {
 // some that it does.
 func (v Voice) NotTaken(r im.Route, emoji string, others []string) string {
 	return v.write("react_not_taken", words{Route: r, Text: emoji, Emoji: others})
+}
+
+// CustomNotTaken tells the agent that the platform a message is on takes no custom emoji that
+// is not on it already, and some emoji that it does take.
+func (v Voice) CustomNotTaken(r im.Route, others []string) string {
+	return v.write("react_custom_not_taken", words{Route: r, Emoji: others})
 }
 
 // Space tells what became of a call that works in a Space.
@@ -494,9 +567,62 @@ type AvatarBot struct {
 // Avatar tells whoever called `letterati self avatar` what became of it.
 func (v Voice) Avatar(name string, a Avatars) string { return v.write(name, words{Avatars: a}) }
 
+// Library is what `letterati sticker` speaks of: one that is in the agent's library, or
+// was to be, or those that it looked for.
+type Library struct {
+	// One is what is there, as it is now or was until it was deleted, and Name what was
+	// said for it.
+	One  stickers.Item
+	Name string
+	// Was is what it was called before, and Same that nothing had to be changed.
+	Was  string
+	Same bool
+	// Total is how many there are in the library. Found are those that were looked for, of
+	// which More are not in the list, by the Words, and with Recent and Favorites as they
+	// were asked for. Numbered says that they have the numbers of a sheet.
+	Total, More                 int
+	Found                       []LibraryItem
+	Words                       []string
+	Recent, Favorites, Numbered bool
+	// Paths are those of the files in the Space: that of a sticker, and of a still picture
+	// of it. Number is that of a sticker out of a conversation, which One is only if the
+	// library has it too, and File what it is.
+	Paths  []string
+	Number int64
+	File   events.File
+	// Path is that of a file that is wanted there, Reason why it cannot be had, and Wrong
+	// what is wrong with one as a sticker.
+	Path, Reason string
+	Wrong        stickers.FileError
+}
+
+// LibraryItem is one that was found, by some of the words. Times is how often it was sent,
+// if that was asked for, and When and Last are when it last was.
+type LibraryItem struct {
+	stickers.Item
+	By    []string
+	Times int64
+	When  string
+	Last  time.Time
+}
+
+// Library tells whoever called `letterati sticker` what became of it.
+func (v Voice) Library(name string, l Library) string { return v.write(name, words{Library: l}) }
+
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
 	return v.write(name, words{Files: []events.File{f}})
+}
+
+// Stickers tells of the agent's library, by the text of that name.
+func (v Voice) Stickers(name string, s Stickers) string {
+	return v.write(name, words{Stickers: s})
+}
+
+// NotCarried tells why something in the agent's library cannot be sent where a route leads,
+// by one of the reasons that im.Service.Carries gives.
+func (v Voice) NotCarried(why string, r im.Route, name string) string {
+	return v.write("why_not_"+why, words{Route: r, Stickers: Stickers{Name: name}})
 }
 
 // Reminder tells what became of a call about the agent's reminders.
@@ -665,6 +791,13 @@ func (v Voice) shorten(text string) string {
 func (v Voice) whole(it timeline.Entry) (llm.Message, error) {
 	switch it.Kind {
 	case timeline.KindHeard:
+		var h timeline.Heard
+		if len(it.Body) > 0 {
+			if err := it.Decode(&h); err != nil {
+				return llm.Message{}, err
+			}
+		}
+		v.Own = h.Own
 		return v.heard(it.Event)
 	case timeline.KindStep:
 		var s timeline.Step
@@ -752,6 +885,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		if w.IM.Of != nil {
+			w.IM.Emoji = events.EmojiByName(w.IM.Emoji, v.Own)
 			return llm.Message{Role: llm.RoleUser, Text: v.write("not_reacted", w)}, nil
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("im", w)}, nil
@@ -827,6 +961,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err != nil {
 			return llm.Message{}, err
 		}
+		line = v.own(line)
 		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
 		w.ReplyTo, w.ReplyBy = line.ReplyTo, line.ReplyBy
 		if e.Kind == events.KindPass {
@@ -843,7 +978,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge || e.Kind == events.KindReaction {
 			name = e.Kind
 		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil
+		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(unstuck(w.Files))}, nil
 	}
 	switch e.Kind {
 	case events.KindLetter:
@@ -857,7 +992,8 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err := e.Decode(&m); err != nil {
 			return llm.Message{}, err
 		}
-		w.Text, w.Files, w.Quote, w.Via, w.Origin = m.Text, m.Files, m.Quote, m.Via, m.ForwardedFrom
+		w.Text, w.Files, w.Quote, w.Via, w.Origin = events.EmojiByName(m.Text, v.Own), m.Files, m.Quote, m.Via, m.ForwardedFrom
+		w.Line.Named = m.Named
 		if m.ReplyTo != nil {
 			w.ReplyTo, w.ReplyBy = m.ReplyTo, v.Names[m.ReplyTo.By]
 		}
@@ -873,7 +1009,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	default:
 		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
 	}
-	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(w.Files)}, nil
+	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(unstuck(w.Files))}, nil
 }
 
 // Fixed estimates how long the part of a request is that comes before the entries.
@@ -975,7 +1111,7 @@ func shown(it timeline.Entry) []events.File {
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindMessage:
 		var m events.Message
 		_ = it.Event.Decode(&m)
-		return m.Files
+		return unstuck(m.Files)
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindAvatar:
 		var a events.Avatar
 		_ = it.Event.Decode(&a)

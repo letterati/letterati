@@ -231,3 +231,21 @@ SELECT main_conversation_id FROM agents WHERE person_id = @agent_id;
 
 -- name: SetHearsGroups :execrows
 UPDATE im_accounts SET hears_groups = @hears::boolean WHERE id = @id AND credential = @credential AND hears_groups IS DISTINCT FROM @hears::boolean;
+
+-- name: KnowStickerFile :exec
+-- What an account calls a file from now on.
+INSERT INTO im_sticker_files (account_id, sha256, platform_id)
+SELECT @account_id::uuid, f.sha256, @platform_id FROM files f WHERE f.id = @file_id AND EXISTS (SELECT FROM im_accounts a WHERE a.id = @account_id)
+ON CONFLICT (account_id, sha256) DO UPDATE SET platform_id = excluded.platform_id;
+
+-- name: StickerFile :one
+SELECT k.platform_id FROM im_sticker_files k JOIN files f ON f.sha256 = k.sha256 WHERE k.account_id = @account_id AND f.id = @file_id;
+
+-- name: CustomEmoji :many
+SELECT c.emoji_id, c.is_of, sqlc.embed(f) FROM custom_emoji c JOIN files f ON f.id = c.file_id WHERE c.platform = @platform AND c.emoji_id = ANY(@ids::text[]);
+
+-- name: KeepCustomEmoji :execrows
+INSERT INTO custom_emoji (platform, emoji_id, file_id, is_of) VALUES (@platform, @emoji_id, @file_id, @is_of) ON CONFLICT DO NOTHING;
+
+-- name: PayloadOf :one
+SELECT payload FROM events WHERE id = @id;

@@ -69,6 +69,10 @@ func (l layout) startLock() string    { return filepath.Join(l.run(), "start.loc
 func (l layout) daemonLock() string   { return filepath.Join(l.run(), "daemon.lock") }
 func (l layout) daemonRecord() string { return filepath.Join(l.run(), "daemon.json") }
 
+// stickers is where `letterati sticker` puts what it is not told to put elsewhere. The
+// agent has the run of it.
+func (l layout) stickers() string { return filepath.Join(l.root, "stickers") }
+
 // spaceIDFile holds the Space's id: a UUID in text, nothing else. Made
 // once and never replaced, it tells the core this home directory from
 // another one, across upgrades of the daemon.

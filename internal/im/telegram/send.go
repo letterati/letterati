@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/wire"
 )
@@ -26,13 +27,13 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 	if m.File != nil {
 		return t.file(ctx, c, m, reply)
 	}
-	plain := map[string]any{"chat_id": m.To, "text": m.Text}
-	rich := map[string]any{"chat_id": m.To, "rich_message": map[string]any{"markdown": im.Paragraphs(m.Text)}}
+	bare := events.WithoutTags(m.Text, nil)
+	plain, full := map[string]any{"chat_id": m.To, "text": bare}, map[string]any{"chat_id": m.To}
 	if reply != nil {
-		plain["reply_parameters"], rich["reply_parameters"] = reply, reply
+		plain["reply_parameters"], full["reply_parameters"] = reply, reply
 	}
 	if topic := topicOf(m); topic != "" {
-		plain["message_thread_id"], rich["message_thread_id"] = topic, topic
+		plain["message_thread_id"], full["message_thread_id"] = topic, topic
 	}
 	if m.System {
 		plain["text"] = "<b>Letterati</b>\n<blockquote>" + html.EscapeString(m.Text) + "</blockquote>"
@@ -42,9 +43,23 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		plain["link_preview_options"] = map[string]any{"is_disabled": true}
 		return t.send(ctx, c, "sendMessage", plain)
 	}
-	answer := t.send(ctx, c, "sendRichMessage", rich)
+	full["rich_message"] = map[string]any{"markdown": rich(m.Text)}
+	answer, is := t.post(ctx, c, "sendRichMessage", full)
+	if answer.Outcome == im.Sent {
+		if is.Rich != nil {
+			answer.Astray.Emoji = astray(m.Text, is.Rich)
+		}
+		return answer
+	}
+	if rejected(answer) && bare != m.Text { // it may be the custom emoji that it does not want
+		full["rich_message"] = map[string]any{"markdown": rich(bare)}
+		answer = t.send(ctx, c, "sendRichMessage", full)
+	}
 	if rejected(answer) {
 		answer = t.send(ctx, c, "sendMessage", plain)
+	}
+	if answer.Outcome == im.Sent {
+		answer.Astray.Emoji = events.EmojiIDs(m.Text)
 	}
 	return answer
 }
@@ -84,6 +99,9 @@ func (t *Telegram) file(ctx context.Context, c im.Connection, m im.Outgoing, rep
 	if topic := topicOf(m); topic != "" {
 		fields["message_thread_id"] = topic
 	}
+	if f.Sticker != nil {
+		return t.stick(ctx, c, f, fields)
+	}
 	as := func(method, field string) im.Answer {
 		return t.send(ctx, c, method, wire.Form{Fields: fields, File: field, Name: f.Name, Size: f.Size, Open: f.Open})
 	}
@@ -103,17 +121,33 @@ func (t *Telegram) file(ctx context.Context, c im.Connection, m im.Outgoing, rep
 	return answer
 }
 
+// message is one that was sent, as far as it matters.
+type message struct {
+	ID   int64 `json:"message_id"`
+	Chat struct {
+		ID int64 `json:"id"`
+	} `json:"chat"`
+	Sticker *sticker `json:"sticker"`
+	// Rich is what became of a rich message.
+	Rich json.RawMessage `json:"rich_message"`
+}
+
 func (t *Telegram) send(ctx context.Context, c im.Connection, method string, params any) im.Answer {
-	var sent struct {
-		ID   int64 `json:"message_id"`
-		Chat struct {
-			ID int64 `json:"id"`
-		} `json:"chat"`
+	answer, _ := t.post(ctx, c, method, params)
+	return answer
+}
+
+// post is send, and returns the message as well.
+func (t *Telegram) post(ctx context.Context, c im.Connection, method string, params any) (im.Answer, message) {
+	var is message
+	if err := t.call(ctx, string(c.Credential), method, params, &is); err != nil {
+		return failed(err, method), message{}
 	}
-	if err := t.call(ctx, string(c.Credential), method, params, &sent); err != nil {
-		return failed(err, method)
+	answer := im.Answer{Outcome: im.Sent, ID: fmt.Sprintf("%d:%d", is.Chat.ID, is.ID)}
+	if is.Sticker != nil {
+		answer.Sent = is.Sticker.ID
 	}
-	return im.Answer{Outcome: im.Sent, ID: fmt.Sprintf("%d:%d", sent.Chat.ID, sent.ID)}
+	return answer, is
 }
 
 // Rename changes the name that everybody sees. One for a language of its own, if the

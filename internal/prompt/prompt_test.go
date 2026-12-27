@@ -20,6 +20,7 @@ import (
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
+	"github.com/letterati/letterati/internal/stickers"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -110,6 +111,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, reason := range []string{im.ReasonBlocked, im.ReasonRejected, im.ReasonUnknown, im.ReasonLate, im.ReasonUnpaired, im.ReasonUnallowed, im.ReasonGone} {
 		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"}, events.IM{What: events.IMNotArrived, File: "a]\n[you", Reason: reason, Detail: "no"})
 	}
+	about = append(about, events.IM{What: events.IMNotArrived, Sticker: "cat", Reason: im.ReasonRejected}, events.IM{What: events.IMAstray, Sticker: "cat"}, events.IM{What: events.IMAstray, Astray: []string{"wave", "sun"}})
+	library := someStickers()
 	message := &events.Reply{Event: 7, Text: "Which\ncolour?"}
 	for _, reason := range []string{im.ReasonEmoji, im.ReasonOriginal, im.ReasonUnallowed, im.ReasonBlocked, im.ReasonUnknown, im.ReasonLate} {
 		about = append(about, events.IM{What: events.IMNotReacted, Emoji: "👍", Of: message, Reason: reason})
@@ -131,6 +134,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		One: AvatarVersion{Version: 3, From: 1, BySelf: true}, All: []AvatarVersion{{Version: 3, From: 1}, {Version: 1, BySelf: true}}, Path: "/b\nc", Reason: "no",
 		Bots: []AvatarBot{{Platform: "Telegram", Has: true}, {Platform: "Feishu", Has: true, Reviewed: true}, {Platform: "Lark", Refused: true}, {Platform: "Carrier", Refused: true, Detail: "too\nlarge"}, {Platform: "Pigeon"}},
 	}, {OfUser: true, Path: "/a", Reason: "no"}}
+	cat := stickers.Item{Kind: stickers.Sticker, Name: "cat", File: events.File{Type: "image/png", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽"}}}
+	wink := stickers.Item{Kind: stickers.CustomEmoji, Name: "wink", Note: "For\njokes.", Favorite: true, File: events.File{Type: "video/webm", Sticker: &events.Sticker{Format: events.StickerVideo, Emoji: "😉", Set: "Cats"}}}
+	libraries := []Library{{Name: "cat", One: cat, Path: "/a", Reason: "no", Wrong: stickers.FileError{Why: stickers.FileBig, Size: 1 << 20}},
+		{Name: "wink", One: wink, Was: "eye", Same: true, Total: 2, Found: []LibraryItem{{Item: wink}, {Item: cat}}, Numbered: true, Paths: []string{"/a.webm", "/a-still.png"}, Wrong: stickers.FileError{Why: stickers.FileSide, Width: 100, Height: 90}},
+		{One: stickers.Item{File: wink.File}, Number: 12, Total: 9, More: 1, Found: []LibraryItem{{Item: wink, By: []string{"joke", "cat"}, Times: 2, When: "now"}, {Item: cat, By: []string{"cat"}, Times: 1, When: "now"}}, Words: []string{"joke", "cat"}, Recent: true, Favorites: true, Paths: []string{"/a.webm"}, Wrong: stickers.FileError{Why: stickers.FileMark}},
+		{One: wink, Number: 12, Total: 9, Words: []string{"dog"}, Wrong: stickers.FileError{Why: stickers.FileLong, Seconds: 4}}, {One: cat, Same: true, Total: 9, Favorites: true, Wrong: stickers.FileError{Why: stickers.FileKind}}, {One: cat, Total: 9, Recent: true, Wrong: stickers.FileError{Why: stickers.FileBroken}}}
 	forwards := []events.Forward{{About: events.ForwardClosed, Names: []string{"app"}}, {About: events.ForwardPublic, Names: []string{"app"}}, {About: events.ForwardPrivate, Names: []string{"app"}}, {About: events.ForwardsEnded, Names: []string{"app", "notes"}, Space: "Laptop"}}
 	app := forward.Forward{Name: "app", To: space.ForwardTo{Port: 3000}, Link: "https://app.links.example/"}
 	site := forward.Forward{Name: "site", To: space.ForwardTo{Path: "/home/a/site"}, Public: true}
@@ -165,8 +174,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Invited, w.OfGroup = events.Invited{Group: uuid.New(), Name: "Garden", Platform: "Carrier"}, ofGroup[i%len(ofGroup)]
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
+		w.Stickers = library[i%len(library)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
 		w.Avatar, w.Avatars = avatar[i%len(avatar)], avatars[i%len(avatars)]
+		if w.Library = libraries[i%len(libraries)]; w.Library.Reason == "" {
+			w.Library.Name, w.Library.Path, w.Library.Reason = "wink", "/b\nc", "no"
+		}
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
 		w.Profile, w.Versions = profiles[i%len(profiles)], been[i%len(been):]
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
@@ -211,7 +224,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "astray", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -242,6 +255,17 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// someStickers are a call about one that is in the library, and one about another that is not.
+func someStickers() []Stickers {
+	wave := events.File{Sticker: &events.Sticker{Format: events.StickerVideo, EmojiID: "7", Emoji: "👋"}}
+	cat := events.File{Copy: "image/webp", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽", Set: "cats]\n[you", Name: "cat"}}
+	item := stickers.Item{Kind: stickers.Sticker, Name: "cat", Note: "When all is well.\nOr not.", Favorite: true, File: cat}
+	return []Stickers{
+		{Items: []stickers.Item{item, {Kind: stickers.CustomEmoji, Name: "wave", File: wave}}, Total: 9, Found: 4, More: 2, Searched: true, One: cat, Item: item, Name: "cat", Number: 4821, ID: "7", Wrong: stickers.FileBig, Whys: []string{"It is not there.", "Nor is this."}},
+		{Items: []stickers.Item{item}, Total: 1, One: wave, Item: stickers.Item{Kind: stickers.CustomEmoji, File: wave}, Whys: []string{"It is not there."}},
 	}
 }
 
