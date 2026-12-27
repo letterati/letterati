@@ -105,6 +105,8 @@ type user struct {
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
 	Username  string `json:"username"`
+	// Hears is told of a bot by getMe alone.
+	Hears bool `json:"can_read_all_group_messages"`
 }
 
 func (u user) name() string { return strings.TrimSpace(u.FirstName + " " + u.LastName) }
@@ -114,7 +116,8 @@ type refusal struct {
 	Code        int    `json:"error_code"`
 	Description string `json:"description"`
 	Parameters  struct {
-		RetryAfter int `json:"retry_after"`
+		RetryAfter int   `json:"retry_after"`
+		MovedTo    int64 `json:"migrate_to_chat_id"`
 	} `json:"parameters"`
 }
 

@@ -19,6 +19,7 @@ const memory = "memory.spec.ts"
 const skills = "skills.spec.ts"
 const reminders = "reminders.spec.ts"
 const im = "im.spec.ts"
+const groups = "groups.spec.ts"
 const onLark = "lark.spec.ts"
 const presence = "presence.spec.ts"
 const rooms = "rooms.spec.ts"
@@ -117,9 +118,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
+      name: "groups",
+      testMatch: groups,
+      dependencies: ["im"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
+    {
       name: "lark",
       testMatch: onLark,
-      dependencies: ["im"],
+      dependencies: ["groups"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {

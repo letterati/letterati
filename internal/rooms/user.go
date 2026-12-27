@@ -88,7 +88,8 @@ func (m *Said) clean() error {
 // Say records what the user says, in a main conversation or in a room, and
 // delivers it. A room that was put away is back with it, and one that failed
 // tries again. In a private chat it is a whisper to the agent, and
-// ErrNobody when the external person may not talk with it.
+// ErrNobody when the external person may not talk with it. In a group it is one to a single
+// agent, which it names, and ErrInvalid when that one may not take part there.
 func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err := m.clean(); err != nil {
 		return err
@@ -129,8 +130,8 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			named = append(named, m.JoiningCoding.ID)
 		}
 	}
-	if p.main || p.private {
-		named, w.all = nil, m.All // only one hears what the user says there
+	if p.main || p.outside() {
+		named, w.all = nil, m.All && !p.group // only one hears what the user says there
 	}
 	for _, one := range named {
 		if member := p.of(one); member != uuid.Nil && member != w.by && !slices.Contains(w.to, member) {
@@ -141,7 +142,16 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if one := p.answers(reply, w.by); one != uuid.Nil && !w.all && !slices.Contains(w.to, one) {
+	if p.group {
+		// It says itself to whom, so that nothing is told to another one than the page showed.
+		if len(m.To) != 1 || m.All || p.of(m.To[0]) == uuid.Nil {
+			return ErrInvalid
+		}
+		w.to, w.whisper = []uuid.UUID{p.of(m.To[0])}, true
+		if reply, err = p.unlessOthers(ctx, tx, reply, w.to[0]); err != nil {
+			return err
+		}
+	} else if one := p.answers(reply, w.by); one != uuid.Nil && !w.all && !slices.Contains(w.to, one) {
 		w.to = append(w.to, one)
 	}
 	if len(named) == 0 && len(w.to) == 0 && !w.all {
@@ -149,9 +159,10 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.private}
-	// Whom it is for is a matter only where there are several.
-	if len(p.others()) > 1 || len(named) > 0 {
+	msg := events.Message{Text: m.Text, Files: sent, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.outside()}
+	// Whom it is for is a matter only where there are several. In a group others may come,
+	// and none of them is ever to find it.
+	if len(p.others()) > 1 || len(named) > 0 || p.group {
 		msg.To, msg.All = w.to, w.all
 	}
 	n := events.New{
@@ -200,11 +211,28 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	return p.tell(ctx, tx, w)
 }
 
-// change does something about a room, which a private chat and a main conversation
-// are not.
+// unlessOthers is what the user replies to in a group with a whisper to an agent, but for a
+// whisper between them and another one, of which this one is not to know.
+func (p place) unlessOthers(ctx context.Context, q dbq.DBTX, r *events.Reply, one uuid.UUID) (*events.Reply, error) {
+	if r == nil || !r.Whisper {
+		return r, nil
+	}
+	i := slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == one })
+	found, err := dbq.New(q).MayFind(ctx, dbq.MayFindParams{EventID: r.Event, AgentID: p.members[i].Who})
+	if err != nil {
+		return nil, fmt.Errorf("who may see message %d: %w", r.Event, err)
+	}
+	if !found {
+		return nil, nil
+	}
+	return r, nil
+}
+
+// change does something about a room, which a main conversation is not, nor one with
+// people from outside.
 func (s *Store) change(ctx context.Context, room uuid.UUID, fn func(tx pgx.Tx, p place, now time.Time) error) error {
 	return s.within(ctx, room, func(tx pgx.Tx, p place, now time.Time) error {
-		if p.private || p.main {
+		if p.outside() || p.main {
 			return ErrNobody
 		}
 		return fn(tx, p, now)
@@ -418,12 +446,12 @@ func (s *Store) Remove(ctx context.Context, room, who uuid.UUID) error {
 	})
 }
 
-// SpeakTo makes an agent or a coding agent the one the user speaks to in a room
-// from now on when they name nobody. ErrNobody means that it is not there, or away.
+// SpeakTo makes an agent or a coding agent the one the user speaks to in a room, or
+// whispers to in a group, from now on when they name nobody. ErrNobody means that it is not there, or away.
 func (s *Store) SpeakTo(ctx context.Context, room, who uuid.UUID) error {
-	return s.change(ctx, room, func(tx pgx.Tx, p place, _ time.Time) error {
+	return s.within(ctx, room, func(tx pgx.Tx, p place, _ time.Time) error {
 		one := p.here(who)
-		if one == nil {
+		if one == nil || p.main || p.private {
 			return ErrNobody
 		}
 		return p.speakTo(ctx, tx, one.ID)
@@ -507,8 +535,8 @@ func (s *Store) Rename(ctx context.Context, room uuid.UUID, topic string) error 
 	})
 }
 
-// Stop ends whatever goes on just now in a conversation: a room, a private chat or a
-// main one. What the user has said and nobody there has seen yet still wakes whom it
+// Stop ends whatever goes on just now in a conversation: a room, a private chat, a group or
+// a main one. What the user has said and nobody there has seen yet still wakes whom it
 // is for, as do reminders and the ends of commands. All else that they have not seen
 // they see with whatever wakes them next. Where nothing goes on, nothing is stopped
 // and nobody is told. ErrNobody means that it is a main conversation whose
@@ -521,7 +549,7 @@ func (s *Store) Stop(ctx context.Context, conversation uuid.UUID) error {
 		if n, err := p.quiet(ctx, tx, false, uuid.Nil, now); err != nil || n == 0 {
 			return err
 		}
-		return p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private}, p.user(), uuid.Nil, now)
+		return p.announce(ctx, tx, events.KindStopped, events.Stopped{Private: p.private, Group: p.group}, p.user(), uuid.Nil, now)
 	})
 }
 

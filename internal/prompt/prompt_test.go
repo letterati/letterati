@@ -62,6 +62,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	many.Page.Lines = append(many.Page.Lines, voice, rooms.Line{Kind: events.KindMessage, By: "Kim", Text: "psst", Whisper: true}, rooms.Line{Kind: events.KindStopped, By: "Kim", Private: true})
 	many.Open, many.Shut = 2, 2
 	many.Agentless, many.Alone = many.Listed, 3
+	many.Groups, many.OpenGroups, many.ShutGroups, many.Strange = []rooms.Listed{{ID: "cdefabcd", Topic: "Garden", Platform: "Carrier", Group: true, Standing: rooms.GroupMuted, Noted: true}}, 2, 2, 1
+	many.Page.Lines = append(many.Page.Lines, rooms.Line{Kind: events.KindStopped, By: "Kim", Group: true}, rooms.Line{Kind: events.KindPass, By: "you", Text: "hello", Other: "Garden", OtherGroup: true})
 	many.Private = []rooms.Listed{{ID: "89ababcd", Topic: "Mira", Platform: "Carrier", Handle: "@mira", Blocked: true}}
 	yours, atelier := spacetools.Place{Name: "Laptop", Note: "Only ~/work."}, spacetools.Place{Name: "Atelier", Own: true, Default: true, Stops: true}
 	some := []words{
@@ -71,7 +73,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	many.Page.Lines[0].ForwardedFrom = &events.Origin{Name: "Lee"}
 	some = append(some, words{When: "now", Room: rooms.Result{Private: many.Private, Open: 1, Room: rooms.Listed{Topic: "Mira", Platform: "Feishu"}, Page: rooms.Page{Zone: "UTC", Lines: many.Page.Lines[:1]}}, Line: voice,
 		Memory: memory.Result{About: "Mira", Names: []string{"a"}, Page: little.Page, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{
-			{Kind: timeline.KindHeard, Text: "hello", Room: "Mira", Private: true, ByExternal: true, Named: voice.Named}, {Kind: timeline.KindSaid, Text: "psst", Whisper: true},
+			{Kind: timeline.KindHeard, Text: "hello", Room: "Mira", Private: true, ByExternal: true, Named: voice.Named}, {Kind: timeline.KindSaid, Text: "psst", Whisper: true}, {Kind: timeline.KindHeard, Text: "hello", Room: "Garden", Group: true, ByExternal: true, Called: "Mira (@mira)"},
 		}}}})
 	some = append(some, words{When: "now", Room: rooms.Result{Shut: 3, Room: many.Room, Page: few.Page}, Memory: little, Line: rooms.Line{By: "Kim", Text: "psst", Whisper: true, Private: true, ToMain: true, Topic: "Mira"}})
 	some[1].Coding = Coding{
@@ -136,7 +138,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		t.Fatalf("only %d of %d are read", len(some), len(about))
 	}
 	ruled := []rooms.Rules{{Nap: 120}, {Own: []rooms.Rule{
-		{On: events.OnMessage, Conversation: uuid.New(), Topic: "Paint", Waking: events.Waking{How: events.WakeNever}}, {Conversation: uuid.New(), Topic: "Mira", Private: true, Waking: events.Waking{How: events.WakeNow}},
+		{On: events.OnMessage, Conversation: uuid.New(), Topic: "Paint", Waking: events.Waking{How: events.WakeNever}}, {Conversation: uuid.New(), Topic: "Mira", Private: true, Waking: events.Waking{How: events.WakeNow}}, {Conversation: uuid.New(), Topic: "Garden", Group: true, Waking: events.Waking{How: events.WakeNow}},
 		{Place: rooms.InRooms, Waking: events.Waking{How: events.WakeQuiet, Quiet: time.Minute}}, {Waking: events.Waking{How: events.WakeNow}},
 	}}}
 	awaits := []rooms.Await{{Number: 3, Room: rooms.Listed{ID: "89ababcd", Topic: "Paint"}, Text: "Look at it."}, {Number: 4, Room: rooms.Listed{ID: "89ababcd", Topic: "Paint"}, Quiet: 90 * time.Minute, Every: true, Until: soon.Due, Text: "Go\non."}}
@@ -144,11 +146,14 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		{Number: 3, Text: "Look at it.", How: "done", Last: "All\ndone.", By: "Codex"}, {Number: 4, Text: "Go on.", QuietMS: 5_400_000, Every: true, Last: "Well.", Cut: true, Event: 9, Room: "Doors"},
 		{Number: 5, Text: "Go on.", QuietMS: 60_000, How: events.AwaitExpired}, {Number: 6, Text: "Go on.", How: events.AwaitAsks, Last: "make"}, {Number: 7, Text: "Go on.", How: "stopped"},
 	}
+	keeps, nothing := "They garden.\n[now, Kim]", ""
+	ofGroup := []events.Group{{Name: "Garden", Platform: "Carrier", Access: "allowed", Keeps: &keeps}, {Name: "Garden", Platform: "Carrier", Access: "muted", Keeps: &nothing}, {Name: "Garden", Platform: "Feishu", Access: "blocked"}, {Name: "Garden", Platform: "Feishu"}}
 	for i := range some {
 		w := &some[i]
 		w.Room.Rules, w.Room.Awaits, w.Room.Zone, w.Await = ruled[i%2], awaits[i%2:], "UTC", come[i%len(come)]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found = found[i%len(found)]
+		w.Invited, w.OfGroup = events.Invited{Group: uuid.New(), Name: "Garden", Platform: "Carrier"}, ofGroup[i%len(ofGroup)]
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
@@ -184,7 +189,10 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		for _, v := range []Voice{{Language: l, Name: "Ferney"}, {Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Others: many.People, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Private: &rooms.PrivateChat{Person: uuid.New(), PlatformName: "Feishu"}},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Private: &rooms.PrivateChat{PlatformName: "Carrier", Handle: "@mira"}},
+			{Language: l, Name: "Ferney", InRoom: true, Group: &rooms.GroupHere{Name: "Garden", PlatformName: "Feishu"}},
+			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Group: &rooms.GroupHere{Name: "Garden", PlatformName: "Carrier", Self: "Ferney (@ferney_bot)", Agents: many.People[1:2]}},
 			{Language: l, Name: "Ferney", User: "Kim", Outside: true, UserFullName: "Kim Lee"},
+			{Language: l, Name: "Ferney", User: "Kim", Outside: true, Grouped: true},
 			{Language: l, Name: "Ferney", InRoom: true, UserFullName: "Kim Lee", HomeZone: "Asia/Tokyo"},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
@@ -194,13 +202,13 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
 					continue // they always have something of all they need, see below
 				}
-				if strings.HasPrefix(n, "private/") && v.Private == nil {
+				if strings.HasPrefix(n, "private/") && v.Private == nil || strings.HasPrefix(n, "group/") && v.Group == nil {
 					continue // they are only written there
 				}
 				for _, w := range some {

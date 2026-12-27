@@ -24,12 +24,15 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		return im.Answer{Outcome: im.Refused, Reason: im.ReasonOriginal}
 	}
 	if m.File != nil {
-		return t.file(ctx, c, m.To, reply, m.File)
+		return t.file(ctx, c, m, reply)
 	}
 	plain := map[string]any{"chat_id": m.To, "text": m.Text}
 	rich := map[string]any{"chat_id": m.To, "rich_message": map[string]any{"markdown": im.Paragraphs(m.Text)}}
 	if reply != nil {
 		plain["reply_parameters"], rich["reply_parameters"] = reply, reply
+	}
+	if topic := topicOf(m); topic != "" {
+		plain["message_thread_id"], rich["message_thread_id"] = topic, topic
 	}
 	if m.System {
 		plain["text"] = "<b>Letterati</b>\n<blockquote>" + html.EscapeString(m.Text) + "</blockquote>"
@@ -58,15 +61,28 @@ func replyTo(m im.Outgoing) (map[string]int64, bool) {
 	return map[string]int64{"message_id": n}, err == nil && chat == m.To
 }
 
+// topicOf is the topic of a group that a message has to name, or empty. Telegram puts a
+// reply where the other message is. The main topic has a number too, but Telegram
+// refuses what names it.
+func topicOf(m im.Outgoing) string {
+	if !m.Group || m.ReplyTo != "" || m.Topic == mainTopic {
+		return ""
+	}
+	return m.Topic
+}
+
 func rejected(a im.Answer) bool { return a.Outcome == im.Refused && a.Reason == im.ReasonRejected }
 
 // file sends a picture as one that is seen in the chat, or that moves there, and
 // anything else as a file; so too a picture that Telegram does not want so.
-func (t *Telegram) file(ctx context.Context, c im.Connection, to string, reply map[string]int64, f *im.Upload) im.Answer {
-	fields := map[string]string{"chat_id": to}
+func (t *Telegram) file(ctx context.Context, c im.Connection, m im.Outgoing, reply map[string]int64) im.Answer {
+	f, fields := m.File, map[string]string{"chat_id": m.To}
 	if reply != nil {
 		raw, _ := json.Marshal(reply) // numbers always encode
 		fields["reply_parameters"] = string(raw)
+	}
+	if topic := topicOf(m); topic != "" {
+		fields["message_thread_id"] = topic
 	}
 	as := func(method, field string) im.Answer {
 		return t.send(ctx, c, method, wire.Form{Fields: fields, File: field, Name: f.Name, Size: f.Size, Open: f.Open})
@@ -151,6 +167,8 @@ func failed(err error, method string) im.Answer {
 	}
 	no := im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: r.Description}
 	switch {
+	case r.Parameters.MovedTo != 0:
+		return im.Answer{Outcome: im.NotNow, Moved: strconv.FormatInt(r.Parameters.MovedTo, 10)}
 	case r.Code == http.StatusForbidden, r.Code == http.StatusBadRequest && strings.Contains(r.Description, "chat not found"):
 		no.Reason = im.ReasonBlocked
 	case r.Code == http.StatusBadRequest && (strings.Contains(r.Description, "to be replied not found") || strings.Contains(r.Description, "replied message not found")):
@@ -163,4 +181,27 @@ func failed(err error, method string) im.Answer {
 		return im.Answer{Outcome: im.NotNow}
 	}
 	return no
+}
+
+// Leave has the bot leave a group. Telegram refuses that as it refuses a message when
+// the bot is not there any more, or the group is not.
+func (t *Telegram) Leave(ctx context.Context, c im.Connection, group string) im.Answer {
+	var done bool
+	if err := t.call(ctx, string(c.Credential), "leaveChat", map[string]string{"chat_id": group}, &done); err != nil {
+		if answer := failed(err, "leaveChat"); answer.Reason != im.ReasonBlocked {
+			return answer
+		}
+	}
+	return im.Answer{Outcome: im.Sent}
+}
+
+// HearsGroups asks whether the privacy mode of the bot is off. A bot that is an
+// administrator of a group is given all of that one in any case, of which this says
+// nothing.
+func (t *Telegram) HearsGroups(ctx context.Context, c im.Connection) (bool, error) {
+	var me user
+	if err := t.call(ctx, string(c.Credential), "getMe", nil, &me); err != nil {
+		return false, trouble(err)
+	}
+	return me.Hears, nil
 }

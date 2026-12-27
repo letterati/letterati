@@ -263,9 +263,9 @@ func (s *Store) For(ctx context.Context, db dbq.DBTX, agent uuid.UUID, number in
 	return events.FileOf(row), nil
 }
 
-// In returns a file by its number that was said in a conversation.
-func (s *Store) In(ctx context.Context, db dbq.DBTX, conversation uuid.UUID, number int64) (events.File, error) {
-	row, err := dbq.New(db).FileOfConversation(ctx, dbq.FileOfConversationParams{Number: number, ConversationID: conversation})
+// In returns a file by its number that was said in a conversation, for an agent there.
+func (s *Store) In(ctx context.Context, db dbq.DBTX, conversation, agent uuid.UUID, number int64) (events.File, error) {
+	row, err := dbq.New(db).FileOfConversation(ctx, dbq.FileOfConversationParams{Number: number, ConversationID: conversation, AgentID: agent})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return events.File{Number: number}, ErrNone
 	}

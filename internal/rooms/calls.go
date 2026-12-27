@@ -81,6 +81,11 @@ type Result struct {
 	// asked for, those that are not. Open and Shut are how many there are of each.
 	Private    []Listed
 	Open, Shut int
+	// Groups are to the agent's groups what Private is to its private chats, and Strange is
+	// how many of ShutGroups others than the user have brought it into, on which nothing is
+	// decided.
+	Groups                          []Listed
+	OpenGroups, ShutGroups, Strange int
 	// Agentless are rooms without an agent that it may read and join, and Alone is how
 	// many there are.
 	Agentless []Listed
@@ -127,6 +132,10 @@ type Listed struct {
 	// Noted says that the agent keeps something about them.
 	Platform, Handle string
 	Blocked, Noted   bool
+	// Group is a group, on Platform, and Standing how the agent stands there: one of the
+	// constants in groups.go.
+	Group    bool
+	Standing string
 }
 
 // Origin is the conversation in which a room was opened: the agent's main one, or
@@ -162,6 +171,9 @@ type Line struct {
 	// Whom is who came in, was taken out or was nudged, whom the user has paused, had go on,
 	// parted from or met again, or what an agent was called before.
 	Whom string
+	// Thread is the topic of a group that a message was said in: its name, or its id where
+	// that is not known; empty in the main one.
+	Thread string
 	// Text is what was said, what the room or that agent is called now, or what
 	// the agent reminded itself of, or was told by a program, and Space what the Space
 	// of that is called.
@@ -176,6 +188,10 @@ type Line struct {
 	Topic            string
 	Other, OtherID   string
 	Private, Blocked bool
+	// Group is to Private what it is in events.Pass, and OtherPrivate and OtherGroup say
+	// the same of Other. With KindStopped it was in a group.
+	Group                    bool
+	OtherPrivate, OtherGroup bool
 	// Whisper, Named, Unshown and ForwardedFrom are as a message has them
 	// (events.Message).
 	Whisper       bool
@@ -227,6 +243,7 @@ type Call struct {
 	Via *events.Via
 
 	whisper bool
+	topic   *events.Topic
 }
 
 // Saying is one of the messages that an agent says at once: words, files, or both.
@@ -242,7 +259,7 @@ type Saying struct {
 // say records one message, which counts once for each request.
 func (c Call) say(ctx context.Context, tx pgx.Tx, p place, request string, m events.Message) (words, error) {
 	w := words{by: c.Member, to: m.To, at: c.Now}
-	m.Via, m.Whisper = c.Via, c.whisper
+	m.Via, m.Whisper, m.Topic = c.Via, c.whisper, c.topic
 	zone, err := dbq.New(tx).UserZone(ctx)
 	if err != nil {
 		return w, err
@@ -533,11 +550,11 @@ func listed(c dbq.Conversation) Listed {
 	return Listed{ID: Short(c.ID), Topic: c.Topic, Archived: c.ArchivedAt != nil}
 }
 
-// in is a room the agent is in, or a private chat of its.
+// in is a room the agent is in, or a private chat or a group of its. shut says that it
+// may not say anything there now.
 type in struct {
 	dbq.Conversation
-	member        uuid.UUID
-	private, shut bool
+	private, group, shut bool
 }
 
 // room is one of these, by as much of its id as the agent was given or more.
@@ -552,17 +569,24 @@ func (c Call) room(ctx context.Context, tx pgx.Tx, id string) (in, bool, error) 
 	}
 	for _, r := range rows {
 		if strings.HasPrefix(r.Conversation.ID.String(), id) {
-			return in{Conversation: r.Conversation, member: r.MemberID}, true, nil
+			return in{Conversation: r.Conversation}, true, nil
 		}
 	}
 	found, err := dbq.New(tx).FindPrivate(ctx, dbq.FindPrivateParams{AgentID: c.Agent, ID: id})
 	if err != nil {
 		return in{}, false, fmt.Errorf("the private chats of agent %s: %w", c.Agent, err)
 	}
-	if len(found) == 0 {
+	if len(found) > 0 {
+		return in{Conversation: found[0].Conversation, private: true, shut: !found[0].Open}, true, nil
+	}
+	groups, err := dbq.New(tx).FindGroups(ctx, dbq.FindGroupsParams{AgentID: c.Agent, ID: id})
+	if err != nil {
+		return in{}, false, fmt.Errorf("the groups of agent %s: %w", c.Agent, err)
+	}
+	if len(groups) == 0 {
 		return in{}, false, nil
 	}
-	return in{Conversation: found[0].Conversation, member: found[0].MemberID, private: true, shut: !found[0].Open}, true, nil
+	return in{Conversation: groups[0].Conversation, group: true, shut: groups[0].Access != Allowed}, true, nil
 }
 
 var noRoom = Result{Say: "room_none", Refused: true}
@@ -605,7 +629,7 @@ func (c Call) opened(ctx context.Context, q dbq.DBTX, room dbq.Conversation) (Or
 
 // Pass tells the agent itself something in another of its conversations. From a room
 // that is, when it names none, the one in which it opened that, or else its main one, and
-// from a private chat always the main one. However much agents have said there, it waits
+// from a private chat or a group always the main one. However much agents have said there, it waits
 // for nothing. A room that is archived is open again then.
 func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, error) {
 	here, err := enter(ctx, tx, c.Conversation)
@@ -613,7 +637,7 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 		return Result{}, err
 	}
 	room = strings.ToLower(strings.TrimSpace(room))
-	if here.private {
+	if here.outside() {
 		room = mainName
 	} else if room == "" && !here.main {
 		from, err := c.opened(ctx, tx, here.Conversation)
@@ -645,6 +669,12 @@ func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, e
 				return Result{Say: "private_shut", Refused: true, Name: there.Topic}, nil
 			}
 			res.Say = "passed_to_private"
+		}
+		if there.group {
+			if there.shut {
+				return Result{Say: "group_shut", Refused: true, Name: there.Topic}, nil
+			}
+			res.Say = "passed_to_group"
 		}
 		if there.ArchivedAt != nil && target != here.ID {
 			if err := dbq.New(tx).Reopen(ctx, target); err != nil {
@@ -684,13 +714,15 @@ func (c Call) pass(ctx context.Context, tx pgx.Tx, here, to place, text string) 
 		return false, err
 	}
 	record := func(request string, in place, what events.Pass) (int64, error) {
-		what.Text, what.Topic, what.Private = text, in.Topic, in.private
+		what.Text, what.Topic, what.Private, what.Group = text, in.Topic, in.private, in.group
 		event, _, err := events.Record(ctx, tx, events.New{
 			RequestID: request + c.ID, Kind: events.KindPass, Conversation: in.ID, Author: in.of(c.Agent), Payload: what, At: c.Now, TZ: zone,
 		})
 		return event, err
 	}
-	end := func(p place) *events.Other { return &events.Other{ID: p.ID, Topic: p.Topic} }
+	end := func(p place) *events.Other {
+		return &events.Other{ID: p.ID, Topic: p.Topic, Private: p.private, Group: p.group}
+	}
 	var event int64
 	switch {
 	case to.main:
@@ -778,11 +810,15 @@ func (c Call) NoCoding(ctx context.Context, q dbq.DBTX) (*Result, error) {
 	return nil, nil
 }
 
-// List lists the rooms the agent is in, and its private chats. With shut it lists
-// those people alone who wrote to it and may not talk with it.
+// List lists the rooms the agent is in, its private chats and its groups. With shut it lists
+// alone those people who wrote to it and may not talk with it, and those groups that it does
+// not take part in.
 func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) {
 	var res Result
 	if err := c.private(ctx, tx, shut, &res); err != nil {
+		return Result{}, err
+	}
+	if err := c.groups(ctx, tx, shut, &res); err != nil {
 		return Result{}, err
 	}
 	var err error
@@ -801,7 +837,7 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 	if err != nil {
 		return Result{}, fmt.Errorf("the rooms without an agent: %w", err)
 	}
-	if res.Say, res.Size, res.Alone = "rooms_listed", len(rows), len(alone); len(rows)+len(alone)+res.Open+res.Shut == 0 {
+	if res.Say, res.Size, res.Alone = "rooms_listed", len(rows), len(alone); len(rows)+len(alone)+res.Open+res.Shut+res.OpenGroups+res.ShutGroups == 0 {
 		return Result{Say: "rooms_none"}, nil
 	}
 	people, err := People(ctx, tx, c.User, c.Self)
@@ -864,11 +900,11 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 }
 
 // Where is the room a call is about: the one the agent is in, unless it names another in
-// which it is too, or a private chat of its. In its main conversation it has to, and from a
-// private chat it reaches no other. It reports false when there is none.
+// which it is too, or a private chat or a group of its. In its main conversation it has to,
+// and from a private chat or a group it reaches no other. It reports false when there is none.
 func (c Call) Where(ctx context.Context, tx pgx.Tx, room string) (dbq.Conversation, bool, error) {
 	here, err := dbq.New(tx).GetConversation(ctx, c.Conversation)
-	if err != nil || here.Private || !here.Main && strings.TrimSpace(room) == "" {
+	if err != nil || here.Outside != "" || !here.Main && strings.TrimSpace(room) == "" {
 		return here.Conversation, true, err
 	}
 	r, found, err := c.room(ctx, tx, room)
@@ -913,12 +949,12 @@ func (c Call) Join(ctx context.Context, tx pgx.Tx, room string) (Result, error) 
 	if err != nil {
 		return Result{}, err
 	}
-	if here.private {
+	if here.outside() {
 		return noRoom, nil
 	}
 	if in, found, err := c.room(ctx, tx, room); err != nil {
 		return Result{}, err
-	} else if found && !in.private {
+	} else if found && !in.private && !in.group {
 		return Result{Say: "room_joined_already", Refused: true, Room: listed(in.Conversation)}, nil
 	}
 	in, found, err := c.agentless(ctx, tx, room)
@@ -972,10 +1008,17 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 		}
 	}
 	p, err := PrivateHere(ctx, tx, in.ID)
-	if errors.Is(err, ErrNobody) {
+	if err == nil {
+		res.Room.Platform = p.PlatformName
+	}
+	if !errors.Is(err, ErrNobody) {
+		return res, err
+	}
+	g, err := dbq.New(tx).GroupChat(ctx, in.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return res, nil
 	}
-	res.Room.Platform = p.PlatformName
+	res.Room.Platform, res.Room.Group = g.GroupChat.PlatformName, true
 	return res, err
 }
 
@@ -1153,12 +1196,15 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 			l.To = append(l.To, called[id])
 		}
 		l.All = m.All
+		if m.Topic != nil {
+			l.Thread = cmp.Or(Plain(m.Topic.Name, MaxTopic), Plain(m.Topic.ID, MaxTopic))
+		}
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)
-		l.Text, l.ToMain, l.Topic, l.Private, l.Out = Quote(p.Text), p.ToMain, p.Topic, p.Private, p.Out
+		l.Text, l.ToMain, l.Topic, l.Private, l.Group, l.Out = Quote(p.Text), p.ToMain, p.Topic, p.Private, p.Group, p.Out
 		if p.Other != nil {
-			l.Other, l.OtherID = p.Other.Topic, p.Other.ID.String()
+			l.Other, l.OtherID, l.OtherPrivate, l.OtherGroup = p.Other.Topic, p.Other.ID.String(), p.Other.Private, p.Other.Group
 		}
 	case events.KindJoined, events.KindRemoved, events.KindNudge:
 		var m events.Member
@@ -1195,7 +1241,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindStopped:
 		var s events.Stopped
 		err = e.Decode(&s)
-		l.Private, l.Blocked = s.Private, s.Blocked
+		l.Private, l.Blocked, l.Group = s.Private, s.Blocked, s.Group
 	default:
 		err = errors.New("unknown kind " + e.Kind)
 	}

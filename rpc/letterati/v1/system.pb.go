@@ -441,7 +441,7 @@ type ReportPageRequest struct {
 	Focused bool `protobuf:"varint,6,opt,name=focused,proto3" json:"focused,omitempty"`
 	// Whether the page may make the sound of a new message, and the browser lets it.
 	MessageSounds bool `protobuf:"varint,7,opt,name=message_sounds,json=messageSounds,proto3" json:"message_sounds,omitempty"`
-	// The private chat the page shows, wherever in it; empty when it shows none.
+	// The private chat or the group the page shows, wherever in it; empty when it shows none.
 	OpenId string `protobuf:"bytes,8,opt,name=open_id,json=openId,proto3" json:"open_id,omitempty"`
 	// Whether the page is one of the administration. Whoever is there sees nothing of
 	// what agents say, and counts as being at no page.

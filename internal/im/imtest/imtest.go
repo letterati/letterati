@@ -32,11 +32,14 @@ type Platform struct {
 	Renames bool
 	// Pictures says the same of another avatar.
 	Pictures bool
+	// Hears says that bots are given all that is said in groups.
+	Hears bool
 
 	mu      sync.Mutex
 	bots    map[string]*bot
 	trouble error
 	answers []im.Answer
+	stays   []im.Answer // to those that leave a group
 	refuses string
 	dislike string
 	tried   int
@@ -51,6 +54,7 @@ type bot struct {
 	used  []string          // the credentials it received with
 	names []string          // those it was given
 	faces []string          // what was in the avatars it was given
+	left  []string          // the groups it has left
 }
 
 // Name is what it is called.
@@ -172,7 +176,7 @@ func (p *Platform) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 	if p.Limit.Repeat > 0 {
 		for i, before := range b.sent {
 			if before.Key == m.Key {
-				a.ID = strconv.Itoa(i)
+				a.ID = called(c, m, i)
 				return a
 			}
 		}
@@ -184,8 +188,17 @@ func (p *Platform) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		}
 		b.files[m.Key] = content
 	}
-	a.ID = strconv.Itoa(len(b.sent) - 1)
+	a.ID = called(c, m, len(b.sent)-1)
 	return a
+}
+
+// called is the id of what a bot has sent. In a group no other bot has the same one for
+// something else.
+func called(c im.Connection, m im.Outgoing, nth int) string {
+	if m.Group {
+		return c.Account + "-" + strconv.Itoa(nth)
+	}
+	return strconv.Itoa(nth)
 }
 
 // Rename gives a bot another name, if it can have one.
@@ -252,7 +265,7 @@ func (p *Platform) Write(account string, m ...im.Incoming) {
 	p.change(func() {
 		b := p.of(account)
 		for _, one := range m {
-			if one.ID == "" {
+			if one.ID == "" && one.Stands == nil && (one.In == nil || one.In.Was == "") {
 				one.ID = "m" + strconv.Itoa(len(b.came))
 			}
 			b.came = append(b.came, one)
@@ -325,4 +338,40 @@ func Two() (carrier, pigeon *Platform) {
 	small := func(f events.File) bool { return f.Size <= 100 }
 	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }, Takes: small}},
 		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Takes: small, Repeat: time.Hour}}
+}
+
+// Leave has a bot leave a group, unless it was told to answer otherwise.
+func (p *Platform) Leave(_ context.Context, c im.Connection, group string) im.Answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.stays) > 0 {
+		var a im.Answer
+		a, p.stays = p.stays[0], p.stays[1:]
+		return a
+	}
+	b := p.of(c.Account)
+	b.left = append(b.left, group)
+	return im.Answer{Outcome: im.Sent}
+}
+
+// Stay is what it says to the next bots that leave a group.
+func (p *Platform) Stay(a ...im.Answer) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stays = append(p.stays, a...)
+}
+
+// Left are the groups a bot has left, in order.
+func (p *Platform) Left(account string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.of(account).left...)
+}
+
+// HearsGroups is what Hears says.
+func (p *Platform) HearsGroups(context.Context, im.Connection) (bool, error) { return p.Hears, nil }
+
+// Stands is that somebody has brought a bot into a group, or taken it out.
+func Stands(g im.Group, by im.Person, in bool, at time.Time) im.Incoming {
+	return im.Incoming{From: by, At: at, In: &g, Stands: &in}
 }

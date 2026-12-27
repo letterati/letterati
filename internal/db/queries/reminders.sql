@@ -11,7 +11,7 @@ RETURNING number;
 -- set as one member: those that are
 -- pending, the next one first, or those that are over, the latest first.
 SELECT sqlc.embed(r), c.id AS conversation_id, c.topic, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main,
-    EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
+    outside(c.id)::text AS outside
 FROM reminders r JOIN members m ON m.id = r.member_id JOIN conversations c ON c.id = m.conversation_id
 WHERE r.agent_id = @agent_id AND (r.state <> 'pending') = @over::boolean AND (sqlc.narg(member_id)::uuid IS NULL OR r.member_id = sqlc.narg(member_id))
 ORDER BY r.ended_at DESC, CASE WHEN r.state = 'pending' THEN r.due_at END, r.number DESC

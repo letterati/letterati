@@ -327,7 +327,7 @@ func (q *Queries) ListAwaits(ctx context.Context, agentID uuid.UUID) ([]ListAwai
 
 const listWakeRules = `-- name: ListWakeRules :many
 SELECT r.event, r.place, r.conversation_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds, COALESCE(c.topic, '') AS topic,
-    EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
+    COALESCE(outside(c.id), '')::text AS outside
 FROM wake_rules r LEFT JOIN conversations c ON c.id = r.conversation_id
 WHERE r.agent_id = $1
 ORDER BY r.conversation_id IS NULL, r.place = '', r.event = '', c.topic, r.place, r.event
@@ -340,7 +340,7 @@ type ListWakeRulesRow struct {
 	Wake           string
 	QuietSeconds   int32
 	Topic          string
-	Private        bool
+	Outside        string
 }
 
 // An agent's own rules, what counts first before the rest: the place, and then the
@@ -361,7 +361,7 @@ func (q *Queries) ListWakeRules(ctx context.Context, agentID uuid.UUID) ([]ListW
 			&i.Wake,
 			&i.QuietSeconds,
 			&i.Topic,
-			&i.Private,
+			&i.Outside,
 		); err != nil {
 			return nil, err
 		}

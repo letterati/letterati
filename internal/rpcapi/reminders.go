@@ -56,7 +56,7 @@ func (s *reminderService) GetWakeRules(ctx context.Context, req *connect.Request
 
 func wakeRule(r rooms.Rule) *letterativ1.WakeRule {
 	out := &letterativ1.WakeRule{
-		Event: wakeEvents[r.On], Place: wakePlaces[r.Place], Topic: r.Topic, Private: r.Private,
+		Event: wakeEvents[r.On], Place: wakePlaces[r.Place], Topic: r.Topic, Private: r.Private, Group: r.Group,
 		Waking: wakings[r.How], QuietSeconds: int32(r.Quiet / time.Second), //nolint:gosec // rooms.MaxQuiet at the most
 	}
 	if r.Conversation != uuid.Nil {
@@ -67,6 +67,7 @@ func wakeRule(r rooms.Rule) *letterativ1.WakeRule {
 
 var wakeEvents = map[string]letterativ1.WakeEvent{
 	events.OnMessage: letterativ1.WakeEvent_WAKE_EVENT_MESSAGE, events.OnOutside: letterativ1.WakeEvent_WAKE_EVENT_OUTSIDE,
+	events.OnGroupMention: letterativ1.WakeEvent_WAKE_EVENT_GROUP_MENTION, events.OnGroup: letterativ1.WakeEvent_WAKE_EVENT_GROUP,
 	events.OnCoding: letterativ1.WakeEvent_WAKE_EVENT_CODING_AGENT, events.OnNudge: letterativ1.WakeEvent_WAKE_EVENT_NUDGE,
 	events.OnReminder: letterativ1.WakeEvent_WAKE_EVENT_REMINDER, events.OnCommand: letterativ1.WakeEvent_WAKE_EVENT_COMMAND,
 	events.OnProgram: letterativ1.WakeEvent_WAKE_EVENT_PROGRAM, events.OnPass: letterativ1.WakeEvent_WAKE_EVENT_PASS_ON, events.OnAwait: letterativ1.WakeEvent_WAKE_EVENT_AWAIT,
@@ -74,6 +75,7 @@ var wakeEvents = map[string]letterativ1.WakeEvent{
 
 var wakePlaces = map[string]letterativ1.WakePlace{
 	rooms.InMain: letterativ1.WakePlace_WAKE_PLACE_MAIN, rooms.InRooms: letterativ1.WakePlace_WAKE_PLACE_ROOMS, rooms.InPrivate: letterativ1.WakePlace_WAKE_PLACE_PRIVATE,
+	rooms.InGroups: letterativ1.WakePlace_WAKE_PLACE_GROUPS,
 }
 
 var wakings = map[string]letterativ1.Waking{
@@ -88,7 +90,7 @@ var repeats = map[string]letterativ1.Repeat{
 func reminder(r reminders.Reminder, now time.Time) *letterativ1.Reminder {
 	out := &letterativ1.Reminder{
 		Number: r.Number, Preset: r.Preset, Text: r.Text, DueAt: timestamppb.New(r.Due), Repeat: repeats[r.Repeat], Until: r.Until, TimeZone: r.Zone,
-		Overdue: r.State == reminders.Pending && now.Sub(r.Due) > reminders.Grace, Cancelled: r.State == reminders.Cancelled, RoomTopic: r.Room, Private: r.Private,
+		Overdue: r.State == reminders.Pending && now.Sub(r.Due) > reminders.Grace, Cancelled: r.State == reminders.Cancelled, RoomTopic: r.Room, Private: r.Private, Group: r.Group,
 	}
 	if r.Room != "" {
 		out.RoomId = r.Conversation.String()

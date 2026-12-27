@@ -1,8 +1,6 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Seal } from "@letterati/react"
-import { Link } from "@tanstack/react-router"
-import { cn } from "cn"
-import { ChevronRight, X } from "lucide-react"
+import { X } from "lucide-react"
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -12,10 +10,13 @@ import {
   type ContactRules,
   type ListContactsResponse,
 } from "@rpc/letterati/v1/contacts_pb"
+import type { ListGroupsResponse } from "@rpc/letterati/v1/groups_pb"
 
 import { Composer } from "@/composer"
+import { Ask, Choose, Entry, Folded, Limit } from "@/contact-parts"
 import { Conversation, Trouble } from "@/conversation"
-import { Doing } from "@/doing"
+import { Doing, Waits } from "@/doing"
+import { Groups } from "@/groups"
 import { standingOf } from "@/lib/agents"
 import {
   accountOf,
@@ -25,18 +26,17 @@ import {
   useContacts,
   useRules,
 } from "@/lib/contacts"
+import { standingIn, useGroups } from "@/lib/groups"
 import { platformName, usePlatforms } from "@/lib/im"
 import { opens } from "@/lib/presence"
 import { say } from "@/lib/talk"
-import { when } from "@/lib/when"
 import { Missing } from "@/missing"
-import { Actions, Why } from "@/models"
+import { Why } from "@/models"
 import { Note } from "@/note"
-import { Card, lineOf, Onward, Part, pressable } from "@/page"
+import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import { Return, since } from "@/pausing"
 import { doingOf } from "@/room"
-import { Unread } from "@/side-row"
 import { Button } from "@/ui/button"
 import {
   Dialog,
@@ -46,25 +46,38 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/ui/dialog"
-import { Input } from "@/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
-/** Where the list of an agent's contacts was left for one of them, to come back to
- * the same place. */
-let left: { agentId: string; top: number; refused: boolean } | undefined
+/** What is open of what the page keeps behind one line. */
+interface Shown {
+  refused?: boolean
+  groups?: boolean
+}
 
-/** The way to an agent's contacts. Without an account on a messaging platform nobody
- * else can write to it. */
+/** Where the lists of an agent's contacts and groups were left for one of them, to come
+ * back to the same place. */
+let left: { agentId: string; top: number; shown: Shown } | undefined
+
+/** The way to an agent's contacts and groups. Without an account on a messaging platform
+ * nobody else can write to it. */
 export function ContactsPart({ agent: { id: agentId } }: { agent: Agent }) {
   const on = usePlatforms(agentId).data?.platforms.some((p) => p.account)
   const { data } = useContacts(agentId, on)
+  const groups = useGroups(agentId, on)
   // From here one comes to the beginning of the list.
   useEffect(() => {
     left = undefined
   }, [])
-  if (!on || !data) return null
+  if (!on || !data || groups.isPending) return null
   const { allowed, refused, contacts } = data
-  const unread = contacts.reduce((sum, c) => sum + c.unread, 0)
+  const all = groups.data?.groups ?? []
+  const isIn = all.filter(({ agents }) =>
+    agents.some((a) => a.agentId === agentId && !["blocked", "left"].includes(standingIn(a))),
+  )
+  const unread = [...contacts, ...all].reduce((sum, one) => sum + one.unread, 0)
+  const there = [
+    ...(allowed > 0 ? [m.contacts_allowed({ count: allowed })] : []),
+    ...(isIn.length > 0 ? [m.groups_count({ count: isIn.length })] : []),
+  ]
   const counts = [
     ...(unread > 0 ? [m.nav_unread({ count: unread })] : []),
     ...(refused > 0 ? [m.contacts_refused({ count: refused })] : []),
@@ -72,10 +85,7 @@ export function ContactsPart({ agent: { id: agentId } }: { agent: Agent }) {
   return (
     <Part title={m.contacts_title()}>
       <Card>
-        <Onward
-          to="/agents/$agentId/contacts"
-          label={allowed > 0 ? m.contacts_allowed({ count: allowed }) : m.agent_none()}
-        >
+        <Onward to="/agents/$agentId/contacts" label={there.join(" · ") || m.agent_none()}>
           {counts.join(" · ")}
         </Onward>
       </Card>
@@ -83,19 +93,29 @@ export function ContactsPart({ agent: { id: agentId } }: { agent: Agent }) {
   )
 }
 
-/** The people who write to an agent, and who of them may. */
+/** The people who write to an agent, and who of them may, and the groups it is in. */
 export function Contacts({ agent }: { agent: Agent }) {
-  const { data, error } = useContacts(agent.id)
+  const { id: agentId } = agent
+  const { data, error } = useContacts(agentId)
+  const groups = useGroups(agentId)
+  const set = useRules(agentId)
   if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
+  // They come at once, or what one has just come to would move.
+  if (groups.isPending) return null
+  const { open, wakes } = data.rules!
   return (
     <>
       <Part title={m.contacts_rules()}>
         <Card>
           <Everybody agent={agent} rules={data.rules!} />
-          <Limit agentId={agent.id} rules={data.rules!} />
+          <Limit
+            label={m.contacts_limit()}
+            wakes={wakes}
+            keep={(to) => set.mutateAsync({ open, wakes: to })}
+          />
         </Card>
       </Part>
-      <People agentId={agent.id} all={data} />
+      <Lists agent={agent} contacts={data} groups={groups.data} />
     </>
   )
 }
@@ -152,140 +172,65 @@ function Everybody({
   )
 }
 
-/** One of a few, of which one always is. */
-const Choose = <T extends string>({
-  label,
-  value,
-  choices,
-  disabled,
-  choose,
-}: {
-  /** The id of what it is called by. */
-  label: string
-  value: T
-  choices: [T, string][]
-  disabled: boolean
-  choose(value: T): void
-}) => (
-  <ToggleGroup
-    aria-labelledby={label}
-    variant="outline"
-    disabled={disabled}
-    value={[value]}
-    // Pressing the chosen one again would leave none.
-    onValueChange={([next]) => next && next !== value && choose(next as T)}
-  >
-    {choices.map(([one, text]) => (
-      <ToggleGroupItem key={one} value={one} className="max-md:h-11">
-        {text}
-      </ToggleGroupItem>
-    ))}
-  </ToggleGroup>
-)
-
-const Ask = ({
-  yes,
-  busy,
-  go,
-  close,
-  children,
-}: {
-  yes: string
-  busy: boolean
-  go(): void
-  close(): void
-  children: string
-}) => (
-  <div className="grid gap-3">
-    <p role="alert" className="ui text-pretty wrap-anywhere">
-      {children}
-    </p>
-    <Actions>
-      <Button className="max-md:h-11" disabled={busy} onClick={go}>
-        {yes}
-      </Button>
-      <Button variant="ghost" className="max-md:h-11" disabled={busy} onClick={close}>
-        {m.im_leave()}
-      </Button>
-    </Actions>
-  </div>
-)
-
-/** As the core counts it. */
-const mostWakes = 500
-
-/** How often each of them can wake it. It is kept as soon as one is done with the
- * field. */
-function Limit({ agentId, rules: { open, wakes } }: { agentId: string; rules: ContactRules }) {
-  const id = useId()
-  // What is typed and not kept yet.
-  const [typed, setTyped] = useState<string>()
-  const [wrong, setWrong] = useState(false)
-  const set = useRules(agentId)
-
-  function done() {
-    if (typed === undefined || set.isPending) return
-    const to = Number(typed)
-    if (to === wakes) return setTyped(undefined)
-    if (to < 1 || to > mostWakes) return setWrong(true)
-    set.mutate({ open, wakes: to }, { onSuccess: () => setTyped(undefined) })
-  }
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        done()
-      }}
-      className="grid gap-1 border-t px-4.5 py-2.5"
-    >
-      <div className="ui flex min-h-8 items-center justify-between gap-4">
-        <label htmlFor={id}>{m.contacts_limit()}</label>
-        <Input
-          id={id}
-          inputMode="numeric"
-          autoComplete="off"
-          value={typed ?? String(wakes)}
-          onChange={(e) => {
-            setTyped(e.target.value.replace(/\D/g, "").slice(0, 4))
-            setWrong(false)
-            set.reset()
-          }}
-          onBlur={done}
-          aria-invalid={wrong || undefined}
-          aria-describedby={wrong ? `${id}-wrong` : undefined}
-          className="w-20 shrink-0 text-right tabular-nums max-md:h-11"
-        />
-      </div>
-      {wrong && (
-        <p id={`${id}-wrong`} role="alert" className="remark text-stuck">
-          {m.contacts_limit_wrong()}
-        </p>
-      )}
-      {set.error && <Why reason={{ text: m.models_failed() }} />}
-    </form>
-  )
-}
-
 /** What scrolls is the page around it. */
 const around = (box: Element | null) => box?.closest(".overflow-y-auto")
 
-function People({
-  agentId,
-  all: { contacts, allowed, refused },
+function Lists({
+  agent,
+  contacts,
+  groups,
 }: {
-  agentId: string
-  all: ListContactsResponse
+  agent: Agent
+  contacts: ListContactsResponse
+  groups?: ListGroupsResponse
 }) {
+  const { id: agentId } = agent
   const [was] = useState(() => (left?.agentId === agentId ? left : undefined))
-  const [shown, setShown] = useState(was?.refused ?? false)
+  const [shown, setShown] = useState<Shown>(was?.shown ?? {})
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (was) around(box.current)?.scrollTo({ top: was.top })
   }, [was])
   const leave = () => {
-    left = { agentId, top: around(box.current)?.scrollTop ?? 0, refused: shown }
+    left = { agentId, top: around(box.current)?.scrollTop ?? 0, shown }
   }
+  return (
+    <div ref={box} className="grid grid-cols-[minmax(0,1fr)] gap-8">
+      <People
+        all={contacts}
+        shown={!!shown.refused}
+        show={(refused) => setShown({ ...shown, refused })}
+        leave={leave}
+      />
+      {!groups ? (
+        <p className="ui text-stuck">{m.groups_failed()}</p>
+      ) : (
+        groups.groups.length > 0 && (
+          <Groups
+            agent={agent}
+            all={groups}
+            shown={!!shown.groups}
+            show={(to) => setShown({ ...shown, groups: to })}
+            leave={leave}
+          />
+        )
+      )}
+    </div>
+  )
+}
+
+function People({
+  all: { contacts, allowed, refused },
+  shown,
+  show,
+  leave,
+}: {
+  all: ListContactsResponse
+  /** Whether those are to be seen who may not. */
+  shown: boolean
+  show(shown: boolean): void
+  leave(): void
+}) {
   const rows = (open: boolean) =>
     contacts.filter((c) => c.open === open).map((c) => <Row key={c.id} contact={c} leave={leave} />)
   return (
@@ -293,27 +238,14 @@ function People({
       {allowed + refused === 0 ? (
         <p className="ui text-muted-foreground">{m.contacts_none()}</p>
       ) : (
-        <div ref={box}>
-          <Card>
-            {rows(true)}
-            {refused > 0 && (
-              <div className="border-t first:border-t-0">
-                <button
-                  type="button"
-                  aria-expanded={shown}
-                  onClick={() => setShown(!shown)}
-                  className={cn(lineOf, pressable, "w-full justify-start gap-2 border-t-0")}
-                >
-                  <ChevronRight
-                    className={cn("size-4 text-muted-foreground", shown && "rotate-90")}
-                  />
-                  {m.contacts_refused({ count: refused })}
-                </button>
-                {shown && <div className="border-t">{rows(false)}</div>}
-              </div>
-            )}
-          </Card>
-        </div>
+        <Card>
+          {rows(true)}
+          {refused > 0 && (
+            <Folded label={m.contacts_refused({ count: refused })} shown={shown} show={show}>
+              {rows(false)}
+            </Folded>
+          )}
+        </Card>
       )}
     </Part>
   )
@@ -321,26 +253,18 @@ function People({
 
 /** Who it is, where they write, and of those who may not why they may not. */
 const Row = ({ contact, leave }: { contact: Contact; leave(): void }) => (
-  <Link
+  <Entry
     to="/agents/$agentId/contacts/$contactId"
     params={{ agentId: contact.agentId, contactId: contact.id }}
     onClick={leave}
-    className={cn(lineOf, pressable, "flex-nowrap gap-x-2.5")}
-  >
-    <Seal name={contact.name} size={24} />
-    <span className="grid min-w-0 flex-1 gap-0.5">
-      <span className="truncate">{contact.name}</span>
-      <span className="caption truncate text-muted-foreground">
-        {platformName(contact.platform)}
-        {!contact.open && ` · ${refusedText(contact)}`}
-      </span>
-    </span>
-    <Unread count={contact.unread} />
-    <span className="label shrink-0 text-muted-foreground tabular-nums">
-      {contact.lastMessageAt && when(timestampMs(contact.lastMessageAt))}
-    </span>
-    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-  </Link>
+    sign={<Seal name={contact.name} size={24} />}
+    name={contact.name}
+    about={[platformName(contact.platform), !contact.open && refusedText(contact)]
+      .filter(Boolean)
+      .join(" · ")}
+    unread={contact.unread}
+    at={contact.lastMessageAt}
+  />
 )
 
 /** The private chat of an agent with somebody. */
@@ -351,10 +275,6 @@ export function ContactPage({ agent, id }: { agent: Agent; id: string }) {
   if (!contact || contact.agentId !== agent.id) return <Missing />
   return <ContactTalk agent={agent} contact={contact} />
 }
-
-/** Beyond this it is the limit that keeps the agent from looking, and nothing that is
- * over in a moment. */
-const soon = 60_000
 
 function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
   const { id, name, personId, open } = contact
@@ -435,20 +355,6 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
         </>
       )}
     </Conversation>
-  )
-}
-
-/** When it turns to what was said, if the external person has used up how often they may wake
- * it. */
-function Waits({ room, at }: { room: string; at: number }) {
-  const [now] = useState(Date.now)
-  return (
-    at - now > soon && (
-      <Doing room={room}>
-        {/* The time is what matters in it, and it stands at the end. */}
-        <span className="block whitespace-normal">{m.contact_waits({ time: when(at) })}</span>
-      </Doing>
-    )
   )
 }
 

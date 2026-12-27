@@ -47,10 +47,11 @@ type Agent struct {
 	// Member is the agent in Conversation: its main one, or that OfMember was
 	// asked for.
 	Member, Conversation uuid.UUID
-	// Room says that Conversation is not its main one, and Private that it is a private
-	// chat with somebody who is not the user.
+	// Room says that Conversation is not its main one. Outside is events.OutsidePrivate or
+	// events.OutsideGroup where people speak who are not the user, and empty elsewhere:
+	// whatever an agent may not do or read there asks for that, and not for one of them.
 	Room        bool
-	Private     bool
+	Outside     string
 	Name, About string
 	// Handle is what else it can be called by, where the user has set one.
 	Handle string
@@ -374,7 +375,7 @@ func (s *Store) OfMember(ctx context.Context, member uuid.UUID) (Agent, error) {
 		return Agent{}, fmt.Errorf("read the agent of member %s: %w", member, err)
 	}
 	a, err := fromRow(r.Person, r.Agent, r.Version, member, r.Problem)
-	a.Conversation, a.Room, a.Private = r.ConversationID, r.ConversationID != a.Conversation, r.Private
+	a.Conversation, a.Room, a.Outside = r.ConversationID, r.ConversationID != a.Conversation, r.Outside
 	a.User = Profile{Name: r.UserFullName, TimeZone: r.HomeTimeZone}
 	return a, err
 }

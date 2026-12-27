@@ -18,8 +18,8 @@ SELECT sqlc.embed(n), COALESCE(o.state, '')::text AS sending, COALESCE(s.name, '
     COALESCE(c.topic, '')::text AS topic, COALESCE(d.topic, '')::text AS other_topic,
     (a.main_conversation_id IS NOT DISTINCT FROM n.conversation_id)::boolean AS main,
     (a.main_conversation_id IS NOT DISTINCT FROM n.other_conversation_id)::boolean AS other_main,
-    EXISTS (SELECT 1 FROM private_chats p WHERE p.conversation_id = n.conversation_id) AS private,
-    EXISTS (SELECT 1 FROM private_chats p WHERE p.conversation_id = n.other_conversation_id) AS other_private
+    COALESCE(outside(n.conversation_id), '')::text AS outside,
+    COALESCE(outside(n.other_conversation_id), '')::text AS other_outside
 FROM notices n
 LEFT JOIN im_outgoing o ON o.id = n.outgoing_id
 LEFT JOIN spaces s ON s.id = n.space_id

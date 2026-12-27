@@ -4,7 +4,8 @@
 // agent at most.
 //
 // A private chat is between an agent and somebody who is not the user, and has rules
-// of its own (private.go).
+// of its own (private.go). So has a group on a messaging platform, where several agents may
+// be and any number of people (groups.go).
 //
 // Whatever changes a room, or is said anywhere, is one transaction that holds
 // the installation (dbq.LockInstallation), so that these happen one after
@@ -100,10 +101,14 @@ type place struct {
 	dbq.Conversation
 	main bool
 	// private is a private chat, and shut one where the external person may not talk with the
-	// agent now.
-	private, shut bool
-	members       []dbq.MembersOfRow
+	// agent now. group is a group on a messaging platform.
+	private, shut, group bool
+	members              []dbq.MembersOfRow
 }
+
+// outside says that people from outside are in the conversation. It has rules of its own
+// then, and is none of the rooms that the user and the agents open and change.
+func (p place) outside() bool { return p.private || p.group }
 
 // enter reads a conversation and holds it as it is, until the transaction
 // ends. It returns ErrNobody when there is none.
@@ -119,7 +124,7 @@ func enter(ctx context.Context, tx pgx.Tx, id uuid.UUID) (place, error) {
 	if err != nil {
 		return place{}, fmt.Errorf("read conversation %s: %w", id, err)
 	}
-	p := place{Conversation: c.Conversation, main: c.Main, private: c.Private, shut: c.Shut}
+	p := place{Conversation: c.Conversation, main: c.Main, private: c.Outside == events.OutsidePrivate, group: c.Outside == events.OutsideGroup, shut: c.Shut}
 	p.members, err = members(ctx, tx, id)
 	return p, err
 }
@@ -163,7 +168,7 @@ const (
 	kindUser   = "user"
 	kindAgent  = "agent"
 	kindCoding = "coding"
-	// kindExternal is somebody who is not the user, in a private chat.
+	// kindExternal is somebody who is not the user, in a private chat or a group.
 	kindExternal = "external"
 )
 
@@ -214,8 +219,8 @@ func (p place) noCoding() string {
 // user has said goodbye to, or a coding agent whose Space is deleted.
 func away(m dbq.MembersOfRow) bool { return m.Dormant || !m.Awake }
 
-// others are those present the user can speak to, in the order they first came. The
-// external person in a private chat is none of them.
+// others are those present the user can speak to, in the order they first came. People
+// from outside are none of them.
 func (p place) others() []*dbq.MembersOfRow {
 	var out []*dbq.MembersOfRow
 	for i, m := range p.members {
@@ -314,10 +319,12 @@ type words struct {
 	event  int64
 	by     uuid.UUID
 	byUser bool
-	// to are the members it is for, and all says that the user means everybody.
-	to  []uuid.UUID
-	all bool
-	at  time.Time
+	// to are the members it is for, and all says that the user means everybody. whisper
+	// says that nobody else is to know of it, in a group.
+	to      []uuid.UUID
+	all     bool
+	whisper bool
+	at      time.Time
 }
 
 // tell brings what was said to everybody else who is there, in any
@@ -331,6 +338,9 @@ type words struct {
 // it, together with the rest (internal/codingagent).
 func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 	there, wait := p.agents(), time.Duration(0)
+	if w.whisper {
+		there = slices.DeleteFunc(there, func(m uuid.UUID) bool { return !slices.Contains(w.to, m) })
+	}
 	if p.ArchivedAt != nil && !w.byUser {
 		w.all, w.to = false, nil // it wakes nobody any more, and is there to be read
 	}
@@ -687,7 +697,10 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time
 		return err
 	}
 	var room string
-	if p.of(was.Person.ID) == uuid.Nil || p.ArchivedAt != nil {
+	if p.group && p.of(was.Person.ID) == uuid.Nil {
+		// Nothing of a group is told anywhere else, and it does not wake there now.
+		on = ""
+	} else if p.of(was.Person.ID) == uuid.Nil || p.ArchivedAt != nil {
 		room = p.Topic
 		if p, err = enter(ctx, tx, was.Agent.MainConversationID); err != nil {
 			return err
@@ -781,7 +794,7 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error
 	for _, r := range reasons {
 		at := r.DueAt
 		if r.ByExternal {
-			free, err := WakesOf(ctx, tx, *r.ConversationID, now)
+			free, err := WakesOf(ctx, tx, member, now)
 			if err != nil {
 				return err
 			}
@@ -932,11 +945,30 @@ func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, s
 		}
 		if m.Kind == kindExternal {
 			// They call themselves what they want, and may want to pass for the user.
-			out[m.Who] = unlike(Plain(m.Called, MaxTopic), slices.Collect(maps.Values(out)))
+			out[m.Who] = unlike(outsider(m, people), slices.Collect(maps.Values(out)))
 		}
 		out[m.ID] = out[m.Who]
 	}
 	return out, nil
+}
+
+// outsider is what somebody from outside is called, so that they pass for nobody else: not
+// for the user or an agent, by a name or by what stands behind one. In a group, where there
+// are many and any two may have the same name, the platform's own name for them does.
+func outsider(m dbq.MembersOfRow, people []Person) string {
+	taken := slices.Collect(maps.Values(CodingNames))
+	for _, p := range people {
+		taken = append(taken, p.Name)
+		if p.Handle != "" {
+			taken = append(taken, p.Handle)
+		}
+	}
+	name := strings.TrimSpace(strings.ReplaceAll(Plain(m.Called, MaxTopic), "@", ""))
+	name = unlike(name, taken)
+	if handle := strings.TrimPrefix(Plain(m.Handle, maxHandle), "@"); handle != "" {
+		name += " (@" + handle + ")"
+	}
+	return name
 }
 
 // plainly are signs that the core sets around names and topics.

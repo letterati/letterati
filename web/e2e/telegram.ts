@@ -5,10 +5,16 @@ import { json } from "node:stream/consumers"
 /** Where the core is told to find Telegram. */
 export const port = 27881
 
-interface Bot {
+/** Somebody with an account there, or a bot. */
+interface Account {
   id: number
   name: string
   user: string
+}
+
+interface Group {
+  id: number
+  title: string
 }
 
 interface Asked {
@@ -22,29 +28,43 @@ interface Asked {
 const no = (res: ServerResponse, error_code: number, description: string) =>
   res.writeHead(error_code).end(JSON.stringify({ ok: false, error_code, description }))
 
+const from = ({ id, name, user }: Account) => ({
+  id,
+  is_bot: false,
+  first_name: name,
+  username: user,
+})
+const now = () => Math.floor(Date.now() / 1000)
+
+/** The user, with whom the bots are paired. */
 const kim = { id: 7, name: "Kim", user: "kim_7" }
 
-/** Speaks as much of Telegram's Bot API as the core asks for, for one bot. */
-export async function telegram(token: string, bot: Bot) {
-  const updates: { update_id: number; message: object }[] = []
+/** One of the bots, and what it was told and said. */
+function robot(bot: Account) {
+  const updates: { update_id: number }[] = []
   const sent: string[] = []
   const waiting = new Set<() => void>()
   let refused: { code: number; description: string } | undefined
-  const wake = () => {
+  /** It is told of something, by the number of that. */
+  function comes(what: (id: number) => object) {
+    const id = updates.length + 1
+    updates.push({ update_id: id, ...what(id) })
     for (const go of waiting) go()
     waiting.clear()
   }
-  const server = createServer(async (req, res) => {
+  async function answer(method: string, asked: Asked, res: ServerResponse) {
     const ok = (result: unknown) => void res.end(JSON.stringify({ ok: true, result }))
-    const asked = (await json(req)) as Asked
     const { offset = 0, timeout = 0, text, rich_message } = asked
-    const [, whose, method] = req.url!.split("/")
-    if (whose !== `bot${token}`) return void no(res, 401, "Unauthorized")
-    if (refused && method!.startsWith("send"))
-      return void no(res, refused.code, refused.description)
+    if (refused && method.startsWith("send")) return void no(res, refused.code, refused.description)
     switch (method) {
       case "getMe":
-        return ok({ id: bot.id, is_bot: true, first_name: bot.name, username: bot.user })
+        return ok({
+          id: bot.id,
+          is_bot: true,
+          first_name: bot.name,
+          username: bot.user,
+          can_read_all_group_messages: true,
+        })
       case "getMyName":
         return ok({ name: bot.name })
       case "setMyName":
@@ -64,35 +84,89 @@ export async function telegram(token: string, bot: Bot) {
       case "sendRichMessage":
       case "sendMessage":
         sent.push(rich_message?.markdown ?? text!)
-        return ok({ message_id: 1000 + sent.length })
+        return ok({ message_id: 1000 * bot.id + sent.length })
       default:
         return void no(res, 404, "Not Found")
     }
-  })
-  server.listen(port, "127.0.0.1")
-  await once(server, "listening")
+  }
   return {
+    comes,
+    answer,
     /** What the bot said. */
     sent,
     /** Kim writes to the bot, or somebody else who is given. What is from somebody was
      * theirs first, and is only forwarded. */
-    write(text: string, who = kim, from?: string) {
-      const id = updates.length + 1
-      const by = { id: who.id, is_bot: false, first_name: who.name, username: who.user }
-      const date = Math.floor(Date.now() / 1000)
-      const chat = { id: by.id, type: "private" }
-      const origin = from && {
-        forward_origin: { type: "hidden_user", sender_user_name: from, date },
+    write(text: string, who: Account = kim, first?: string) {
+      const date = now()
+      const origin = first && {
+        forward_origin: { type: "hidden_user", sender_user_name: first, date },
       }
-      updates.push({
-        update_id: id,
-        message: { message_id: id, date, from: by, chat, text, ...origin },
-      })
-      wake()
+      const chat = { id: who.id, type: "private" }
+      comes((message_id) => ({
+        message: { message_id, date, from: from(who), chat, text, ...origin },
+      }))
     },
     /** The bot's messages are refused from now on, or taken again. */
     refuse(how?: typeof refused) {
       refused = how
+    },
+  }
+}
+
+/** Speaks as much of Telegram's Bot API as the core asks for, for one bot and those that
+ * are added. */
+export async function telegram(token: string, bot: Account) {
+  const first = robot(bot)
+  const bots = new Map([[token, first]])
+  const server = createServer(async (req, res) => {
+    const asked = (await json(req)) as Asked
+    const [, whose, method] = req.url!.split("/")
+    const one = bots.get(whose!.slice("bot".length))
+    if (!one) return void no(res, 401, "Unauthorized")
+    await one.answer(method!, asked, res)
+  })
+  server.listen(port, "127.0.0.1")
+  await once(server, "listening")
+  return {
+    ...first,
+    /** Another bot, for another agent. */
+    add(other: string, its: Account) {
+      const one = robot(its)
+      bots.set(other, one)
+      return one
+    },
+    /** Kim makes a group with bots in it, by their tokens. What it returns has somebody
+     * say something there, and with the username of a bot in it that one is named. */
+    group({ id, title }: Group, tokens: string[]) {
+      const chat = { id, title, type: "supergroup" }
+      const there = tokens.map((one) => bots.get(one)!)
+      for (const one of there)
+        one.comes(() => ({
+          my_chat_member: {
+            chat,
+            from: from(kim),
+            date: now(),
+            old_chat_member: { status: "left" },
+            new_chat_member: { status: "member" },
+          },
+        }))
+      let message_id = 0
+      return (who: Account, text: string) => {
+        message_id += 1
+        const message = {
+          message_id,
+          date: now(),
+          from: from(who),
+          chat,
+          text,
+          entities: [...text.matchAll(/@\w+/g)].map(({ 0: name, index: offset }) => ({
+            type: "mention",
+            offset,
+            length: name.length,
+          })),
+        }
+        for (const one of there) one.comes(() => ({ message }))
+      }
     },
     close() {
       server.closeAllConnections()

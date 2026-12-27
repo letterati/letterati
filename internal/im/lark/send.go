@@ -80,10 +80,14 @@ func (l *Lark) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.Answ
 	if m.File != nil {
 		send = l.file
 	}
-	answer := send(ctx, a, m)
+	return l.unlessWaiting(ctx, a, send(ctx, a, m))
+}
+
+// unlessWaiting is an answer, unless it refuses something only for how the app stands: one
+// that waits to be allowed, or is switched off, is refused in one way or another, and that
+// is not the end of it.
+func (l *Lark) unlessWaiting(ctx context.Context, a *app, answer im.Answer) im.Answer {
 	if answer.Outcome == im.Refused {
-		// An app that waits to be allowed, or is switched off, is refused in one way
-		// or another. That is not the end of it.
 		if _, err := l.stands(ctx, a); err != nil {
 			if _, ok := errors.AsType[*im.Trouble](err); ok {
 				return im.Answer{Outcome: im.NotNow}
@@ -175,22 +179,38 @@ func (l *Lark) send(ctx context.Context, a *app, m im.Outgoing, kind string, con
 		} `json:"data"`
 	}
 	path, params := "/open-apis/im/v1/messages", url.Values{"receive_id_type": {"open_id"}}
-	body := map[string]string{"receive_id": m.To, "msg_type": kind, "content": string(raw), "uuid": hex.EncodeToString(sum[:16])}
-	if m.ReplyTo != "" {
-		// It goes to the chat that the other message is in.
-		path, params = path+"/"+url.PathEscape(m.ReplyTo)+"/reply", nil
+	if m.Group {
+		params.Set("receive_id_type", "chat_id")
+	}
+	body := map[string]any{"receive_id": m.To, "msg_type": kind, "content": string(raw), "uuid": hex.EncodeToString(sum[:16])}
+	if to := cmp.Or(m.ReplyTo, m.Topic); to != "" {
+		// It goes to the chat that the other message is in, and to its topic. There is no
+		// other way to one than a reply to what it began with.
+		path, params = path+"/"+url.PathEscape(to)+"/reply", nil
 		delete(body, "receive_id")
+		if m.ReplyTo == "" {
+			body["reply_in_thread"] = true
+		}
 	}
 	err = l.call(ctx, a, http.MethodPost, path, params, body, &sent)
 	if err == nil {
 		answer := im.Answer{Outcome: im.Sent, ID: sent.Data.ID}
+		if m.Group {
+			a.say(sent.Data.ID)
+		}
 		if m.To == a.User { // the chats with others are known from what they write
 			a.know(sent.Data.Chat)
 			answer.Cursor = places{place: place{chat: sent.Data.Chat}}.String()
 		}
 		return answer
 	}
-	return failed(err)
+	answer := failed(err)
+	if answer.Reason == im.ReasonOriginal && m.ReplyTo == "" {
+		// The agent has replied to nothing: it is the topic that is not there any more.
+		r, _ := errors.AsType[*refusal](err)
+		answer.Reason, answer.Detail = im.ReasonRejected, r.detail()
+	}
+	return answer
 }
 
 // failed is what an error says about something that was to be sent.

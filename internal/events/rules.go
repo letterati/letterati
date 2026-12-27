@@ -5,15 +5,19 @@ import "time"
 // What an agent has rules for, by the names it has for them (internal/prompt). Whatever
 // else happens wakes it as the core sees fit, or not at all.
 const (
-	OnMessage  = "message"      // what the user says to it
-	OnOutside  = "outside"      // what somebody else says in a private chat
-	OnCoding   = "coding_agent" // what a coding agent says to it, or that its turn ended
-	OnNudge    = "nudge"
-	OnReminder = "reminder"
-	OnCommand  = "command"
-	OnProgram  = "program"
-	OnPass     = "pass_on"
-	OnAwait    = "await"
+	OnMessage = "message" // what the user says to it
+	OnOutside = "outside" // what somebody else says in a private chat
+	// What is said in a group: to the agent, whose account is named there or replied to,
+	// and all the rest.
+	OnGroupMention = "group_mention"
+	OnGroup        = "group"
+	OnCoding       = "coding_agent" // what a coding agent says to it, or that its turn ended
+	OnNudge        = "nudge"
+	OnReminder     = "reminder"
+	OnCommand      = "command"
+	OnProgram      = "program"
+	OnPass         = "pass_on"
+	OnAwait        = "await"
 )
 
 // How something wakes an agent: at once, when nothing more has come for Quiet, or not
@@ -44,6 +48,8 @@ type Default struct {
 var Defaults = []Default{
 	{OnMessage, Waking{WakeQuiet, quiet}},
 	{OnOutside, Waking{WakeQuiet, quiet}},
+	{OnGroupMention, Waking{How: WakeNow}},
+	{OnGroup, Waking{How: WakeNever}},
 	{OnCoding, Waking{How: WakeNow}},
 	{OnNudge, Waking{How: WakeNow}},
 	{OnReminder, Waking{How: WakeNow}},

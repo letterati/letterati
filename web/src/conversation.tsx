@@ -16,7 +16,12 @@ import {
 } from "react"
 
 import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
-import type { Pass, Replaced } from "@rpc/letterati/v1/conversations_pb"
+import type {
+  Event,
+  Invited as InvitedTo,
+  Pass,
+  Replaced,
+} from "@rpc/letterati/v1/conversations_pb"
 import { type Undelivered, Undelivered_Reason as Reason } from "@rpc/letterati/v1/im_pb"
 import type { ModelProblem } from "@rpc/letterati/v1/models_pb"
 
@@ -25,9 +30,10 @@ import { Files } from "@/files"
 import { isSpoken } from "@/lib/files"
 import { Written } from "@/letter"
 import { api, useAgents } from "@/lib/agents"
+import { groupName, standingIn, useGroups } from "@/lib/groups"
 import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
-import { forwarded, type Line, lines, originOf, turnOf, viaOf } from "@/lib/lines"
+import { forwarded, type Line, lines, originOf, topicOf, turnOf, viaOf } from "@/lib/lines"
 import { named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
 import { briefly, explain, isAboutModel } from "@/lib/models"
@@ -42,6 +48,7 @@ import { Article } from "@/markdown"
 import { useNamed, Why } from "@/models"
 import { Nudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
+import { PlaceLink } from "@/place"
 import { Quoted } from "@/quoted"
 import { useSeen } from "@/read"
 import { Replied, saidBy } from "@/replied"
@@ -80,6 +87,10 @@ export interface Between {
   external: Person
 }
 
+/** Where others are than the user and agents: a private chat, or a group. The user says
+ * nothing there that they see. */
+type Among = "external" | "group"
+
 const still = matchMedia("(prefers-reduced-motion: reduce)")
 
 /** What is said somewhere, and below it the place to say something: with one
@@ -99,6 +110,7 @@ export function Conversation({
   told = false,
   nudge,
   between,
+  group,
   pair = !room && !between,
   back,
   head,
@@ -136,6 +148,9 @@ export function Conversation({
   /** The two whose private chat it is. The user is neither: all they say there is a
    * whisper to the agent. */
   between?: Between
+  /** It is a group on a messaging platform, and whether it ever had several agents. What
+   * the user says here is a whisper to one of them, and what they said there is not. */
+  group?: { several: boolean }
   /** The page this one belongs to. The side leads to every other conversation. */
   back?: Pick<LinkProps, "to" | "params" | "search">
   head: ReactNode
@@ -209,6 +224,7 @@ export function Conversation({
         pair={pair}
         nudge={nudge}
         between={between}
+        group={group}
         agent={(between?.agent ?? present)?.name}
         work={work}
         live={live}
@@ -325,6 +341,7 @@ function Said({
   pair,
   nudge,
   between,
+  group,
   agent = "",
   work,
   live,
@@ -341,6 +358,7 @@ function Said({
   pair: boolean
   nudge?: Nudges
   between?: Between
+  group?: { several: boolean }
   /** What the agent whose light it is is called: it alone is there where somebody can
    * forward its words to it. */
   agent?: string
@@ -436,6 +454,7 @@ function Said({
             work={work && !room}
             alone={work || room ? undefined : name}
             between={between}
+            group={!!group}
           />
         </div>
       )
@@ -475,7 +494,8 @@ function Said({
         who={who}
         room={room || !!work}
         pair={pair}
-        whispers={!!between}
+        among={between ? "external" : group && "group"}
+        several={group?.several}
         agent={agent}
         live={i === lit ? live : undefined}
         marked={!!line.event && marked === String(line.event.id)}
@@ -535,23 +555,36 @@ function Said({
   )
 }
 
-/** Where an agent took what it told itself, or brought it from. A room is named, and
- * one gets there by its name. */
-function Passed({ of: { toMain, other, out }, name }: { of: Pass; name: string }) {
+/** Where an agent took what it told itself, or brought it from. A place other than its
+ * main conversation is named, and one gets there by its name. */
+function Passed({
+  of: { toMain, other, out },
+  name,
+  agentId,
+}: {
+  of: Pass
+  name: string
+  agentId: string
+}) {
   if (!other) return toMain ? m.room_passed_on({ name }) : m.room_passed_in({ name })
   // Where it stands in the sentence is for each language to say.
-  const said = { name, topic: "\u0000" }
-  const [before, after] = (out ? m.room_passed_to(said) : m.room_passed_from(said)).split("\u0000")
+  const [to, from] = other.private
+    ? [m.private_passed_to, m.private_passed_from]
+    : other.group
+      ? [m.group_passed_to, m.group_passed_from]
+      : [m.room_passed_to, m.room_passed_from]
+  const [before, after] = (out ? to : from)({ name, topic: "\u0000" }).split("\u0000")
   return (
     <>
       {before}
-      <Link
-        to="/rooms/$roomId"
-        params={{ roomId: other.id }}
+      <PlaceLink
+        agentId={agentId}
+        id={other.id}
+        of={other}
         className="text-primary underline underline-offset-3"
       >
-        {other.topic}
-      </Link>
+        {other.group ? groupName({ name: other.topic }) : other.topic}
+      </PlaceLink>
       {after}
     </>
   )
@@ -572,13 +605,15 @@ const FromHere = () => (
 /** Something nobody said: who came and went, what the room is about now or an
  * agent is called, whom the user has paused or had go on, has parted from or met
  * again or nudged, when an agent wakes by itself, which model answers it from here on, and
- * what one took from here to its own conversation or the other way. */
+ * what one took from here to its own conversation or the other way. In the main one also
+ * that the user brought it into a group. */
 function Happened({
   line: { event, by },
   who,
   work,
   alone,
   between,
+  group,
 }: {
   line: Line
   who(id: string): Person
@@ -587,17 +622,19 @@ function Happened({
   /** The one whose main conversation it is. */
   alone?: string
   between?: Between
+  group: boolean
 }) {
   const body = event!.body
   if (body.case === "pass")
     return (
       <div className="grid gap-1 pl-8 text-muted-foreground">
         <p className="label wrap-anywhere">
-          <Passed of={body.value} name={who(by).name} />
+          <Passed of={body.value} name={who(by).name} agentId={by} />
         </p>
         <p className="ui border-l-2 pl-3 wrap-anywhere whitespace-pre-wrap">{body.value.text}</p>
       </div>
     )
+  if (body.case === "invited") return <Invited of={body.value} by={event!} name={alone ?? ""} />
   return (
     <p className={cn("label wrap-anywhere text-muted-foreground", !work && "pl-8")}>{what()}</p>
   )
@@ -643,13 +680,52 @@ function Happened({
             ? m.contact_was_stopped({ name: between.agent.name })
             : alone
               ? m.contact_was_stopped({ name: alone })
-              : m.room_was_stopped()
+              : group
+                ? m.group_was_stopped()
+                : m.room_was_stopped()
       case "blocked":
         return m.contact_was_blocked({ name: between?.external.name ?? "" })
       default:
         return null
     }
   }
+}
+
+/** That the user brought an agent into a group, and the way there. It waits until they
+ * have decided. */
+function Invited({
+  of: { groupId, name: called },
+  by: { conversationId },
+  name,
+}: {
+  of: InvitedTo
+  by: Pick<Event, "conversationId">
+  /** The agent. */
+  name: string
+}) {
+  const agentId = useAgents()?.find((a) => a.mainConversationId === conversationId)?.id
+  const here = useGroups(agentId ?? "", !!agentId)
+    .data?.groups.find((g) => g.id === groupId)
+    ?.agents.find((a) => a.agentId === agentId)
+  const waits = here && standingIn(here) === "undecided"
+  const group = groupName({ name: called })
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-8">
+      <p className="label wrap-anywhere text-muted-foreground">
+        {(waits ? m.group_invited_waits : m.group_invited)({ name, group })}
+      </p>
+      {agentId && (
+        <Link
+          to="/agents/$agentId/groups/$groupId"
+          params={{ agentId, groupId }}
+          aria-label={m.group_view_named({ group })}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-md:h-11")}
+        >
+          {m.group_view()}
+        </Link>
+      )}
+    </div>
+  )
 }
 
 /** Which model answers from here on, and why not the first one. */
@@ -696,7 +772,8 @@ function Row({
   who,
   room,
   pair,
-  whispers,
+  among,
+  several = false,
   agent,
   live,
   undelivered,
@@ -710,7 +787,9 @@ function Row({
   who(id: string): Person
   room: boolean
   pair: boolean
-  whispers: boolean
+  among?: Among
+  /** Whether a group ever had several agents. */
+  several?: boolean
   agent: string
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
@@ -727,7 +806,11 @@ function Row({
   const says = own && named(line.text ?? "", line.to.map(who))
   // So does what they answer.
   const answers = own && line.to.length === 1 && line.to[0] === reply?.who
-  const to = answers || (says && (says.all || says.to.length > 0)) ? [] : names(line, who, pair)
+  // And in a group agents whisper to the user alone, who has nobody else to whisper to
+  // where there is one agent.
+  const plainly = among === "group" && (own ? !several : line.whisper)
+  const to =
+    answers || plainly || (says && (says.all || says.to.length > 0)) ? [] : names(line, who, pair)
   const spoken = isSpoken(line.files)
   const origin = originOf(line)
   // With a name over it, the time stands beside that.
@@ -744,9 +827,10 @@ function Row({
           ? {}
           : { from: portraitOf(who(line.by)), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
-        whisper={line.whisper || (own && whispers)}
+        whisper={line.whisper || (own && (among === "external" || (among === "group" && !!sent)))}
         date={dated ? when(line.at) : undefined}
-        via={platformName(viaOf(line))}
+        // The page of a group says itself which platform it is on.
+        via={among === "group" ? topicOf(line) : platformName(viaOf(line))}
         state={state}
         actions={event && answer && <Answer to={() => answer(line)} />}
       >
@@ -788,7 +872,7 @@ function Row({
           agent={who(line.by).name}
           platform={platformName(viaOf(line))}
           at={line.at}
-          external={whispers}
+          among={among}
         />
       )}
       {sent?.failed && (
@@ -833,6 +917,12 @@ const lost: Record<Reason, ((of: { platform: string; agent: string }) => string)
   [Reason.NEEDS]: m.im_lost_needs,
 }
 
+/** What is another matter where it was not for the user. */
+const lostAmong: Record<Among, Partial<typeof lost>> = {
+  external: { [Reason.BLOCKED]: m.im_lost_blocked_external },
+  group: { [Reason.BLOCKED]: m.im_lost_blocked_group, [Reason.SHUT]: m.im_lost_shut_group },
+}
+
 /** Why something an agent said is not where it was sent. Most is on its way for
  * no longer than a moment, and nothing is said about that. Files are named, and
  * those that did not arrive for one reason together. */
@@ -841,14 +931,14 @@ function NotThere({
   agent,
   platform,
   at,
-  external,
+  among,
 }: {
   all: Undelivered[]
   agent: string
   platform: string
   at: number
-  /** It was for somebody else than the user. */
-  external: boolean
+  /** It was for others than the user. */
+  among?: Among
 }) {
   const waits = all.some((one) => !lost[one.reason])
   const failed = all.filter((one) => lost[one.reason])
@@ -859,9 +949,10 @@ function NotThere({
           <div key={key} className="caption mt-0.5 pl-8 wrap-anywhere">
             <p>{together.map((one) => one.file).join(m.list_separator())}</p>
             <p className="text-stuck">
-              {(external && together[0]!.reason === Reason.BLOCKED
-                ? m.im_lost_blocked_external
-                : lost[together[0]!.reason])?.({ platform, agent })}
+              {((among && lostAmong[among][together[0]!.reason]) ?? lost[together[0]!.reason])?.({
+                platform,
+                agent,
+              })}
             </p>
             <p className="text-muted-foreground">{together[0]!.detail}</p>
           </div>

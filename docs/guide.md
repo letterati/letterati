@@ -167,6 +167,20 @@ Once an agent has an account on Telegram, Feishu or Lark, others can write to it
 
 On Telegram anybody can find a bot by its username. On Feishu and Lark only those can who are in the app's availability range (可用范围). To add others, create a new version of the app with a wider range in the developer console and have it approved, or have an administrator of the organization change the range in the admin console. An app sees somebody's name only with the permissions `contact:contact.base:readonly` and `contact:user.base:readonly`, and only of those in its range of contacts data; for anybody else the end of their ID stands there instead.
 
+## Groups
+
+You can bring an agent into a group on Telegram, Feishu or Lark: add its bot there. **It receives nothing and says nothing until you approve it.** If you added it yourself, a line in your conversation with the agent leads to the group. Groups that others added it to are under Contacts on the agent's page. Once you approve, it receives what is said from the next message on. It wakes when somebody mentions it with @ or replies to it, and reads the rest when it wakes next. Each agent in a group is approved separately. You can mute it there later, or block the group, which it then leaves.
+
+The platform has to give the bot all that is said in groups:
+
+- **Telegram:** Send `/setprivacy` to [@BotFather](https://t.me/BotFather), choose the bot, and then Disable. Should it still not receive everything in a group it was in before, remove it there and add it again.
+- **Feishu and Lark:** A bot that you connect now asks for what it needs, and your organization may have to approve that. One that you connected before Letterati knew groups lacks it:
+  1. Open `https://open.feishu.cn/app/<App ID>/auth?q=im:message.group_msg,im:message.group_at_msg:readonly,im:chat:readonly,im:chat.members:write_only&op_from=openapi&token_type=tenant` and grant the permissions. For Lark the address begins with `https://open.larksuite.com`. The App ID is in the developer console, under Credentials & Basic Info of the app.
+  2. Under Events & Callbacks, add the events `im.chat.member.bot.added_v1`, `im.chat.member.bot.deleted_v1` and `im.chat.disbanded_v1`.
+  3. Create a version and publish it.
+
+If the bot is in a group and not given all messages, Contacts on the agent's page says so. Press “Check again” there once you have changed that.
+
 ## Coding agents
 
 Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. On the page of that Space you also choose whether Codex and Claude Code bring along what is connected to your account with them, such as GitHub; where Claude Code's own settings turn that off, it stays off. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: the icon at the top right opens the side pane, and “Invite” is under Details. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.

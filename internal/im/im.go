@@ -75,6 +75,11 @@ type Adapter interface {
 	// does. It cannot tell which one the account has, so it is only called for one that
 	// the platform was not given yet, or of which nobody knows whether it was.
 	SetAvatar(ctx context.Context, c Connection, picture Upload) Answer
+	// Leave has the account leave a group. The answer is Sent also when it is not there.
+	Leave(ctx context.Context, c Connection, group string) Answer
+	// HearsGroups asks whether the account is given all that is said in its groups, and
+	// not only what is said to it. What that takes is set by the user on the platform.
+	HearsGroups(ctx context.Context, c Connection) (bool, error)
 }
 
 // Take is given what came, in order, and what Connection.Cursor is to be from
@@ -111,6 +116,10 @@ type Person struct {
 	ID, Name, Handle string
 	// Key is the same whichever of the agents they write to; empty when ID is.
 	Key string
+	// Bot says that it is an account like those of the agents. Who speaks in a group in
+	// the name of the group or of a channel is that, with an id nobody else has: it is not
+	// known who it was.
+	Bot bool
 }
 
 // Bot is an account an agent has on a platform.
@@ -122,8 +131,9 @@ type Bot struct {
 	Credential            []byte
 }
 
-// Incoming is a message to an account, from one person to it alone: what is said
-// in a group is not for an adapter to hand on.
+// Incoming is a message to an account: from one person to it alone, or one that was said
+// in a group it is in. It may also be that the account came into a group or left it, or
+// that a group is known by another id now.
 type Incoming struct {
 	// ID is the platform's own, and the same whenever it brings this message.
 	ID   string
@@ -143,14 +153,45 @@ type Incoming struct {
 	Forwarded *Origin
 	// ReplyTo is the message that it is a reply to; nil when it is none.
 	ReplyTo *Replied
+
+	// In is the group it was said in; nil when it was said to the account alone. The rest
+	// is only for groups.
+	In *Group
+	// Meant says that it names the account, or is a reply to something the account said.
+	Meant bool
+	// Topic is the one of the group's topics that it was said in; nil in the main one, and
+	// where there are none.
+	Topic *Topic
+	// Stands says that this is no message: the account has come into the group, or, when
+	// it is false there, has left it. From is then who did that. When only In.Was is set
+	// it is no message either.
+	Stands *bool
 }
+
+// Group is a group that an account is in, on a platform.
+type Group struct {
+	// ID is the platform's own, and the same for every account.
+	ID, Name string
+	// Was is the id it had before this one, when that has just changed: messages have
+	// other ids since then.
+	Was string
+	// Apart says that every account knows a message there by another id. Otherwise the
+	// ID of Incoming is the same for all.
+	Apart bool
+}
+
+// Topic is a topic of a group. Name is empty when the platform does not tell it with
+// every message.
+type Topic struct{ ID, Name string }
 
 // Replied is a message that another one is a reply to, as the platform tells of it. ID is
 // the one that Incoming or Answer had. The rest is for when Letterati does not know that:
 // Text is empty where the platform does not tell it, and Own says that the person wrote
-// it, and not the account.
+// it, and not the account. In a group From is who did, where the platform tells: it may
+// be neither of the two.
 type Replied struct {
 	ID, Text string
+	From     *Person
 	// Part is what the person picked out of it, if they did not reply to all of it.
 	Part      string
 	Own       bool
@@ -188,9 +229,13 @@ type Upload struct {
 	Open func(ctx context.Context) (io.ReadCloser, error)
 }
 
-// Outgoing is a message to a person.
+// Outgoing is a message to a person, or to a group.
 type Outgoing struct {
 	To string
+	// Group says that To is a group, and Topic is the one of its topics that it is for, by
+	// Topic.ID; empty for the main one. As a reply it goes to where that message is.
+	Group bool
+	Topic string
 	// Key is the same each time this message is sent.
 	Key string
 	// ReplyTo is the platform's id, as Incoming or Answer had it, for the message that this
@@ -218,6 +263,9 @@ type Answer struct {
 	// Cursor is what Connection.Cursor is to be while there is none: on some
 	// platforms a chat has an id that is only known once something was sent.
 	Cursor string
+	// Moved is the id that the group has now: nothing was sent, and with that it is to be
+	// tried again. The outcome is NotNow then.
+	Moved string
 }
 
 // Outcome is how sending a message ended.

@@ -85,10 +85,13 @@ type Past struct {
 	// private chat is with, and Whisper that they do not see it.
 	By                  uuid.UUID
 	ByExternal, Whisper bool
+	// Called is what somebody from outside is called who said it in a group. They chose it.
+	Called string
 	// Room is what the room is called it was said in, or that a summary is of;
-	// empty for the main conversation. With Private it is who a private chat is with.
-	Room    string
-	Private bool
+	// empty for the main conversation. With Private it is who a private chat is with, and
+	// with Group what a group is called.
+	Room           string
+	Private, Group bool
 	// Passed means that the agent told itself this, in its main conversation
 	// when ToMain is set and in the room when it is not.
 	Passed, ToMain bool
@@ -164,7 +167,7 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			continue
 		}
 		e := Past{
-			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByExternal: r.ByExternal, Whisper: r.Whisper,
+			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByExternal: r.ByExternal, Whisper: r.Whisper, Called: r.Called,
 			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
 		}
 		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Named, &e.Named), json.Unmarshal(r.ForwardedFrom, &e.ForwardedFrom)); err != nil {
@@ -177,7 +180,7 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			e.By = *r.Author
 		}
 		if !r.Main && only == nil { // where only one is searched, there is nothing to tell apart
-			e.Room, e.Private = r.Topic, r.Private
+			e.Room, e.Private, e.Group = r.Topic, r.Outside == events.OutsidePrivate, r.Outside == events.OutsideGroup
 		}
 		f.Rooms = f.Rooms || e.Room != ""
 		all = append(all, e)

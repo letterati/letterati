@@ -35,13 +35,13 @@ INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (@id, @co
 -- who came together have the coding agent last. who is the person's id or the
 -- coding agent's, and awake says that they can hear something: a coding agent
 -- cannot once its Space is deleted, nor an agent once the user has said goodbye to
--- it. What one that is only dormant is told waits. called is the name of somebody from outside,
--- who has it only here.
+-- it. What one that is only dormant is told waits. called is the name of somebody from outside
+-- and handle what else they go by, which they have only here: in a private chat it is what that is called.
 SELECT m.conversation_id, m.id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, (m.left_at IS NULL)::boolean AS present,
     COALESCE(p.kind, 'coding')::text AS kind, (a.awake_at IS NOT NULL AND a.goodbye_at IS NULL OR c.space_id IS NOT NULL)::boolean AS awake,
     (a.dormant_since IS NOT NULL)::boolean AS dormant,
     COALESCE(c.vendor, '')::text AS vendor, m.problem,
-    CASE WHEN p.kind = 'external' THEN (SELECT v.topic FROM conversations v WHERE v.id = m.conversation_id) ELSE '' END::text AS called
+    CASE WHEN p.kind = 'external' THEN COALESCE(NULLIF(m.called, ''), (SELECT v.topic FROM conversations v WHERE v.id = m.conversation_id)) ELSE '' END::text AS called, m.handle
 FROM members m
 LEFT JOIN persons p ON p.id = m.person_id
 LEFT JOIN agents a ON a.person_id = m.person_id
@@ -94,7 +94,7 @@ ORDER BY p.created_at, p.id;
 SELECT sqlc.embed(p), sqlc.embed(a), m.conversation_id, m.problem,
     COALESCE((SELECT you.name FROM persons you WHERE you.kind = 'user'), '')::text AS user_full_name,
     COALESCE((SELECT you.home_time_zone FROM persons you WHERE you.kind = 'user'), '')::text AS home_time_zone,
-    EXISTS (SELECT 1 FROM private_chats c WHERE c.conversation_id = m.conversation_id) AS private,
+    outside(m.conversation_id)::text AS outside,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
 JOIN agents a ON a.person_id = m.person_id

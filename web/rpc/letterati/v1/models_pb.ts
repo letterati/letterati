@@ -77,7 +77,7 @@ export type GetModelsResponse = Message<"letterati.v1.GetModelsResponse"> & {
   search?: ModelList | undefined;
 
   /**
-   * For private chats with people other than the user. Without any an agent talks there
+   * For private chats with people other than the user, and for groups. Without any an agent talks there
    * with the models it talks with otherwise.
    *
    * @generated from field: letterati.v1.ModelList outside = 10;

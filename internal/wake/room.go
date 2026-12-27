@@ -29,10 +29,8 @@ func (w *wake) call(step int64, i int) rooms.Call {
 // in when that takes one.
 func (w *wake) meet() error {
 	call := w.call(0, 0)
-	if w.agent.Private {
-		chat, err := rooms.PrivateHere(w.ctx, w.r.Pool, w.agent.Conversation)
-		w.voice.Private = &chat
-		return err
+	if w.outside() {
+		return w.enter(w.r.Pool)
 	}
 	others, err := call.Others(w.ctx, w.r.Pool)
 	if err != nil {
@@ -62,12 +60,27 @@ func (w *wake) meet() error {
 	} else {
 		w.voice.Coders = w.voice.MeetsCoders
 	}
-	if w.voice.Outside, err = call.Outside(w.ctx, w.r.Pool); err != nil {
+	if w.voice.Outside, w.voice.Grouped, err = call.Outside(w.ctx, w.r.Pool); err != nil {
 		return err
 	}
 	listed, err := call.List(w.ctx, w.r.Pool, false)
 	w.voice.KnowsCoding = w.voice.MeetsCoders || w.voice.SeesAgentless || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err
+}
+
+// enter reads who or what the conversation is that people from outside speak in.
+func (w *wake) enter(q dbq.DBTX) error {
+	switch w.agent.Outside {
+	case events.OutsidePrivate:
+		chat, err := rooms.PrivateHere(w.ctx, q, w.agent.Conversation)
+		w.voice.Private = &chat
+		return err
+	case events.OutsideGroup:
+		here, err := w.call(0, 0).Group(w.ctx, q)
+		w.voice.Group = &here
+		return err
+	}
+	return fmt.Errorf("nothing is known of conversations that are %q", w.agent.Outside)
 }
 
 // stands returns errHalted when the member's work in its conversation is over.
@@ -127,7 +140,7 @@ type pile struct {
 // everything is said to it.
 func (w *wake) piled(inbox []dbq.InboxRow) (pile, error) {
 	var p pile
-	if w.agent.Private {
+	if w.agent.Outside == events.OutsidePrivate {
 		return p, nil
 	}
 	count, size, first := 0, 0, int64(0)

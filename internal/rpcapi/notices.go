@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/notices"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
@@ -81,19 +82,19 @@ func notice(l notices.Listed) *letterativ1.Notice {
 	case notices.Passing:
 		out.About = &letterativ1.Notice_Passing{Passing: &letterativ1.Passing{
 			Passes: int32(d.Passes), //nolint:gosec // within ten minutes
-			One:    noticePlace(n.ConversationID, l.Topic, l.Main, l.Private), Other: noticePlace(n.OtherConversationID, l.OtherTopic, l.OtherMain, l.OtherPrivate),
+			One:    noticePlace(n.ConversationID, l.Topic, l.Main, l.Outside), Other: noticePlace(n.OtherConversationID, l.OtherTopic, l.OtherMain, l.OtherOutside),
 		}}
 	}
 	return out
 }
 
 // noticePlace is nil for a conversation that is gone.
-func noticePlace(id *uuid.UUID, topic string, main, private bool) *letterativ1.NoticePlace {
+func noticePlace(id *uuid.UUID, topic string, main bool, outside string) *letterativ1.NoticePlace {
 	switch {
 	case id == nil:
 		return nil
 	case main:
 		return &letterativ1.NoticePlace{}
 	}
-	return &letterativ1.NoticePlace{RoomId: id.String(), Topic: topic, Private: private}
+	return &letterativ1.NoticePlace{RoomId: id.String(), Topic: topic, Private: outside == events.OutsidePrivate, Group: outside == events.OutsideGroup}
 }

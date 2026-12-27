@@ -48,6 +48,8 @@ message Reminder {
   bool cancelled = 12;
   // It is no room but a private chat, and room_topic what the external person is called.
   bool private = 13;
+  // It is a group on a messaging platform, and room_topic what the group is called.
+  bool group = 14;
 }
 
 enum Repeat {
@@ -82,6 +84,8 @@ message WakeRule {
   string conversation_id = 3;
   string topic = 4;
   bool private = 5;
+  // It is a group on a messaging platform, and topic what the group is called.
+  bool group = 8;
   Waking waking = 6;
   // How long nothing more may have come, when that is what it waits for.
   int32 quiet_seconds = 7;
@@ -91,7 +95,7 @@ enum WakeEvent {
   WAKE_EVENT_UNSPECIFIED = 0;
   // The user says something to it.
   WAKE_EVENT_MESSAGE = 1;
-  // An external person says something to it.
+  // An external person says something to it in a private chat.
   WAKE_EVENT_OUTSIDE = 2;
   // A coding agent says something to it, or ends a turn it gave it.
   WAKE_EVENT_CODING_AGENT = 3;
@@ -105,6 +109,10 @@ enum WakeEvent {
   WAKE_EVENT_AWAIT = 8;
   // A program in a Space told it something.
   WAKE_EVENT_PROGRAM = 9;
+  // Somebody in a group names it or replies to it.
+  WAKE_EVENT_GROUP_MENTION = 10;
+  // Anything else is said in a group.
+  WAKE_EVENT_GROUP = 11;
 }
 
 enum WakePlace {
@@ -112,6 +120,7 @@ enum WakePlace {
   WAKE_PLACE_MAIN = 1;
   WAKE_PLACE_ROOMS = 2;
   WAKE_PLACE_PRIVATE = 3;
+  WAKE_PLACE_GROUPS = 4;
 }
 
 enum Waking {

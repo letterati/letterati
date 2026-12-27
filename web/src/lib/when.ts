@@ -13,6 +13,14 @@ export function when(at: number) {
   )
 }
 
+/** The day alone. */
+export const dayOf = (at: number) =>
+  new Date(at).toLocaleDateString(locale.get(), {
+    ...(new Date(at).getFullYear() !== new Date().getFullYear() && { year: "numeric" }),
+    month: "long",
+    day: "numeric",
+  })
+
 /** The clock in a zone, with its day where that may be another one than here.
  * Nothing when this browser does not know the zone, as the core may. */
 export function clockIn(at: number, timeZone: string, alone = false) {

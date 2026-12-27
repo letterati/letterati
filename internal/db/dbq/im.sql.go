@@ -67,8 +67,8 @@ func (q *Queries) AddIMPairingLink(ctx context.Context, arg AddIMPairingLinkPara
 
 const addOutgoing = `-- name: AddOutgoing :one
 WITH added AS (
-    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, file_id, reply_to, needs_id, created_at, due_at)
-    VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, topic, text, file_id, reply_to, needs_id, created_at, due_at)
+    VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
     ON CONFLICT (key) DO NOTHING
     RETURNING id
 )
@@ -80,6 +80,7 @@ type AddOutgoingParams struct {
 	EventID   *int64
 	Key       string
 	PeerID    *string
+	Topic     string
 	Text      string
 	FileID    *uuid.UUID
 	ReplyTo   *int64
@@ -94,6 +95,7 @@ func (q *Queries) AddOutgoing(ctx context.Context, arg AddOutgoingParams) (int64
 		arg.EventID,
 		arg.Key,
 		arg.PeerID,
+		arg.Topic,
 		arg.Text,
 		arg.FileID,
 		arg.ReplyTo,
@@ -326,7 +328,7 @@ func (q *Queries) HurryOutgoing(ctx context.Context, arg HurryOutgoingParams) er
 }
 
 const iMAccount = `-- name: IMAccount :one
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem FROM im_accounts WHERE id = $1
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem, hears_groups FROM im_accounts WHERE id = $1
 `
 
 func (q *Queries) IMAccount(ctx context.Context, id uuid.UUID) (ImAccount, error) {
@@ -352,6 +354,7 @@ func (q *Queries) IMAccount(ctx context.Context, id uuid.UUID) (ImAccount, error
 		&i.NameProblem,
 		&i.AvatarFileID,
 		&i.AvatarProblem,
+		&i.HearsGroups,
 	)
 	return i, err
 }
@@ -397,7 +400,7 @@ func (q *Queries) IMAccountName(ctx context.Context, id uuid.UUID) (IMAccountNam
 }
 
 const iMAccountsOf = `-- name: IMAccountsOf :many
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem FROM im_accounts WHERE agent_id = $1
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem, hears_groups FROM im_accounts WHERE agent_id = $1
 ORDER BY (peer_id IS NOT NULL) DESC, spoke_at DESC NULLS LAST, paired_at DESC NULLS LAST, id
 `
 
@@ -431,6 +434,7 @@ func (q *Queries) IMAccountsOf(ctx context.Context, agentID uuid.UUID) ([]ImAcco
 			&i.NameProblem,
 			&i.AvatarFileID,
 			&i.AvatarProblem,
+			&i.HearsGroups,
 		); err != nil {
 			return nil, err
 		}
@@ -472,7 +476,7 @@ func (q *Queries) LeaveNeeding(ctx context.Context, arg LeaveNeedingParams) (int
 }
 
 const listIMAccounts = `-- name: ListIMAccounts :many
-SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem FROM im_accounts ORDER BY connected_at, id
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem, hears_groups FROM im_accounts ORDER BY connected_at, id
 `
 
 func (q *Queries) ListIMAccounts(ctx context.Context) ([]ImAccount, error) {
@@ -504,6 +508,7 @@ func (q *Queries) ListIMAccounts(ctx context.Context) ([]ImAccount, error) {
 			&i.NameProblem,
 			&i.AvatarFileID,
 			&i.AvatarProblem,
+			&i.HearsGroups,
 		); err != nil {
 			return nil, err
 		}
@@ -527,31 +532,45 @@ func (q *Queries) MainConversation(ctx context.Context, agentID uuid.UUID) (uuid
 }
 
 const nextOutgoing = `-- name: NextOutgoing :one
-SELECT id, account_id, event_id, key, peer_id, text, state, reason, detail, tries, created_at, due_at, asked_at, platform_id, file_id, reply_to, needs_id FROM im_outgoing WHERE account_id = $1::uuid AND state IN ('waiting', 'sending') ORDER BY id LIMIT 1
+SELECT o.id, o.account_id, o.event_id, o.key, o.peer_id, o.text, o.state, o.reason, o.detail, o.tries, o.created_at, o.due_at, o.asked_at, o.platform_id, o.file_id, o.reply_to, o.needs_id, o.topic, (outside(e.conversation_id) = 'group')::boolean AS grouped
+FROM im_outgoing o JOIN im_accounts a ON a.id = o.account_id LEFT JOIN events e ON e.id = o.event_id
+WHERE o.account_id = $1::uuid AND o.state IN ('waiting', 'sending') AND NOT EXISTS (
+    SELECT 1 FROM im_outgoing b WHERE b.account_id = o.account_id AND b.state IN ('waiting', 'sending') AND b.id < o.id
+      AND COALESCE(b.peer_id, a.peer_id) IS NOT DISTINCT FROM COALESCE(o.peer_id, a.peer_id))
+ORDER BY o.state <> 'sending', o.due_at, o.id LIMIT 1
 `
 
-// What an account sends next. The ones behind it wait for it.
-func (q *Queries) NextOutgoing(ctx context.Context, accountID uuid.UUID) (ImOutgoing, error) {
+type NextOutgoingRow struct {
+	ImOutgoing ImOutgoing
+	Grouped    bool
+}
+
+// What an account sends next. To whomever it writes, a person or a group, the ones behind
+// it wait for it, but no other of them does: a group may take little at once. What a core
+// was sending when it was killed comes before all. grouped says that it is to a group.
+func (q *Queries) NextOutgoing(ctx context.Context, accountID uuid.UUID) (NextOutgoingRow, error) {
 	row := q.db.QueryRow(ctx, nextOutgoing, accountID)
-	var i ImOutgoing
+	var i NextOutgoingRow
 	err := row.Scan(
-		&i.ID,
-		&i.AccountID,
-		&i.EventID,
-		&i.Key,
-		&i.PeerID,
-		&i.Text,
-		&i.State,
-		&i.Reason,
-		&i.Detail,
-		&i.Tries,
-		&i.CreatedAt,
-		&i.DueAt,
-		&i.AskedAt,
-		&i.PlatformID,
-		&i.FileID,
-		&i.ReplyTo,
-		&i.NeedsID,
+		&i.ImOutgoing.ID,
+		&i.ImOutgoing.AccountID,
+		&i.ImOutgoing.EventID,
+		&i.ImOutgoing.Key,
+		&i.ImOutgoing.PeerID,
+		&i.ImOutgoing.Text,
+		&i.ImOutgoing.State,
+		&i.ImOutgoing.Reason,
+		&i.ImOutgoing.Detail,
+		&i.ImOutgoing.Tries,
+		&i.ImOutgoing.CreatedAt,
+		&i.ImOutgoing.DueAt,
+		&i.ImOutgoing.AskedAt,
+		&i.ImOutgoing.PlatformID,
+		&i.ImOutgoing.FileID,
+		&i.ImOutgoing.ReplyTo,
+		&i.ImOutgoing.NeedsID,
+		&i.ImOutgoing.Topic,
+		&i.Grouped,
 	)
 	return i, err
 }
@@ -688,6 +707,24 @@ func (q *Queries) RenewIMAccount(ctx context.Context, arg RenewIMAccountParams) 
 		arg.ID,
 	)
 	return err
+}
+
+const setHearsGroups = `-- name: SetHearsGroups :execrows
+UPDATE im_accounts SET hears_groups = $1::boolean WHERE id = $2 AND credential = $3 AND hears_groups IS DISTINCT FROM $1::boolean
+`
+
+type SetHearsGroupsParams struct {
+	Hears      bool
+	ID         uuid.UUID
+	Credential []byte
+}
+
+func (q *Queries) SetHearsGroups(ctx context.Context, arg SetHearsGroupsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setHearsGroups, arg.Hears, arg.ID, arg.Credential)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setIMAvatar = `-- name: SetIMAvatar :execrows

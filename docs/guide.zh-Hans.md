@@ -167,6 +167,20 @@ Agent 在 Telegram、飞书或 Lark 上有了账号以后，别人也能在那�
 
 在 Telegram 上，知道用户名的人都能找到 bot。在飞书和 Lark 上，只有应用“可用范围”之内的人才能找到它。想让更多人用，在开发者后台创建一个可用范围更大的新版本并通过审核，或者请企业管理员在管理后台修改可用范围。应用要有 `contact:contact.base:readonly` 和 `contact:user.base:readonly` 两项权限，并且对方在应用的通讯录权限范围之内，才看得到对方的名字；看不到时，用 ID 的末尾几位代替。
 
+## 群聊
+
+在 Telegram、飞书或 Lark 的群聊里添加 Agent 的 bot，就能邀请它加入。**在你批准之前，它收不到群里的消息，也不会发言。** 如果是你添加的，你和它的对话里会出现一行提示，从那里可以打开这个群聊；别人添加的，在 Agent 页面的“联系人”里。批准以后，它从下一条消息起收到群里的消息：有人 @ 它或回复它时，它会醒来；其余消息等下次醒来时一起看。一个群聊里有几个 Agent，就要分别批准。以后可以把它在群里静音，也可以屏蔽这个群聊，屏蔽后它会退出。
+
+平台要把群里的全部消息都交给 bot：
+
+- **Telegram：** 给 [@BotFather](https://t.me/BotFather) 发送 `/setprivacy`，选择这个 bot，再选 Disable。之前已经加入的群聊如果仍收不到全部消息，把 bot 移出，再重新添加。
+- **飞书和 Lark：** 现在接入的 bot 会一并申请所需的权限，可能要由企业管理员审核。Letterati 支持群聊之前接入的 bot 没有这些权限，需要补上：
+  1. 打开 `https://open.feishu.cn/app/<App ID>/auth?q=im:message.group_msg,im:message.group_at_msg:readonly,im:chat:readonly,im:chat.members:write_only&op_from=openapi&token_type=tenant`，开通其中的权限。Lark 的地址以 `https://open.larksuite.com` 开头。App ID 在开发者后台该应用的“凭证与基础信息”里。
+  2. 在“事件与回调”里添加事件 `im.chat.member.bot.added_v1`、`im.chat.member.bot.deleted_v1` 和 `im.chat.disbanded_v1`。
+  3. 创建一个新版本并发布。
+
+bot 在群聊里却收不到全部消息时，Agent 页面的“联系人”里会提示。处理完以后，在那里点“重新检查”。
+
 ## Coding Agent
 
 Codex、Claude Code、Antigravity 和 Pi 都用它们原本的程序，用的是你自己在那边的账号。先到“设置 → 管理后台 → Space”里准备一台机器，在上面安装并登录，要执行的命令在新建聊天室的页面上有。这台机器不能是某个 Agent 独占的。在这个 Space 的页面上还能选 Codex 和 Claude Code 要不要带上你的账号所连接的服务，例如 GitHub；Claude Code 自己的设置里关掉了的，仍然是关的。然后和它开一个聊天室，选好它在哪个目录里工作。想让一个 Agent 把工作交给它，就在聊天室里邀请这个 Agent：点右上角的图标打开侧栏，在“详情”里邀请。已经开着的聊天室，里面最多只有一个 Agent 的话，也可以在同一个地方邀请它进来。有人对它说话，它才开始工作。它自己的设置不允许的事，会先问你；你也可以让它不用问。

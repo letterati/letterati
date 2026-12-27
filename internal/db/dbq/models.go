@@ -26,6 +26,7 @@ type Agent struct {
 	Handle             *string
 	NapMinutes         *int32
 	SeesAgentlessRooms bool
+	GroupLimit         int32
 }
 
 type AgentVersion struct {
@@ -227,6 +228,49 @@ type File struct {
 	CreatedAt time.Time
 }
 
+type GroupAgent struct {
+	ConversationID uuid.UUID
+	AgentID        uuid.UUID
+	Access         string
+	Present        bool
+	InvitedBy      string
+	InviterName    string
+	JoinedAt       time.Time
+	StoodAt        time.Time
+}
+
+type GroupChat struct {
+	ConversationID uuid.UUID
+	Platform       string
+	PlatformName   string
+	ChatID         string
+	WasID          string
+	Apart          bool
+}
+
+type GroupMemory struct {
+	AgentID        uuid.UUID
+	ConversationID uuid.UUID
+	Version        int32
+	Text           string
+	Step           *int64
+	CreatedAt      time.Time
+}
+
+type GroupMessage struct {
+	AccountID  uuid.UUID
+	PlatformID string
+	EventID    int64
+	SaidAt     time.Time
+	Lapsed     bool
+}
+
+type GroupWake struct {
+	ConversationID uuid.UUID
+	AgentID        uuid.UUID
+	At             time.Time
+}
+
 type ImAccount struct {
 	ID            uuid.UUID
 	AgentID       uuid.UUID
@@ -247,6 +291,7 @@ type ImAccount struct {
 	NameProblem   *string
 	AvatarFileID  *uuid.UUID
 	AvatarProblem *string
+	HearsGroups   *bool
 }
 
 type ImOutgoing struct {
@@ -267,6 +312,7 @@ type ImOutgoing struct {
 	FileID     *uuid.UUID
 	ReplyTo    *int64
 	NeedsID    *int64
+	Topic      string
 }
 
 type ImPairingLink struct {
@@ -307,6 +353,8 @@ type Member struct {
 	Problem        []byte
 	CodingAgentID  *uuid.UUID
 	Replaced       []byte
+	Called         string
+	Handle         string
 }
 
 type Memory struct {

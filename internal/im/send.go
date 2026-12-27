@@ -46,8 +46,12 @@ type Route struct {
 	Stuck bool
 
 	account, agent uuid.UUID
-	// peer is whom it is to; nil for the user.
-	peer *string
+	// peer is whom it is to; nil for the user. With group it is a group, topic the one of
+	// its topics that it goes to, and named are what those agents are called whom it is for.
+	peer  *string
+	group bool
+	topic string
+	named []string
 }
 
 const (
@@ -147,6 +151,10 @@ func (s *Service) CanReply(ctx context.Context, tx pgx.Tx, to Route, event int64
 	if err != nil {
 		return false, fmt.Errorf("read account %s: %w", to.account, err)
 	}
+	if to.group {
+		_, there, err := onGroupPlatform(ctx, dbq.New(tx), r, *to.peer, event)
+		return there, err
+	}
 	_, there, err := onPlatform(ctx, dbq.New(tx), r, event)
 	return there, err
 }
@@ -177,7 +185,7 @@ func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, all []rooms.Sa
 		reply = &r.Event
 	}
 	add := func(o dbq.AddOutgoingParams) error {
-		o.AccountID, o.PeerID, o.ReplyTo, o.NeedsID, o.Now = to.account, to.peer, reply, needs, s.Clock.Now()
+		o.AccountID, o.PeerID, o.Topic, o.ReplyTo, o.NeedsID, o.Now = to.account, to.peer, to.topic, reply, needs, s.Clock.Now()
 		id, err := dbq.New(tx).AddOutgoing(ctx, o)
 		if err != nil {
 			return fmt.Errorf("write down what is to be sent: %w", err)
@@ -188,7 +196,11 @@ func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, all []rooms.Sa
 		return nil
 	}
 	for i, one := range all {
-		some, err := s.queue(ctx, tx, to, said[i], one.Text, one.Files, add)
+		text := to.calling(one.Text)
+		if text != "" {
+			to.named = nil
+		}
+		some, err := s.queue(ctx, tx, to, said[i], text, one.Files, add)
 		if err != nil {
 			return nil, err
 		}
@@ -241,11 +253,16 @@ func (s *Service) tell(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key
 
 // say is tell, and returns what is sent; nothing when that was written down before.
 func (s *Service) say(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key string, to *string, what string) (notices.Sent, error) {
+	return s.sayOf(ctx, q, r, key, to, what, "")
+}
+
+// sayOf is say, of a group by its name.
+func (s *Service) sayOf(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key string, to *string, what, group string) (notices.Sent, error) {
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil {
 		return notices.Sent{}, err
 	}
-	id, err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name), Now: s.Clock.Now()})
+	id, err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name, group), Now: s.Clock.Now()})
 	if err != nil || id == 0 {
 		return notices.Sent{}, err
 	}
@@ -316,13 +333,14 @@ func (s *Service) send(ctx context.Context, log *slog.Logger, adapter Adapter, r
 // next sends one message, and returns how long there is nothing more to do.
 func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c Connection) (time.Duration, error) {
 	q := dbq.New(s.Pool)
-	o, err := q.NextOutgoing(ctx, r.ID)
+	row, err := q.NextOutgoing(ctx, r.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return longestSleep, nil
 	}
 	if err != nil {
 		return 0, err
 	}
+	o := row.ImOutgoing
 	now, repeat := s.Clock.Now(), adapter.Limits().Repeat
 	switch {
 	case o.State == "sending":
@@ -353,7 +371,12 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	}
 	answer, reply := Answer{Outcome: Refused, Reason: ReasonUnpaired}, ""
 	if o.ReplyTo != nil {
-		if reply, _, err = onPlatform(ctx, q, r, *o.ReplyTo); err != nil {
+		if row.Grouped {
+			reply, _, err = onGroupPlatform(ctx, q, r, to, *o.ReplyTo)
+		} else {
+			reply, _, err = onPlatform(ctx, q, r, *o.ReplyTo)
+		}
+		if err != nil {
 			answer = Answer{Outcome: NotNow}
 			to = ""
 		} else if reply == "" && to != "" {
@@ -361,11 +384,13 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 			answer.Reason, to = ReasonOriginal, ""
 		}
 	}
+	m := Outgoing{To: to, Group: row.Grouped, Topic: o.Topic, Key: o.Key, ReplyTo: reply}
 	switch {
 	case to != "" && o.FileID != nil:
-		answer = s.sendFile(ctx, stopping, adapter, c, to, reply, o)
+		answer = s.sendFile(ctx, stopping, adapter, c, m, o)
 	case to != "":
-		answer = adapter.Send(ctx, c, Outgoing{To: to, Key: o.Key, ReplyTo: reply, Text: o.Text, System: o.EventID == nil || o.Key == filesKey(*o.EventID)})
+		m.Text, m.System = o.Text, o.EventID == nil || o.Key == filesKey(*o.EventID)
+		answer = adapter.Send(ctx, c, m)
 	}
 	o.Tries++
 	maybe := o.AskedAt != nil
@@ -404,6 +429,17 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 					}
 					return q.EndOutgoing(ctx, e)
 				}
+			}
+			if a.Moved != "" && o.PeerID != nil && a.Moved != *o.PeerID {
+				// It goes to the same group by the id that this has now, and so does what waits
+				// behind it.
+				if err := q.PutOffOutgoing(ctx, dbq.PutOffOutgoingParams{ID: o.ID, DueAt: now}); err != nil {
+					return err
+				}
+				if err := rooms.MoveGroup(ctx, tx, s.via(r), *o.PeerID, rooms.Group{ID: a.Moved}, now); err != nil {
+					return err
+				}
+				return q.MoveOutgoing(ctx, dbq.MoveOutgoingParams{Was: *o.PeerID, ChatID: a.Moved, Platform: r.Platform, Now: now})
 			}
 			wait := lastWait
 			if o.Tries < 10 { // 2 s doubled nine times is more than ten minutes

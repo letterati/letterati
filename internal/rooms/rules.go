@@ -20,6 +20,7 @@ const (
 	InMain    = "main"
 	InRooms   = "rooms"
 	InPrivate = "private"
+	InGroups  = "groups"
 )
 
 // The bounds of what an agent decides for itself: how long it has to be quiet before
@@ -36,6 +37,8 @@ func (p place) kind() string {
 		return InMain
 	case p.private:
 		return InPrivate
+	case p.group:
+		return InGroups
 	}
 	return InRooms
 }
@@ -62,13 +65,14 @@ func (p place) waking(ctx context.Context, tx pgx.Tx, on string) (func(member uu
 
 // Rule is what an agent decided on what wakes it. On is empty when it is for
 // everything, and Place for everywhere, unless Conversation is one: Topic is what that
-// is called, or whom the private chat is with.
+// is called, or whom the private chat is with. Group says that it is a group.
 type Rule struct {
 	On, Place string
 	events.Waking
 	Conversation uuid.UUID
 	Topic        string
 	Private      bool
+	Group        bool
 }
 
 // ID is what the agent calls the conversation by.
@@ -104,7 +108,7 @@ func RulesOf(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (Rules, error) {
 		out.Nap = int(*a.NapMinutes)
 	}
 	for _, r := range rows {
-		one := Rule{On: r.Event, Place: r.Place, Waking: events.Waking{How: r.Wake, Quiet: time.Duration(r.QuietSeconds) * time.Second}, Topic: Plain(r.Topic, MaxTopic), Private: r.Private}
+		one := Rule{On: r.Event, Place: r.Place, Waking: events.Waking{How: r.Wake, Quiet: time.Duration(r.QuietSeconds) * time.Second}, Topic: Plain(r.Topic, MaxTopic), Private: r.Outside == events.OutsidePrivate, Group: r.Outside == events.OutsideGroup}
 		if r.ConversationID != nil {
 			one.Conversation = *r.ConversationID
 		}
@@ -193,7 +197,7 @@ func (c Call) Rule(ctx context.Context, tx pgx.Tx, r Ruling) (Result, error) {
 // placed finds the place that an agent named.
 func (c Call) placed(ctx context.Context, tx pgx.Tx, name string, at *dbq.PutWakeRuleParams) (bool, error) {
 	switch name {
-	case "", InMain, InRooms, InPrivate:
+	case "", InMain, InRooms, InPrivate, InGroups:
 		at.Place = name
 		return true, nil
 	case "here":
@@ -204,6 +208,11 @@ func (c Call) placed(ctx context.Context, tx pgx.Tx, name string, at *dbq.PutWak
 		return err == nil, err
 	}
 	there, found, err := c.room(ctx, tx, name)
-	at.ConversationID = &there.ID
+	if err != nil || found {
+		at.ConversationID = &there.ID
+		return found, err
+	}
+	group, found, err := FindGroup(ctx, tx, c.Agent, name)
+	at.ConversationID = &group.Conversation.ID
 	return found, err
 }

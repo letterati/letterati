@@ -7,6 +7,7 @@ import { useReminders } from "@/lib/reminders"
 import { clockIn, when } from "@/lib/when"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { PlaceLink } from "@/place"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { type Reminder, Repeat } from "@rpc/letterati/v1/reminders_pb"
 
@@ -84,19 +85,12 @@ function Entry({ of, agent }: { of: Reminder; agent: Agent }) {
           <p className="label flex flex-wrap items-baseline gap-x-2 text-muted-foreground">
             {m.reminder_where()}
             {roomId ? (
-              of.private ? (
-                <Link
-                  to="/agents/$agentId/contacts/$contactId"
-                  params={{ agentId: agent.id, contactId: roomId }}
-                  className={link}
-                >
-                  {m.private_with({ name: roomTopic })}
-                </Link>
-              ) : (
-                <Link to="/rooms/$roomId" params={{ roomId }} className={link}>
-                  {roomTopic}
-                </Link>
-              )
+              <PlaceLink
+                agentId={agent.id}
+                id={roomId}
+                of={{ ...of, topic: roomTopic }}
+                className={link}
+              />
             ) : (
               <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={link}>
                 {m.space_log_alone({ name: agent.name })}

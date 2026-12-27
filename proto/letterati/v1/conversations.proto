@@ -43,7 +43,9 @@ message SayRequest {
   string time_zone = 4;
   // The agents and coding agents it is for, by their ids: only they hear it
   // now. When it names none, it is for whom Room.recipient says. Those that are not
-  // there are left out; it fails when none of them is.
+  // there are left out; it fails when none of them is. In a group what the user says is a
+  // whisper and names the one agent that hears it: it fails with InvalidArgument when it
+  // names none that may take part there, or several, or is for all.
   repeated string to = 5;
   // The files that go along, by the ids they were given when they were uploaded.
   // With some, the text may be empty.
@@ -126,8 +128,9 @@ message Message {
   // arrived there IMService.ListUndelivered tells.
   string via = 5;
   repeated File files = 6;
-  // This and the next two are only in private chats. A whisper is between the user and the agent, and
-  // the external person does not see it.
+  // This and the next two are only in private chats and in groups. A whisper is between the
+  // user and an agent, and nobody else sees it: in a group to has that agent when it is the
+  // user's.
   bool whisper = 7;
   // Files that came along and were not fetched, and whether it was something that is
   // neither words nor a file.
@@ -141,6 +144,16 @@ message Message {
   Origin forwarded_from = 12;
   // The message that it is a reply to; not there when it is none.
   Reply reply_to = 13;
+  // The topic of the group that it was said in, by its name; empty when that is not
+  // known, and where the group has none.
+  string topic = 14;
+}
+
+// Invited is a group on a messaging platform, as it was then.
+message Invited {
+  // The conversation's, for GroupService.
+  string group_id = 1;
+  string name = 2;
 }
 
 // Reply is a message that another one is a reply to, as it was then.
@@ -202,6 +215,10 @@ message Pass {
   message Room {
     string id = 1;
     string topic = 2;
+    // It is no room but a private chat, and topic what the external person was called, or
+    // a group on a messaging platform.
+    bool private = 3;
+    bool group = 4;
   }
   Room other = 3;
   // It went from here to that room, and did not come from there.
@@ -229,8 +246,8 @@ message Replaced {
 
 message Event {
   int64 id = 1;
-  // The agent or the coding agent it is by, or in a private chat the external person; empty
-  // when it is by the user.
+  // The agent or the coding agent it is by, or in a private chat or a group the external
+  // person; empty when it is by the user.
   string agent_id = 2;
   google.protobuf.Timestamp at = 3;
   // The IANA name of the zone it happened in; empty when that is unknown.
@@ -264,6 +281,9 @@ message Event {
     Pass pass = 13;
     // The agent or the coding agent the user nudged, without a word.
     string nudged = 21;
+    // In the agent's main conversation: the user brought it into a group, where it waits
+    // to be allowed.
+    Invited invited = 23;
   }
   // What the page that sent it gave as its id; empty when it is not a message
   // from the user.

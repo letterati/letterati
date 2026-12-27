@@ -39,6 +39,7 @@ import { when } from "@/lib/when"
 import { OneOf } from "@/one-of"
 import { Card, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
+import { PlaceLink, placeName } from "@/place"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   type Argument,
@@ -92,9 +93,6 @@ const kinds: [Kind, () => string][] = [
   [Kind.CORE, m.timeline_core],
 ]
 
-const called = ({ topic, private: alone }: TimelineRoom) =>
-  alone ? m.private_with({ name: topic }) : topic
-
 /** Stands for no conversation in particular; no id is like it. */
 const all = "all"
 
@@ -118,7 +116,7 @@ function Filters({
         choices={[
           [all, m.timeline_everywhere()],
           [agent.mainConversationId, m.space_log_alone({ name: agent.name })],
-          ...rooms.map((room): [string, string] => [room.id, called(room)]),
+          ...rooms.map((room): [string, string] => [room.id, placeName(room)]),
         ]}
         choose={(to) => change({ ...filter, conversationId: to === all ? undefined : to })}
       />
@@ -400,18 +398,8 @@ function WakeCard({
             <Link to="/agents/$agentId" params={{ agentId: agent.id }} className={link}>
               {m.space_log_alone({ name: agent.name })}
             </Link>
-          ) : room?.private ? (
-            <Link
-              to="/agents/$agentId/contacts/$contactId"
-              params={{ agentId: agent.id, contactId: conversationId }}
-              className={link}
-            >
-              {called(room)}
-            </Link>
           ) : (
-            <Link to="/rooms/$roomId" params={{ roomId: conversationId }} className={link}>
-              {room?.topic}
-            </Link>
+            room && <PlaceLink agentId={agent.id} id={conversationId} of={room} className={link} />
           )}
           <span>{when(at(wake))}</span>
           <span>{m.turn_steps({ count: wake.steps })}</span>

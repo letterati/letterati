@@ -310,7 +310,7 @@ export type ReportPageRequest = Message<"letterati.v1.ReportPageRequest"> & {
   messageSounds: boolean;
 
   /**
-   * The private chat the page shows, wherever in it; empty when it shows none.
+   * The private chat or the group the page shows, wherever in it; empty when it shows none.
    *
    * @generated from field: string open_id = 8;
    */

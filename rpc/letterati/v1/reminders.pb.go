@@ -85,7 +85,7 @@ const (
 	WakeEvent_WAKE_EVENT_UNSPECIFIED WakeEvent = 0
 	// The user says something to it.
 	WakeEvent_WAKE_EVENT_MESSAGE WakeEvent = 1
-	// An external person says something to it.
+	// An external person says something to it in a private chat.
 	WakeEvent_WAKE_EVENT_OUTSIDE WakeEvent = 2
 	// A coding agent says something to it, or ends a turn it gave it.
 	WakeEvent_WAKE_EVENT_CODING_AGENT WakeEvent = 3
@@ -99,33 +99,41 @@ const (
 	WakeEvent_WAKE_EVENT_AWAIT WakeEvent = 8
 	// A program in a Space told it something.
 	WakeEvent_WAKE_EVENT_PROGRAM WakeEvent = 9
+	// Somebody in a group names it or replies to it.
+	WakeEvent_WAKE_EVENT_GROUP_MENTION WakeEvent = 10
+	// Anything else is said in a group.
+	WakeEvent_WAKE_EVENT_GROUP WakeEvent = 11
 )
 
 // Enum value maps for WakeEvent.
 var (
 	WakeEvent_name = map[int32]string{
-		0: "WAKE_EVENT_UNSPECIFIED",
-		1: "WAKE_EVENT_MESSAGE",
-		2: "WAKE_EVENT_OUTSIDE",
-		3: "WAKE_EVENT_CODING_AGENT",
-		4: "WAKE_EVENT_NUDGE",
-		5: "WAKE_EVENT_REMINDER",
-		6: "WAKE_EVENT_COMMAND",
-		7: "WAKE_EVENT_PASS_ON",
-		8: "WAKE_EVENT_AWAIT",
-		9: "WAKE_EVENT_PROGRAM",
+		0:  "WAKE_EVENT_UNSPECIFIED",
+		1:  "WAKE_EVENT_MESSAGE",
+		2:  "WAKE_EVENT_OUTSIDE",
+		3:  "WAKE_EVENT_CODING_AGENT",
+		4:  "WAKE_EVENT_NUDGE",
+		5:  "WAKE_EVENT_REMINDER",
+		6:  "WAKE_EVENT_COMMAND",
+		7:  "WAKE_EVENT_PASS_ON",
+		8:  "WAKE_EVENT_AWAIT",
+		9:  "WAKE_EVENT_PROGRAM",
+		10: "WAKE_EVENT_GROUP_MENTION",
+		11: "WAKE_EVENT_GROUP",
 	}
 	WakeEvent_value = map[string]int32{
-		"WAKE_EVENT_UNSPECIFIED":  0,
-		"WAKE_EVENT_MESSAGE":      1,
-		"WAKE_EVENT_OUTSIDE":      2,
-		"WAKE_EVENT_CODING_AGENT": 3,
-		"WAKE_EVENT_NUDGE":        4,
-		"WAKE_EVENT_REMINDER":     5,
-		"WAKE_EVENT_COMMAND":      6,
-		"WAKE_EVENT_PASS_ON":      7,
-		"WAKE_EVENT_AWAIT":        8,
-		"WAKE_EVENT_PROGRAM":      9,
+		"WAKE_EVENT_UNSPECIFIED":   0,
+		"WAKE_EVENT_MESSAGE":       1,
+		"WAKE_EVENT_OUTSIDE":       2,
+		"WAKE_EVENT_CODING_AGENT":  3,
+		"WAKE_EVENT_NUDGE":         4,
+		"WAKE_EVENT_REMINDER":      5,
+		"WAKE_EVENT_COMMAND":       6,
+		"WAKE_EVENT_PASS_ON":       7,
+		"WAKE_EVENT_AWAIT":         8,
+		"WAKE_EVENT_PROGRAM":       9,
+		"WAKE_EVENT_GROUP_MENTION": 10,
+		"WAKE_EVENT_GROUP":         11,
 	}
 )
 
@@ -163,6 +171,7 @@ const (
 	WakePlace_WAKE_PLACE_MAIN        WakePlace = 1
 	WakePlace_WAKE_PLACE_ROOMS       WakePlace = 2
 	WakePlace_WAKE_PLACE_PRIVATE     WakePlace = 3
+	WakePlace_WAKE_PLACE_GROUPS      WakePlace = 4
 )
 
 // Enum value maps for WakePlace.
@@ -172,12 +181,14 @@ var (
 		1: "WAKE_PLACE_MAIN",
 		2: "WAKE_PLACE_ROOMS",
 		3: "WAKE_PLACE_PRIVATE",
+		4: "WAKE_PLACE_GROUPS",
 	}
 	WakePlace_value = map[string]int32{
 		"WAKE_PLACE_UNSPECIFIED": 0,
 		"WAKE_PLACE_MAIN":        1,
 		"WAKE_PLACE_ROOMS":       2,
 		"WAKE_PLACE_PRIVATE":     3,
+		"WAKE_PLACE_GROUPS":      4,
 	}
 )
 
@@ -385,7 +396,9 @@ type Reminder struct {
 	EndedAt   *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
 	Cancelled bool                   `protobuf:"varint,12,opt,name=cancelled,proto3" json:"cancelled,omitempty"`
 	// It is no room but a private chat, and room_topic what the external person is called.
-	Private       bool `protobuf:"varint,13,opt,name=private,proto3" json:"private,omitempty"`
+	Private bool `protobuf:"varint,13,opt,name=private,proto3" json:"private,omitempty"`
+	// It is a group on a messaging platform, and room_topic what the group is called.
+	Group         bool `protobuf:"varint,14,opt,name=group,proto3" json:"group,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -511,6 +524,13 @@ func (x *Reminder) GetPrivate() bool {
 	return false
 }
 
+func (x *Reminder) GetGroup() bool {
+	if x != nil {
+		return x.Group
+	}
+	return false
+}
+
 type GetWakeRulesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
@@ -621,7 +641,9 @@ type WakeRule struct {
 	ConversationId string `protobuf:"bytes,3,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
 	Topic          string `protobuf:"bytes,4,opt,name=topic,proto3" json:"topic,omitempty"`
 	Private        bool   `protobuf:"varint,5,opt,name=private,proto3" json:"private,omitempty"`
-	Waking         Waking `protobuf:"varint,6,opt,name=waking,proto3,enum=letterati.v1.Waking" json:"waking,omitempty"`
+	// It is a group on a messaging platform, and topic what the group is called.
+	Group  bool   `protobuf:"varint,8,opt,name=group,proto3" json:"group,omitempty"`
+	Waking Waking `protobuf:"varint,6,opt,name=waking,proto3,enum=letterati.v1.Waking" json:"waking,omitempty"`
 	// How long nothing more may have come, when that is what it waits for.
 	QuietSeconds  int32 `protobuf:"varint,7,opt,name=quiet_seconds,json=quietSeconds,proto3" json:"quiet_seconds,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -693,6 +715,13 @@ func (x *WakeRule) GetPrivate() bool {
 	return false
 }
 
+func (x *WakeRule) GetGroup() bool {
+	if x != nil {
+		return x.Group
+	}
+	return false
+}
+
 func (x *WakeRule) GetWaking() Waking {
 	if x != nil {
 		return x.Waking
@@ -716,7 +745,7 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"w\n" +
 	"\x15ListRemindersResponse\x120\n" +
 	"\apending\x18\x01 \x03(\v2\x16.letterati.v1.ReminderR\apending\x12,\n" +
-	"\x05ended\x18\x02 \x03(\v2\x16.letterati.v1.ReminderR\x05ended\"\xa3\x03\n" +
+	"\x05ended\x18\x02 \x03(\v2\x16.letterati.v1.ReminderR\x05ended\"\xb9\x03\n" +
 	"\bReminder\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x05R\x06number\x12\x16\n" +
 	"\x06preset\x18\x02 \x01(\bR\x06preset\x12\x12\n" +
@@ -732,19 +761,21 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	" \x01(\tR\troomTopic\x125\n" +
 	"\bended_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x1c\n" +
 	"\tcancelled\x18\f \x01(\bR\tcancelled\x12\x18\n" +
-	"\aprivate\x18\r \x01(\bR\aprivate\"0\n" +
+	"\aprivate\x18\r \x01(\bR\aprivate\x12\x14\n" +
+	"\x05group\x18\x0e \x01(\bR\x05group\"0\n" +
 	"\x13GetWakeRulesRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"a\n" +
 	"\x14GetWakeRulesResponse\x12(\n" +
 	"\x03own\x18\x01 \x03(\v2\x16.letterati.v1.WakeRuleR\x03own\x12\x1f\n" +
 	"\vnap_minutes\x18\x02 \x01(\x05R\n" +
-	"napMinutes\"\x94\x02\n" +
+	"napMinutes\"\xaa\x02\n" +
 	"\bWakeRule\x12-\n" +
 	"\x05event\x18\x01 \x01(\x0e2\x17.letterati.v1.WakeEventR\x05event\x12-\n" +
 	"\x05place\x18\x02 \x01(\x0e2\x17.letterati.v1.WakePlaceR\x05place\x12'\n" +
 	"\x0fconversation_id\x18\x03 \x01(\tR\x0econversationId\x12\x14\n" +
 	"\x05topic\x18\x04 \x01(\tR\x05topic\x12\x18\n" +
-	"\aprivate\x18\x05 \x01(\bR\aprivate\x12,\n" +
+	"\aprivate\x18\x05 \x01(\bR\aprivate\x12\x14\n" +
+	"\x05group\x18\b \x01(\bR\x05group\x12,\n" +
 	"\x06waking\x18\x06 \x01(\x0e2\x14.letterati.v1.WakingR\x06waking\x12#\n" +
 	"\rquiet_seconds\x18\a \x01(\x05R\fquietSeconds*n\n" +
 	"\x06Repeat\x12\x16\n" +
@@ -752,7 +783,7 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +
 	"\x0fREPEAT_WEEKDAYS\x10\x02\x12\x11\n" +
 	"\rREPEAT_WEEKLY\x10\x03\x12\x12\n" +
-	"\x0eREPEAT_MONTHLY\x10\x04*\x81\x02\n" +
+	"\x0eREPEAT_MONTHLY\x10\x04*\xb5\x02\n" +
 	"\tWakeEvent\x12\x1a\n" +
 	"\x16WAKE_EVENT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\x16\n" +
@@ -763,12 +794,16 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\x12WAKE_EVENT_COMMAND\x10\x06\x12\x16\n" +
 	"\x12WAKE_EVENT_PASS_ON\x10\a\x12\x14\n" +
 	"\x10WAKE_EVENT_AWAIT\x10\b\x12\x16\n" +
-	"\x12WAKE_EVENT_PROGRAM\x10\t*j\n" +
+	"\x12WAKE_EVENT_PROGRAM\x10\t\x12\x1c\n" +
+	"\x18WAKE_EVENT_GROUP_MENTION\x10\n" +
+	"\x12\x14\n" +
+	"\x10WAKE_EVENT_GROUP\x10\v*\x81\x01\n" +
 	"\tWakePlace\x12\x1a\n" +
 	"\x16WAKE_PLACE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fWAKE_PLACE_MAIN\x10\x01\x12\x14\n" +
 	"\x10WAKE_PLACE_ROOMS\x10\x02\x12\x16\n" +
-	"\x12WAKE_PLACE_PRIVATE\x10\x03*T\n" +
+	"\x12WAKE_PLACE_PRIVATE\x10\x03\x12\x15\n" +
+	"\x11WAKE_PLACE_GROUPS\x10\x04*T\n" +
 	"\x06Waking\x12\x16\n" +
 	"\x12WAKING_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

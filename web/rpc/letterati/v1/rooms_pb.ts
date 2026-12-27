@@ -800,7 +800,7 @@ export const RoomService: GenService<{
     output: typeof RenameResponseSchema;
   },
   /**
-   * Stop ends whatever goes on just now in a room, a private chat or the main
+   * Stop ends whatever goes on just now in a room, a private chat, a group or the main
    * conversation with an agent, and nowhere else. What comes after that wakes them
    * as ever, and commands in the background go on. Where nothing goes on it does
    * nothing.
