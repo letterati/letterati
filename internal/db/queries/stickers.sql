@@ -1,0 +1,60 @@
+-- name: InsertSticker :exec
+INSERT INTO stickers (id, agent_id, kind, name, note, favorite, file_id, sha256, format, emoji, platform, unique_id, emoji_id, set_name, created_at)
+VALUES (@id, @agent_id, @kind, @name, @note, @favorite, @file_id, @sha256, @format, @emoji, @platform, @unique_id, @emoji_id, @set_name, @now);
+
+-- name: StickersOf :many
+-- What an agent has, the oldest first.
+SELECT sqlc.embed(s), sqlc.embed(f) FROM stickers s JOIN files f ON f.id = s.file_id
+WHERE s.agent_id = @agent_id AND s.deleted_at IS NULL ORDER BY s.created_at, s.id;
+
+-- name: StickersEver :many
+-- What it has and what it deleted, the newest first.
+SELECT sqlc.embed(s), sqlc.embed(f) FROM stickers s JOIN files f ON f.id = s.file_id
+WHERE s.agent_id = @agent_id ORDER BY s.created_at DESC, s.id;
+
+-- name: StickerNamed :one
+SELECT sqlc.embed(s), sqlc.embed(f) FROM stickers s JOIN files f ON f.id = s.file_id
+WHERE s.agent_id = @agent_id AND s.name = @name AND s.deleted_at IS NULL;
+
+-- name: SameSticker :one
+-- The one an agent has that is the same as one with a file: by what the platform calls it,
+-- or else by what is in the file.
+SELECT sqlc.embed(s), sqlc.embed(f) FROM stickers s JOIN files f ON f.id = s.file_id
+WHERE s.agent_id = @agent_id AND s.deleted_at IS NULL AND (
+    s.platform = @platform::text AND (@emoji_id::text <> '' AND s.emoji_id = @emoji_id OR @emoji_id = '' AND s.emoji_id = '' AND @unique_id::text <> '' AND s.unique_id = @unique_id)
+    OR (s.kind = 'custom_emoji') = (@emoji_id <> '') AND s.sha256 = (SELECT o.sha256 FROM files o WHERE o.id = @file_id::uuid))
+ORDER BY s.sha256 = (SELECT o.sha256 FROM files o WHERE o.id = @file_id), s.created_at LIMIT 1;
+
+-- name: RenameSticker :one
+UPDATE stickers SET name = @to_name WHERE agent_id = @agent_id AND name = @name AND deleted_at IS NULL RETURNING *;
+
+-- name: NoteSticker :one
+UPDATE stickers SET note = @note WHERE agent_id = @agent_id AND name = @name AND deleted_at IS NULL RETURNING *;
+
+-- name: FavorSticker :one
+-- No row comes back when it is so already.
+UPDATE stickers SET favorite = @favorite WHERE agent_id = @agent_id AND name = @name AND deleted_at IS NULL AND favorite <> @favorite RETURNING *;
+
+-- name: DeleteSticker :one
+UPDATE stickers SET deleted_at = @now::timestamptz WHERE agent_id = @agent_id AND name = @name AND deleted_at IS NULL RETURNING *;
+
+-- name: InsertStickerChange :exec
+INSERT INTO sticker_changes (sticker_id, change, name, note, favorite, agent_id, step, created_at)
+VALUES (@sticker_id, @change, @name, @note, @favorite, @agent_id, sqlc.narg(step), @now);
+
+-- name: StickerChanges :many
+-- The newest first.
+SELECT * FROM sticker_changes WHERE sticker_id = @sticker_id ORDER BY id DESC;
+
+-- name: StickersSent :many
+-- How often an agent has sent each that it has or had, and where it last did, as a message
+-- of its own or within words.
+SELECT i.item::uuid AS item, count(*) AS times, max(e.id)::bigint AS last_event,
+    (array_agg(e.conversation_id ORDER BY e.id DESC))[1]::uuid AS last_conversation, (array_agg(e.occurred_at ORDER BY e.id DESC))[1]::timestamptz AS last_at
+FROM members m JOIN events e ON e.author_id = m.id
+CROSS JOIN LATERAL (
+    SELECT DISTINCT f->'sticker'->>'item' AS item
+    FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'emoji', '[]')) f WHERE f->'sticker' ? 'item'
+) i
+WHERE m.person_id = @agent_id::uuid AND e.kind = 'message' AND (e.payload ? 'emoji' OR e.payload->'files'->0 ? 'sticker')
+GROUP BY i.item;

@@ -71,3 +71,8 @@ CREATE TABLE custom_emoji (
     is_of    jsonb NOT NULL,
     PRIMARY KEY (platform, emoji_id)
 );
+
+-- The messages with stickers or custom emoji: what an agent has sent is counted over them,
+-- and an agent is given a sticker by its number that was said to it and is in the library
+-- of another.
+CREATE INDEX events_stickers ON events (conversation_id, author_id) WHERE payload ? 'emoji' OR payload->'files'->0 ? 'sticker';
