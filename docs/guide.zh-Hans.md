@@ -173,7 +173,7 @@ Agent 在 Telegram、飞书或 Lark 上有了账号以后，别人也能在那�
 
 平台要把群里的全部消息都交给 bot：
 
-- **Telegram：** 给 [@BotFather](https://t.me/BotFather) 发送 `/setprivacy`，选择这个 bot，再选 Disable。它之前已经加入的群聊仍按原来的设置，需要把 bot 移出，再重新添加。
+- **Telegram：** 给 [@BotFather](https://t.me/BotFather) 发送 `/setprivacy`，选择这个 bot，再选 Disable。之前已经加入的群聊如果仍收不到全部消息，把 bot 移出，再重新添加。
 - **飞书和 Lark：** 现在接入的 bot 会一并申请所需的权限，可能要由企业管理员审核。Letterati 支持群聊之前接入的 bot 没有这些权限，需要补上：
   1. 打开 `https://open.feishu.cn/app/<App ID>/auth?q=im:message.group_msg,im:message.group_at_msg:readonly,im:chat:readonly,im:chat.members:write_only&op_from=openapi&token_type=tenant`，开通其中的权限。Lark 的地址以 `https://open.larksuite.com` 开头。App ID 在开发者后台该应用的“凭证与基础信息”里。
   2. 在“事件与回调”里添加事件 `im.chat.member.bot.added_v1`、`im.chat.member.bot.deleted_v1` 和 `im.chat.disbanded_v1`。

@@ -141,7 +141,7 @@ function Connected({
 
 /** Where the user has the app that was made for them. Both, when nobody knows
  * which of the two it is. */
-export const Consoles = ({ platform }: { platform: string }) => (
+const Consoles = ({ platform }: { platform: string }) => (
   <Actions>
     {platform !== "Lark" && (
       <Outside href="https://open.feishu.cn/app">{m.lark_console_cn()}</Outside>

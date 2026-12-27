@@ -454,8 +454,11 @@ func (x *ListGroupsResponse) GetDeaf() []*GroupDeafness {
 type GroupDeafness struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// As in IMPlatform, and what it is called.
-	Platform      string `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"`
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Platform string `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"`
+	Name     string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// What the platform knows the account by. On Feishu and Lark that is the id of the app,
+	// which is in the address of the page where it is given permissions.
+	Account       string `protobuf:"bytes,3,opt,name=account,proto3" json:"account,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -500,6 +503,13 @@ func (x *GroupDeafness) GetPlatform() string {
 func (x *GroupDeafness) GetName() string {
 	if x != nil {
 		return x.Name
+	}
+	return ""
+}
+
+func (x *GroupDeafness) GetAccount() string {
+	if x != nil {
+		return x.Account
 	}
 	return ""
 }
@@ -1107,10 +1117,11 @@ const file_letterati_v1_groups_proto_rawDesc = "" +
 	"\x12ListGroupsResponse\x12+\n" +
 	"\x06groups\x18\x01 \x03(\v2\x13.letterati.v1.GroupR\x06groups\x12\x14\n" +
 	"\x05wakes\x18\x02 \x01(\x05R\x05wakes\x12/\n" +
-	"\x04deaf\x18\x03 \x03(\v2\x1b.letterati.v1.GroupDeafnessR\x04deaf\"?\n" +
+	"\x04deaf\x18\x03 \x03(\v2\x1b.letterati.v1.GroupDeafnessR\x04deaf\"Y\n" +
 	"\rGroupDeafness\x12\x1a\n" +
 	"\bplatform\x18\x01 \x01(\tR\bplatform\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"!\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
+	"\aaccount\x18\x03 \x01(\tR\aaccount\"!\n" +
 	"\x0fGetGroupRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"p\n" +
 	"\x10GetGroupResponse\x12)\n" +

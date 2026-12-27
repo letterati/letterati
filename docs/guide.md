@@ -173,7 +173,7 @@ You can bring an agent into a group on Telegram, Feishu or Lark: add its bot the
 
 The platform has to give the bot all that is said in groups:
 
-- **Telegram:** Send `/setprivacy` to [@BotFather](https://t.me/BotFather), choose the bot, and then Disable. A group it was in before still counts as it did: remove the bot there and add it again.
+- **Telegram:** Send `/setprivacy` to [@BotFather](https://t.me/BotFather), choose the bot, and then Disable. Should it still not receive everything in a group it was in before, remove it there and add it again.
 - **Feishu and Lark:** A bot that you connect now asks for what it needs, and your organization may have to approve that. One that you connected before Letterati knew groups lacks it:
   1. Open `https://open.feishu.cn/app/<App ID>/auth?q=im:message.group_msg,im:message.group_at_msg:readonly,im:chat:readonly,im:chat.members:write_only&op_from=openapi&token_type=tenant` and grant the permissions. For Lark the address begins with `https://open.larksuite.com`. The App ID is in the developer console, under Credentials & Basic Info of the app.
   2. Under Events & Callbacks, add the events `im.chat.member.bot.added_v1`, `im.chat.member.bot.deleted_v1` and `im.chat.disbanded_v1`.

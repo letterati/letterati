@@ -41,8 +41,8 @@ func (s *groupService) ListGroups(ctx context.Context, req *connect.Request[lett
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range deaf {
-		res.Deaf = append(res.Deaf, &letterativ1.GroupDeafness{Platform: p.ID, Name: p.Name})
+	for _, d := range deaf {
+		res.Deaf = append(res.Deaf, &letterativ1.GroupDeafness{Platform: d.Platform, Name: d.Name, Account: d.Account})
 	}
 	return connect.NewResponse(res), nil
 }

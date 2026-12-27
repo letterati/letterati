@@ -107,6 +107,9 @@ message GroupDeafness {
   // As in IMPlatform, and what it is called.
   string platform = 1;
   string name = 2;
+  // What the platform knows the account by. On Feishu and Lark that is the id of the app,
+  // which is in the address of the page where it is given permissions.
+  string account = 3;
 }
 
 message GetGroupRequest {

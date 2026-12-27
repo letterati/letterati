@@ -400,17 +400,21 @@ func (s *Service) CheckHearing(ctx context.Context, agent uuid.UUID) error {
 	return nil
 }
 
+// Deafness is a platform that does not give an agent's account all that is said in groups.
+// Account is what the platform knows that by.
+type Deafness struct{ Platform, Name, Account string }
+
 // Deaf are the platforms that do not give an agent's account all that is said in groups;
 // those of which that is not known yet are not among them.
-func (s *Service) Deaf(ctx context.Context, agent uuid.UUID) ([]Platform, error) {
+func (s *Service) Deaf(ctx context.Context, agent uuid.UUID) ([]Deafness, error) {
 	rows, err := s.accounts(ctx, dbq.New(s.Pool), agent)
 	if err != nil {
 		return nil, err
 	}
-	var out []Platform
+	var out []Deafness
 	for _, r := range rows {
 		if r.HearsGroups != nil && !*r.HearsGroups {
-			out = append(out, Platform{ID: r.Platform, Name: s.via(r).Name})
+			out = append(out, Deafness{Platform: r.Platform, Name: s.via(r).Name, Account: r.Account})
 		}
 	}
 	return out, nil

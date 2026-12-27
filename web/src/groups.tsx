@@ -14,7 +14,7 @@ import { Entry, Folded, Limit } from "@/contact-parts"
 import { useAgents } from "@/lib/agents"
 import { groupName, setGroupWakes, type Standing, standingIn, useHearing } from "@/lib/groups"
 import { platformName } from "@/lib/im"
-import { Consoles } from "@/messaging-lark"
+import { Outside } from "@/messaging-parts"
 import { Why } from "@/models"
 import { Note } from "@/note"
 import { Card, Part } from "@/page"
@@ -93,6 +93,10 @@ export function Groups({
   )
 }
 
+/** Where an app on Feishu or Lark is given what it needs for groups. */
+const granting = ({ name, account }: GroupDeafness) =>
+  `https://open.${name === "Lark" ? "larksuite.com" : "feishu.cn"}/app/${encodeURIComponent(account)}/auth?q=im:message.group_msg,im:message.group_at_msg:readonly,im:chat:readonly,im:chat.members:write_only&op_from=openapi&token_type=tenant`
+
 /** That a platform keeps from an agent what is said in groups, and what to do about it. */
 function Deaf({ agent, of }: { agent: Agent; of: GroupDeafness }) {
   const check = useHearing(agent.id)
@@ -107,7 +111,7 @@ function Deaf({ agent, of }: { agent: Agent; of: GroupDeafness }) {
         // It would be gone if that had changed anything.
         check.isSuccess && <output className="ui text-muted-foreground">{m.groups_still()}</output>
       )}
-      {!inBotFather && <Consoles platform={platform} />}
+      {!inBotFather && <Outside href={granting(of)}>{m.groups_grant()}</Outside>}
       <Button
         variant="outline"
         className="max-md:h-11"
