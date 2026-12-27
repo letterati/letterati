@@ -16,6 +16,9 @@ import (
 // nothing of their end but that the turn ends after them. It has a tool to set
 // itself a timer, which nothing but a hook in a directory of its own could turn
 // off; a timer is gone when the process ends.
+//
+// When it makes a conversation shorter by itself it does not say so, and nowhere
+// tells at what length it will: the length only is less the next time.
 func Antigravity() Driver {
 	return acp{acpVendor{
 		Name: "Antigravity",
