@@ -50,7 +50,7 @@ func Antigravity() Driver {
 			return ProblemOther
 		},
 		Refine: agyRefine,
-		Shown:  []string{"CommandLine", "Cwd", "WaitMsBeforeAsync", "Path", "Target", "Replacement", "Content"},
+		Shown:  agyShown,
 		Why:    "toolSummary",
 		Parent: func(call string) string {
 			conversation, _, below := strings.Cut(call, ":")
@@ -69,6 +69,19 @@ func Antigravity() Driver {
 		End:    agyEnd,
 		Stands: agyStands,
 	}}
+}
+
+// agyShown leaves out several edits of one file only when a request shows all of
+// each: one may say that it is for every place where its text is found.
+func agyShown(input json.RawMessage) []string {
+	shown := []string{"CommandLine", "Cwd", "WaitMsBeforeAsync", "NotificationTimeoutSeconds", "Path", "Target", "Replacement", "Content"}
+	var in struct {
+		Edits []json.RawMessage `json:"Edits"`
+	}
+	if understood(input, &in) && !slices.ContainsFunc(in.Edits, func(one json.RawMessage) bool { return len(beyond(one, "Target", "Replacement")) > 0 }) {
+		shown = append(shown, "Edits")
+	}
+	return shown
 }
 
 // agyEnd ends the processes of a command. Antigravity itself has a way to do that for
@@ -173,6 +186,8 @@ func agyRefine(t *acpTool, room string, step *Step) {
 		Server    string          `json:"ServerName"`
 		Tool      string          `json:"ToolName"`
 		Arguments json.RawMessage `json:"Arguments"`
+
+		Overwrite bool `json:"Overwrite"`
 	}
 	_ = understood(t.Input, &in)
 	if m := agyCut.FindStringSubmatch(step.Output); m != nil {
@@ -211,6 +226,11 @@ func agyRefine(t *acpTool, room string, step *Step) {
 		}
 	case "invoke_subagent":
 		*step = Step{Key: step.Key, Kind: Agent, State: step.State, Name: cmp.Or(in.Role, in.Type), Text: in.Prompt, Output: step.Output}
+	case "write_file":
+		// Before it is done, it does not tell of what is there already.
+		if in.Overwrite && step.State == Running && len(step.Files) == 1 {
+			step.Files[0].Kind = "change"
+		}
 	case "call_mcp_tool":
 		// The way to the tools it was not shown at first.
 		if in.Server != "" && in.Tool != "" {

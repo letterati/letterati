@@ -545,48 +545,121 @@ func replaced(old, new string) string {
 	return out.String()
 }
 
-// changed is a diff between two texts that are mostly the same: one piece, with
+// changed is a diff between two texts that are mostly the same: what differs, with
 // a few lines around it. It counts the lines as if a file began with them.
 func changed(old, now string) string {
-	a, b := strings.SplitAfter(old, "\n"), strings.SplitAfter(now, "\n")
+	const around = 3
+	a, b := slices.Collect(strings.Lines(old)), slices.Collect(strings.Lines(now))
+	var out strings.Builder
+	for all := differing(a, b); len(all) > 0; {
+		n := 1
+		for n < len(all) && all[n].from-all[n-1].to <= 2*around {
+			n++
+		}
+		var body strings.Builder
+		put := func(mark string, lines []string) {
+			for _, line := range lines {
+				body.WriteString(mark + lined(line))
+				if !strings.HasSuffix(line, "\n") {
+					body.WriteString("\\ No newline at end of file\n")
+				}
+			}
+		}
+		from := max(all[0].from-around, 0)
+		to := min(all[n-1].to+around, len(a))
+		begins, removed, added, at := all[0].nowFrom-(all[0].from-from), 0, 0, from
+		for _, p := range all[:n] {
+			put(" ", a[at:p.from])
+			put("-", a[p.from:p.to])
+			put("+", b[p.nowFrom:p.nowTo])
+			removed, added, at = removed+p.to-p.from, added+p.nowTo-p.nowFrom, p.to
+		}
+		put(" ", a[at:to])
+		was := to - from
+		is := was - removed + added
+		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n%s", from+min(was, 1), was, begins+min(is, 1), is, body.String())
+		all = all[n:]
+	}
+	return out.String()
+}
+
+// piece is where two texts differ: lines of the old one, and those there now.
+type piece struct{ from, to, nowFrom, nowTo int }
+
+// differing finds the fewest lines that differ, the way Myers does. When there are
+// very many, all from the first to the last of them are one piece.
+func differing(a, b []string) []piece {
 	head, tail := 0, 0
 	for head < min(len(a), len(b)) && a[head] == b[head] {
 		head++
 	}
-	if head == len(a) && head == len(b) {
-		return ""
-	}
 	for tail < min(len(a), len(b))-head && a[len(a)-1-tail] == b[len(b)-1-tail] {
 		tail++
 	}
-	const around = 3
-	from := max(head-around, 0)
-	after := a[len(a)-tail : len(a)-max(tail-around, 0)]
-	if n := len(after); n > 0 && after[n-1] == "" {
-		after = after[:n-1] // what follows the end of the last line
+	whole := piece{head, len(a) - tail, head, len(b) - tail}
+	a, b = a[head:len(a)-tail], b[head:len(b)-tail]
+	switch {
+	case len(a)+len(b) == 0:
+		return nil
+	case len(a) == 0 || len(b) == 0:
+		return []piece{whole}
 	}
-	_, middle, _ := strings.Cut(replaced(strings.Join(a[head:len(a)-tail], ""), strings.Join(b[head:len(b)-tail], "")), "\n")
-	var out strings.Builder
-	n, m := 0, 0
-	for _, line := range a[from:head] {
-		out.WriteString(" " + line)
-	}
-	out.WriteString(middle)
-	for _, line := range after {
-		out.WriteString(" " + lined(line))
-		if !strings.HasSuffix(line, "\n") {
-			out.WriteString("\\ No newline at end of file\n")
+	const most = 400
+	bound := min(most, len(a)+len(b))
+	far := make([]int, 2*bound+3) // by how many more lines of a than of b are done
+	mid := bound + 1
+	var before [][]int
+	gone, came := make([]bool, len(a)), make([]bool, len(b))
+	found := false
+	for d := 0; d <= bound && !found; d++ {
+		before = append(before, slices.Clone(far))
+		for k := -d; k <= d; k += 2 {
+			x := far[mid+k-1] + 1
+			if k == -d || k != d && far[mid+k-1] < far[mid+k+1] {
+				x = far[mid+k+1]
+			}
+			for x < len(a) && x-k < len(b) && a[x] == b[x-k] {
+				x++
+			}
+			far[mid+k] = x
+			if x >= len(a) && x-k >= len(b) {
+				found = true
+				break
+			}
 		}
 	}
-	for line := range strings.Lines(out.String()) {
-		if line[0] == ' ' || line[0] == '-' {
-			n++
-		}
-		if line[0] == ' ' || line[0] == '+' {
-			m++
+	if !found {
+		return []piece{whole}
+	}
+	k := len(a) - len(b)
+	for d := len(before) - 1; d > 0; d-- {
+		was := before[d]
+		if k == -d || k != d && was[mid+k-1] < was[mid+k+1] {
+			k++
+			came[was[mid+k]-k] = true
+		} else {
+			k--
+			gone[was[mid+k]] = true
 		}
 	}
-	return fmt.Sprintf("@@ -%d,%d +%d,%d @@\n", from+min(n, 1), n, from+min(m, 1), m) + out.String()
+	var out []piece
+	for i, j := 0, 0; i < len(a) || j < len(b); {
+		p := piece{from: head + i, nowFrom: head + j}
+		for i < len(a) && gone[i] || j < len(b) && came[j] {
+			if i < len(a) && gone[i] {
+				i++
+			} else {
+				j++
+			}
+		}
+		p.to, p.nowTo = head+i, head+j
+		if p.to > p.from || p.nowTo > p.nowFrom {
+			out = append(out, p)
+			continue
+		}
+		i, j = i+1, j+1
+	}
+	return out
 }
 
 // lined is a text with an end to its last line, if it has any.

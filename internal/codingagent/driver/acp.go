@@ -50,8 +50,8 @@ type acpVendor struct {
 	// server that has the tools of the room.
 	Refine func(t *acpTool, room string, step *Step)
 	// Shown are the fields of a tool's input that a step has in others of its,
-	// and Why is the one with what the model says to it.
-	Shown []string
+	// or that allow nothing, and Why is the one with what the model says to it.
+	Shown func(input json.RawMessage) []string
 	Why   string
 	// Parent is the conversation of the subagent whose tool call it is; empty
 	// for its own.
@@ -866,7 +866,13 @@ func (s *acpSession) made(t *acpTool) Step {
 		case p.Type == "diff" && p.Old == nil:
 			step.Files = append(step.Files, file(p.Path, "", "create", replaced("", p.New)))
 		case p.Type == "diff":
-			step.Files = append(step.Files, file(p.Path, "", "change", changed(*p.Old, p.New)))
+			f := file(p.Path, "", "change", changed(*p.Old, p.New))
+			if n := len(step.Files) - 1; n >= 0 && step.Files[n].Path == f.Path && step.Files[n].Kind == f.Kind {
+				// One change in several places, each told by itself.
+				f = file(f.Path, "", f.Kind, step.Files[n].Diff+f.Diff)
+				step.Files = step.Files[:n]
+			}
+			step.Files = append(step.Files, f)
 		case p.Content.Text != "":
 			text = append(text, p.Content.Text)
 		}
@@ -930,7 +936,7 @@ func (s *acpSession) asked(l *acpLine) {
 	_ = json.Unmarshal(beyond(p.Tool.Input)[s.vendor.Why], &why)
 	ask.Why = why
 	// A yes allows all of the input, so all of it is shown.
-	more := beyond(p.Tool.Input, append([]string{s.vendor.Why}, s.vendor.Shown...)...)
+	more := beyond(p.Tool.Input, append(s.vendor.Shown(p.Tool.Input), s.vendor.Why)...)
 	var grants []acpGrant
 	switch {
 	case step.Kind == Command && step.Command != "":
