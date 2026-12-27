@@ -1,0 +1,10 @@
+opus 1.6.1
+dr_libs dfbebc36e7a17a0f9511798c1bd77d96f0e74413
+dr_mp3 0.7.5
+dr_wav 0.14.7
+wasi-sdk 34.0
+clang clang version 23.1.0-wasi-sdk (https://github.com/llvm/llvm-project 895aa2c896ada719451be2e3673c83da8ddf1141)
+meson 1.7.0
+ninja 1.12.1
+sha256 b9b846b69a3eeaae81a38cdb0328d58b18d8341cc783ae5e6c2d767f3f8c6ce6
+size 412190

@@ -9,3 +9,4 @@ The logos of the coding agents in web/src/marks.tsx are their owners' marks, use
 The list of emoji in internal/events/emoji.txt comes from Unicode, Inc., under the Unicode License V3 (internal/events/emoji.LICENSE).
 The names of the emoji in the Web UI come from emojibase-data (https://github.com/milesj/emojibase), and its emoji picker is Frimousse (https://github.com/liveblocks/frimousse), both under the MIT License.
 internal/space/daemon/thorvg/thorvg.wasm is built from ThorVG, under the MIT License (internal/space/daemon/thorvg/LICENSE.md), with parts of wasi-libc and of LLVM, under the MIT License and the Apache License 2.0 with LLVM exceptions.
+internal/voices/opus/opus.wasm is built from libopus, under a BSD licence (internal/voices/opus/LICENSE.md), and from dr_mp3 and dr_wav, in the public domain, with parts of wasi-libc and of LLVM, under the MIT License and the Apache License 2.0 with LLVM exceptions.
