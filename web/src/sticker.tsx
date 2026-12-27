@@ -1,5 +1,6 @@
 import type { AnimationItem } from "lottie-web"
 import { cn } from "cn"
+import { SquareDashed } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { Sticker_Format as Format } from "@rpc/letterati/v1/conversations_pb"
@@ -183,7 +184,17 @@ export const Sign = ({ of }: { of: string }) =>
   )
 
 /** For one of which nothing is known at all, a sign that there was one. */
-const instead = (text: string) => (text ? <Sign of={text} /> : "\ufffd")
+const instead = (text: string) =>
+  text ? (
+    <Sign of={text} />
+  ) : (
+    <SquareDashed
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- it is a drawing in the page
+      role="img"
+      aria-label={m.custom_emoji()}
+      className="inline-block size-[1.1em] align-[-0.15em] text-muted-foreground"
+    />
+  )
 
 /** Words as somebody typed them, with their custom emoji. */
 export const Typed = ({ text, emoji }: { text: string; emoji?: Stuck[] }) =>
