@@ -147,6 +147,7 @@ test("one pauses one of two, and has it go on", async ({ page }) => {
   await button(page, "Pause").click()
   await expect(button(page, "Resume")).toBeVisible()
   await page.goto("/admin")
+  await expect(page.getByRole("heading", { name: "Status" })).toBeVisible()
   const away = page
     .getByRole("navigation", { name: "Administration" })
     .getByRole("link", { name: "Voltaire" })

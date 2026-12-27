@@ -1796,5 +1796,49 @@
     }
   ],
   "favorites_none": "There are no favorites yet.",
-  "favorites_more": "Show older"
+  "favorites_more": "Show older",
+  "status_title": "Status",
+  "status_checks": "Checks",
+  "status_rest": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} other is in order",
+        "n=other": "{count} others are in order"
+      }
+    }
+  ],
+  "status_all": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Everything is in order ({count} check)",
+        "n=other": "Everything is in order ({count} checks)"
+      }
+    }
+  ],
+  "status_connect": "Connect a provider",
+  "status_no_model": "No model chosen",
+  "status_as_chat": "{model} (as for conversations)",
+  "status_space": "Space · {name}",
+  "status_unpaired": "Not paired",
+  "status_refused": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} directory not accepted",
+        "n=other": "{count} directories not accepted"
+      }
+    }
+  ],
+  "status_kept": "{count} kept",
+  "status_running": "Models in use for conversations",
+  "status_no_step": "Nothing on record yet",
+  "status_place": "Number {place} in the list",
+  "status_unlisted": "No longer in the list",
+  "status_last": "Last used: {time}",
+  "status_since": "Instead of {model} since {time} ({why})"
 }

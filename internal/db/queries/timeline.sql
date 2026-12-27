@@ -147,3 +147,30 @@ FROM members m JOIN conversations v ON v.id = m.conversation_id
 CROSS JOIN LATERAL (SELECT max(c.created_at) AS at FROM contexts c WHERE c.member_id = m.id) last
 WHERE m.person_id = @agent_id::uuid AND last.at IS NOT NULL
 ORDER BY last.at DESC, v.id;
+
+-- name: LatestStep :one
+-- The last step of an agent in the conversations it has with the user, without what came
+-- of it. A timeline is as long as an agent has lived, so this looks only into the context
+-- that each conversation has now, and the one before it, since a new one has no step yet.
+SELECT t.seq, t.known_at, t.context_id, (t.body - '{text,reasoning,calls,now,sent}'::text[])::jsonb AS body
+FROM members m JOIN contexts c ON c.member_id = m.id AND c.closed_at IS NULL
+CROSS JOIN LATERAL (
+    SELECT s.* FROM timeline s WHERE s.context_id IN (c.id, c.follows) AND s.kind = 'step' ORDER BY s.seq DESC LIMIT 1
+) t
+WHERE m.person_id = @agent_id::uuid AND outside(m.conversation_id) = ''
+ORDER BY t.seq DESC LIMIT 1;
+
+-- name: StandInSince :one
+-- The first of the steps in a row, up to the last one of a context, that another model
+-- took in the place of the first of the list. It goes back from context to context, and
+-- no further than to the last step that the first one took.
+WITH RECURSIVE back AS (
+    SELECT c.id, c.follows, (SELECT max(t.seq) FROM timeline t WHERE t.context_id = c.id AND t.kind = 'step' AND NOT t.body ? 'for') AS itself
+    FROM contexts c WHERE c.id = @context_id
+    UNION ALL
+    SELECT c.id, c.follows, (SELECT max(t.seq) FROM timeline t WHERE t.context_id = c.id AND t.kind = 'step' AND NOT t.body ? 'for')
+    FROM back b JOIN contexts c ON c.id = b.follows WHERE b.itself IS NULL
+)
+SELECT t.seq, t.known_at FROM back b JOIN timeline t ON t.context_id = b.id AND t.kind = 'step'
+WHERE t.seq > COALESCE((SELECT max(itself) FROM back), 0)
+ORDER BY t.seq LIMIT 1;

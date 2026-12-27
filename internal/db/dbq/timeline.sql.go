@@ -287,6 +287,38 @@ func (q *Queries) HasSaid(ctx context.Context, arg HasSaidParams) (bool, error) 
 	return exists, err
 }
 
+const latestStep = `-- name: LatestStep :one
+SELECT t.seq, t.known_at, t.context_id, (t.body - '{text,reasoning,calls,now,sent}'::text[])::jsonb AS body
+FROM members m JOIN contexts c ON c.member_id = m.id AND c.closed_at IS NULL
+CROSS JOIN LATERAL (
+    SELECT s.agent_id, s.seq, s.kind, s.known_at, s.context_id, s.event_id, s.body FROM timeline s WHERE s.context_id IN (c.id, c.follows) AND s.kind = 'step' ORDER BY s.seq DESC LIMIT 1
+) t
+WHERE m.person_id = $1::uuid AND outside(m.conversation_id) = ''
+ORDER BY t.seq DESC LIMIT 1
+`
+
+type LatestStepRow struct {
+	Seq       int64
+	KnownAt   time.Time
+	ContextID uuid.UUID
+	Body      []byte
+}
+
+// The last step of an agent in the conversations it has with the user, without what came
+// of it. A timeline is as long as an agent has lived, so this looks only into the context
+// that each conversation has now, and the one before it, since a new one has no step yet.
+func (q *Queries) LatestStep(ctx context.Context, agentID uuid.UUID) (LatestStepRow, error) {
+	row := q.db.QueryRow(ctx, latestStep, agentID)
+	var i LatestStepRow
+	err := row.Scan(
+		&i.Seq,
+		&i.KnownAt,
+		&i.ContextID,
+		&i.Body,
+	)
+	return i, err
+}
+
 const openContext = `-- name: OpenContext :one
 SELECT id, member_id, follows, system, tools, created_at, closed_at, memory, room, skills, skills_known FROM contexts WHERE member_id = $1 AND closed_at IS NULL
 `
@@ -339,6 +371,34 @@ type ShowInContextParams struct {
 func (q *Queries) ShowInContext(ctx context.Context, arg ShowInContextParams) error {
 	_, err := q.db.Exec(ctx, showInContext, arg.ContextID, arg.AgentID, arg.Seqs)
 	return err
+}
+
+const standInSince = `-- name: StandInSince :one
+WITH RECURSIVE back AS (
+    SELECT c.id, c.follows, (SELECT max(t.seq) FROM timeline t WHERE t.context_id = c.id AND t.kind = 'step' AND NOT t.body ? 'for') AS itself
+    FROM contexts c WHERE c.id = $1
+    UNION ALL
+    SELECT c.id, c.follows, (SELECT max(t.seq) FROM timeline t WHERE t.context_id = c.id AND t.kind = 'step' AND NOT t.body ? 'for')
+    FROM back b JOIN contexts c ON c.id = b.follows WHERE b.itself IS NULL
+)
+SELECT t.seq, t.known_at FROM back b JOIN timeline t ON t.context_id = b.id AND t.kind = 'step'
+WHERE t.seq > COALESCE((SELECT max(itself) FROM back), 0)
+ORDER BY t.seq LIMIT 1
+`
+
+type StandInSinceRow struct {
+	Seq     int64
+	KnownAt time.Time
+}
+
+// The first of the steps in a row, up to the last one of a context, that another model
+// took in the place of the first of the list. It goes back from context to context, and
+// no further than to the last step that the first one took.
+func (q *Queries) StandInSince(ctx context.Context, contextID uuid.UUID) (StandInSinceRow, error) {
+	row := q.db.QueryRow(ctx, standInSince, contextID)
+	var i StandInSinceRow
+	err := row.Scan(&i.Seq, &i.KnownAt)
+	return i, err
 }
 
 const timelineAfter = `-- name: TimelineAfter :many

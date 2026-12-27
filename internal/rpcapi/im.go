@@ -52,20 +52,25 @@ func (s *imService) ListIMPlatforms(ctx context.Context, req *connect.Request[le
 	}
 	res := &letterativ1.ListIMPlatformsResponse{Chosen: chosen}
 	for _, p := range all {
-		out := &letterativ1.IMPlatform{Id: p.ID, Name: p.Name}
-		if a := p.Account; a != nil {
-			out.Account = &letterativ1.IMAccount{Name: a.Name, Handle: a.Handle, Problem: imProblems[a.Problem], Detail: a.Detail, Misnamed: a.Misnamed, NameDetail: a.NameDetail, AvatarBehind: a.AvatarBehind, AvatarDetail: a.AvatarDetail, Account: a.ID}
-			if a.Peer != nil {
-				out.Account.PairedAt = timestamppb.New(a.PairedAt)
-				out.Account.Peer = &letterativ1.IMPerson{Name: a.Peer.Name, Handle: a.Peer.Handle}
-			}
-		}
+		out := platform(p)
 		if scan, ok := s.Lark.Of(ids[0]); ok && p.ID == lark.Platform {
 			out.Scan = &letterativ1.IMScan{Url: scan.URL, ExpiresAt: timestamppb.New(scan.Expires), State: scanStates[scan.State]}
 		}
 		res.Platforms = append(res.Platforms, out)
 	}
 	return connect.NewResponse(res), nil
+}
+
+func platform(p im.Platform) *letterativ1.IMPlatform {
+	out := &letterativ1.IMPlatform{Id: p.ID, Name: p.Name}
+	if a := p.Account; a != nil {
+		out.Account = &letterativ1.IMAccount{Name: a.Name, Handle: a.Handle, Problem: imProblems[a.Problem], Detail: a.Detail, Misnamed: a.Misnamed, NameDetail: a.NameDetail, AvatarBehind: a.AvatarBehind, AvatarDetail: a.AvatarDetail, Account: a.ID}
+		if a.Peer != nil {
+			out.Account.PairedAt = timestamppb.New(a.PairedAt)
+			out.Account.Peer = &letterativ1.IMPerson{Name: a.Peer.Name, Handle: a.Peer.Handle}
+		}
+	}
+	return out
 }
 
 func (s *imService) BeginLarkScan(ctx context.Context, req *connect.Request[letterativ1.BeginLarkScanRequest]) (*connect.Response[letterativ1.BeginLarkScanResponse], error) {

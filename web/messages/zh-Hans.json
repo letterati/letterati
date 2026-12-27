@@ -1607,5 +1607,22 @@
   "favorites_title": "收藏",
   "favorites_count": "{count}段对话",
   "favorites_none": "暂无收藏。",
-  "favorites_more": "显示更早的收藏"
+  "favorites_more": "显示更早的收藏",
+  "status_title": "状态",
+  "status_checks": "检查结果",
+  "status_rest": "其余{count}项正常",
+  "status_all": "{count}项全部正常",
+  "status_connect": "连接服务商",
+  "status_no_model": "未设置模型",
+  "status_as_chat": "{model}（与对话相同）",
+  "status_space": "Space · {name}",
+  "status_unpaired": "未配对",
+  "status_refused": "{count}个目录未收录",
+  "status_kept": "已保存{count}个",
+  "status_running": "当前对话模型",
+  "status_no_step": "暂无记录",
+  "status_place": "列表第{place}项",
+  "status_unlisted": "已不在列表中",
+  "status_last": "最近使用：{time}",
+  "status_since": "自{time}起代替{model}（{why}）"
 }
