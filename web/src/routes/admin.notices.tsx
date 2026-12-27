@@ -11,6 +11,7 @@ import { useNotices } from "@/lib/notices"
 import { when } from "@/lib/when"
 import { Card, Page } from "@/page"
 import { m } from "@/paraglide/messages"
+import { PlaceLink } from "@/place"
 import {
   Defect_Kind,
   type Notice,
@@ -92,21 +93,8 @@ function Entry({ of }: { of: Notice }) {
 }
 
 function Place({ of, agentId }: { of: NoticePlace; agentId: string }) {
-  const { roomId, topic } = of
-  if (of.private)
-    return (
-      <Link
-        to="/agents/$agentId/contacts/$contactId"
-        params={{ agentId, contactId: roomId }}
-        className={link}
-      >
-        {m.private_with({ name: topic })}
-      </Link>
-    )
-  return roomId ? (
-    <Link to="/rooms/$roomId" params={{ roomId }} className={link}>
-      {topic}
-    </Link>
+  return of.roomId ? (
+    <PlaceLink agentId={agentId} id={of.roomId} of={of} className={link} />
   ) : (
     <Link to="/agents/$agentId" params={{ agentId }} className={link}>
       {m.notice_main()}

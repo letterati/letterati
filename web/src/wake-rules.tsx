@@ -10,6 +10,7 @@ import { span } from "@/lib/when"
 import { Why } from "@/models"
 import { Card, Line, lineOf, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { placeName } from "@/place"
 
 /** What an agent decided on what wakes it, to look at and not to change. So the user can
  * tell a rule from a fault when it does not answer. Which rooms it may see besides its
@@ -79,6 +80,8 @@ const names: Record<WakeEvent, () => string> = {
   [WakeEvent.UNSPECIFIED]: m.wake_on_all,
   [WakeEvent.MESSAGE]: m.wake_on_message,
   [WakeEvent.OUTSIDE]: m.wake_on_outside,
+  [WakeEvent.GROUP_MENTION]: m.wake_on_group_mention,
+  [WakeEvent.GROUP]: m.wake_on_group,
   [WakeEvent.CODING_AGENT]: m.wake_on_coding,
   [WakeEvent.NUDGE]: m.wake_on_nudge,
   [WakeEvent.REMINDER]: m.wake_on_reminder,
@@ -95,9 +98,11 @@ const places: Record<WakePlace, () => string> = {
   [WakePlace.MAIN]: m.wake_in_main,
   [WakePlace.ROOMS]: m.wake_in_rooms,
   [WakePlace.PRIVATE]: m.wake_in_private,
+  [WakePlace.GROUPS]: m.wake_in_groups,
 }
 
-function where({ place, conversationId, topic, private: chat }: WakeRule) {
-  if (!conversationId) return places[place]()
-  return chat ? m.private_with({ name: topic }) : m.wake_in_room({ topic })
+function where(rule: WakeRule) {
+  if (!rule.conversationId) return places[rule.place]()
+  // Of the three only what a room is about does not say what kind of place it is.
+  return rule.private || rule.group ? placeName(rule) : m.wake_in_room(rule)
 }

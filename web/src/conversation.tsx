@@ -48,6 +48,7 @@ import { Article } from "@/markdown"
 import { useNamed, Why } from "@/models"
 import { Nudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
+import { PlaceLink } from "@/place"
 import { Quoted } from "@/quoted"
 import { useSeen } from "@/read"
 import { Replied, saidBy } from "@/replied"
@@ -554,23 +555,36 @@ function Said({
   )
 }
 
-/** Where an agent took what it told itself, or brought it from. A room is named, and
- * one gets there by its name. */
-function Passed({ of: { toMain, other, out }, name }: { of: Pass; name: string }) {
+/** Where an agent took what it told itself, or brought it from. A place other than its
+ * main conversation is named, and one gets there by its name. */
+function Passed({
+  of: { toMain, other, out },
+  name,
+  agentId,
+}: {
+  of: Pass
+  name: string
+  agentId: string
+}) {
   if (!other) return toMain ? m.room_passed_on({ name }) : m.room_passed_in({ name })
   // Where it stands in the sentence is for each language to say.
-  const said = { name, topic: "\u0000" }
-  const [before, after] = (out ? m.room_passed_to(said) : m.room_passed_from(said)).split("\u0000")
+  const [to, from] = other.private
+    ? [m.private_passed_to, m.private_passed_from]
+    : other.group
+      ? [m.group_passed_to, m.group_passed_from]
+      : [m.room_passed_to, m.room_passed_from]
+  const [before, after] = (out ? to : from)({ name, topic: "\u0000" }).split("\u0000")
   return (
     <>
       {before}
-      <Link
-        to="/rooms/$roomId"
-        params={{ roomId: other.id }}
+      <PlaceLink
+        agentId={agentId}
+        id={other.id}
+        of={other}
         className="text-primary underline underline-offset-3"
       >
-        {other.topic}
-      </Link>
+        {other.group ? groupName({ name: other.topic }) : other.topic}
+      </PlaceLink>
       {after}
     </>
   )
@@ -615,7 +629,7 @@ function Happened({
     return (
       <div className="grid gap-1 pl-8 text-muted-foreground">
         <p className="label wrap-anywhere">
-          <Passed of={body.value} name={who(by).name} />
+          <Passed of={body.value} name={who(by).name} agentId={by} />
         </p>
         <p className="ui border-l-2 pl-3 wrap-anywhere whitespace-pre-wrap">{body.value.text}</p>
       </div>

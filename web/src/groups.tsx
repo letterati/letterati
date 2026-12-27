@@ -14,6 +14,7 @@ import { Entry, Folded, Limit } from "@/contact-parts"
 import { useAgents } from "@/lib/agents"
 import { groupName, setGroupWakes, type Standing, standingIn, useHearing } from "@/lib/groups"
 import { platformName } from "@/lib/im"
+import { Consoles } from "@/messaging-lark"
 import { Why } from "@/models"
 import { Note } from "@/note"
 import { Card, Part } from "@/page"
@@ -96,7 +97,8 @@ export function Groups({
 function Deaf({ agent, of }: { agent: Agent; of: GroupDeafness }) {
   const check = useHearing(agent.id)
   const platform = platformName(of.name)
-  const text = of.platform === "telegram" ? m.groups_deaf_telegram : m.groups_deaf_app
+  const inBotFather = of.platform === "telegram"
+  const text = inBotFather ? m.groups_deaf_telegram : m.groups_deaf_app
   return (
     <Note text={text({ name: agent.name, platform })}>
       {check.error ? (
@@ -105,6 +107,7 @@ function Deaf({ agent, of }: { agent: Agent; of: GroupDeafness }) {
         // It would be gone if that had changed anything.
         check.isSuccess && <output className="ui text-muted-foreground">{m.groups_still()}</output>
       )}
+      {!inBotFather && <Consoles platform={platform} />}
       <Button
         variant="outline"
         className="max-md:h-11"
