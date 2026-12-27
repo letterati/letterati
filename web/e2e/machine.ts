@@ -17,25 +17,27 @@ interface Space {
   publicKey: string
 }
 
+const root = (script: string, input?: Buffer | string) =>
+  execFileSync("docker", ["exec", "-i", container, "sh", "-c", script], {
+    encoding: "utf8",
+    input,
+  })
+
+async function call<T>(request: APIRequestContext, origin: string, method: string, data = {}) {
+  const res = await request.post(`/rpc/letterati.v1.${method}`, { data, headers: { origin } })
+  expect(res.status(), await res.text()).toBe(200)
+  return (await res.json()) as T
+}
+
 /** A user of a file's own on that machine, for the tests that need a Space there and are
  * not about connecting one: spaces.spec.ts goes through the steps of the page. */
 export function machine(name: string) {
   const user = `w${randomBytes(4).toString("hex")}`
-  const root = (script: string, input?: Buffer | string) =>
-    execFileSync("docker", ["exec", "-i", container, "sh", "-c", script], {
-      encoding: "utf8",
-      input,
-    })
   const run = (command: string, input?: Buffer | string) =>
     execFileSync("docker", ["exec", "-i", container, "su", "-", user, "-c", command], {
       encoding: "utf8",
       input,
     })
-  async function call<T>(request: APIRequestContext, origin: string, method: string, data = {}) {
-    const res = await request.post(`/rpc/letterati.v1.${method}`, { data, headers: { origin } })
-    expect(res.status(), await res.text()).toBe(200)
-    return (await res.json()) as T
-  }
   const found = async (request: APIRequestContext, origin: string) => {
     const { spaces = [] } = await call<{ spaces?: Space[] }>(
       request,
