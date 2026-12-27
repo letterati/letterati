@@ -73,6 +73,7 @@ var functions = template.FuncMap{
 	"size":           size,
 	"span":           span,
 	"maxQuestion":    func() int { return MaxQuestion },
+	"maxAloud":       func() int { return MaxAloud },
 	"maxSkill":       func() int64 { return skills.MaxBytes },
 	"maxEntries":     func() int { return skills.MaxEntries },
 	"maxSkills":      func() int { return skills.MaxSkills },
@@ -176,6 +177,8 @@ type Voice struct {
 	// may do it, the one that does by default first, where it can choose one.
 	Search    bool
 	Searchers []string
+	// Speaks says that the agent has a voice to say something aloud with.
+	Speaks bool
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one: into a room of its own, or, when it is
 	// in a room, into that. KnowsCoding says that it can, or can read a room with one.
@@ -270,6 +273,7 @@ type words struct {
 	Coding                      Coding
 	Reminder                    reminders.Result
 	Found                       Found
+	Unspoken                    string // why something was not said aloud
 	Files                       []events.File
 	Quote                       *events.Quote
 	Sent                        []Sent
@@ -1014,6 +1018,20 @@ func (v Voice) Fixed(c timeline.Context) int {
 	}
 	return total
 }
+
+// MaxAloud is how many characters an agent may say aloud at once.
+const MaxAloud = 1_000
+
+// Why words cannot be said aloud: there is a custom emoji in them, a table or a block of
+// code, or they are more than MaxAloud. What else may be in the way internal/voices names.
+const (
+	UnspokenEmoji = "emoji"
+	UnspokenRich  = "rich"
+	UnspokenWords = "words"
+)
+
+// Unspoken tells the agent that nothing was said, since it could not be said aloud, and why.
+func (v Voice) Unspoken(why string) string { return v.write("unspoken", words{Unspoken: why}) }
 
 // MaxQuestion is how many characters a question to the web may have.
 const MaxQuestion = 2_000

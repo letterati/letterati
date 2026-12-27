@@ -88,8 +88,8 @@ func topicOf(m im.Outgoing) string {
 
 func rejected(a im.Answer) bool { return a.Outcome == im.Refused && a.Reason == im.ReasonRejected }
 
-// file sends a picture as one that is seen in the chat, or that moves there, and
-// anything else as a file; so too a picture that Telegram does not want so.
+// file sends a picture as one that is seen in the chat, or that moves there, a voice message
+// as one, and anything else as a file; so too a picture that Telegram does not want so.
 func (t *Telegram) file(ctx context.Context, c im.Connection, m im.Outgoing, reply map[string]int64) im.Answer {
 	f, fields := m.File, map[string]string{"chat_id": m.To}
 	if reply != nil {
@@ -104,6 +104,10 @@ func (t *Telegram) file(ctx context.Context, c im.Connection, m im.Outgoing, rep
 	}
 	as := func(method, field string) im.Answer {
 		return t.send(ctx, c, method, wire.Form{Fields: fields, File: field, Name: f.Name, Size: f.Size, Open: f.Open})
+	}
+	if f.Voice == events.VoiceSaid {
+		fields["duration"] = strconv.FormatInt((f.Length+999)/1000, 10)
+		return as("sendVoice", "voice")
 	}
 	answer := im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected}
 	long, short := max(f.Width, f.Height), min(f.Width, f.Height)
@@ -201,6 +205,10 @@ func failed(err error, method string) im.Answer {
 	}
 	no := im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: r.Description}
 	switch {
+	case r.Code < 500 && strings.Contains(r.Description, "VOICE_MESSAGES_FORBIDDEN"), r.Code < 500 && strings.Contains(r.Description, "not enough rights to send voice"):
+		// Somebody with Telegram Premium lets nobody send them any, or a group does not. It
+		// comes before what a 403 means otherwise.
+		no.Reason, no.Detail = im.ReasonNoVoice, ""
 	case r.Parameters.MovedTo != 0:
 		return im.Answer{Outcome: im.NotNow, Moved: strconv.FormatInt(r.Parameters.MovedTo, 10)}
 	case r.Code == http.StatusForbidden, r.Code == http.StatusBadRequest && strings.Contains(r.Description, "chat not found"):

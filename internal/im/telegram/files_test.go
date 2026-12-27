@@ -145,7 +145,22 @@ func TestSendFiles(t *testing.T) {
 		}
 	}
 
+	// A voice message is sent as one or not at all: it is not made a file, nor put in words.
+	spoken := upload("audio/ogg", 0, 0)
+	spoken.Voice, spoken.Length = events.VoiceSaid, 2100
+	if a := send(spoken); a.Outcome != im.Sent {
+		t.Errorf("%+v", a)
+	}
+	all := s.Sent(token)
+	if m := all[len(all)-1]; m.Method != "sendVoice" || m.Params["voice"] != true || m.Params["duration"] != "3" || m.File != "meow" {
+		t.Errorf("%s %v", m.Method, m.Params)
+	}
+
 	before := len(s.Sent(token))
+	s.Next("sendVoice", telegramtest.Refuse(400, "Bad Request: VOICE_MESSAGES_FORBIDDEN", 0))
+	if a := send(spoken); !reflect.DeepEqual(a, im.Answer{Outcome: im.Refused, Reason: im.ReasonNoVoice}) {
+		t.Errorf("%+v", a)
+	}
 	for _, c := range []struct {
 		method string
 		answer func(http.ResponseWriter)

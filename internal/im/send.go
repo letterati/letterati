@@ -196,7 +196,10 @@ func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, all []rooms.Sa
 		return nil
 	}
 	for i, one := range all {
-		text := to.calling(events.EmojiByID(one.Text, one.Emoji))
+		text := ""
+		if !one.Aloud { // of which only the recording goes there
+			text = to.calling(events.EmojiByID(one.Text, one.Emoji))
+		}
 		if text != "" {
 			to.named = nil
 		}
@@ -499,10 +502,14 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 				return err
 			}
 			about.File, key = f.Name, o.Key
-			if is, err := stickerOf(ctx, q, o); err != nil {
+			is, m, err := fileOf(ctx, q, o)
+			switch {
+			case err != nil:
 				return err
-			} else if is != nil {
-				about.File, about.Sticker = "", is.Name
+			case is.Sticker != nil:
+				about.File, about.Sticker = "", is.Sticker.Name
+			case is.Voice != "":
+				about.File, about.Aloud, about.Text = "", true, rooms.Plain(m.Text, maxStart)
 			}
 		}
 		key = "im:" + events.IMNotArrived + ":" + key
@@ -517,8 +524,10 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 // all, where it was sent to.
 type Undelivered struct {
 	Event int64
-	// File is the name of the file that this is about; empty for the words.
-	File string
+	// File is the name of the file that this is about; empty for the words, and for a voice
+	// message, which Aloud says that it is.
+	File  string
+	Aloud bool
 	// Reason is why; empty while it is still to be sent. Detail is what the
 	// platform said.
 	Reason, Detail string
@@ -532,7 +541,7 @@ func (s *Service) Undelivered(ctx context.Context, conversation uuid.UUID) ([]Un
 	}
 	out := make([]Undelivered, len(rows))
 	for i, r := range rows {
-		out[i] = Undelivered{Event: *r.EventID, File: r.File, Reason: r.Reason, Detail: r.Detail}
+		out[i] = Undelivered{Event: *r.EventID, File: r.File, Aloud: r.Aloud, Reason: r.Reason, Detail: r.Detail}
 	}
 	return out, nil
 }

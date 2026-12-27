@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+// VoiceService is about the voices with which agents say something aloud. Which ones an
+// agent has is in Agent.voices.
+//
+// Where a provider does not answer as hoped, the error carries a ModelProblem.
+service VoiceService {
+  // ListProviderVoices asks the provider, so it takes a while and may fail. Those are the
+  // voices of the user's account, or those that it has for everybody; it may have others
+  // that go by their ids.
+  rpc ListProviderVoices(ListProviderVoicesRequest) returns (ListProviderVoicesResponse);
+  // SetVoices replaces the voices of an agent. None is tried. One whose provider is not
+  // connected may stay among them, but not be added. It fails with InvalidArgument and no
+  // ModelProblem for more than six, for one that is there twice, and for a provider that
+  // makes no speech.
+  rpc SetVoices(SetVoicesRequest) returns (SetVoicesResponse);
+  // TryVoice has a voice say a short sentence, always the same one in the language of the
+  // agent's instructions. It costs what the provider asks for that, and nothing of it is
+  // kept.
+  rpc TryVoice(TryVoiceRequest) returns (TryVoiceResponse);
+}
+
+message Voice {
+  // One of those that make speech, by its id.
+  string provider = 1;
+  // What the provider calls it by.
+  string id = 2;
+  // What it is called for people; without one that is its id.
+  string name = 3;
+  // What it is like, in its provider's own words, if it has any. Only a list of a
+  // provider's voices says so.
+  string about = 4;
+}
+
+message ListProviderVoicesRequest {
+  string provider = 1;
+}
+
+message ListProviderVoicesResponse {
+  repeated Voice voices = 1;
+}
+
+message SetVoicesRequest {
+  string agent_id = 1;
+  // In the order in which they are taken: the next one where one cannot be had.
+  repeated Voice voices = 2;
+}
+
+message SetVoicesResponse {}
+
+message TryVoiceRequest {
+  string agent_id = 1;
+  Voice voice = 2;
+}
+
+message TryVoiceResponse {
+  bytes sound = 1;
+  // audio/mpeg or audio/wav.
+  string type = 2;
+}

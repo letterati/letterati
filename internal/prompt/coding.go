@@ -116,6 +116,9 @@ func CodingBackground(language string, before []rooms.Line, text string, recalls
 		l.Text = rooms.Quote(l.Text)
 		lines[i].Line = l
 		for _, f := range l.Files {
+			if f.Voice == events.VoiceSaid {
+				continue // the words are there
+			}
 			lines[i].Sent = append(lines[i].Sent, Sent{File: f})
 		}
 	}

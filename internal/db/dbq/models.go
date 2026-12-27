@@ -40,6 +40,14 @@ type AgentVersion struct {
 	RestoredVersion *int32
 }
 
+type AgentVoice struct {
+	AgentID  uuid.UUID
+	Place    int32
+	Provider string
+	Voice    string
+	Name     string
+}
+
 type Avatar struct {
 	PersonID     uuid.UUID
 	Version      int32

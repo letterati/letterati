@@ -721,9 +721,10 @@ func (q *Queries) NextOutgoing(ctx context.Context, accountID uuid.UUID) (NextOu
 }
 
 const notArrived = `-- name: NotArrived :many
-SELECT id, event_id, reason, detail, file FROM (
-    SELECT DISTINCT ON (o.event_id, o.file_id) o.id, o.event_id, o.reason, o.detail, COALESCE(f.name, '')::text AS file
+SELECT id, event_id, reason, detail, file, aloud FROM (
+    SELECT DISTINCT ON (o.event_id, o.file_id) o.id, o.event_id, o.reason, o.detail, CASE WHEN v.said THEN '' ELSE COALESCE(f.name, '') END::text AS file, v.said AS aloud
     FROM im_outgoing o JOIN events e ON e.id = o.event_id LEFT JOIN files f ON f.id = o.file_id
+        CROSS JOIN LATERAL (SELECT COALESCE(o.file_id IS NOT NULL AND e.payload->'files'->0->>'voice' = 'said', false)::boolean AS said) v
     WHERE e.conversation_id = $1 AND o.state <> 'sent' AND o.reaction IS NULL
     ORDER BY o.event_id, o.file_id, (o.state = 'failed') DESC, o.id
 ) one
@@ -737,6 +738,7 @@ type NotArrivedRow struct {
 	Reason  string
 	Detail  string
 	File    string
+	Aloud   bool
 }
 
 // What agents said in a conversation and is not, or not all, where it was sent
@@ -758,6 +760,7 @@ func (q *Queries) NotArrived(ctx context.Context, conversationID *uuid.UUID) ([]
 			&i.Reason,
 			&i.Detail,
 			&i.File,
+			&i.Aloud,
 		); err != nil {
 			return nil, err
 		}

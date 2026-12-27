@@ -58,6 +58,7 @@ import (
 	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/stickers"
 	"github.com/letterati/letterati/internal/vault"
+	"github.com/letterati/letterati/internal/voices"
 	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/web"
 )
@@ -229,13 +230,14 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring})
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
+	speak := voices.New(voices.Options{Pool: pool, Log: log, Models: providers, Files: attached})
 	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
 	commands.Handle("self", command.Self(command.Selves{Agents: people, Spaces: spaces, Files: attached, IM: messaging}))
 	commands.Handle("sticker", command.Sticker(command.Stickers{Pool: pool, Library: &stickers.Library{Clock: clk}, Files: attached, Spaces: spaces}))
 	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
-		Line: providers.Line, Outages: providers.Outages, Searchers: providers.Searchers,
+		Line: providers.Line, Outages: providers.Outages, Searchers: providers.Searchers, Voices: speak,
 		Spaces: tools, Skills: ways, Coding: coding, IM: messaging, Notices: troubles, Files: attached, Sees: providers.Sees, Address: cfg.Server.PublicURL,
 	})
 	var awake sync.WaitGroup
@@ -253,7 +255,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { pages.Run(ctx) })
 	awake.Go(func() { links.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Forwards: links, IM: messaging, Speech: ears, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Notices: troubles, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Forwards: links, IM: messaging, Speech: ears, Voices: speak, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Notices: troubles, Bell: ring, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}

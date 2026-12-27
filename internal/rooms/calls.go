@@ -263,6 +263,9 @@ type Saying struct {
 	Text string
 	// Files have been taken (events.Take).
 	Files []events.File
+	// Aloud says that the words are said in a voice message, whose recording is then the only
+	// one of Files.
+	Aloud bool
 	// Emoji are the pictures of the custom emoji in the text, which stand there by names.
 	// Whether the agent has them, and a sticker that is among Files, is asked before.
 	Emoji []events.File

@@ -88,6 +88,15 @@ func (w *wake) tool(name string, params ...param) llm.Tool {
 		`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + strings.Join(names, ",") + `],"additionalProperties":false}`)}
 }
 
+// sayParams are the parameters that say has everywhere.
+func (w *wake) sayParams() []param {
+	out := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeNumberOrNull}}
+	if w.voice.Speaks {
+		out = append(out, param{"voice", typeYesOrNull})
+	}
+	return out
+}
+
 // definitions are the tools.
 func (w *wake) definitions() []llm.Tool {
 	if w.outside() {
@@ -97,7 +106,7 @@ func (w *wake) definitions() []llm.Tool {
 	inSpace := func(name string, params ...param) llm.Tool {
 		return tool(name, append(params, param{"space", typeTextOrNull})...)
 	}
-	say := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeNumberOrNull}}
+	say := w.sayParams()
 	if w.agent.Room {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
@@ -187,8 +196,8 @@ func (w *wake) definitions() []llm.Tool {
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space, or fetched from one, is different (space.go), what has to be asked there
-// (coding.go), what is searched on the web (search.go), and the picture of a sticker or a
-// custom emoji (stickers.go). What is called where
+// (coding.go), what is searched on the web (search.go), what is said aloud (aloud.go), and
+// the picture of a sticker or a custom emoji (stickers.go). What is called where
 // people from outside speak never comes past the first line (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if w.outside() {
@@ -223,7 +232,7 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 		}
 	}
 	w.archived = uuid.Nil
-	if err := w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c, ids) }); err != nil {
+	if err := w.answerAloud(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) { return w.run(tx, t, step, i, c, ids) }); err != nil {
 		return err
 	}
 	if w.archived != uuid.Nil && w.r.Coding != nil {
@@ -310,8 +319,10 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		// Of what concerns private chats and groups.
 		About   string `json:"about"`
 		Refused bool   `json:"refused"`
-		// Sticker is the one that goes out with what it says.
+		// Sticker is the one that goes out with what it says, and Voice says that this is
+		// said aloud.
 		Sticker string `json:"sticker"`
+		Voice   bool   `json:"voice"`
 	}
 	no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 	remembered := func(r memory.Result, err error) (string, bool, error) {
@@ -341,12 +352,15 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if w.agent.Room && args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
 		}
-		with, there, err := events.Take(w.ctx, tx, sent)
-		if err == nil && !there {
-			err = files.ErrNone // they were kept a moment ago
-		}
+		with, err := w.taken(tx, sent...)
 		if err != nil {
 			return "", false, err
+		}
+		speaks := args.Voice && text != ""
+		if speaks {
+			if why := w.unspeakable(args.Text); why != "" {
+				return w.voice.Unspoken(why), false, nil
+			}
 		}
 		chosen, whys, err := w.pick(tx, args.Text, args.Sticker)
 		if err != nil {
@@ -355,7 +369,10 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if len(whys) > 0 {
 			return w.unnamed(whys)
 		}
-		all, ok := sayings(args.Text, with, chosen)
+		all, ok, err := w.sayings(tx, args.Text, speaks, with, chosen)
+		if err != nil {
+			return "", false, err
+		}
 		if !ok {
 			return no(unsaid(args.Text))
 		}
@@ -486,10 +503,33 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	return no("unknown_tool")
 }
 
+// taken are files that go with a message, as it has them.
+func (w *wake) taken(tx pgx.Tx, ids ...uuid.UUID) ([]events.File, error) {
+	out, there, err := events.Take(w.ctx, tx, ids)
+	if err == nil && !there {
+		err = files.ErrNone // they were kept a moment ago
+	}
+	return out, err
+}
+
 // sayings are the messages of one call of say: a text each, the files with the last one, and
-// the sticker as one of its own after that. It reports false when there are none, or they
-// are too long together.
-func sayings(all texts, with []events.File, chosen picked) (out []rooms.Saying, ok bool) {
+// the sticker as one of its own after that. Said aloud, the texts are one message, and the
+// files another. It reports false when there are none, or they are too long together.
+func (w *wake) sayings(tx pgx.Tx, all texts, speaks bool, with []events.File, chosen picked) (out []rooms.Saying, ok bool, err error) {
+	if speaks {
+		recording, err := w.spoken(tx)
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, rooms.Saying{Text: aloud(all), Aloud: true, Files: recording})
+		if len(with) > 0 {
+			out = append(out, rooms.Saying{Files: with})
+		}
+		if len(chosen.sticker) > 0 {
+			out = append(out, rooms.Saying{Files: chosen.sticker})
+		}
+		return out, true, nil
+	}
 	size := 0
 	for _, text := range all {
 		if text = events.Clean(text); text != "" {
@@ -511,7 +551,7 @@ func sayings(all texts, with []events.File, chosen picked) (out []rooms.Saying, 
 	if len(chosen.sticker) > 0 {
 		out = append(out, rooms.Saying{Files: chosen.sticker})
 	}
-	return out, len(out) > 0 && size <= maxSay
+	return out, len(out) > 0 && size <= maxSay, nil
 }
 
 // unsaid is why nothing came of some texts.
@@ -523,7 +563,9 @@ func unsaid(all texts) string {
 }
 
 // hasSaid reports whether the agent has just said all of this. Some models say a
-// message once more after its result, whatever the result asks of them.
+// message once more after its result, whatever the result asks of them. What was said aloud
+// is another matter than the same in writing: when a platform takes no voice messages, the
+// agent may write it.
 func (w *wake) hasSaid(tx pgx.Tx, all []rooms.Saying, whisper bool) (bool, error) {
 	for _, one := range all {
 		marks := [][2]any{}
@@ -534,7 +576,7 @@ func (w *wake) hasSaid(tx pgx.Tx, all []rooms.Saying, whisper bool) (bool, error
 		if err != nil {
 			return false, err
 		}
-		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: one.Text, Files: same, Whisper: whisper})
+		again, err := dbq.New(tx).HasSaid(w.ctx, dbq.HasSaidParams{AgentID: w.agent.ID, MemberID: w.agent.Member, Text: one.Text, Files: same, Whisper: whisper, Aloud: one.Aloud})
 		if err != nil || !again {
 			return false, err
 		}
@@ -599,8 +641,13 @@ func (w *wake) notThere(route im.Route, all []rooms.Saying, err error) (string, 
 }
 
 // send writes down that the agent has said some messages, and what is to be sent of
-// them where route says. It returns the files that do not go there.
+// them where route says. It returns the files that do not go there. Everything that could be
+// in the way has been asked by now, so it is here that a voice message without its recording
+// is taken back.
 func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64, all []rooms.Saying) ([]events.File, error) {
+	if all[0].Aloud && w.speech == nil {
+		return nil, &errUnspoken{all[0].Text}
+	}
 	for _, event := range said {
 		if _, err := t.Append(w.ctx, w.now.ID, timeline.KindSaid, event, nil); err != nil {
 			return nil, err

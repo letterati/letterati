@@ -31,7 +31,7 @@ import (
 func (w *wake) outside() bool { return w.agent.Outside != "" }
 
 func (w *wake) outsideTools() []llm.Tool {
-	say := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeNumberOrNull}}
+	say := w.sayParams()
 	if w.voice.Group != nil && len(w.voice.Group.Agents) > 0 {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
@@ -58,6 +58,7 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 	var args struct {
 		Text    texts           `json:"text"`
 		Sticker string          `json:"sticker"`
+		Voice   bool            `json:"voice"`
 		Whisper bool            `json:"whisper"`
 		ReplyTo json.RawMessage `json:"reply_to"`
 		Old     string          `json:"old_text"`
@@ -93,7 +94,7 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			return err
 		}
 	}
-	return w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) {
+	return w.answerAloud(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) {
 		no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 		remembered := func(r memory.Result, err error) (string, bool, error) {
 			if err != nil {
@@ -113,6 +114,12 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		call := w.call(step, i)
 		switch c.Name {
 		case toolSay:
+			speaks := args.Voice && text != ""
+			if speaks {
+				if why := w.unspeakable(args.Text); why != "" {
+					return w.voice.Unspoken(why), false, nil
+				}
+			}
 			chosen, whys, err := w.pick(tx, args.Text, args.Sticker)
 			if err != nil {
 				return "", false, err
@@ -120,7 +127,10 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			if len(whys) > 0 {
 				return w.unnamed(whys)
 			}
-			all, ok := sayings(args.Text, nil, chosen)
+			all, ok, err := w.sayings(tx, args.Text, speaks, nil, chosen)
+			if err != nil {
+				return "", false, err
+			}
 			if !ok {
 				return no(unsaid(args.Text))
 			}

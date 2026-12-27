@@ -4,6 +4,7 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/models.proto";
+import "letterati/v1/voices.proto";
 
 // AgentService is about who there is.
 service AgentService {
@@ -123,6 +124,9 @@ message Agent {
   string avatar_file_id = 24;
   // Whether it may read the rooms in which no agent is, and join them.
   bool sees_agentless_rooms = 25;
+  // The voices it has to say something aloud, in the order in which they are taken. Without
+  // any that is connected it can only write.
+  repeated Voice voices = 26;
 }
 
 message AgentVersion {

@@ -18,13 +18,14 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/voices"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
 type agentService struct{ Options }
 
-// agent is one as a page knows it, with the lists of models it has of its own.
-func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1.Agent {
+// agent is one as a page knows it, with the lists of models it has of its own, and its voices.
+func (o Options) agent(a agents.Agent, own map[string][]llm.Target, speak []voices.Voice) *letterativ1.Agent {
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
 		Language: a.Language, UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
@@ -39,6 +40,9 @@ func (o Options) agent(a agents.Agent, own map[string][]llm.Target) *letterativ1
 	}
 	if list, is := own[models.Outside]; is {
 		out.Outside = modelList(list)
+	}
+	for _, v := range speak {
+		out.Voices = append(out.Voices, &letterativ1.Voice{Provider: v.Provider, Id: v.ID, Name: v.Name})
 	}
 	if a.Avatar != uuid.Nil {
 		out.AvatarFileId = a.Avatar.String()
