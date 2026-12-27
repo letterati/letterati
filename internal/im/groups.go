@@ -347,8 +347,7 @@ func (s *Service) leave(ctx context.Context, adapter Adapter, r dbq.ImAccount, c
 	switch {
 	case a.Outcome == Sent:
 		return true, 0, s.write(ctx, func(tx pgx.Tx, _ *dbq.Queries) error {
-			now := s.Clock.Now()
-			_, err := rooms.StandInGroup(ctx, tx, rooms.Stood{Agent: r.AgentID, Via: s.via(r), Group: rooms.Group{ID: chat}, At: now}, now)
+			_, err := rooms.StandInGroup(ctx, tx, rooms.Stood{Agent: r.AgentID, Via: s.via(r), Group: rooms.Group{ID: chat}}, s.Clock.Now())
 			return err
 		})
 	case a.Outcome == NotNow && a.Moved != "" && a.Moved != chat:

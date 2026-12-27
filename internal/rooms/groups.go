@@ -404,7 +404,9 @@ type Stood struct {
 	// was the user.
 	By, Name string
 	ByUser   bool
-	At       time.Time
+	// At is when, by the platform's clock. Without it this is how it stands now, whatever
+	// that clock said before.
+	At time.Time
 }
 
 // StandInGroup writes down whether an agent's account is in a group. It returns the group when
@@ -432,6 +434,11 @@ func StandInGroup(ctx context.Context, tx pgx.Tx, s Stood, now time.Time) (uuid.
 	}
 	was, err := q.GroupAgent(ctx, dbq.GroupAgentParams{ConversationID: id, AgentID: s.Agent})
 	known := err == nil
+	if s.At.IsZero() {
+		if s.At = now; known && was.StoodAt.After(now) {
+			s.At = was.StoodAt
+		}
+	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) || known && s.At.Before(was.StoodAt) || !known && !s.In {
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = nil

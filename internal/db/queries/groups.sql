@@ -333,4 +333,4 @@ DELETE FROM conversations WHERE id = @id;
 -- name: MoveOutgoing :exec
 -- What waits for a group goes to the id that it has now.
 UPDATE im_outgoing SET peer_id = @chat_id::text, due_at = LEAST(due_at, @now)
-WHERE peer_id = @was::text AND state = 'waiting' AND account_id IN (SELECT id FROM im_accounts WHERE platform = @platform);
+WHERE peer_id = @was::text AND state IN ('waiting', 'sending') AND account_id IN (SELECT id FROM im_accounts WHERE platform = @platform);

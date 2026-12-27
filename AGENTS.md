@@ -30,7 +30,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/presence` | Whether the user is at a page, as the pages report it, which conversation is open there, and which page makes a sound; kept in memory |
 | `internal/prompt` | Every word the core says to a model, in each language, in `text/`; `help` has what the command `letterati` says by itself on a machine |
 | `internal/reminders` | What agents want to be woken for, and when, and the daily one that each has from the start |
-| `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room; the private chats of agents with people other than the user, who of them may, and how often they wake one |
+| `internal/rooms` | Who is in a conversation, who wakes for what is said there, and all that can be done with a room; the private chats of agents with people other than the user and the groups on messaging platforms, who may talk there, and how often they wake one |
 | `internal/rpcapi` | The Web UI's Connect API; the only package that knows its generated types |
 | `internal/server` | HTTP: the API, a health check, the Web UI's files and their security policy |
 | `internal/skills` | The ways of doing things that an agent wrote down in `~/skills/` of its main Space: takes them in as versions, puts them back on another machine, and says what was not taken |
@@ -82,7 +82,7 @@ A test has to be worth writing, running and changing. Write one for what, once b
 - A file goes through as a stream and is never held in memory as a whole, and none is moved within a transaction. An agent gets one through `files.Store.For`, which knows whether it is in a conversation the file was sent in. Its name and what is in it are never logged.
 - What a model reads is written in `internal/prompt/text/`, in every language at once, and never in Go code. It may only promise an agent what it can really do.
 - No two agents are called the same, by name or by handle. Whoever writes either asks `taken` in `internal/agents`, with the installation locked. Some from before that rule may still share a name, so nothing may rely on it.
-- What an agent may reach in a private chat with somebody other than the user is a list of its own, in `internal/wake`, and what is not on it is refused when it is called, too. A new tool, or a new part of what an agent is told, is not there unless it was put there on purpose.
+- What an agent may reach in a private chat with somebody other than the user, or in a group on a messaging platform, is a list of its own, in `internal/wake`, and what is not on it is refused when it is called, too. Whatever asks whether a conversation is one of those asks the function `outside` in the database, which knows both. What the user whispers in a group is for one agent and is found by no other: whatever looks into a conversation, and not only at what an agent was told, asks `may_find` beside it. A new tool, or a new part of what an agent is told, is not there unless it was put there on purpose.
 - Everything an agent does is written down before it counts, in transactions that never wait for a model, so that a core killed at any moment goes on where it was and does nothing twice.
 
 ## Spaces

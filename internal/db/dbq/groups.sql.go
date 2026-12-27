@@ -955,7 +955,7 @@ func (q *Queries) MoveNotices(ctx context.Context, arg MoveNoticesParams) error 
 
 const moveOutgoing = `-- name: MoveOutgoing :exec
 UPDATE im_outgoing SET peer_id = $1::text, due_at = LEAST(due_at, $2)
-WHERE peer_id = $3::text AND state = 'waiting' AND account_id IN (SELECT id FROM im_accounts WHERE platform = $4)
+WHERE peer_id = $3::text AND state IN ('waiting', 'sending') AND account_id IN (SELECT id FROM im_accounts WHERE platform = $4)
 `
 
 type MoveOutgoingParams struct {

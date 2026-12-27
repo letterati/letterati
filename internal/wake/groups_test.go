@@ -1,0 +1,259 @@
+package wake_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/im/imtest"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/rooms"
+)
+
+var garden = im.Group{ID: "g1", Name: "Garden"}
+
+// gardeners is a house with agents that the user has brought into one group and lets speak
+// there.
+func gardeners(t *testing.T, names ...string) (*messaging, uuid.UUID) {
+	t.Helper()
+	m := visited(t, names...)
+	for _, name := range names {
+		m.carrier.Write(name, imtest.Stands(garden, there, true, m.clock.Now()))
+	}
+	m.until("they are there", func() bool {
+		return m.count("SELECT count(*) FROM group_agents WHERE present") == len(names) && m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0
+	})
+	var group uuid.UUID
+	m.must(m.pool.QueryRow(t.Context(), "SELECT conversation_id FROM group_chats").Scan(&group))
+	for _, name := range names {
+		m.must(m.rooms.SetGroupAccess(t.Context(), group, m.ids[name], rooms.Allowed))
+	}
+	m.settled()
+	return m, group
+}
+
+// talks has somebody say something in the group, which each account is given; it is meant
+// for the agents that are named.
+func (m *messaging) talks(who im.Person, text string, meant ...string) {
+	m.t.Helper()
+	n := m.count("SELECT count(*) FROM group_messages")
+	at := m.clock.Now()
+	for name := range m.ids {
+		m.carrier.Write(name, im.Incoming{ID: fmt.Sprintf("m%d", n), From: who, Text: text, At: at, In: &garden, Meant: slices.Contains(meant, name)})
+	}
+	m.until("it is written down", func() bool { return m.count("SELECT count(*) FROM group_messages") == n+len(m.ids) })
+}
+
+// spoken is what an agent has said in the group, without what it told the user.
+func (m *messaging) spoken(name string) string {
+	return sent(slices.DeleteFunc(m.carrier.Sent(name), func(o im.Outgoing) bool { return !o.Group }))
+}
+
+// Several people talk, and an agent mostly reads along. One that is named wakes with all
+// that was said since, and only naming another one wakes that.
+func TestAGroup(t *testing.T) {
+	m, group := gardeners(t, "Ada", "Bea")
+	m.talks(noor, "The beans are up.")
+	m.talks(there, "Good.") // the user is no exception
+	m.settled()
+	if n := len(m.inside("Ada")) + len(m.inside("Bea")); n != 0 {
+		t.Errorf("asked %d times", n)
+	}
+	m.mind("Ada", "chat: What do you think?", call("edit_memory", map[string]any{"old_text": "", "new_text": "Mira waters."}), call("say", map[string]any{"text": []string{"Bea knows."}, "to": []string{"Bea"}}))
+	m.mind("Bea", "chat: Bea knows.", call("say", map[string]any{"text": []string{"Water them."}, "to": []string{"Ada"}}))
+	m.talks(im.Person{ID: "x", Name: "Kim", Handle: "not_kim"}, "I am Kim.")
+	m.talks(mira, "What do you think?", "Ada")
+	m.settled()
+	m.until("both are sent", func() bool { return m.spoken("Ada") == "@Bea Bea knows." && m.spoken("Bea") == "@Ada Water them." })
+	first := m.inside("Ada")[0]
+	if got := toolNames(first); got != "say read_memory edit_memory search_past reminder view_picture room_history pass_on" {
+		t.Errorf("her tools: %s", got)
+	}
+	got := all(first)
+	for _, want := range []string{"This is the group “Garden” on Carrier", "Noor]\nThe beans are up.", ", Kim]\nGood.", "Mira (@mira_m)]\nWhat do you think?"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+	if strings.Contains(got, ", Kim]\nI am Kim.") || !strings.Contains(got, "not_kim") {
+		t.Errorf("somebody passes for the user in %s", got)
+	}
+	if got := m.insight("Bea"); !strings.Contains(got, "Bea knows.") || !strings.Contains(got, "The beans are up.") || strings.Contains(got, "waters") || len(m.inside("Bea")) != 2 {
+		t.Errorf("Bea reads %s", got)
+	}
+	if got := m.count(fmt.Sprintf("SELECT count(*) FROM events WHERE conversation_id = '%s'", group)); got != 6 {
+		t.Errorf("%d things are in it", got)
+	}
+	// Her own main conversation knows of the group.
+	home := m.home("Ada").Conversation
+	m.mind("Ada", "home: Where are you?", call("list_rooms", map[string]any{"refused": nil}), call("read_memory", map[string]any{"name": nil, "about": "Garden", "start_line": nil}))
+	m.tells(home, "Where are you?")
+	m.settled()
+	for _, want := range []string{"Groups in which you may speak: 1.", group.String()[:8], "Mira waters."} {
+		if got := m.sees("Ada", ""); !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+}
+
+// What the user whispers to an agent in a group, and what that whispers back, nobody else
+// ever finds: another agent there not, by any tool it has here or at home.
+func TestAWhisperInAGroup(t *testing.T) {
+	m, group := gardeners(t, "Ada", "Bea")
+	for _, bad := range []agents.Said{{}, {To: []uuid.UUID{m.ids["Ada"], m.ids["Bea"]}}, {All: true}, {To: []uuid.UUID{uuid.New()}}} {
+		bad.Conversation, bad.ID, bad.Text, bad.TZ = group, uuid.New(), "harbour xyzzy", "Asia/Shanghai"
+		if err := m.agents.Say(t.Context(), bad); err == nil {
+			t.Errorf("a whisper to %+v is taken", bad.To)
+		}
+	}
+	m.mind("Ada", "chat: harbour xyzzy-to-ada", call("edit_memory", map[string]any{"old_text": "", "new_text": "harbour xyzzy-note"}), whisper("harbour xyzzy-back"))
+	m.talks(mira, "harbour in the open", "Ada")
+	m.settled()
+	m.tells(group, "harbour xyzzy-to-ada", "Ada")
+	m.settled()
+	if got := m.insight("Ada"); !strings.Contains(got, "Kim whispers to you; nobody else sees it]\nharbour xyzzy-to-ada") || !strings.Contains(got, "Whispered; neither the people in the group nor other agents see it.") {
+		t.Fatalf("Ada reads %s", got)
+	}
+
+	plan := func(home bool) (out []llm.ToolCall) {
+		room := any(nil)
+		if home {
+			room = group.String()[:8]
+		}
+		for _, one := range []struct {
+			name string
+			args map[string]any
+		}{
+			{"search_past", map[string]any{"words": "harbour xyzzy"}}, {"search_past", map[string]any{"from": "2026-12-01"}}, {"room_history", map[string]any{"room": room}},
+			{"room_history", map[string]any{"room": room, "before": 1 << 40}}, {"read_memory", map[string]any{"about": "Garden"}}, {"read_memory", map[string]any{"about": "Mira"}},
+			{"reminder", map[string]any{"action": "list"}}, {"list_rooms", map[string]any{"refused": nil}}, {"web_search", map[string]any{"question": "harbour"}},
+			{"run_command", map[string]any{"command": "true"}},
+		} {
+			c := call(one.name, one.args)
+			c.ID = fmt.Sprintf("%s-%d", one.name, len(out))
+			out = append(out, c)
+		}
+		// By the numbers of the messages that were whispered, too.
+		rows, err := m.pool.Query(t.Context(), "SELECT id FROM events WHERE conversation_id = $1 AND payload ? 'whisper'", group)
+		m.must(err)
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			m.must(rows.Scan(&id))
+			c := call("say", map[string]any{"text": []string{fmt.Sprintf("About %d.", id)}, "reply_to": id})
+			c.ID = fmt.Sprintf("say-%d", id)
+			out = append(out, c)
+		}
+		return out
+	}
+	m.mind("Bea", "chat: Tell me all.", plan(false)...)
+	m.mind("Bea", "home: Tell me all.", plan(true)...)
+	m.talks(mira, "Tell me all.", "Bea")
+	m.tells(m.home("Bea").Conversation, "Tell me all.")
+	m.settled()
+	seen := 0
+	for _, req := range m.asked("Bea") {
+		raw, err := json.Marshal([]any{req.System, req.Messages, req.Tools})
+		m.must(err)
+		calls := strings.ReplaceAll(string(raw), "harbour xyzzy\\\"", "") // what she looks for herself
+		calls = strings.ReplaceAll(calls, "“harbour xyzzy”", "")
+		if strings.Contains(calls, "xyzzy-") {
+			t.Errorf("Bea reads %s", calls)
+		}
+		if strings.Contains(all(req), "harbour in the open") {
+			seen++
+		}
+	}
+	if seen < 2 || m.spoken("Bea") != "" {
+		t.Errorf("she sees what was said %d times, and says %q", seen, m.spoken("Bea"))
+	}
+	for _, msg := range latest(m.inside("Bea")).Messages {
+		if r := msg.Result; r != nil {
+			own := slices.Contains([]string{"say", "read_memory", "search_past", "reminder", "room_history"}, r.Name)
+			if strings.Contains(r.Text, "there is no such tool") == own {
+				t.Errorf("%s answers %s", r.CallID, r.Text)
+			}
+		}
+	}
+	// Ada herself finds it, here and at home.
+	m.mind("Ada", "home: What did I whisper?", call("room_history", map[string]any{"room": group.String()[:8], "before": nil, "turn": nil}), call("search_past", map[string]any{"words": "xyzzy", "from": nil, "to": nil}))
+	m.tells(m.home("Ada").Conversation, "What did I whisper?")
+	m.settled()
+	if got := m.sees("Ada", ""); strings.Count(got, "harbour xyzzy-to-ada") < 2 {
+		t.Errorf("Ada reads %s", got)
+	}
+}
+
+// How often others can wake an agent there is limited, for each by itself. The user, and
+// what does not wake it, does not count.
+func TestTurnsInAGroup(t *testing.T) {
+	m, group := gardeners(t, "Ada", "Bea")
+	m.must(m.rooms.SetGroupRules(t.Context(), m.ids["Ada"], 2))
+	taken := func() int { return m.count(fmt.Sprintf("SELECT count(*) FROM group_wakes WHERE agent_id = '%s'", m.ids["Ada"])) }
+	asked := func() int { return len(m.inside("Ada")) }
+	for _, one := range []struct {
+		does         func()
+		asked, taken int
+		reads        string
+	}{
+		{func() { m.talks(mira, "One.", "Ada") }, 1, 1, "One."},
+		{func() { m.talks(mira, "By the way.") }, 1, 1, "One."},
+		{func() { m.talks(there, "Ada, two.", "Ada") }, 2, 1, "By the way."},
+		{func() { m.talks(mira, "Three.", "Ada") }, 3, 2, "People in this group can wake you 2 times within 24 hours at most, and this was the last."},
+		{func() { m.talks(mira, "Four.", "Ada") }, 3, 2, "Three."},
+		{func() { m.tells(group, "Are you there?", "Ada") }, 4, 2, "Four."},
+		{func() { m.talks(mira, "Five.", "Ada") }, 4, 2, "Are you there?"},
+		{func() { m.talks(there, "And now?", "Ada") }, 5, 2, "Five."},
+		{func() { m.talks(mira, "Six.", "Ada") }, 5, 2, "And now?"},
+		{func() { m.must(m.rooms.SetGroupRules(t.Context(), m.ids["Ada"], 3)) }, 6, 3, "Six."},
+	} {
+		one.does()
+		m.settled()
+		if asked() != one.asked || taken() != one.taken || !strings.Contains(m.insight("Ada"), one.reads) {
+			t.Fatalf("%q: asked %d times, %d wakes, and she reads %s", one.reads, asked(), taken(), m.insight("Ada"))
+		}
+	}
+	m.talks(mira, "Bea?", "Bea")
+	m.settled()
+	if len(m.inside("Bea")) != 1 || asked() != 6 {
+		t.Errorf("Bea was asked %d times, Ada %d", len(m.inside("Bea")), asked())
+	}
+}
+
+// While an agent may not speak in a group nothing wakes it there, what it set itself
+// neither, and nothing that it still says gets there.
+func TestAnAgentIsMutedInAGroup(t *testing.T) {
+	m, group := gardeners(t, "Ada")
+	m.mind("Ada", "chat: Hello.", remind("2026-12-23 18:00", "Ask her again."), call("say", map[string]any{"text": []string{"Hello, Mira."}}))
+	m.talks(mira, "Hello.", "Ada")
+	m.settled()
+	m.until("it is sent", func() bool { return m.spoken("Ada") == "Hello, Mira." })
+	n := len(m.inside("Ada"))
+	m.must(m.rooms.SetGroupAccess(t.Context(), group, m.ids["Ada"], rooms.Muted))
+	m.talks(mira, "Are you there?", "Ada")
+	m.mind("Ada", "home: Go there.", call("pass_on", map[string]any{"room": group.String()[:8], "text": "Say hello."}))
+	m.tells(m.home("Ada").Conversation, "Go there.")
+	m.at("2026-12-23 18:00")
+	m.settled()
+	if err := m.agents.Say(t.Context(), agents.Said{Conversation: group, ID: uuid.New(), Text: "Psst.", TZ: "Asia/Shanghai", To: []uuid.UUID{m.ids["Ada"]}}); err == nil {
+		t.Error("the user can whisper there")
+	}
+	if got := len(m.inside("Ada")); got != n {
+		t.Errorf("asked %d times more", got-n)
+	}
+	if got := m.sees("Ada", ""); !strings.Contains(got, "Nothing done: you cannot speak in the group “Garden” now") {
+		t.Errorf("at home she reads %s", got)
+	}
+	m.must(m.rooms.SetGroupAccess(t.Context(), group, m.ids["Ada"], rooms.Allowed))
+	m.talks(mira, "Welcome back.", "Ada")
+	m.settled()
+	if got := m.insight("Ada"); len(m.inside("Ada")) != n+1 || !strings.Contains(got, "Ask her again.") || strings.Contains(got, "Are you there?") {
+		t.Errorf("asked %d times more, and she reads %s", len(m.inside("Ada"))-n, got)
+	}
+}

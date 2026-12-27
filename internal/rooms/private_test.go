@@ -35,8 +35,10 @@ func (w *world) writes(agent, key, name, text string) rooms.PrivateChat {
 
 func (w *world) take(chat uuid.UUID) (may bool, t rooms.Wakes) {
 	w.t.Helper()
+	var agent uuid.UUID
+	w.must(w.pool.QueryRow(w.t.Context(), "SELECT m.id FROM members m JOIN agents a ON a.person_id = m.person_id WHERE m.conversation_id = $1", chat).Scan(&agent))
 	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) (err error) {
-		may, t, err = rooms.TakeWake(w.t.Context(), tx, chat, w.clock.Now())
+		may, t, err = rooms.TakeWake(w.t.Context(), tx, agent, w.clock.Now())
 		return err
 	}))
 	return may, t
