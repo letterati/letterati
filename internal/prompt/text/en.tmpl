@@ -333,15 +333,17 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{- end}}{{end}} {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_again"}}Not said again: you have just said exactly this, and {{template "user" .}} can see it. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_empty"}}Nothing was said: text is empty. When there is nothing else to do, just end, without a word and without a call.{{end}}
-{{define "say_last"}}That was the second time in a row. After a third with nothing else done in between, this wake is over. What else there is to do, do first.{{end}}
+{{define "say_last"}}That was the second time in a row that you said something or reacted. After a third with nothing else done in between, this wake is over. What else there is to do, do first.{{end}}
 {{define "say_long"}}Nothing was said: text is too long.{{end}}
 
 {{define "react"}}Answer a message with an emoji instead of words, or take yours back. It is for when you want to show that you saw something, or how it strikes you, and have nothing to say about it. Most messages need none, and one that you answer with say gets none, neither before nor after.{{end}}
-{{define "react_message"}}The number of the message, which stands after # at the head of it. It can be anybody's in this conversation, your own too.{{if or .Private .Group}} What you put on a whisper only {{template "user" .}} sees.{{end}}{{end}}
-{{define "react_emoji"}}A single emoji, or a custom one: from your library as <emoji>its name</emoji>, or as you see it on the message when somebody has put it there. It takes the place of the one you had there; null to take that back.{{if or (not .InRoom) .Private .Group}} On a message that is on a platform only what the platform allows can be put, and a custom emoji only where somebody has put the same one there already; when yours cannot be, you are told some that can.{{end}}{{end}}
+{{define "react_message"}}The number of the message, which stands after # at the head of it. It can be anybody's in this conversation but your own.{{if or .Private .Group}} What you put on a whisper only {{template "user" .}} sees.{{end}}{{end}}
+{{define "react_emoji"}}A single emoji, or a custom one: from your library as <emoji>its name</emoji>, or as you see it on the message when somebody has put it there. It takes the place of one that you put there in an earlier wake; null to take yours back.{{if or (not .InRoom) .Private .Group}} On a message that is on a platform only what the platform allows can be put, and a custom emoji only where somebody has put the same one there already; when yours cannot be, you are told some that can.{{end}}{{end}}
 {{define "reacted"}}{{with .Room}}{{if .Emoji}}Done: {{.Emoji}} is on message #{{.Number}}.{{else}}Done: nothing of yours is on message #{{.Number}}.{{end}}{{end}}{{if .Unreached}} Only {{template "user" .}} can see that, on the web: it cannot get to the platform now.{{end}} When there is nothing else to do, just end, without a word.{{end}}
 {{define "react_invalid"}}Nothing done: message is the number of a message, such as 4821.{{end}}
 {{define "react_unknown"}}Nothing done: there is no message #{{.Number}} in this conversation.{{end}}
+{{define "react_own"}}Nothing done: message #{{.Number}} is your own, and only those of others can have an emoji of yours. When there is nothing else to do, just end, without a word.{{end}}
+{{define "react_again"}}Nothing done: since you woke you have put an emoji on message #{{.Number}} already, and one is enough. When there is nothing else to do, just end, without a word.{{end}}
 {{define "react_no_emoji"}}Nothing done: emoji is one emoji or one custom emoji and nothing else, or null to take yours back.{{end}}
 {{define "react_custom_none"}}Nothing done: your library has no custom emoji called “{{short .Stickers.Name}}”. Look for it with find of sticker.{{end}}
 {{define "react_sticker"}}Nothing done: “{{.Stickers.Name}}” is a sticker, and only an emoji can be put on a message.{{end}}

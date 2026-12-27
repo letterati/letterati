@@ -257,7 +257,8 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
-		if ok && w.lastBut {
+		w.did = ok
+		if w.lastBut && (ok || c.Name == toolReact) {
 			answer += "\n" + w.voice.Say("say_last")
 		}
 		_, err = t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, timeline.Result{CallID: c.ID, Name: c.Name, Text: answer, Error: !ok, Pictures: w.pictures})
@@ -617,6 +618,10 @@ func (w *wake) reactTool() llm.Tool {
 
 // react puts an emoji on a message, or takes back the one that the agent has there. It goes
 // to the platform that the message is on, wherever what the agent says would go now.
+//
+// Told to end, some models look for another emoji instead, or for another message, down to
+// what they have just said themselves. So an agent puts one on a message once in a wake,
+// and none on its own.
 func (w *wake) react(tx pgx.Tx, call rooms.Call, message json.RawMessage, emoji string) (string, bool, error) {
 	n, ok := numberOf(message)
 	if !ok || n == 0 {
@@ -628,6 +633,19 @@ func (w *wake) react(tx pgx.Tx, call rooms.Call, message json.RawMessage, emoji 
 	}
 	if none != nil {
 		return w.voice.NoReaction("react_unknown", n), false, nil
+	}
+	if strings.TrimSpace(emoji) != "" {
+		if to.By == call.Member {
+			return w.voice.NoReaction("react_own", n), false, nil
+		}
+		// Those read before this step do not have what it did itself.
+		items, err := timeline.Items(w.ctx, tx, w.now.ID)
+		if err != nil {
+			return "", false, err
+		}
+		if reacted(thisWake(items), n) {
+			return w.voice.NoReaction("react_again", n), false, nil
+		}
 	}
 	found, err := events.Reactions(w.ctx, tx, n)
 	if err != nil {
