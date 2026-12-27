@@ -3,15 +3,17 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file letterati/v1/auth.proto.
  */
 export const file_letterati_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChdsZXR0ZXJhdGkvdjEvYXV0aC5wcm90bxIMbGV0dGVyYXRpLnYxIhwKDExvZ2luUmVxdWVzdBIMCgRjb2RlGAEgASgJIg8KDUxvZ2luUmVzcG9uc2UiDwoNTG9nb3V0UmVxdWVzdCIQCg5Mb2dvdXRSZXNwb25zZTKUAQoLQXV0aFNlcnZpY2USQAoFTG9naW4SGi5sZXR0ZXJhdGkudjEuTG9naW5SZXF1ZXN0GhsubGV0dGVyYXRpLnYxLkxvZ2luUmVzcG9uc2USQwoGTG9nb3V0EhsubGV0dGVyYXRpLnYxLkxvZ291dFJlcXVlc3QaHC5sZXR0ZXJhdGkudjEuTG9nb3V0UmVzcG9uc2VCqwEKEGNvbS5sZXR0ZXJhdGkudjFCCUF1dGhQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw");
+  fileDesc("ChdsZXR0ZXJhdGkvdjEvYXV0aC5wcm90bxIMbGV0dGVyYXRpLnYxIhwKDExvZ2luUmVxdWVzdBIMCgRjb2RlGAEgASgJIg8KDUxvZ2luUmVzcG9uc2UiDwoNTG9nb3V0UmVxdWVzdCIQCg5Mb2dvdXRSZXNwb25zZSIYChZHZXRMb2dpbk9wdGlvbnNSZXF1ZXN0IioKF0dldExvZ2luT3B0aW9uc1Jlc3BvbnNlEg8KB3Bhc3NrZXkYASABKAgiNAoQUGFzc2tleUNoYWxsZW5nZRIKCgJpZBgBIAEoCRIUCgxvcHRpb25zX2pzb24YAiABKAkiPgoNUGFzc2tleUFuc3dlchIUCgxjaGFsbGVuZ2VfaWQYASABKAkSFwoPY3JlZGVudGlhbF9qc29uGAIgASgJIhoKGEJlZ2luUGFzc2tleUxvZ2luUmVxdWVzdCJOChlCZWdpblBhc3NrZXlMb2dpblJlc3BvbnNlEjEKCWNoYWxsZW5nZRgBIAEoCzIeLmxldHRlcmF0aS52MS5QYXNza2V5Q2hhbGxlbmdlIkgKGUZpbmlzaFBhc3NrZXlMb2dpblJlcXVlc3QSKwoGYW5zd2VyGAEgASgLMhsubGV0dGVyYXRpLnYxLlBhc3NrZXlBbnN3ZXIiHAoaRmluaXNoUGFzc2tleUxvZ2luUmVzcG9uc2UiowEKB1Bhc3NrZXkSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRob3N0GAMgASgJEg4KBnVzYWJsZRgEIAEoCBIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxsYXN0X3VzZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhUKE0xpc3RQYXNza2V5c1JlcXVlc3QipQIKFExpc3RQYXNza2V5c1Jlc3BvbnNlEicKCHBhc3NrZXlzGAEgAygLMhUubGV0dGVyYXRpLnYxLlBhc3NrZXkSPQoIc3RhbmRpbmcYAiABKA4yKy5sZXR0ZXJhdGkudjEuTGlzdFBhc3NrZXlzUmVzcG9uc2UuU3RhbmRpbmcSEgoKcHVibGljX3VybBgDIAEoCSKQAQoIU3RhbmRpbmcSGAoUU1RBTkRJTkdfVU5TUEVDSUZJRUQQABISCg5TVEFORElOR19SRUFEWRABEhoKFlNUQU5ESU5HX05PX1BVQkxJQ19VUkwQAhIiCh5TVEFORElOR19VTlNVSVRBQkxFX1BVQkxJQ19VUkwQAxIWChJTVEFORElOR19FTFNFV0hFUkUQBCIVChNCZWdpblBhc3NrZXlSZXF1ZXN0IkkKFEJlZ2luUGFzc2tleVJlc3BvbnNlEjEKCWNoYWxsZW5nZRgBIAEoCzIeLmxldHRlcmF0aS52MS5QYXNza2V5Q2hhbGxlbmdlIloKFEZpbmlzaFBhc3NrZXlSZXF1ZXN0EisKBmFuc3dlchgBIAEoCzIbLmxldHRlcmF0aS52MS5QYXNza2V5QW5zd2VyEhUKDWZhbGxiYWNrX25hbWUYAiABKAkiFwoVRmluaXNoUGFzc2tleVJlc3BvbnNlIjAKFFJlbmFtZVBhc3NrZXlSZXF1ZXN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiFwoVUmVuYW1lUGFzc2tleVJlc3BvbnNlIiIKFERlbGV0ZVBhc3NrZXlSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZVBhc3NrZXlSZXNwb25zZSIiChJQcm92ZUJ5Q29kZVJlcXVlc3QSDAoEY29kZRgBIAEoCSIVChNQcm92ZUJ5Q29kZVJlc3BvbnNlIhMKEUJlZ2luUHJvb2ZSZXF1ZXN0IkcKEkJlZ2luUHJvb2ZSZXNwb25zZRIxCgljaGFsbGVuZ2UYASABKAsyHi5sZXR0ZXJhdGkudjEuUGFzc2tleUNoYWxsZW5nZSJBChJGaW5pc2hQcm9vZlJlcXVlc3QSKwoGYW5zd2VyGAEgASgLMhsubGV0dGVyYXRpLnYxLlBhc3NrZXlBbnN3ZXIiFQoTRmluaXNoUHJvb2ZSZXNwb25zZTLDAwoLQXV0aFNlcnZpY2USQAoFTG9naW4SGi5sZXR0ZXJhdGkudjEuTG9naW5SZXF1ZXN0GhsubGV0dGVyYXRpLnYxLkxvZ2luUmVzcG9uc2USXgoPR2V0TG9naW5PcHRpb25zEiQubGV0dGVyYXRpLnYxLkdldExvZ2luT3B0aW9uc1JlcXVlc3QaJS5sZXR0ZXJhdGkudjEuR2V0TG9naW5PcHRpb25zUmVzcG9uc2USZAoRQmVnaW5QYXNza2V5TG9naW4SJi5sZXR0ZXJhdGkudjEuQmVnaW5QYXNza2V5TG9naW5SZXF1ZXN0GicubGV0dGVyYXRpLnYxLkJlZ2luUGFzc2tleUxvZ2luUmVzcG9uc2USZwoSRmluaXNoUGFzc2tleUxvZ2luEicubGV0dGVyYXRpLnYxLkZpbmlzaFBhc3NrZXlMb2dpblJlcXVlc3QaKC5sZXR0ZXJhdGkudjEuRmluaXNoUGFzc2tleUxvZ2luUmVzcG9uc2USQwoGTG9nb3V0EhsubGV0dGVyYXRpLnYxLkxvZ291dFJlcXVlc3QaHC5sZXR0ZXJhdGkudjEuTG9nb3V0UmVzcG9uc2UyxQUKDlBhc3NrZXlTZXJ2aWNlElUKDExpc3RQYXNza2V5cxIhLmxldHRlcmF0aS52MS5MaXN0UGFzc2tleXNSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkxpc3RQYXNza2V5c1Jlc3BvbnNlElUKDEJlZ2luUGFzc2tleRIhLmxldHRlcmF0aS52MS5CZWdpblBhc3NrZXlSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkJlZ2luUGFzc2tleVJlc3BvbnNlElgKDUZpbmlzaFBhc3NrZXkSIi5sZXR0ZXJhdGkudjEuRmluaXNoUGFzc2tleVJlcXVlc3QaIy5sZXR0ZXJhdGkudjEuRmluaXNoUGFzc2tleVJlc3BvbnNlElgKDVJlbmFtZVBhc3NrZXkSIi5sZXR0ZXJhdGkudjEuUmVuYW1lUGFzc2tleVJlcXVlc3QaIy5sZXR0ZXJhdGkudjEuUmVuYW1lUGFzc2tleVJlc3BvbnNlElgKDURlbGV0ZVBhc3NrZXkSIi5sZXR0ZXJhdGkudjEuRGVsZXRlUGFzc2tleVJlcXVlc3QaIy5sZXR0ZXJhdGkudjEuRGVsZXRlUGFzc2tleVJlc3BvbnNlElIKC1Byb3ZlQnlDb2RlEiAubGV0dGVyYXRpLnYxLlByb3ZlQnlDb2RlUmVxdWVzdBohLmxldHRlcmF0aS52MS5Qcm92ZUJ5Q29kZVJlc3BvbnNlEk8KCkJlZ2luUHJvb2YSHy5sZXR0ZXJhdGkudjEuQmVnaW5Qcm9vZlJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuQmVnaW5Qcm9vZlJlc3BvbnNlElIKC0ZpbmlzaFByb29mEiAubGV0dGVyYXRpLnYxLkZpbmlzaFByb29mUmVxdWVzdBohLmxldHRlcmF0aS52MS5GaW5pc2hQcm9vZlJlc3BvbnNlQqsBChBjb20ubGV0dGVyYXRpLnYxQglBdXRoUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message letterati.v1.LoginRequest
@@ -70,8 +72,513 @@ export const LogoutResponseSchema: GenMessage<LogoutResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_auth, 3);
 
 /**
+ * @generated from message letterati.v1.GetLoginOptionsRequest
+ */
+export type GetLoginOptionsRequest = Message<"letterati.v1.GetLoginOptionsRequest"> & {
+};
+
+/**
+ * Describes the message letterati.v1.GetLoginOptionsRequest.
+ * Use `create(GetLoginOptionsRequestSchema)` to create a new message.
+ */
+export const GetLoginOptionsRequestSchema: GenMessage<GetLoginOptionsRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 4);
+
+/**
+ * @generated from message letterati.v1.GetLoginOptionsResponse
+ */
+export type GetLoginOptionsResponse = Message<"letterati.v1.GetLoginOptionsResponse"> & {
+  /**
+   * @generated from field: bool passkey = 1;
+   */
+  passkey: boolean;
+};
+
+/**
+ * Describes the message letterati.v1.GetLoginOptionsResponse.
+ * Use `create(GetLoginOptionsResponseSchema)` to create a new message.
+ */
+export const GetLoginOptionsResponseSchema: GenMessage<GetLoginOptionsResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 5);
+
+/**
+ * PasskeyChallenge is what a browser's call for passkeys takes.
+ *
+ * @generated from message letterati.v1.PasskeyChallenge
+ */
+export type PasskeyChallenge = Message<"letterati.v1.PasskeyChallenge"> & {
+  /**
+   * Good for one answer, within five minutes.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * The options of navigator.credentials.create or get, as JSON, with what is bytes there
+   * in base64url.
+   *
+   * @generated from field: string options_json = 2;
+   */
+  optionsJson: string;
+};
+
+/**
+ * Describes the message letterati.v1.PasskeyChallenge.
+ * Use `create(PasskeyChallengeSchema)` to create a new message.
+ */
+export const PasskeyChallengeSchema: GenMessage<PasskeyChallenge> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 6);
+
+/**
+ * PasskeyAnswer is what that call gave.
+ *
+ * @generated from message letterati.v1.PasskeyAnswer
+ */
+export type PasskeyAnswer = Message<"letterati.v1.PasskeyAnswer"> & {
+  /**
+   * @generated from field: string challenge_id = 1;
+   */
+  challengeId: string;
+
+  /**
+   * The credential, as the JSON that WebAuthn defines for it.
+   *
+   * @generated from field: string credential_json = 2;
+   */
+  credentialJson: string;
+};
+
+/**
+ * Describes the message letterati.v1.PasskeyAnswer.
+ * Use `create(PasskeyAnswerSchema)` to create a new message.
+ */
+export const PasskeyAnswerSchema: GenMessage<PasskeyAnswer> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 7);
+
+/**
+ * @generated from message letterati.v1.BeginPasskeyLoginRequest
+ */
+export type BeginPasskeyLoginRequest = Message<"letterati.v1.BeginPasskeyLoginRequest"> & {
+};
+
+/**
+ * Describes the message letterati.v1.BeginPasskeyLoginRequest.
+ * Use `create(BeginPasskeyLoginRequestSchema)` to create a new message.
+ */
+export const BeginPasskeyLoginRequestSchema: GenMessage<BeginPasskeyLoginRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 8);
+
+/**
+ * @generated from message letterati.v1.BeginPasskeyLoginResponse
+ */
+export type BeginPasskeyLoginResponse = Message<"letterati.v1.BeginPasskeyLoginResponse"> & {
+  /**
+   * @generated from field: letterati.v1.PasskeyChallenge challenge = 1;
+   */
+  challenge?: PasskeyChallenge | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.BeginPasskeyLoginResponse.
+ * Use `create(BeginPasskeyLoginResponseSchema)` to create a new message.
+ */
+export const BeginPasskeyLoginResponseSchema: GenMessage<BeginPasskeyLoginResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 9);
+
+/**
+ * @generated from message letterati.v1.FinishPasskeyLoginRequest
+ */
+export type FinishPasskeyLoginRequest = Message<"letterati.v1.FinishPasskeyLoginRequest"> & {
+  /**
+   * @generated from field: letterati.v1.PasskeyAnswer answer = 1;
+   */
+  answer?: PasskeyAnswer | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.FinishPasskeyLoginRequest.
+ * Use `create(FinishPasskeyLoginRequestSchema)` to create a new message.
+ */
+export const FinishPasskeyLoginRequestSchema: GenMessage<FinishPasskeyLoginRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 10);
+
+/**
+ * @generated from message letterati.v1.FinishPasskeyLoginResponse
+ */
+export type FinishPasskeyLoginResponse = Message<"letterati.v1.FinishPasskeyLoginResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.FinishPasskeyLoginResponse.
+ * Use `create(FinishPasskeyLoginResponseSchema)` to create a new message.
+ */
+export const FinishPasskeyLoginResponseSchema: GenMessage<FinishPasskeyLoginResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 11);
+
+/**
+ * @generated from message letterati.v1.Passkey
+ */
+export type Passkey = Message<"letterati.v1.Passkey"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * The host it was made for.
+   *
+   * @generated from field: string host = 3;
+   */
+  host: string;
+
+  /**
+   * Whether it can be used at the address the page was opened at.
+   *
+   * @generated from field: bool usable = 4;
+   */
+  usable: boolean;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 5;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * Unset until it was used.
+   *
+   * @generated from field: google.protobuf.Timestamp last_used_at = 6;
+   */
+  lastUsedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.Passkey.
+ * Use `create(PasskeySchema)` to create a new message.
+ */
+export const PasskeySchema: GenMessage<Passkey> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 12);
+
+/**
+ * @generated from message letterati.v1.ListPasskeysRequest
+ */
+export type ListPasskeysRequest = Message<"letterati.v1.ListPasskeysRequest"> & {
+};
+
+/**
+ * Describes the message letterati.v1.ListPasskeysRequest.
+ * Use `create(ListPasskeysRequestSchema)` to create a new message.
+ */
+export const ListPasskeysRequestSchema: GenMessage<ListPasskeysRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 13);
+
+/**
+ * @generated from message letterati.v1.ListPasskeysResponse
+ */
+export type ListPasskeysResponse = Message<"letterati.v1.ListPasskeysResponse"> & {
+  /**
+   * Those for other hosts as well.
+   *
+   * @generated from field: repeated letterati.v1.Passkey passkeys = 1;
+   */
+  passkeys: Passkey[];
+
+  /**
+   * @generated from field: letterati.v1.ListPasskeysResponse.Standing standing = 2;
+   */
+  standing: ListPasskeysResponse_Standing;
+
+  /**
+   * The address at which they work, when the page was opened elsewhere.
+   *
+   * @generated from field: string public_url = 3;
+   */
+  publicUrl: string;
+};
+
+/**
+ * Describes the message letterati.v1.ListPasskeysResponse.
+ * Use `create(ListPasskeysResponseSchema)` to create a new message.
+ */
+export const ListPasskeysResponseSchema: GenMessage<ListPasskeysResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 14);
+
+/**
+ * Whether passkeys work at the address the page was opened at, and if not, why.
+ *
+ * @generated from enum letterati.v1.ListPasskeysResponse.Standing
+ */
+export enum ListPasskeysResponse_Standing {
+  /**
+   * @generated from enum value: STANDING_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: STANDING_READY = 1;
+   */
+  READY = 1,
+
+  /**
+   * server.public_url is not set.
+   *
+   * @generated from enum value: STANDING_NO_PUBLIC_URL = 2;
+   */
+  NO_PUBLIC_URL = 2,
+
+  /**
+   * It has no HTTPS, or an IP address in the place of a name.
+   *
+   * @generated from enum value: STANDING_UNSUITABLE_PUBLIC_URL = 3;
+   */
+  UNSUITABLE_PUBLIC_URL = 3,
+
+  /**
+   * The page was opened at another address than that.
+   *
+   * @generated from enum value: STANDING_ELSEWHERE = 4;
+   */
+  ELSEWHERE = 4,
+}
+
+/**
+ * Describes the enum letterati.v1.ListPasskeysResponse.Standing.
+ */
+export const ListPasskeysResponse_StandingSchema: GenEnum<ListPasskeysResponse_Standing> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_auth, 14, 0);
+
+/**
+ * @generated from message letterati.v1.BeginPasskeyRequest
+ */
+export type BeginPasskeyRequest = Message<"letterati.v1.BeginPasskeyRequest"> & {
+};
+
+/**
+ * Describes the message letterati.v1.BeginPasskeyRequest.
+ * Use `create(BeginPasskeyRequestSchema)` to create a new message.
+ */
+export const BeginPasskeyRequestSchema: GenMessage<BeginPasskeyRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 15);
+
+/**
+ * @generated from message letterati.v1.BeginPasskeyResponse
+ */
+export type BeginPasskeyResponse = Message<"letterati.v1.BeginPasskeyResponse"> & {
+  /**
+   * @generated from field: letterati.v1.PasskeyChallenge challenge = 1;
+   */
+  challenge?: PasskeyChallenge | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.BeginPasskeyResponse.
+ * Use `create(BeginPasskeyResponseSchema)` to create a new message.
+ */
+export const BeginPasskeyResponseSchema: GenMessage<BeginPasskeyResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 16);
+
+/**
+ * @generated from message letterati.v1.FinishPasskeyRequest
+ */
+export type FinishPasskeyRequest = Message<"letterati.v1.FinishPasskeyRequest"> & {
+  /**
+   * @generated from field: letterati.v1.PasskeyAnswer answer = 1;
+   */
+  answer?: PasskeyAnswer | undefined;
+
+  /**
+   * What it is called when nobody knows what keeps it: the browser it was made in.
+   *
+   * @generated from field: string fallback_name = 2;
+   */
+  fallbackName: string;
+};
+
+/**
+ * Describes the message letterati.v1.FinishPasskeyRequest.
+ * Use `create(FinishPasskeyRequestSchema)` to create a new message.
+ */
+export const FinishPasskeyRequestSchema: GenMessage<FinishPasskeyRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 17);
+
+/**
+ * @generated from message letterati.v1.FinishPasskeyResponse
+ */
+export type FinishPasskeyResponse = Message<"letterati.v1.FinishPasskeyResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.FinishPasskeyResponse.
+ * Use `create(FinishPasskeyResponseSchema)` to create a new message.
+ */
+export const FinishPasskeyResponseSchema: GenMessage<FinishPasskeyResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 18);
+
+/**
+ * @generated from message letterati.v1.RenamePasskeyRequest
+ */
+export type RenamePasskeyRequest = Message<"letterati.v1.RenamePasskeyRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * At most 64 characters.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message letterati.v1.RenamePasskeyRequest.
+ * Use `create(RenamePasskeyRequestSchema)` to create a new message.
+ */
+export const RenamePasskeyRequestSchema: GenMessage<RenamePasskeyRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 19);
+
+/**
+ * @generated from message letterati.v1.RenamePasskeyResponse
+ */
+export type RenamePasskeyResponse = Message<"letterati.v1.RenamePasskeyResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.RenamePasskeyResponse.
+ * Use `create(RenamePasskeyResponseSchema)` to create a new message.
+ */
+export const RenamePasskeyResponseSchema: GenMessage<RenamePasskeyResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 20);
+
+/**
+ * @generated from message letterati.v1.DeletePasskeyRequest
+ */
+export type DeletePasskeyRequest = Message<"letterati.v1.DeletePasskeyRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message letterati.v1.DeletePasskeyRequest.
+ * Use `create(DeletePasskeyRequestSchema)` to create a new message.
+ */
+export const DeletePasskeyRequestSchema: GenMessage<DeletePasskeyRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 21);
+
+/**
+ * @generated from message letterati.v1.DeletePasskeyResponse
+ */
+export type DeletePasskeyResponse = Message<"letterati.v1.DeletePasskeyResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.DeletePasskeyResponse.
+ * Use `create(DeletePasskeyResponseSchema)` to create a new message.
+ */
+export const DeletePasskeyResponseSchema: GenMessage<DeletePasskeyResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 22);
+
+/**
+ * @generated from message letterati.v1.ProveByCodeRequest
+ */
+export type ProveByCodeRequest = Message<"letterati.v1.ProveByCodeRequest"> & {
+  /**
+   * @generated from field: string code = 1;
+   */
+  code: string;
+};
+
+/**
+ * Describes the message letterati.v1.ProveByCodeRequest.
+ * Use `create(ProveByCodeRequestSchema)` to create a new message.
+ */
+export const ProveByCodeRequestSchema: GenMessage<ProveByCodeRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 23);
+
+/**
+ * @generated from message letterati.v1.ProveByCodeResponse
+ */
+export type ProveByCodeResponse = Message<"letterati.v1.ProveByCodeResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.ProveByCodeResponse.
+ * Use `create(ProveByCodeResponseSchema)` to create a new message.
+ */
+export const ProveByCodeResponseSchema: GenMessage<ProveByCodeResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 24);
+
+/**
+ * @generated from message letterati.v1.BeginProofRequest
+ */
+export type BeginProofRequest = Message<"letterati.v1.BeginProofRequest"> & {
+};
+
+/**
+ * Describes the message letterati.v1.BeginProofRequest.
+ * Use `create(BeginProofRequestSchema)` to create a new message.
+ */
+export const BeginProofRequestSchema: GenMessage<BeginProofRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 25);
+
+/**
+ * @generated from message letterati.v1.BeginProofResponse
+ */
+export type BeginProofResponse = Message<"letterati.v1.BeginProofResponse"> & {
+  /**
+   * @generated from field: letterati.v1.PasskeyChallenge challenge = 1;
+   */
+  challenge?: PasskeyChallenge | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.BeginProofResponse.
+ * Use `create(BeginProofResponseSchema)` to create a new message.
+ */
+export const BeginProofResponseSchema: GenMessage<BeginProofResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 26);
+
+/**
+ * @generated from message letterati.v1.FinishProofRequest
+ */
+export type FinishProofRequest = Message<"letterati.v1.FinishProofRequest"> & {
+  /**
+   * @generated from field: letterati.v1.PasskeyAnswer answer = 1;
+   */
+  answer?: PasskeyAnswer | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.FinishProofRequest.
+ * Use `create(FinishProofRequestSchema)` to create a new message.
+ */
+export const FinishProofRequestSchema: GenMessage<FinishProofRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 27);
+
+/**
+ * @generated from message letterati.v1.FinishProofResponse
+ */
+export type FinishProofResponse = Message<"letterati.v1.FinishProofResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.FinishProofResponse.
+ * Use `create(FinishProofResponseSchema)` to create a new message.
+ */
+export const FinishProofResponseSchema: GenMessage<FinishProofResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_auth, 28);
+
+/**
  * AuthService logs the owner in and out. The session is a cookie the page
- * cannot read. Every other service needs it.
+ * cannot read. Everything but the ways to log in needs it.
  *
  * @generated from service letterati.v1.AuthService
  */
@@ -89,6 +596,39 @@ export const AuthService: GenService<{
     output: typeof LoginResponseSchema;
   },
   /**
+   * GetLoginOptions says whether one can log in with a passkey at the address the page
+   * was opened at. Anybody may ask.
+   *
+   * @generated from rpc letterati.v1.AuthService.GetLoginOptions
+   */
+  getLoginOptions: {
+    methodKind: "unary";
+    input: typeof GetLoginOptionsRequestSchema;
+    output: typeof GetLoginOptionsResponseSchema;
+  },
+  /**
+   * BeginPasskeyLogin gives out a challenge for a passkey to sign. It fails with
+   * ResourceExhausted after too many of these, which are counted apart from the codes.
+   *
+   * @generated from rpc letterati.v1.AuthService.BeginPasskeyLogin
+   */
+  beginPasskeyLogin: {
+    methodKind: "unary";
+    input: typeof BeginPasskeyLoginRequestSchema;
+    output: typeof BeginPasskeyLoginResponseSchema;
+  },
+  /**
+   * FinishPasskeyLogin exchanges the signed challenge for a session. It fails with
+   * InvalidArgument when it is not accepted.
+   *
+   * @generated from rpc letterati.v1.AuthService.FinishPasskeyLogin
+   */
+  finishPasskeyLogin: {
+    methodKind: "unary";
+    input: typeof FinishPasskeyLoginRequestSchema;
+    output: typeof FinishPasskeyLoginResponseSchema;
+  },
+  /**
    * Logout ends the session. Streams opened with it end soon after.
    *
    * @generated from rpc letterati.v1.AuthService.Logout
@@ -100,4 +640,90 @@ export const AuthService: GenService<{
   },
 }> = /*@__PURE__*/
   serviceDesc(file_letterati_v1_auth, 0);
+
+/**
+ * PasskeyService has the passkeys with which the owner logs in. No agent is told of them.
+ *
+ * Adding and deleting one needs a session in which it was proved in the last ten minutes
+ * that this is the owner: by logging in, or by one of the Prove calls. Without that they
+ * fail with FailedPrecondition, which nothing else here does.
+ *
+ * @generated from service letterati.v1.PasskeyService
+ */
+export const PasskeyService: GenService<{
+  /**
+   * @generated from rpc letterati.v1.PasskeyService.ListPasskeys
+   */
+  listPasskeys: {
+    methodKind: "unary";
+    input: typeof ListPasskeysRequestSchema;
+    output: typeof ListPasskeysResponseSchema;
+  },
+  /**
+   * BeginPasskey gives out a challenge to make a passkey with, and FinishPasskey keeps the
+   * one that was made. The latter fails with AlreadyExists for one that is there.
+   *
+   * @generated from rpc letterati.v1.PasskeyService.BeginPasskey
+   */
+  beginPasskey: {
+    methodKind: "unary";
+    input: typeof BeginPasskeyRequestSchema;
+    output: typeof BeginPasskeyResponseSchema;
+  },
+  /**
+   * @generated from rpc letterati.v1.PasskeyService.FinishPasskey
+   */
+  finishPasskey: {
+    methodKind: "unary";
+    input: typeof FinishPasskeyRequestSchema;
+    output: typeof FinishPasskeyResponseSchema;
+  },
+  /**
+   * @generated from rpc letterati.v1.PasskeyService.RenamePasskey
+   */
+  renamePasskey: {
+    methodKind: "unary";
+    input: typeof RenamePasskeyRequestSchema;
+    output: typeof RenamePasskeyResponseSchema;
+  },
+  /**
+   * DeletePasskey leaves the sessions that were opened with it.
+   *
+   * @generated from rpc letterati.v1.PasskeyService.DeletePasskey
+   */
+  deletePasskey: {
+    methodKind: "unary";
+    input: typeof DeletePasskeyRequestSchema;
+    output: typeof DeletePasskeyResponseSchema;
+  },
+  /**
+   * ProveByCode takes a new login code, and fails as Login does.
+   *
+   * @generated from rpc letterati.v1.PasskeyService.ProveByCode
+   */
+  proveByCode: {
+    methodKind: "unary";
+    input: typeof ProveByCodeRequestSchema;
+    output: typeof ProveByCodeResponseSchema;
+  },
+  /**
+   * BeginProof and FinishProof do it with a passkey.
+   *
+   * @generated from rpc letterati.v1.PasskeyService.BeginProof
+   */
+  beginProof: {
+    methodKind: "unary";
+    input: typeof BeginProofRequestSchema;
+    output: typeof BeginProofResponseSchema;
+  },
+  /**
+   * @generated from rpc letterati.v1.PasskeyService.FinishProof
+   */
+  finishProof: {
+    methodKind: "unary";
+    input: typeof FinishProofRequestSchema;
+    output: typeof FinishProofResponseSchema;
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_letterati_v1_auth, 1);
 

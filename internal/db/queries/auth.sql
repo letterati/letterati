@@ -12,12 +12,21 @@ WHERE code_hash = @code_hash AND (expires_at IS NULL OR expires_at > @now::times
 UPDATE installation SET claimed_at = @now::timestamptz WHERE claimed_at IS NULL;
 
 -- name: InsertWebSession :exec
-INSERT INTO web_sessions (token_hash, created_at, expires_at)
-VALUES (@token_hash, @created_at, @expires_at);
+INSERT INTO web_sessions (token_hash, created_at, expires_at, proved_at)
+VALUES (@token_hash, @created_at, @expires_at, @created_at);
 
 -- name: WebSessionExpiry :one
 SELECT expires_at FROM web_sessions
 WHERE token_hash = @token_hash AND expires_at > @now::timestamptz;
+
+-- name: WebSessionProved :one
+-- When it was proved last in a session that this is the user.
+SELECT proved_at FROM web_sessions
+WHERE token_hash = @token_hash AND expires_at > @now::timestamptz;
+
+-- name: ProveWebSession :execrows
+UPDATE web_sessions SET proved_at = @now::timestamptz
+WHERE token_hash = @token_hash AND expires_at > @now;
 
 -- name: RenewWebSession :exec
 UPDATE web_sessions SET expires_at = @expires_at WHERE token_hash = @token_hash;

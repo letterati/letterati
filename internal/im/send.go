@@ -256,13 +256,13 @@ func (s *Service) say(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key 
 	return s.sayOf(ctx, q, r, key, to, what, "")
 }
 
-// sayOf is say, of a group by its name.
-func (s *Service) sayOf(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key string, to *string, what, group string) (notices.Sent, error) {
+// sayOf is say, of a group or a passkey by its name.
+func (s *Service) sayOf(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, key string, to *string, what, named string) (notices.Sent, error) {
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil {
 		return notices.Sent{}, err
 	}
-	id, err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name, group), Now: s.Clock.Now()})
+	id, err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: r.ID, Key: key, PeerID: to, Text: words(a.Language, what, a.Name, named), Now: s.Clock.Now()})
 	if err != nil || id == 0 {
 		return notices.Sent{}, err
 	}
@@ -308,6 +308,36 @@ func (s *Service) KeepsPassing(ctx context.Context, tx pgx.Tx, agent uuid.UUID, 
 	}
 	slices.SortFunc(between[:], func(a, b uuid.UUID) int { return cmp.Compare(a.String(), b.String()) })
 	return s.say(ctx, q, r, fmt.Sprintf("im:passing:%s:%s:%s:%d", agent, between[0], between[1], since.UnixMicro()), nil, sayToAndFro)
+}
+
+// PasskeyChanged tells the user that a passkey was added or deleted, on every platform
+// where they are paired, by one agent's account on each. It returns what is sent for that
+// where they spoke last; nothing when nobody is paired.
+func (s *Service) PasskeyChanged(ctx context.Context, tx pgx.Tx, id uuid.UUID, name string, deleted bool) (notices.Sent, error) {
+	q := dbq.New(tx)
+	// Nobody disconnects one until the words are written.
+	if err := q.LockInstallation(ctx); err != nil {
+		return notices.Sent{}, err
+	}
+	rows, err := q.PairedIMAccounts(ctx)
+	if err != nil {
+		return notices.Sent{}, err
+	}
+	what := sayKeyAdded
+	if deleted {
+		what = sayKeyDeleted
+	}
+	var first notices.Sent
+	for i, r := range rows {
+		sent, err := s.sayOf(ctx, q, r, fmt.Sprintf("im:%s:%s:%s", what, id, r.Platform), nil, what, name)
+		if err != nil {
+			return notices.Sent{}, err
+		}
+		if i == 0 {
+			first = sent
+		}
+	}
+	return first, nil
 }
 
 // send sends what waits for an account, one after another.

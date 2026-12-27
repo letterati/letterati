@@ -182,7 +182,7 @@ func (x NoticeSending_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NoticeSending_State.Descriptor instead.
 func (NoticeSending_State) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{11, 0}
+	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{12, 0}
 }
 
 type ListNoticesRequest struct {
@@ -362,6 +362,7 @@ type Notice struct {
 	//	*Notice_UnsavedFile
 	//	*Notice_LeftMachine
 	//	*Notice_Passing
+	//	*Notice_PasskeyChange
 	About   isNotice_About `protobuf_oneof:"about"`
 	Details *NoticeDetails `protobuf:"bytes,11,opt,name=details,proto3" json:"details,omitempty"`
 	// What was sent of it to the user on a messaging platform; none when it stands here
@@ -488,6 +489,15 @@ func (x *Notice) GetPassing() *Passing {
 	return nil
 }
 
+func (x *Notice) GetPasskeyChange() *PasskeyChange {
+	if x != nil {
+		if x, ok := x.About.(*Notice_PasskeyChange); ok {
+			return x.PasskeyChange
+		}
+	}
+	return nil
+}
+
 func (x *Notice) GetDetails() *NoticeDetails {
 	if x != nil {
 		return x.Details
@@ -528,6 +538,10 @@ type Notice_Passing struct {
 	Passing *Passing `protobuf:"bytes,10,opt,name=passing,proto3,oneof"`
 }
 
+type Notice_PasskeyChange struct {
+	PasskeyChange *PasskeyChange `protobuf:"bytes,13,opt,name=passkey_change,json=passkeyChange,proto3,oneof"`
+}
+
 func (*Notice_Unanswered) isNotice_About() {}
 
 func (*Notice_Defect) isNotice_About() {}
@@ -537,6 +551,8 @@ func (*Notice_UnsavedFile) isNotice_About() {}
 func (*Notice_LeftMachine) isNotice_About() {}
 
 func (*Notice_Passing) isNotice_About() {}
+
+func (*Notice_PasskeyChange) isNotice_About() {}
 
 // Defect is that Letterati itself failed.
 type Defect struct {
@@ -762,6 +778,60 @@ func (x *Passing) GetOther() *NoticePlace {
 	return nil
 }
 
+// PasskeyChange is that a passkey was added or deleted.
+type PasskeyChange struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Deleted bool                   `protobuf:"varint,1,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	// What it was called then.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PasskeyChange) Reset() {
+	*x = PasskeyChange{}
+	mi := &file_letterati_v1_notices_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PasskeyChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PasskeyChange) ProtoMessage() {}
+
+func (x *PasskeyChange) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_notices_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PasskeyChange.ProtoReflect.Descriptor instead.
+func (*PasskeyChange) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PasskeyChange) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
+	}
+	return false
+}
+
+func (x *PasskeyChange) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 // NoticePlace is a conversation of the agent's.
 type NoticePlace struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -778,7 +848,7 @@ type NoticePlace struct {
 
 func (x *NoticePlace) Reset() {
 	*x = NoticePlace{}
-	mi := &file_letterati_v1_notices_proto_msgTypes[9]
+	mi := &file_letterati_v1_notices_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -790,7 +860,7 @@ func (x *NoticePlace) String() string {
 func (*NoticePlace) ProtoMessage() {}
 
 func (x *NoticePlace) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_notices_proto_msgTypes[9]
+	mi := &file_letterati_v1_notices_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -803,7 +873,7 @@ func (x *NoticePlace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoticePlace.ProtoReflect.Descriptor instead.
 func (*NoticePlace) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{9}
+	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *NoticePlace) GetRoomId() string {
@@ -857,7 +927,7 @@ type NoticeDetails struct {
 
 func (x *NoticeDetails) Reset() {
 	*x = NoticeDetails{}
-	mi := &file_letterati_v1_notices_proto_msgTypes[10]
+	mi := &file_letterati_v1_notices_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -869,7 +939,7 @@ func (x *NoticeDetails) String() string {
 func (*NoticeDetails) ProtoMessage() {}
 
 func (x *NoticeDetails) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_notices_proto_msgTypes[10]
+	mi := &file_letterati_v1_notices_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -882,7 +952,7 @@ func (x *NoticeDetails) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoticeDetails.ProtoReflect.Descriptor instead.
 func (*NoticeDetails) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{10}
+	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *NoticeDetails) GetError() string {
@@ -959,7 +1029,7 @@ type NoticeSending struct {
 
 func (x *NoticeSending) Reset() {
 	*x = NoticeSending{}
-	mi := &file_letterati_v1_notices_proto_msgTypes[11]
+	mi := &file_letterati_v1_notices_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -971,7 +1041,7 @@ func (x *NoticeSending) String() string {
 func (*NoticeSending) ProtoMessage() {}
 
 func (x *NoticeSending) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_notices_proto_msgTypes[11]
+	mi := &file_letterati_v1_notices_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -984,7 +1054,7 @@ func (x *NoticeSending) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoticeSending.ProtoReflect.Descriptor instead.
 func (*NoticeSending) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{11}
+	return file_letterati_v1_notices_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *NoticeSending) GetState() NoticeSending_State {
@@ -1012,7 +1082,7 @@ const file_letterati_v1_notices_proto_rawDesc = "" +
 	"\x11SeeNoticesRequest\x12\x1d\n" +
 	"\n" +
 	"notice_ids\x18\x01 \x03(\tR\tnoticeIds\"\x14\n" +
-	"\x12SeeNoticesResponse\"\xcd\x04\n" +
+	"\x12SeeNoticesResponse\"\x93\x05\n" +
 	"\x06Notice\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x125\n" +
 	"\bfirst_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\afirstAt\x123\n" +
@@ -1026,7 +1096,8 @@ const file_letterati_v1_notices_proto_rawDesc = "" +
 	"\funsaved_file\x18\b \x01(\v2\x19.letterati.v1.UnsavedFileH\x00R\vunsavedFile\x12>\n" +
 	"\fleft_machine\x18\t \x01(\v2\x19.letterati.v1.LeftMachineH\x00R\vleftMachine\x121\n" +
 	"\apassing\x18\n" +
-	" \x01(\v2\x15.letterati.v1.PassingH\x00R\apassing\x125\n" +
+	" \x01(\v2\x15.letterati.v1.PassingH\x00R\apassing\x12D\n" +
+	"\x0epasskey_change\x18\r \x01(\v2\x1b.letterati.v1.PasskeyChangeH\x00R\rpasskeyChange\x125\n" +
 	"\adetails\x18\v \x01(\v2\x1b.letterati.v1.NoticeDetailsR\adetails\x125\n" +
 	"\asending\x18\f \x01(\v2\x1b.letterati.v1.NoticeSendingR\asendingB\a\n" +
 	"\x05about\"\x81\x01\n" +
@@ -1053,7 +1124,10 @@ const file_letterati_v1_notices_proto_rawDesc = "" +
 	"\aPassing\x12\x16\n" +
 	"\x06passes\x18\x01 \x01(\x05R\x06passes\x12+\n" +
 	"\x03one\x18\x02 \x01(\v2\x19.letterati.v1.NoticePlaceR\x03one\x12/\n" +
-	"\x05other\x18\x03 \x01(\v2\x19.letterati.v1.NoticePlaceR\x05other\"l\n" +
+	"\x05other\x18\x03 \x01(\v2\x19.letterati.v1.NoticePlaceR\x05other\"=\n" +
+	"\rPasskeyChange\x12\x18\n" +
+	"\adeleted\x18\x01 \x01(\bR\adeleted\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"l\n" +
 	"\vNoticePlace\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\x12\x18\n" +
@@ -1099,7 +1173,7 @@ func file_letterati_v1_notices_proto_rawDescGZIP() []byte {
 }
 
 var file_letterati_v1_notices_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_letterati_v1_notices_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_letterati_v1_notices_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_letterati_v1_notices_proto_goTypes = []any{
 	(Defect_Kind)(0),              // 0: letterati.v1.Defect.Kind
 	(UnsavedFile_Why)(0),          // 1: letterati.v1.UnsavedFile.Why
@@ -1113,37 +1187,39 @@ var file_letterati_v1_notices_proto_goTypes = []any{
 	(*UnsavedFile)(nil),           // 9: letterati.v1.UnsavedFile
 	(*LeftMachine)(nil),           // 10: letterati.v1.LeftMachine
 	(*Passing)(nil),               // 11: letterati.v1.Passing
-	(*NoticePlace)(nil),           // 12: letterati.v1.NoticePlace
-	(*NoticeDetails)(nil),         // 13: letterati.v1.NoticeDetails
-	(*NoticeSending)(nil),         // 14: letterati.v1.NoticeSending
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
-	(*ModelProblem)(nil),          // 16: letterati.v1.ModelProblem
+	(*PasskeyChange)(nil),         // 12: letterati.v1.PasskeyChange
+	(*NoticePlace)(nil),           // 13: letterati.v1.NoticePlace
+	(*NoticeDetails)(nil),         // 14: letterati.v1.NoticeDetails
+	(*NoticeSending)(nil),         // 15: letterati.v1.NoticeSending
+	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
+	(*ModelProblem)(nil),          // 17: letterati.v1.ModelProblem
 }
 var file_letterati_v1_notices_proto_depIdxs = []int32{
 	7,  // 0: letterati.v1.ListNoticesResponse.notices:type_name -> letterati.v1.Notice
-	15, // 1: letterati.v1.Notice.first_at:type_name -> google.protobuf.Timestamp
-	15, // 2: letterati.v1.Notice.last_at:type_name -> google.protobuf.Timestamp
-	16, // 3: letterati.v1.Notice.unanswered:type_name -> letterati.v1.ModelProblem
+	16, // 1: letterati.v1.Notice.first_at:type_name -> google.protobuf.Timestamp
+	16, // 2: letterati.v1.Notice.last_at:type_name -> google.protobuf.Timestamp
+	17, // 3: letterati.v1.Notice.unanswered:type_name -> letterati.v1.ModelProblem
 	8,  // 4: letterati.v1.Notice.defect:type_name -> letterati.v1.Defect
 	9,  // 5: letterati.v1.Notice.unsaved_file:type_name -> letterati.v1.UnsavedFile
 	10, // 6: letterati.v1.Notice.left_machine:type_name -> letterati.v1.LeftMachine
 	11, // 7: letterati.v1.Notice.passing:type_name -> letterati.v1.Passing
-	13, // 8: letterati.v1.Notice.details:type_name -> letterati.v1.NoticeDetails
-	14, // 9: letterati.v1.Notice.sending:type_name -> letterati.v1.NoticeSending
-	0,  // 10: letterati.v1.Defect.kind:type_name -> letterati.v1.Defect.Kind
-	1,  // 11: letterati.v1.UnsavedFile.why:type_name -> letterati.v1.UnsavedFile.Why
-	12, // 12: letterati.v1.Passing.one:type_name -> letterati.v1.NoticePlace
-	12, // 13: letterati.v1.Passing.other:type_name -> letterati.v1.NoticePlace
-	2,  // 14: letterati.v1.NoticeSending.state:type_name -> letterati.v1.NoticeSending.State
-	3,  // 15: letterati.v1.NoticeService.ListNotices:input_type -> letterati.v1.ListNoticesRequest
-	5,  // 16: letterati.v1.NoticeService.SeeNotices:input_type -> letterati.v1.SeeNoticesRequest
-	4,  // 17: letterati.v1.NoticeService.ListNotices:output_type -> letterati.v1.ListNoticesResponse
-	6,  // 18: letterati.v1.NoticeService.SeeNotices:output_type -> letterati.v1.SeeNoticesResponse
-	17, // [17:19] is the sub-list for method output_type
-	15, // [15:17] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	12, // 8: letterati.v1.Notice.passkey_change:type_name -> letterati.v1.PasskeyChange
+	14, // 9: letterati.v1.Notice.details:type_name -> letterati.v1.NoticeDetails
+	15, // 10: letterati.v1.Notice.sending:type_name -> letterati.v1.NoticeSending
+	0,  // 11: letterati.v1.Defect.kind:type_name -> letterati.v1.Defect.Kind
+	1,  // 12: letterati.v1.UnsavedFile.why:type_name -> letterati.v1.UnsavedFile.Why
+	13, // 13: letterati.v1.Passing.one:type_name -> letterati.v1.NoticePlace
+	13, // 14: letterati.v1.Passing.other:type_name -> letterati.v1.NoticePlace
+	2,  // 15: letterati.v1.NoticeSending.state:type_name -> letterati.v1.NoticeSending.State
+	3,  // 16: letterati.v1.NoticeService.ListNotices:input_type -> letterati.v1.ListNoticesRequest
+	5,  // 17: letterati.v1.NoticeService.SeeNotices:input_type -> letterati.v1.SeeNoticesRequest
+	4,  // 18: letterati.v1.NoticeService.ListNotices:output_type -> letterati.v1.ListNoticesResponse
+	6,  // 19: letterati.v1.NoticeService.SeeNotices:output_type -> letterati.v1.SeeNoticesResponse
+	18, // [18:20] is the sub-list for method output_type
+	16, // [16:18] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_notices_proto_init() }
@@ -1158,6 +1234,7 @@ func file_letterati_v1_notices_proto_init() {
 		(*Notice_UnsavedFile)(nil),
 		(*Notice_LeftMachine)(nil),
 		(*Notice_Passing)(nil),
+		(*Notice_PasskeyChange)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1165,7 +1242,7 @@ func file_letterati_v1_notices_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_notices_proto_rawDesc), len(file_letterati_v1_notices_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
