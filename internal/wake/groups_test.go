@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -90,6 +91,27 @@ func TestAGroup(t *testing.T) {
 	if got := m.count(fmt.Sprintf("SELECT count(*) FROM events WHERE conversation_id = '%s'", group)); got != 6 {
 		t.Errorf("%d things are in it", got)
 	}
+	// What one agent said, another can reply to by what its own account calls that, and so can
+	// people to either.
+	said := m.event("Bea knows.")
+	m.until("it is known what it is called there", func() bool {
+		return m.count(fmt.Sprintf("SELECT count(*) FROM im_outgoing WHERE state = 'sent' AND event_id = %d", said)) == 1
+	})
+	var id string
+	m.must(m.pool.QueryRow(t.Context(), "SELECT platform_id FROM im_outgoing WHERE event_id = $1", said).Scan(&id))
+	m.mind("Bea", "chat: Do you, Bea?", call("say", map[string]any{"text": []string{"I do."}, "to": nil, "reply_to": said}))
+	m.carrier.Write("Bea", im.Incoming{ID: "reply", From: mira, Text: "Do you, Bea?", At: m.clock.Now(), In: &garden, Meant: true, ReplyTo: &im.Replied{ID: id, From: &im.Person{ID: "Ada", Name: "Ada", Bot: true}, Text: "Bea knows."}})
+	m.until("it is sent", func() bool {
+		m.clock.Advance(100 * time.Millisecond)
+		return strings.HasSuffix(m.spoken("Bea"), "I do.")
+	})
+	if all := m.carrier.Sent("Bea"); all[len(all)-1].ReplyTo != id {
+		t.Errorf("sent %+v", all[len(all)-1])
+	}
+	if n := m.count(fmt.Sprintf("SELECT count(*) FROM events WHERE (payload->'reply_to'->>'event')::bigint = %d", said)); n != 2 {
+		t.Errorf("%d are replies to it", n)
+	}
+	m.settled()
 	// Her own main conversation knows of the group.
 	home := m.home("Ada").Conversation
 	m.mind("Ada", "home: Where are you?", call("list_rooms", map[string]any{"refused": nil}), call("read_memory", map[string]any{"name": nil, "about": "Garden", "start_line": nil}))

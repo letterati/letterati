@@ -176,7 +176,7 @@ func (p *Platform) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 	if p.Limit.Repeat > 0 {
 		for i, before := range b.sent {
 			if before.Key == m.Key {
-				a.ID = strconv.Itoa(i)
+				a.ID = called(c, m, i)
 				return a
 			}
 		}
@@ -188,8 +188,17 @@ func (p *Platform) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		}
 		b.files[m.Key] = content
 	}
-	a.ID = strconv.Itoa(len(b.sent) - 1)
+	a.ID = called(c, m, len(b.sent)-1)
 	return a
+}
+
+// called is the id of what a bot has sent. In a group no other bot has the same one for
+// something else.
+func called(c im.Connection, m im.Outgoing, nth int) string {
+	if m.Group {
+		return c.Account + "-" + strconv.Itoa(nth)
+	}
+	return strconv.Itoa(nth)
 }
 
 // Rename gives a bot another name, if it can have one.
