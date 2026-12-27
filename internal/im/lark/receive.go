@@ -50,6 +50,10 @@ type place struct {
 	// name is what they are called, once that was asked.
 	name  string
 	named bool
+	// since is from when on a group is read: when the app came into it, as far as is
+	// known. threads are its topics where something was said last, the latest last.
+	since   int64
+	threads []string
 }
 
 // places are how far an app has received. The user's chat stands apart, so that it is
@@ -59,18 +63,28 @@ type places struct {
 	place
 	// external are those with somebody else, the latest last.
 	external []*place
+	// groups are those the app is in, the latest last.
+	groups []*place
 }
 
-// none stands in a cursor for what is not known.
-const none = "-"
+// none stands in a cursor for what is not known, and grouped before what is about a group.
+// nowhere is a cursor once the only place is gone: an empty one would leave it as it was.
+const (
+	none    = "-"
+	grouped = "group"
+	nowhere = none + " 0"
+)
 
 func (p places) String() string {
-	if p.chat == "" && len(p.external) == 0 {
+	if p.chat == "" && len(p.external) == 0 && len(p.groups) == 0 {
 		return ""
 	}
 	out := cmp.Or(p.chat, none) + " " + strconv.FormatInt(p.time, 10)
 	for _, o := range p.external {
 		out += "," + o.chat + " " + strconv.FormatInt(o.time, 10) + " " + o.open + " " + cmp.Or(o.union, none)
+	}
+	for _, o := range p.groups {
+		out += fmt.Sprintf(",%s %s %d %d %s", grouped, o.chat, o.time, o.since, cmp.Or(strings.Join(o.threads, "+"), none))
 	}
 	return out
 }
@@ -87,6 +101,20 @@ func readPlaces(cursor string) (p places, err error) {
 	}
 	for i, one := range strings.Split(cursor, ",") {
 		f := strings.Split(one, " ")
+		if i > 0 && len(f) == 5 && f[0] == grouped {
+			o := &place{chat: f[1]}
+			var bad [2]error
+			o.time, bad[0] = strconv.ParseInt(f[2], 10, 64)
+			o.since, bad[1] = strconv.ParseInt(f[3], 10, 64)
+			if o.chat == "" || bad[0] != nil || bad[1] != nil {
+				return places{}, errors.New("lark: the cursor is not valid")
+			}
+			if f[4] != none {
+				o.threads = strings.Split(f[4], "+")
+			}
+			p.groups = append(p.groups, o)
+			continue
+		}
 		if want := min(2+2*i, 4); len(f) != want || f[0] == "" {
 			return places{}, errors.New("lark: the cursor is not valid")
 		}
@@ -241,6 +269,20 @@ func (l *Lark) Receive(ctx context.Context, c im.Connection, take im.Take) error
 	}
 }
 
+// The events that an app is given.
+const (
+	received  = "im.message.receive_v1"
+	broughtIn = "im.chat.member.bot.added_v1"
+	takenOut  = "im.chat.member.bot.deleted_v1"
+	disbanded = "im.chat.disbanded_v1"
+)
+
+// ids are what somebody is known by: to this app alone, and to all of the same maker.
+type ids struct {
+	Open  string `json:"open_id"`
+	Union string `json:"union_id"`
+}
+
 // receiver is an app at one socket.
 type receiver struct {
 	l      *Lark
@@ -249,6 +291,7 @@ type receiver struct {
 	take   im.Take
 	at     places
 	parts  parts
+	groups
 }
 
 // frame takes in an event, and answers it once it is written down: one that was
@@ -269,17 +312,24 @@ func (r *receiver) frame(ctx context.Context, f frame) error {
 func (r *receiver) event(ctx context.Context, raw []byte) error {
 	var e struct {
 		Header struct {
-			Type string `json:"event_type"`
+			ID      string `json:"event_id"`
+			Type    string `json:"event_type"`
+			Created string `json:"create_time"`
 		} `json:"header"`
 		Event struct {
+			// These are of what happened to a group.
+			Group string `json:"chat_id"`
+			Name  string `json:"name"`
+			By    ids    `json:"operator_id"`
+
 			Sender struct {
-				ID struct {
-					Open  string `json:"open_id"`
-					Union string `json:"union_id"`
-				} `json:"sender_id"`
+				ID   ids    `json:"sender_id"`
+				Type string `json:"sender_type"`
 			} `json:"sender"`
 			Message struct {
 				ID       string `json:"message_id"`
+				Root     string `json:"root_id"`
+				Thread   string `json:"thread_id"`
 				Parent   string `json:"parent_id"`
 				Created  string `json:"create_time"`
 				Chat     string `json:"chat_id"`
@@ -289,17 +339,36 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 				Mentions []struct {
 					Key  string `json:"key"`
 					Name string `json:"name"`
-					ID   struct {
-						Open string `json:"open_id"`
-					} `json:"id"`
+					Type string `json:"mentioned_type"`
+					ID   ids    `json:"id"`
 				} `json:"mentions"`
 			} `json:"message"`
 		} `json:"event"`
 	}
-	if json.Unmarshal(raw, &e) != nil || e.Header.Type != "im.message.receive_v1" {
+	if json.Unmarshal(raw, &e) != nil {
+		return nil
+	}
+	switch e.Header.Type {
+	case received:
+	case broughtIn, takenOut, disbanded:
+		if e.Event.Group == "" || e.Header.ID == "" {
+			return nil
+		}
+		at, _ := strconv.ParseInt(e.Header.Created, 10, 64)
+		return r.stood(ctx, e.Header.ID, at, e.Event.Group, e.Event.Name, e.Event.By, e.Header.Type == broughtIn)
+	default:
 		return nil
 	}
 	m, from := e.Event.Message, e.Event.Sender.ID
+	msg := message{ID: m.ID, Root: m.Root, Parent: m.Parent, Thread: m.Thread, Created: m.Created, Type: m.Type, Content: m.Content}
+	for _, who := range m.Mentions {
+		msg.Mentions = append(msg.Mentions, mention{Key: who.Key, ID: who.ID.Open, Name: who.Name, Type: who.Type})
+	}
+	if m.ChatType == "group" && m.Chat != "" {
+		msg.From, msg.Union, msg.Bot = from.Open, from.Union, e.Event.Sender.Type == "bot"
+		at, _ := r.at.group(m.Chat, cmp.Or(msg.created(), r.l.clock.Now().UnixMilli()))
+		return r.hearGroup(ctx, at, []message{msg}, true)
+	}
 	if m.ChatType != "p2p" || m.Chat == "" || from.Open == "" {
 		return nil
 	}
@@ -309,8 +378,8 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 			return nil
 		}
 		at, known = r.at.with(m.Chat, from.Open, from.Union)
-		if created, _ := strconv.ParseInt(m.Created, 10, 64); !known {
-			at.time = max(created-lately.Milliseconds(), 0)
+		if !known {
+			at.time = max(msg.created()-lately.Milliseconds(), 0)
 		}
 	} else if !known {
 		*at = place{chat: m.Chat}
@@ -320,10 +389,6 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 		if err := r.catchUp(ctx, at); err != nil {
 			return err
 		}
-	}
-	msg := message{ID: m.ID, Parent: m.Parent, Created: m.Created, Type: m.Type, Content: m.Content}
-	for _, who := range m.Mentions {
-		msg.Mentions = append(msg.Mentions, mention{Key: who.Key, ID: who.ID.Open, Name: who.Name})
 	}
 	return r.hear(ctx, at, []message{msg})
 }
@@ -339,30 +404,40 @@ func (r *receiver) hear(ctx context.Context, p *place, all []message) error {
 	}
 	var came []im.Incoming
 	for _, m := range all {
-		at, _ := strconv.ParseInt(m.Created, 10, 64)
-		p.time = max(p.time, at)
-		var files []im.Attachment
-		in, ok := m.read(func(kind, key, name string) {
-			files = append(files, im.Attachment{Name: name, Voice: m.Type == "audio", Open: func(ctx context.Context) (io.ReadCloser, int64, error) {
-				return r.l.open(ctx, r.app, m.ID, kind, key)
-			}})
-		})
-		if !ok || m.ID == "" {
+		p.time = max(p.time, m.created())
+		in, ok := r.incoming(m)
+		if !ok {
 			continue
 		}
-		if !in.Other {
-			in.Files = files
-		}
-		in.ID, in.At, in.From = m.ID, r.l.clock.Now(), from
+		in.From = from
 		if m.Parent != "" {
 			in.ReplyTo = &im.Replied{ID: m.Parent}
-		}
-		if at > 0 {
-			in.At = time.UnixMilli(at)
 		}
 		came = append(came, in)
 	}
 	return r.take(ctx, came, r.at.String())
+}
+
+// incoming is what a message says, with its files and its time. It reports false for one
+// that nobody wrote.
+func (r *receiver) incoming(m message) (im.Incoming, bool) {
+	var files []im.Attachment
+	in, ok := m.read(func(kind, key, name string) {
+		files = append(files, im.Attachment{Name: name, Voice: m.Type == "audio", Open: func(ctx context.Context) (io.ReadCloser, int64, error) {
+			return r.l.open(ctx, r.app, m.ID, kind, key)
+		}})
+	})
+	if !ok || m.ID == "" {
+		return im.Incoming{}, false
+	}
+	if !in.Other {
+		in.Files = files
+	}
+	in.ID, in.At = m.ID, r.l.clock.Now()
+	if at := m.created(); at > 0 {
+		in.At = time.UnixMilli(at)
+	}
+	return in, true
 }
 
 // open begins to fetch a file of a message.
@@ -418,7 +493,7 @@ func (l *Lark) called(ctx context.Context, a *app, open string) string {
 	return got.Data.User.Name
 }
 
-// catchUpAll takes in what all known chats have, the user's first.
+// catchUpAll takes in what all known chats have, the user's first and the groups last.
 func (r *receiver) catchUpAll(ctx context.Context) error {
 	if r.at.chat != "" {
 		if err := r.catchUp(ctx, &r.at.place); err != nil {
@@ -430,7 +505,31 @@ func (r *receiver) catchUpAll(ctx context.Context) error {
 			return err
 		}
 	}
+	for _, p := range slices.Clone(r.at.groups) {
+		if err := r.catchUpGroup(ctx, p); err != nil {
+			return err
+		}
+	}
 	return r.take(ctx, nil, r.at.String())
+}
+
+// page asks for some messages, and for what to ask with for the next ones; empty when
+// there are none.
+func (r *receiver) page(ctx context.Context, params url.Values) ([]item, string, error) {
+	var got struct {
+		Data struct {
+			More  bool   `json:"has_more"`
+			Token string `json:"page_token"`
+			Items []item `json:"items"`
+		} `json:"data"`
+	}
+	if err := r.l.call(ctx, r.app, http.MethodGet, "/open-apis/im/v1/messages", params, nil, &got); err != nil {
+		return nil, "", fmt.Errorf("read the chat: %w", err)
+	}
+	if !got.Data.More {
+		got.Data.Token = ""
+	}
+	return got.Data.Items, got.Data.Token, nil
 }
 
 // catchUp takes in what a chat has since a little before its place. One with somebody
@@ -443,30 +542,15 @@ func (r *receiver) catchUp(ctx context.Context, p *place) error {
 		params.Set("start_time", strconv.FormatInt(from, 10))
 	}
 	for {
-		var got struct {
-			Data struct {
-				More  bool   `json:"has_more"`
-				Token string `json:"page_token"`
-				Items []struct {
-					message
-					Deleted bool `json:"deleted"`
-					Sender  struct {
-						ID string `json:"id"`
-					} `json:"sender"`
-					Body struct {
-						Content string `json:"content"`
-					} `json:"body"`
-				} `json:"items"`
-			} `json:"data"`
-		}
-		if err := r.l.call(ctx, r.app, http.MethodGet, "/open-apis/im/v1/messages", params, nil, &got); err != nil {
-			if no, ok := errors.AsType[*refusal](err); ok && p.open != "" && !no.passes() && !no.ofApp() {
+		all, next, err := r.page(ctx, params)
+		if err != nil {
+			if p.open != "" && final(err) {
 				return nil
 			}
-			return trouble(fmt.Errorf("read the chat: %w", err))
+			return trouble(err)
 		}
 		var theirs []message
-		for _, m := range got.Data.Items {
+		for _, m := range all {
 			// The rest are the app's own, and what Lark says itself.
 			if m.Sender.ID == cmp.Or(p.open, r.app.User) && !m.Deleted {
 				m.Content = m.Body.Content
@@ -476,9 +560,9 @@ func (r *receiver) catchUp(ctx context.Context, p *place) error {
 		if err := r.hear(ctx, p, theirs); err != nil {
 			return err
 		}
-		if !got.Data.More || got.Data.Token == "" {
+		if next == "" {
 			return nil
 		}
-		params.Set("page_token", got.Data.Token)
+		params.Set("page_token", next)
 	}
 }

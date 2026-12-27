@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,6 +34,29 @@ func main() {
 	control.HandleFunc("POST /control/external", func(_ http.ResponseWriter, r *http.Request) {
 		latest.Knows()
 		latest.WriteAs(r.FormValue("id"), r.FormValue("name"), r.FormValue("text"))
+	})
+	// What happens in a group: somebody brings the app in or takes it out, or says
+	// something, which names the app if that is asked for. Without an id it is the user.
+	control.HandleFunc("POST /control/group", func(_ http.ResponseWriter, r *http.Request) {
+		g, by := s.GroupOf(r.FormValue("group")), cmp.Or(r.FormValue("id"), larktest.Me)
+		if g == nil {
+			g = s.Group(r.FormValue("group"), r.FormValue("called"), nil)
+		}
+		if name := r.FormValue("name"); name != "" {
+			g.Joins(by, name)
+		}
+		switch r.FormValue("do") {
+		case "bring":
+			g.Bring(latest, by, true)
+		case "take":
+			g.Take(latest, by, true)
+		case "say":
+			text, names := r.FormValue("text"), []string(nil)
+			if r.FormValue("named") != "" {
+				text, names = "@_user_1 "+text, []string{latest.ID}
+			}
+			g.Say(larktest.Words(by, text, names...))
+		}
 	})
 	control.HandleFunc("GET /control/sent", func(w http.ResponseWriter, _ *http.Request) {
 		texts := []string{}

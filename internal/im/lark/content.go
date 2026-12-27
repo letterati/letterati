@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/letterati/letterati/internal/im"
@@ -14,18 +15,40 @@ import (
 type message struct {
 	ID string `json:"message_id"`
 	// Parent is the message that it is a reply to; empty when it is none.
-	Parent   string    `json:"parent_id"`
+	Parent string `json:"parent_id"`
+	// Thread is the topic it is in, and Root what that began with, or else a row of
+	// replies; empty for what began it.
+	Thread   string    `json:"thread_id"`
+	Root     string    `json:"root_id"`
 	Created  string    `json:"create_time"`
 	Type     string    `json:"msg_type"`
 	Content  string    `json:"-"`
 	Mentions []mention `json:"mentions"`
+
+	// From and Union are who wrote it in a group, as ids has it, and Bot says that it was
+	// an app; the history names that by its app_id.
+	From  string `json:"-"`
+	Union string `json:"-"`
+	Bot   bool   `json:"-"`
 }
+
+// created is when it was written, in milliseconds.
+func (m message) created() int64 {
+	at, _ := strconv.ParseInt(m.Created, 10, 64)
+	return at
+}
+
+// everybody is the placeholder for all who are in a group.
+const everybody = "@_all"
 
 // mention is somebody who is named in a message, where a placeholder stands.
 type mention struct {
 	Key  string `json:"key"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Kind is of what kind the id is, in the history, and Type is user or bot, in an event.
+	Kind string `json:"id_type"`
+	Type string `json:"-"`
 }
 
 // add makes a file of a message one to fetch. kind is image or file.

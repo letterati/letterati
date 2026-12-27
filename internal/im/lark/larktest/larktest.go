@@ -38,6 +38,7 @@ type Server struct {
 	now    func() time.Time
 	codes  []*code
 	apps   map[string]*App
+	groups []*Group
 	next   map[string][]http.HandlerFunc
 	asked  map[string]int
 	number int
@@ -76,6 +77,8 @@ type App struct {
 	external map[string]string
 	// knows says that the app may ask for names, which none may as it is made.
 	knows bool
+	// scopes are the permissions it has for groups.
+	scopes []string
 	// draft is what it is to be called once that is published. Outside means that it
 	// was not made where the API can change it, and reviews that somebody has yet to
 	// allow what was published.
@@ -104,7 +107,11 @@ type Message struct {
 type Mention struct{ Key, ID, Name string }
 
 // Sent is what an app has sent.
-type Sent struct{ To, Type, Content, Key, ReplyTo string }
+type Sent struct {
+	To, Type, Content, Key, ReplyTo string
+	// InTopic says that it went to a topic of a group.
+	InTopic bool
+}
 
 // Upload is a file that an app gave. Kind is image or file.
 type Upload struct{ Kind, Name, Content string }
@@ -215,6 +222,7 @@ func (s *Server) add(brand, name, user string) *App {
 	a := &App{
 		ID: "cli_" + strconv.Itoa(n), Secret: fmt.Sprintf("made+up/secret=%d", n), Brand: brand, Name: name, User: user,
 		s: s, status: 2, ping: 120, tokens: map[string]time.Time{}, keys: map[string]int{}, files: map[string]string{}, uploads: map[string]Upload{}, external: map[string]string{},
+		scopes: []string{HearsAll, HearsAt, SeesChats, Leaves},
 	}
 	s.apps[a.ID] = a
 	return a
@@ -553,6 +561,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, brand string) 
 
 func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string) {
 	var body map[string]string
+	var list []string
 	var file Upload
 	var base struct {
 		All []struct {
@@ -588,7 +597,18 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 	} else if r.Method == http.MethodPatch {
 		_ = json.NewDecoder(r.Body).Decode(&base)
 	} else if r.Method == http.MethodPost {
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		var all map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&all)
+		body = map[string]string{}
+		for k, v := range all {
+			body[k] = fmt.Sprint(v)
+		}
+	} else if r.Method == http.MethodDelete {
+		var ids struct {
+			List []string `json:"id_list"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&ids)
+		list = ids.List
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -649,7 +669,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 	case a == nil:
 		no(400, 99991663, "Invalid access token for authorization. Please make a request with token attached.")
 	case path == "/open-apis/bot/v3/info":
-		yes(map[string]any{"bot": map[string]any{"activate_status": a.status, "app_name": a.Name, "open_id": "ou_bot"}})
+		yes(map[string]any{"bot": map[string]any{"activate_status": a.status, "app_name": a.Name, "open_id": a.self()}})
 	case path == "/open-apis/application/v7/applications/"+a.ID+"/base" && r.Method == http.MethodPatch:
 		switch {
 		case a.outside:
@@ -692,6 +712,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		yes(map[string]any{"data": map[string]any{"version_id": "oav_1", "version": "1.0.1"}})
 	case a.status != 2:
 		no(400, 230013, "Bot has NO availability to this user.")
+	case s.grouped(a, yes, no, r.Method, path, r.URL.Query(), body, list):
 	case path == "/open-apis/im/v1/images", path == "/open-apis/im/v1/files":
 		a.take(yes, no, strings.TrimSuffix(strings.TrimPrefix(path, "/open-apis/im/v1/"), "s"), body, file)
 	case strings.HasPrefix(path, "/open-apis/im/v1/messages/") && r.Method == http.MethodPost:
