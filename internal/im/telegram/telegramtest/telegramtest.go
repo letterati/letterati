@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -24,6 +25,7 @@ type Server struct {
 	ring   chan struct{}
 	answer map[string][]func(http.ResponseWriter)
 	files  map[string]string
+	groups map[int64]*Group
 	loads  int
 }
 
@@ -31,6 +33,9 @@ type Server struct {
 type Bot struct {
 	ID         int64
 	Name, User string
+	// Hears is whether its privacy mode is off. It changes nothing about what a test
+	// has said in a group.
+	Hears bool
 	// Webhook is where its messages are handed to, if anywhere.
 	Webhook string
 	updates []update
@@ -42,7 +47,67 @@ type Bot struct {
 
 type update struct {
 	ID      int64 `json:"update_id"`
-	Message any   `json:"message"`
+	Message any   `json:"message,omitempty"`
+	Member  any   `json:"my_chat_member,omitempty"`
+}
+
+// Group is a group on the platform. A small one that is not Super counts messages for
+// each bot by itself, as Telegram does.
+type Group struct {
+	ID    int64
+	Title string
+	Super bool
+	// counts are the last number of a message, by the token of each bot that is in it, and
+	// movedTo the group that this one has become.
+	counts  map[string]int64
+	movedTo int64
+	// invited is how often a bot was brought in.
+	invited int64
+}
+
+func (g *Group) chat() map[string]any {
+	kind := "group"
+	if g.Super {
+		kind = "supergroup"
+	}
+	return map[string]any{"id": g.ID, "title": g.Title, "type": kind}
+}
+
+// next is the number that a bot has for a new message, which the others in a big group
+// have as well.
+func (g *Group) next(token string) int64 {
+	if !g.Super {
+		g.counts[token]++
+		return g.counts[token]
+	}
+	last := int64(0)
+	for _, n := range g.counts {
+		last = max(last, n)
+	}
+	for one := range g.counts {
+		g.counts[one] = last + 1
+	}
+	return last + 1
+}
+
+// refuses is what a bot is told that wants something of a group; nil when it may.
+func (g *Group) refuses(token string) func(http.ResponseWriter) {
+	_, in := g.counts[token]
+	switch {
+	case g.movedTo != 0:
+		return func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ok": false, "error_code": http.StatusBadRequest, "description": "Bad Request: group chat was upgraded to a supergroup chat",
+				"parameters": map[string]any{"migrate_to_chat_id": g.movedTo},
+			})
+		}
+	case !in && g.Super:
+		return Refuse(http.StatusForbidden, "Forbidden: bot is not a member of the supergroup chat", 0)
+	case !in:
+		return Refuse(http.StatusForbidden, "Forbidden: bot was kicked from the group chat", 0)
+	}
+	return nil
 }
 
 // Call is what a method was called with.
@@ -64,7 +129,7 @@ func (c Call) Text() string {
 
 // New starts a server.
 func New(t testing.TB) *Server {
-	s := &Server{bots: map[string]*Bot{}, ring: make(chan struct{}), answer: map[string][]func(http.ResponseWriter){}, files: map[string]string{}}
+	s := &Server{bots: map[string]*Bot{}, ring: make(chan struct{}), answer: map[string][]func(http.ResponseWriter){}, files: map[string]string{}, groups: map[int64]*Group{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(func() {
 		s.CloseClientConnections()
@@ -125,24 +190,112 @@ func HangUp(w http.ResponseWriter) {
 // Write hands messages to a bot; each is the message object's fields.
 func (s *Server) Write(token string, messages ...map[string]any) {
 	s.change(func() {
-		b := s.bots[token]
 		for _, m := range messages {
-			b.last++
-			b.updates = append(b.updates, update{b.last, m})
+			s.bots[token].comes(update{Message: m})
 		}
 	})
 }
 
+// WriteMember tells a bot that what it is in a chat has changed; it is an object as Member
+// makes one.
+func (s *Server) WriteMember(token string, member map[string]any) {
+	s.change(func() { s.bots[token].comes(update{Member: member}) })
+}
+
+func (b *Bot) comes(u update) {
+	b.last++
+	u.ID = b.last
+	b.updates = append(b.updates, u)
+}
+
+// Invite has somebody bring a bot into a group, which there is from then on.
+func (s *Server) Invite(token string, g Group, by int64) {
+	s.change(func() {
+		if s.groups[g.ID] == nil {
+			g.counts = map[string]int64{}
+			s.groups[g.ID] = &g
+		}
+		// Each begins to count somewhere else, so that no number comes twice.
+		in := s.groups[g.ID]
+		in.counts[token] = 100 * in.invited
+		in.invited++
+		s.bots[token].comes(update{Member: Member(in.chat(), by, "left", "member")})
+	})
+}
+
+// Remove has somebody take a bot out of a group.
+func (s *Server) Remove(token string, group, by int64) {
+	s.change(func() {
+		g := s.groups[group]
+		delete(g.counts, token)
+		s.bots[token].comes(update{Member: Member(g.chat(), by, "member", "kicked")})
+	})
+}
+
+// Say has somebody say something in a group: every bot in it is given that. With is as
+// for Private.
+func (s *Server) Say(group, from int64, with map[string]any) {
+	s.change(func() {
+		g := s.groups[group]
+		shared := int64(0)
+		for token := range g.counts {
+			id := shared
+			if id == 0 {
+				id = g.next(token)
+			}
+			if g.Super {
+				shared = id
+			}
+			s.bots[token].comes(update{Message: InGroup(g.chat(), id, from, with)})
+		}
+	})
+}
+
+// Upgrade makes a small group a big one with another id, and tells its bots of it in
+// the order in which Telegram does.
+func (s *Server) Upgrade(group, to int64) {
+	s.change(func() {
+		old := s.groups[group]
+		now := &Group{ID: to, Title: old.Title, Super: true, counts: map[string]int64{}}
+		s.groups[to], old.movedTo = now, to
+		for token := range old.counts {
+			now.counts[token] = 1
+			b := s.bots[token]
+			b.comes(update{Member: Member(now.chat(), anonymous, "left", "member")})
+			b.comes(update{Message: InGroup(now.chat(), 1, anonymous, map[string]any{"migrate_from_chat_id": group, "sender_chat": now.chat()})})
+			b.comes(update{Message: InGroup(old.chat(), old.next(token), anonymous, map[string]any{"migrate_to_chat_id": to, "sender_chat": old.chat()})})
+		}
+	})
+}
+
+// anonymous is the account that stands for whoever speaks as the group.
+const anonymous = 1087968824
+
+func person(id int64) map[string]any {
+	if id == anonymous {
+		return map[string]any{"id": id, "is_bot": true, "first_name": "Group", "username": "GroupAnonymousBot"}
+	}
+	return map[string]any{"id": id, "is_bot": false, "first_name": "Kim", "username": fmt.Sprintf("kim_%d", id)}
+}
+
+// Member is that somebody changed what a bot is in a chat, from one status to another.
+func Member(chat map[string]any, by int64, was, is string) map[string]any {
+	return map[string]any{"chat": chat, "from": person(by), "date": at.Unix(), "old_chat_member": map[string]any{"status": was}, "new_chat_member": map[string]any{"status": is}}
+}
+
+// InGroup is a message from somebody in a group.
+func InGroup(chat map[string]any, id, from int64, with map[string]any) map[string]any {
+	m := map[string]any{"message_id": id, "date": at.Unix(), "from": person(from), "chat": chat}
+	maps.Copy(m, with)
+	return m
+}
+
+// at is when everything is said.
+var at = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+
 // Private is a message from somebody to a bot alone.
 func Private(id, from int64, with map[string]any) map[string]any {
-	m := map[string]any{
-		"message_id": id, "date": time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC).Unix(),
-		"from": map[string]any{"id": from, "is_bot": false, "first_name": "Kim", "username": fmt.Sprintf("kim_%d", from)}, "chat": map[string]any{"id": from, "type": "private"},
-	}
-	for k, v := range with {
-		m[k] = v
-	}
-	return m
+	return InGroup(map[string]any{"id": from, "type": "private"}, id, from, with)
 }
 
 // Sent is what a bot was told to send.
@@ -238,7 +391,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	ok := func(result any) { _ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result}) }
 	switch method {
 	case "getMe":
-		ok(map[string]any{"id": b.ID, "is_bot": true, "first_name": b.Name, "username": b.User})
+		ok(map[string]any{"id": b.ID, "is_bot": true, "first_name": b.Name, "username": b.User, "can_read_all_group_messages": b.Hears})
 	case "getMyName":
 		s.mu.Lock()
 		name := b.Name
@@ -278,7 +431,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			for len(b.updates) > 0 && b.updates[0].ID < int64(offset) {
 				b.updates = b.updates[1:]
 			}
-			found := append([]update{}, b.updates...)
+			found := []update{}
+			for _, u := range b.updates {
+				// What a bot does not ask for it is never told of.
+				if u.Member == nil || strings.Contains(fmt.Sprint(params["allowed_updates"]), "my_chat_member") {
+					found = append(found, u)
+				}
+			}
 			s.mu.Unlock()
 			if hook != "" {
 				Refuse(http.StatusConflict, "Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first", 0)(w)
@@ -316,13 +475,49 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			Refuse(http.StatusBadRequest, "Bad Request: file must be non-empty", 0)(w)
 			return
 		}
-		s.mu.Lock()
-		b.Sent = append(b.Sent, call)
-		n := len(b.Sent)
-		s.mu.Unlock()
 		// Of a form it is a string.
 		chat, _ := strconv.ParseInt(fmt.Sprint(params["chat_id"]), 10, 64)
-		ok(map[string]any{"message_id": 1000 + n, "chat": map[string]any{"id": chat, "type": "private"}})
+		in := map[string]any{"id": chat, "type": "private"}
+		s.mu.Lock()
+		g := s.groups[chat]
+		if g != nil {
+			no := g.refuses(token)
+			if no == nil && fmt.Sprint(params["message_thread_id"]) == "1" {
+				no = Refuse(http.StatusBadRequest, "Bad Request: message thread not found", 0)
+			}
+			if no != nil {
+				s.mu.Unlock()
+				no(w)
+				return
+			}
+			in = g.chat()
+		}
+		b.Sent = append(b.Sent, call)
+		id := int64(1000 + len(b.Sent))
+		if g != nil {
+			id = g.next(token)
+		}
+		s.mu.Unlock()
+		ok(map[string]any{"message_id": id, "chat": in})
+	case "leaveChat":
+		chat, _ := strconv.ParseInt(fmt.Sprint(params["chat_id"]), 10, 64)
+		s.mu.Lock()
+		g, no := s.groups[chat], Refuse(http.StatusBadRequest, "Bad Request: chat not found", 0)
+		if g != nil {
+			no = g.refuses(token)
+		}
+		if no == nil {
+			delete(g.counts, token)
+			b.comes(update{Member: Member(g.chat(), b.ID, "member", "left")})
+			close(s.ring)
+			s.ring = make(chan struct{})
+		}
+		s.mu.Unlock()
+		if no != nil {
+			no(w)
+			return
+		}
+		ok(true)
 	default:
 		Refuse(http.StatusNotFound, "Not Found: method not found", 0)(w)
 	}

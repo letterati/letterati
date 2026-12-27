@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -115,8 +116,6 @@ func TestReceive(t *testing.T) {
 	s, tg, c := served(t)
 	photo := map[string]any{"photo": []any{map[string]any{"file_id": "x"}}, "caption": "Look."}
 	album := map[string]any{"photo": []any{map[string]any{"file_id": "x"}}, "media_group_id": "g"}
-	group := telegramtest.Private(9, 7, map[string]any{"text": "To all."})
-	group["chat"] = map[string]any{"id": -5, "type": "group"}
 	s.Write(token,
 		telegramtest.Private(1, 7, map[string]any{"text": "Hello.", "reply_to_message": map[string]any{"text": "Quoted."}}),
 		telegramtest.Private(2, 7, map[string]any{"text": "/start secret_1"}),
@@ -129,7 +128,7 @@ func TestReceive(t *testing.T) {
 		telegramtest.Private(8, 7, map[string]any{"sticker": map[string]any{"file_id": "x"}, "caption": "No."}),
 		telegramtest.Private(8, 7, map[string]any{"pinned_message": map[string]any{}}),
 		map[string]any{"message_id": "not a number"},
-		group,
+		telegramtest.InGroup(map[string]any{"id": -6, "type": "channel"}, 9, 7, map[string]any{"text": "To all."}),
 		telegramtest.Private(10, 8, map[string]any{"text": "Who am I?"}),
 	)
 	var got []string
@@ -175,6 +174,179 @@ func TestReceive(t *testing.T) {
 	receive(c, 2)
 	if len(got) != 0 || cursors[1] != "16" {
 		t.Errorf("then: %v, %v", got, cursors)
+	}
+}
+
+func TestReceiveFromGroups(t *testing.T) {
+	s, tg, c := served(t)
+	small, big := map[string]any{"id": -5, "type": "group", "title": "Friends"}, map[string]any{"id": -1005, "type": "supergroup", "title": "Friends", "username": "friends"}
+	names := func(kind string, offset, length int) []any {
+		return []any{map[string]any{"type": kind, "offset": offset, "length": length}}
+	}
+	in := func(chat map[string]any, id int64, with map[string]any) {
+		s.Write(token, telegramtest.InGroup(chat, id, 7, with))
+	}
+	member := func(chat map[string]any, was, is map[string]any) {
+		m := telegramtest.Member(chat, 7, "", "")
+		m["old_chat_member"], m["new_chat_member"] = was, is
+		s.WriteMember(token, m)
+	}
+	status := func(is string) map[string]any { return map[string]any{"status": is} }
+	began := map[string]any{"message_id": 4, "from": map[string]any{"id": 8}, "forum_topic_created": map[string]any{"name": "Plans"}}
+	topic := func(with map[string]any) map[string]any {
+		m := map[string]any{"is_topic_message": true, "message_thread_id": 4, "text": "In it."}
+		maps.Copy(m, with)
+		return m
+	}
+	ours, others := map[string]any{"id": 4242, "is_bot": true, "username": "ferney_bot"}, map[string]any{"id": 8, "first_name": "Lee"}
+	anonymous := map[string]any{"id": 1087968824, "is_bot": true, "first_name": "Group", "username": "GroupAnonymousBot"}
+
+	member(small, status("left"), status("member"))
+	member(small, status("member"), status("administrator"))
+	member(small, status("administrator"), map[string]any{"status": "restricted", "is_member": true})
+	member(small, map[string]any{"status": "restricted", "is_member": true}, map[string]any{"status": "restricted", "is_member": false})
+	member(map[string]any{"id": 7, "type": "private"}, status("member"), status("kicked"))
+	member(map[string]any{"id": -6, "type": "channel"}, status("left"), status("administrator"))
+	in(small, 1, map[string]any{"text": "To all."})
+	// Whom it names is counted in UTF-16, and is so in a caption too.
+	in(big, 2, map[string]any{"text": "😽 @Ferney_Bot, hello.", "entities": names("mention", 3, 11)})
+	in(big, 3, map[string]any{"text": "@ferney_bot_2 hello.", "entities": names("mention", 0, 13)})
+	in(big, 4, map[string]any{"text": "It is ferney_bot.", "entities": names("mention", 90, 11)})
+	in(big, 5, map[string]any{"text": "/start@ferney_bot x", "entities": names("bot_command", 0, 17)})
+	in(big, 6, map[string]any{"text": "/start x", "entities": names("bot_command", 0, 6)})
+	in(big, 7, map[string]any{"text": "Ferney?", "entities": []any{map[string]any{"type": "text_mention", "offset": 0, "length": 6, "user": ours}}})
+	in(big, 8, map[string]any{"photo": []any{map[string]any{"file_id": "x"}}, "caption": "@ferney_bot", "caption_entities": names("mention", 0, 11)})
+	in(big, 9, topic(map[string]any{"reply_to_message": began}))
+	in(big, 10, topic(map[string]any{"reply_to_message": map[string]any{"message_id": 9, "from": ours, "text": "Shall I?"}}))
+	in(big, 11, map[string]any{"text": "Yes.", "reply_to_message": map[string]any{"message_id": 9, "from": others, "text": "Tea?"}})
+	in(big, 12, map[string]any{"text": "And.", "reply_to_message": map[string]any{"message_id": 9, "from": map[string]any{"id": 7}, "text": "Tea."}})
+	// Who speaks as the group or as a channel is not known, and not the one before either.
+	in(big, 13, map[string]any{"text": "Order!", "from": anonymous, "sender_chat": big, "reply_to_message": map[string]any{"message_id": 9, "from": anonymous, "sender_chat": map[string]any{"id": -9, "title": "News"}, "text": "New."}})
+	in(big, 14, map[string]any{"text": "Beep.", "from": map[string]any{"id": 9, "is_bot": true, "first_name": "Clock"}})
+	in(big, 15, map[string]any{"new_chat_title": "Friends"})
+	in(big, 16, map[string]any{"new_chat_members": []any{others}})
+	in(big, 1, map[string]any{"migrate_from_chat_id": -5, "from": anonymous, "sender_chat": big})
+	in(small, 17, map[string]any{"migrate_to_chat_id": -1005, "from": anonymous, "sender_chat": small})
+
+	var got []string
+	done := errors.New("enough")
+	receive := func() error {
+		return tg.Receive(t.Context(), c, func(_ context.Context, came []im.Incoming, _ string) error {
+			for _, m := range came {
+				one := fmt.Sprintf("%s %+v", m.ID, *m.In)
+				if m.Stands != nil {
+					one += fmt.Sprintf(" stands %v by %s", *m.Stands, m.From.ID)
+				} else if m.In.Was == "" {
+					one += fmt.Sprintf(" %s %s bot %v: %q %d", m.From.ID, m.From.Name, m.From.Bot, m.Text+m.Secret, len(m.Files))
+				}
+				if m.Meant {
+					one += " meant"
+				}
+				if m.Topic != nil {
+					one += fmt.Sprintf(" topic %+v", *m.Topic)
+				}
+				if r := m.ReplyTo; r != nil {
+					one += fmt.Sprintf(" to %s of %s, own %v", r.ID, r.From.ID, r.Own)
+				}
+				got = append(got, one)
+			}
+			return done
+		})
+	}
+	// While it is not known who the bot is, nothing is taken as if it named nobody.
+	s.Next("getMe", telegramtest.HangUp)
+	if err := receive(); err == nil || errors.Is(err, done) {
+		t.Errorf("without getMe: %v", err)
+	}
+	if err := receive(); !errors.Is(err, done) {
+		t.Fatal(err)
+	}
+	const little, large = "{ID:-5 Name:Friends Was: Apart:true}", "{ID:-1005 Name:Friends Was: Apart:false}"
+	want := []string{
+		" " + little + " stands true by 7", " " + little + " stands false by 7",
+		"-5:1 " + little + ` 7 Kim bot false: "To all." 0`,
+		"-1005:2 " + large + ` 7 Kim bot false: "😽 @Ferney_Bot, hello." 0 meant`,
+		"-1005:3 " + large + ` 7 Kim bot false: "@ferney_bot_2 hello." 0`,
+		"-1005:4 " + large + ` 7 Kim bot false: "It is ferney_bot." 0`,
+		"-1005:5 " + large + ` 7 Kim bot false: "/start@ferney_bot x" 0 meant`,
+		"-1005:6 " + large + ` 7 Kim bot false: "/start x" 0`,
+		"-1005:7 " + large + ` 7 Kim bot false: "Ferney?" 0 meant`,
+		"-1005:8 " + large + ` 7 Kim bot false: "@ferney_bot" 1 meant`,
+		"-1005:9 " + large + ` 7 Kim bot false: "In it." 0 topic {ID:4 Name:Plans}`,
+		"-1005:10 " + large + ` 7 Kim bot false: "In it." 0 meant topic {ID:4 Name:} to -1005:9 of 4242, own false`,
+		"-1005:11 " + large + ` 7 Kim bot false: "Yes." 0 to -1005:9 of 8, own false`,
+		"-1005:12 " + large + ` 7 Kim bot false: "And." 0 to -1005:9 of 7, own true`,
+		"-1005:13 " + large + ` -1005 Friends bot true: "Order!" 0 to -1005:9 of -9, own false`,
+		"-1005:14 " + large + ` 9 Clock bot true: "Beep." 0`,
+		" {ID:-1005 Name:Friends Was:-5 Apart:false}", " {ID:-1005 Name:Friends Was:-5 Apart:false}",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s", strings.Join(got, "\n"))
+	}
+}
+
+// Sending to a group, being moved with it and leaving it, as the platform has it.
+func TestGroups(t *testing.T) {
+	s, tg, c := served(t)
+	last := func() telegramtest.Call { all := s.Sent(token); return all[len(all)-1] }
+	file := func() *im.Upload {
+		return &im.Upload{Name: "a.txt", Size: 3, Open: func(context.Context) (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("one")), nil }}
+	}
+	s.Invite(token, telegramtest.Group{ID: -5, Title: "Friends"}, 7)
+	s.Invite(token, telegramtest.Group{ID: -1006, Title: "Plans", Super: true}, 7)
+	for _, c := range []struct {
+		m     im.Outgoing
+		topic any
+	}{
+		{im.Outgoing{Topic: "4", Text: "Hello."}, "4"},
+		{im.Outgoing{Topic: "4", Text: "Hello.", System: true}, "4"},
+		{im.Outgoing{Topic: "4", File: file()}, "4"},
+		{im.Outgoing{Text: "Hello."}, nil},
+		{im.Outgoing{Topic: "1", Text: "Hello."}, nil},
+		{im.Outgoing{Topic: "4", ReplyTo: "-1006:1", Text: "Hello."}, nil},
+	} {
+		c.m.To, c.m.Group = "-1006", true
+		a := tg.Send(t.Context(), im.Connection{Account: "4242", Credential: []byte(token)}, c.m)
+		if a.Outcome != im.Sent || !strings.HasPrefix(a.ID, "-1006:") || last().Params["message_thread_id"] != c.topic || c.m.ReplyTo != "" && last().Params["reply_parameters"] == nil {
+			t.Errorf("%+v: %+v, %v", c.m, a, last().Params)
+		}
+	}
+
+	s.Upgrade(-5, -1005)
+	before := len(s.Sent(token))
+	moved := im.Answer{Outcome: im.NotNow, Moved: "-1005"}
+	for _, m := range []im.Outgoing{{Text: "Hello."}, {File: file()}} {
+		m.To, m.Group = "-5", true
+		if a := tg.Send(t.Context(), c, m); a != moved {
+			t.Errorf("%+v", a)
+		}
+	}
+	if a := tg.Leave(t.Context(), c, "-5"); a != moved {
+		t.Errorf("%+v", a)
+	}
+
+	s.Next("leaveChat", telegramtest.Refuse(429, "Too Many Requests: retry after 7", 7))
+	if a := tg.Leave(t.Context(), c, "-1005"); a != (im.Answer{Outcome: im.NotNow, After: 7 * time.Second}) {
+		t.Errorf("%+v", a)
+	}
+	// It is left, and then not there any more; of the last one nobody knows.
+	for _, id := range []string{"-1005", "-1005", "-7"} {
+		if a := tg.Leave(t.Context(), c, id); a != (im.Answer{Outcome: im.Sent}) {
+			t.Errorf("%s: %+v", id, a)
+		}
+	}
+	if a := tg.Send(t.Context(), c, im.Outgoing{To: "-1005", Group: true, Text: "Hello."}); a.Outcome != im.Refused || a.Reason != im.ReasonBlocked {
+		t.Errorf("%+v", a)
+	}
+	if n := len(s.Sent(token)); n != before {
+		t.Errorf("%d arrived", n-before)
+	}
+
+	for _, hears := range []bool{false, true} {
+		s.Change(token, func(b *telegramtest.Bot) { b.Hears = hears })
+		if got, err := tg.HearsGroups(t.Context(), c); err != nil || got != hears {
+			t.Errorf("%v, %v", got, err)
+		}
 	}
 }
 

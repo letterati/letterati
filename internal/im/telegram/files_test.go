@@ -30,7 +30,7 @@ func TestFilesOfMessages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m, ok := tg.incoming(token, raw)
+		m, ok := tg.incoming(token, user{}, raw)
 		if !ok {
 			t.Fatalf("%v says nothing", with)
 		}
