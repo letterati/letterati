@@ -631,7 +631,8 @@ function Said({
       {far && (
         <Button
           variant="outline"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-card shadow-md max-md:h-11"
+          // By night an outlined button lets through what is behind it, unless told not to.
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-card shadow-md max-md:h-11 dark:bg-card dark:hover:bg-muted"
           onClick={() => down("smooth")}
         >
           <ArrowDown />

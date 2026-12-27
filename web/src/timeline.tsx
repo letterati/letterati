@@ -289,7 +289,12 @@ function Wakes({
       <div ref={ref} className="[overflow-anchor:none]">
         {above && (
           <div className="sticky top-0 z-10 flex h-0 justify-center">
-            <Button variant="outline" className="bg-card shadow-md max-md:h-11" onClick={up}>
+            <Button
+              variant="outline"
+              // By night an outlined button lets through what is behind it, unless told not to.
+              className="bg-card shadow-md max-md:h-11 dark:bg-card dark:hover:bg-muted"
+              onClick={up}
+            >
               <ArrowUp />
               {m.timeline_new()}
             </Button>

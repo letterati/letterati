@@ -72,7 +72,9 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await expect(said("Candide")).toHaveText(/I am the second/)
   const top = page.getByRole("list", { name: "Members" }).getByRole("button")
   await expect(top).toHaveCount(2)
-  await expect(top.first()).toHaveAccessibleName(/^Candide, /)
+  // In the order that the side has as well, whoever came first.
+  await expect(top.first()).toHaveAccessibleName(/^Ferney, /)
+  await expect(top.last()).toHaveAccessibleName(/^Candide, /)
   await expect(row(page, "Voltaire")).toBeHidden()
   await row(page, "Candide").click()
   await expect(line).toBeVisible()

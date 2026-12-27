@@ -67,7 +67,8 @@ function GroupTalk({
     }
   const part = partOf(group)
   const members = part.flatMap((a) => a.member ?? [])
-  const near = part.map((a) => asPerson(who(a.agentId)))
+  // In the order they have everywhere, whoever was brought in first.
+  const near = agents.filter((a) => part.some((p) => p.agentId === a.id)).map(asPerson)
   const several = near.length > 1
   const speaksTo =
     near.find((p) => p.id === recipientId) ?? near.find((p) => p.id === agent.id) ?? near[0]

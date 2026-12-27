@@ -150,6 +150,17 @@
   border-radius: 0 0 var(--lt-radius-control) var(--lt-radius-control);
 }
 
+/* By night the wash hardly differs from paper and sheet, so that one could not see which of several is chosen. */
+[data-theme="night"]
+  :is(
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"],
+    [data-slot="button"]
+  )[aria-pressed="true"] {
+  --muted: color-mix(in oklab, var(--lt-action) 22%, transparent);
+  --accent: var(--muted);
+}
+
 /* As high as the hand needs: 32px with a mouse, 44px with a finger. The height comes from data-density="work". */
 [data-slot="button"]:is(.h-8, .h-9),
 :is([data-slot="select-trigger"], [data-slot="toggle-group-item"])[data-size="default"],
