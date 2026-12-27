@@ -169,6 +169,14 @@ func (s *source) Read(p []byte) (int, error) {
 // how long it is, or -1 when nobody knows yet. An error is ErrTooBig, ErrStorage
 // or what r gave.
 func (s *Store) Take(ctx context.Context, name string, size int64, r io.Reader) (events.File, error) {
+	return s.TakeMoving(ctx, name, size, r, nil)
+}
+
+// TakeMoving is Take for a file that moves and is no picture that can be opened here, as
+// some stickers are, with a still picture of it, which is then the copy for models and for
+// pages to show first. Still may be nil. Where it gives no picture that is small enough for
+// a copy, the file has none.
+func (s *Store) TakeMoving(ctx context.Context, name string, size int64, r, still io.Reader) (events.File, error) {
 	if size > s.Max {
 		return events.File{}, ErrTooBig
 	}
@@ -180,7 +188,7 @@ func (s *Store) Take(ctx context.Context, name string, size int64, r io.Reader) 
 	if err != nil {
 		return events.File{}, fmt.Errorf("take a file: %w", err)
 	}
-	done, err := s.take(ctx, row.ID, size, r)
+	done, err := s.take(ctx, row.ID, size, r, still)
 	if err == nil {
 		row, err = q.FinishFile(ctx, done)
 	}
@@ -196,7 +204,7 @@ func (s *Store) Take(ctx context.Context, name string, size int64, r io.Reader) 
 	return events.FileOf(row), nil
 }
 
-func (s *Store) take(ctx context.Context, id uuid.UUID, size int64, r io.Reader) (dbq.FinishFileParams, error) {
+func (s *Store) take(ctx context.Context, id uuid.UUID, size int64, r, still io.Reader) (dbq.FinishFileParams, error) {
 	done := dbq.FinishFileParams{ID: id}
 	from, sum := &source{r: r, left: s.Max}, sha256.New()
 	head := make([]byte, 512) // as many as http.DetectContentType looks at
@@ -219,12 +227,14 @@ func (s *Store) take(ctx context.Context, id uuid.UUID, size int64, r io.Reader)
 		return done, broken(err)
 	}
 	done.Size, done.Sha256 = info.Size, sum.Sum(nil)
-	if !Picture(done.Type) {
-		return done, nil
-	}
-	p, err := s.picture(ctx, id, done)
-	if err != nil {
-		return done, err
+	var p picture
+	switch {
+	case Picture(done.Type):
+		if p, err = s.picture(ctx, id, done); err != nil {
+			return done, err
+		}
+	case still != nil:
+		p = frame(still)
 	}
 	if p.width > 0 {
 		done.Width, done.Height = &p.width, &p.height
