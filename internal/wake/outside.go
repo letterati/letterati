@@ -283,6 +283,14 @@ func (w *wake) watch() (err error) {
 	return err
 }
 
+// tellWatched writes that down for the agent, where it stands until the context after this
+// one.
+func (w *wake) tellWatched(t *timeline.Writer) error {
+	w.heard = w.now.ID
+	_, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), Once: true})
+	return err
+}
+
 // admit is what of an inbox the agent looks at where people from outside speak. It turns
 // to what they said only as often as the user lets it, and what is left waits until it may
 // again. Where something else wakes it, it sees what waits along with that, and it does
