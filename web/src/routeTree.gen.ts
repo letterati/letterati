@@ -33,6 +33,8 @@ import { Route as AdminAgentsAgentIdSkillsRouteImport } from './routes/admin.age
 import { Route as AdminAgentsAgentIdTimelineRouteImport } from './routes/admin.agents.$agentId.timeline'
 import { Route as AgentsAgentIdContactsIndexRouteImport } from './routes/agents.$agentId.contacts.index'
 import { Route as AgentsAgentIdContactsContactIdRouteImport } from './routes/agents.$agentId.contacts.$contactId'
+import { Route as AgentsAgentIdGroupsGroupIdIndexRouteImport } from './routes/agents.$agentId.groups.$groupId.index'
+import { Route as AgentsAgentIdGroupsGroupIdSettingsRouteImport } from './routes/agents.$agentId.groups.$groupId.settings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -160,6 +162,18 @@ const AgentsAgentIdContactsContactIdRoute =
     path: '/agents/$agentId/contacts/$contactId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AgentsAgentIdGroupsGroupIdIndexRoute =
+  AgentsAgentIdGroupsGroupIdIndexRouteImport.update({
+    id: '/agents/$agentId/groups/$groupId/',
+    path: '/agents/$agentId/groups/$groupId/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AgentsAgentIdGroupsGroupIdSettingsRoute =
+  AgentsAgentIdGroupsGroupIdSettingsRouteImport.update({
+    id: '/agents/$agentId/groups/$groupId/settings',
+    path: '/agents/$agentId/groups/$groupId/settings',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -186,6 +200,8 @@ export interface FileRoutesByFullPath {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId/': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts/': typeof AgentsAgentIdContactsIndexRoute
+  '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/agents/$agentId/groups/$groupId/': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -211,6 +227,8 @@ export interface FileRoutesByTo {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts': typeof AgentsAgentIdContactsIndexRoute
+  '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/agents/$agentId/groups/$groupId': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -238,6 +256,8 @@ export interface FileRoutesById {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId/': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts/': typeof AgentsAgentIdContactsIndexRoute
+  '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/agents/$agentId/groups/$groupId/': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -266,6 +286,8 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId/'
     | '/agents/$agentId/contacts/'
+    | '/agents/$agentId/groups/$groupId/settings'
+    | '/agents/$agentId/groups/$groupId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -291,6 +313,8 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId'
     | '/agents/$agentId/contacts'
+    | '/agents/$agentId/groups/$groupId/settings'
+    | '/agents/$agentId/groups/$groupId'
   id:
     | '__root__'
     | '/'
@@ -317,6 +341,8 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId/'
     | '/agents/$agentId/contacts/'
+    | '/agents/$agentId/groups/$groupId/settings'
+    | '/agents/$agentId/groups/$groupId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -331,6 +357,8 @@ export interface RootRouteChildren {
   AgentsAgentIdIndexRoute: typeof AgentsAgentIdIndexRoute
   AgentsAgentIdContactsContactIdRoute: typeof AgentsAgentIdContactsContactIdRoute
   AgentsAgentIdContactsIndexRoute: typeof AgentsAgentIdContactsIndexRoute
+  AgentsAgentIdGroupsGroupIdSettingsRoute: typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  AgentsAgentIdGroupsGroupIdIndexRoute: typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -503,6 +531,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentsAgentIdContactsContactIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agents/$agentId/groups/$groupId/': {
+      id: '/agents/$agentId/groups/$groupId/'
+      path: '/agents/$agentId/groups/$groupId'
+      fullPath: '/agents/$agentId/groups/$groupId/'
+      preLoaderRoute: typeof AgentsAgentIdGroupsGroupIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/$agentId/groups/$groupId/settings': {
+      id: '/agents/$agentId/groups/$groupId/settings'
+      path: '/agents/$agentId/groups/$groupId/settings'
+      fullPath: '/agents/$agentId/groups/$groupId/settings'
+      preLoaderRoute: typeof AgentsAgentIdGroupsGroupIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -552,6 +594,9 @@ const rootRouteChildren: RootRouteChildren = {
   AgentsAgentIdIndexRoute: AgentsAgentIdIndexRoute,
   AgentsAgentIdContactsContactIdRoute: AgentsAgentIdContactsContactIdRoute,
   AgentsAgentIdContactsIndexRoute: AgentsAgentIdContactsIndexRoute,
+  AgentsAgentIdGroupsGroupIdSettingsRoute:
+    AgentsAgentIdGroupsGroupIdSettingsRoute,
+  AgentsAgentIdGroupsGroupIdIndexRoute: AgentsAgentIdGroupsGroupIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

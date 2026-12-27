@@ -26,6 +26,7 @@ export function Versions<V extends Version>({
   same,
   restore,
   why,
+  compares = true,
   children,
 }: {
   versions: V[]
@@ -37,6 +38,8 @@ export function Versions<V extends Version>({
   restore(version: V): Promise<unknown>
   /** What an error means that only the caller knows. */
   why?(code: Code): string | undefined
+  /** Whether it can show what has changed since. */
+  compares?: boolean
   /** One of them, compared with the latest or as it stands. */
   children(version: V, view: View): ReactNode
 }) {
@@ -55,7 +58,7 @@ export function Versions<V extends Version>({
               {children(v, "whole")}
             </div>
           ) : (
-            <Earlier restore={() => restore(v)} why={why}>
+            <Earlier restore={() => restore(v)} why={why} compares={compares}>
               {(view) => children(v, view)}
             </Earlier>
           )}
@@ -68,26 +71,30 @@ export function Versions<V extends Version>({
 function Earlier({
   restore,
   why,
+  compares,
   children,
 }: {
   restore(): Promise<unknown>
   why?(code: Code): string | undefined
+  compares: boolean
   children(view: View): ReactNode
 }) {
-  const [view, setView] = useState<View>("compared")
+  const [view, setView] = useState<View>(compares ? "compared" : "whole")
   const back = useMutation({ mutationFn: restore })
   const code = back.error && ConnectError.from(back.error).code
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 px-4.5 py-3.5">
-      <Options<View>
-        label={m.version_view()}
-        value={view}
-        options={[
-          ["compared", m.version_compared()],
-          ["whole", m.version_whole()],
-        ]}
-        onChange={setView}
-      />
+      {compares && (
+        <Options<View>
+          label={m.version_view()}
+          value={view}
+          options={[
+            ["compared", m.version_compared()],
+            ["whole", m.version_whole()],
+          ]}
+          onChange={setView}
+        />
+      )}
       {children(view)}
       {code && (
         <Why

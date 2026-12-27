@@ -1,10 +1,11 @@
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt"
 import { useMutation } from "@tanstack/react-query"
 import { CircleStop } from "lucide-react"
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 
 import { Elapsed, span } from "@/elapsed"
 import { api } from "@/lib/rooms"
+import { when } from "@/lib/when"
 import { m } from "@/paraglide/messages"
 import { Button } from "@/ui/button"
 
@@ -65,5 +66,23 @@ export function Doing({
         </Button>
       )}
     </div>
+  )
+}
+
+/** Beyond this it is the limit that keeps the agent from looking, and nothing that is
+ * over in a moment. */
+const soon = 60_000
+
+/** When it turns to what was said, if whoever is there has used up how often they may
+ * wake it. */
+export function Waits({ room, at }: { room: string; at: number }) {
+  const [now] = useState(Date.now)
+  return (
+    at - now > soon && (
+      <Doing room={room}>
+        {/* The time is what matters in it, and it stands at the end. */}
+        <span className="block whitespace-normal">{m.contact_waits({ time: when(at) })}</span>
+      </Doing>
+    )
   )
 }

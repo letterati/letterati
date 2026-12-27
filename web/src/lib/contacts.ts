@@ -9,16 +9,16 @@ import {
   ContactService,
 } from "@rpc/letterati/v1/contacts_pb"
 
-import { listen, transport } from "./core"
+import { transport } from "./core"
 import { called, platformName } from "./im"
-import { queries } from "./models"
+import { refreshing } from "./refresh"
 
 const api = createClient(ContactService, transport)
 
 const queryKey = ["contacts"]
 const listKey = (agentId: string) => [...queryKey, "of", agentId]
 const oneKey = (id: string) => [...queryKey, id]
-const refresh = () => queries.invalidateQueries({ queryKey })
+const refresh = refreshing(queryKey)
 
 /** The people besides the user who write to an agent, the latest first, and who of
  * them may. */
@@ -40,16 +40,6 @@ export function useContact(id: string): { contact?: Contact | null; failed: bool
     return { contact: null, failed: false }
   return { contact: data?.contact, failed: !!error && !data }
 }
-
-/** The core answers whenever anything is not as it was, sometimes many times in a
- * second. Only a page that shows some of this asks again. */
-let soon: ReturnType<typeof setTimeout> | undefined
-listen(() => {
-  soon ??= setTimeout(() => {
-    soon = undefined
-    void refresh()
-  }, 100)
-})
 
 export const useAccess = (id: string) =>
   useMutation({
