@@ -89,6 +89,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
 	mux.Handle(letterativ1connect.NewCodingAgentServiceHandler(&codingAgentService{o}, with))
 	mux.Handle(letterativ1connect.NewForwardServiceHandler(&forwardService{o}, with))
+	mux.Handle(letterativ1connect.NewGroupServiceHandler(&groupService{o}, with))
 	mux.Handle(letterativ1connect.NewIMServiceHandler(&imService{o}, with))
 	mux.Handle(letterativ1connect.NewMemoryServiceHandler(&memoryService{o}, with))
 	mux.Handle(letterativ1connect.NewSkillServiceHandler(&skillService{o}, with))

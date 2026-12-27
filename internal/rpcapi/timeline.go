@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/agents"
@@ -95,7 +96,7 @@ func (s *timelineService) ListTimeline(ctx context.Context, req *connect.Request
 	}
 	for _, v := range in {
 		if v.ID != r.agent.Conversation {
-			res.Rooms = append(res.Rooms, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic, Private: v.Private})
+			res.Rooms = append(res.Rooms, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic, Private: v.Outside == events.OutsidePrivate, Group: v.Outside == events.OutsideGroup})
 		}
 	}
 	return connect.NewResponse(res), nil
@@ -152,6 +153,12 @@ func (r *timelineReader) voice(ctx context.Context, conversation uuid.UUID) (pro
 	}
 	a := r.agent
 	v := prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), InRoom: conversation != a.Conversation}
+	switch _, err := dbq.New(r.Pool).GroupChat(ctx, conversation); {
+	case err == nil:
+		v.Group = &rooms.GroupHere{}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return v, err
+	}
 	var err error
 	v.Names, err = rooms.Names(ctx, r.Pool, conversation, a.ID, v.Say("user"), v.Say("you"))
 	r.voices[conversation] = v
@@ -346,7 +353,7 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_NUDGE
 	case events.KindAwait:
 		return letterativ1.Occasion_OCCASION_AWAIT
-	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindProfile, events.KindAvatar, events.KindAccess, events.KindForward, events.KindTerminal:
+	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindProfile, events.KindAvatar, events.KindAccess, events.KindInvited, events.KindGroup, events.KindForward, events.KindTerminal:
 		return letterativ1.Occasion_OCCASION_SELF
 	}
 	return letterativ1.Occasion_OCCASION_ROOM

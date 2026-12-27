@@ -1,6 +1,7 @@
 package rpcapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -469,6 +470,9 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 		if m.Via != nil {
 			said.Via = m.Via.Name
 		}
+		if m.Topic != nil {
+			said.Topic = cmp.Or(m.Topic.Name, m.Topic.ID)
+		}
 		if turn, ok := strings.CutPrefix(e.RequestID, codingagent.TurnRequest); ok {
 			said.TurnId = turn
 		}
@@ -489,7 +493,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 		err = e.Decode(&p)
 		pass := &letterativ1.Pass{Text: p.Text, ToMain: p.ToMain, Out: p.Out}
 		if p.Other != nil {
-			pass.Other = &letterativ1.Pass_Room{Id: p.Other.ID.String(), Topic: p.Other.Topic}
+			pass.Other = &letterativ1.Pass_Room{Id: p.Other.ID.String(), Topic: p.Other.Topic, Private: p.Other.Private, Group: p.Other.Group}
 		}
 		out.Body = &letterativ1.Event_Pass{Pass: pass}
 	case events.KindJoined, events.KindRemoved:
@@ -534,6 +538,10 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 		if out.Body = (&letterativ1.Event_Stopped{Stopped: true}); s.Blocked {
 			out.Body = &letterativ1.Event_Blocked{Blocked: true}
 		}
+	case events.KindInvited:
+		var g events.Invited
+		err = e.Decode(&g)
+		out.Body = &letterativ1.Event_Invited{Invited: &letterativ1.Invited{GroupId: g.Group.String(), Name: g.Name}}
 	case events.KindReplaced:
 		var r events.Replaced
 		err = e.Decode(&r)
