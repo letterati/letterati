@@ -4,7 +4,6 @@ import { Link, type LinkProps } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowDown, ArrowLeft, Reply } from "lucide-react"
 import {
-  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -29,7 +28,9 @@ import { Elapsed, Late } from "@/elapsed"
 import { Files } from "@/files"
 import { isSpoken, keptOf } from "@/lib/files"
 import { Written } from "@/letter"
-import { api, useAgents } from "@/lib/agents"
+import { Keep } from "@/keep"
+import { api, nameOf, useAgents } from "@/lib/agents"
+import { useKept } from "@/lib/favorites"
 import { groupName, standingIn, useGroups } from "@/lib/groups"
 import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
@@ -39,7 +40,7 @@ import { portraitOf } from "@/lib/portrait"
 import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
-import type { Stuck } from "@/lib/stickers"
+import { untagged } from "@/lib/stickers"
 import { begins, By, pictured, setReply, sought, stickerOf } from "@/lib/reply"
 import { discard, older, react, send, useOutbox, useReactions, useTalk } from "@/lib/talk"
 import { firstUnread, hasUnread, isNews } from "@/lib/unread"
@@ -48,8 +49,9 @@ import { clockIn, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { useNamed, Why } from "@/models"
 import { Nudge } from "@/nudge"
+import { type Doable, held, MessageMenu } from "@/message-menu"
 import { m } from "@/paraglide/messages"
-import { PlaceLink } from "@/place"
+import { type Place, PlaceLink } from "@/place"
 import { Quoted } from "@/quoted"
 import { ReactButton, Reactions } from "@/reactions"
 import { useSeen } from "@/read"
@@ -378,6 +380,7 @@ function Said({
   const talk = useTalk(id)
   const sent = useOutbox(id)
   const reactions = useReactions()
+  const kept = useKept(id, working?.id)
   const known = lines(talk?.events ?? [], sent)
   // The words wait for the work that led to them, or they would move when it
   // comes.
@@ -432,27 +435,61 @@ function Said({
       />
     )
 
-  /** What is on a message, and what the user can do with it. Where others are than the
-   * user and agents, the user is not one of them, and only sees what they put on it. */
+  /** What the user can do with a message. Where others are than the user and agents, the
+   * user is not one of them, and only sees what they put on it. An exchange is one with an
+   * agent: neither the user nor a coding agent has any. */
+  function doable(line: Line): Doable {
+    const event = line.event!.id
+    const keeps = !line.own && !turnOf(line) && nameOf(line.by) !== undefined
+    return {
+      sides: reactions(event).sides,
+      react:
+        answer && !between && !group
+          ? (emoji, on, picture) => react(id, event, emoji, on, picture)
+          : undefined,
+      answer: answer && (() => answer(line)),
+      text: untagged(line.text ?? "", line.emoji),
+      kept: kept.has(event),
+      keep: keeps ? (on) => kept.set(event, on) : undefined,
+    }
+  }
+
+  /** What is on a message, and the buttons for what can be done with it. */
   function partsOf(line: Line) {
     const event = line.event!.id
-    const { sides, failed } = reactions(event)
-    const reacts =
-      answer && !between && !group
-        ? (emoji: string, on: boolean, picture?: Stuck) => react(id, event, emoji, on, picture)
-        : undefined
+    const { failed } = reactions(event)
+    const { sides, react: reacts, keep } = doable(line)
+    const lost = kept.failed(event)
     return {
-      actions: answer && (
+      actions: (answer || keep) && (
         <>
-          <Answer to={() => answer(line)} />
+          {/* It may be there alone, and then stands beside the date. */}
+          {keep && <Keep kept={kept.has(event)} stays={line.last} set={keep} />}
+          {answer && <Answer to={() => answer(line)} />}
           {reacts && <ReactButton conversationId={id} sides={sides} react={reacts} />}
         </>
       ),
-      below: (sides.length > 0 || failed) && (
-        <Reactions sides={sides} failed={failed} who={who} react={reacts} />
+      below: (sides.length > 0 || failed || lost) && (
+        <Reactions sides={sides} failed={failed || lost} who={who} react={reacts} />
       ),
     }
   }
+
+  const isMarked = ({ line }: (typeof rows)[number]) =>
+    !!line?.event && (marked === String(line.event.id) || kept.isNew(line.event.id))
+  const some = rows.some(isMarked)
+  /** Whether a row is marked: a message by itself, and what stands between two such messages,
+   * as the line of a turn does, with them. */
+  const isLit = (at: number) => {
+    if (!some) return false
+    if (rows[at]?.line?.text !== undefined) return isMarked(rows[at])
+    const before = rows.slice(0, at).findLast((row) => row.line?.text !== undefined)
+    const after = rows.slice(at + 1).find((row) => row.line?.text !== undefined)
+    return !!before && !!after && isMarked(before) && isMarked(after)
+  }
+  /** Marked rows one after another are one piece. */
+  const markOf = (at: number) =>
+    isLit(at) ? cn(mark, at + 1 !== cut && isLit(at + 1) && marksOn) : undefined
 
   function drawn({ line, turn }: (typeof rows)[number], at: number) {
     if (turn) {
@@ -460,7 +497,7 @@ function Said({
       const end = rows[at + 1]?.line
       const to = end && turnOf(end) === turn.id ? names(end, who, pair) : undefined
       return (
-        <Fragment key={turn.id}>
+        <div key={turn.id} className={cn("min-w-0", marks, markOf(at))}>
           {work!.draw(
             turn,
             running ? turning : undefined,
@@ -468,7 +505,7 @@ function Said({
             // In the middle of its line.
             face(work!.by(turn), turn.id, "top-0 pointer-coarse:top-0"),
           )}
-        </Fragment>
+        </div>
       )
     }
     const above = rows[at - 1]?.turn
@@ -476,7 +513,10 @@ function Said({
     // Several such lines in a row belong together.
     if (line.text === undefined)
       return (
-        <div key={line.key} className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}>
+        <div
+          key={line.key}
+          className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3", marks, markOf(at))}
+        >
           <Happened
             line={line}
             who={who}
@@ -498,19 +538,24 @@ function Said({
           tabIndex={-1}
           // Close to the line of the turn that led to it, and among
           // others under the name in that.
-          className={cn(
-            "lt-message-line -mt-2 outline-none",
-            room && "pl-8",
-            marks,
-            marked === String(line.event!.id) && mark,
-          )}
+          className={cn("relative -mt-2 outline-none", marks, markOf(at))}
         >
-          <div className="min-w-0 flex-auto">
-            <Article>{line.text}</Article>
-            {parts?.below && <div className="lt-message-reactions">{parts.below}</div>}
+          <div className={cn("lt-message-line", room && "pl-8")}>
+            <div className="min-w-0 flex-auto">
+              <Article>{line.text}</Article>
+              {parts?.below && <div className="lt-message-reactions">{parts.below}</div>}
+            </div>
+            {parts?.actions && (
+              <div
+                className={cn(
+                  "lt-message-actions lt-message-actions--apart",
+                  room ? "left-8" : "left-0",
+                )}
+              >
+                {parts.actions}
+              </div>
+            )}
           </div>
-          {/* The words have the whole width, so these always stand one over the other. */}
-          {parts?.actions && <div className="lt-message-actions w-6 md:-ml-1">{parts.actions}</div>}
         </article>
       )
     const follows = line.follows && !above && at !== cut
@@ -535,8 +580,8 @@ function Said({
         several={group?.several}
         agent={agent}
         live={i === lit ? live : undefined}
-        marked={!!line.event && marked === String(line.event.id)}
         {...parts}
+        className={markOf(at)}
         seek={(event) => sought.set({ conversation: id, event })}
         undelivered={line.event && undelivered?.get(line.event.id)}
       />
@@ -554,7 +599,12 @@ function Said({
         className="h-full overflow-x-hidden overflow-y-auto px-6 pt-7 pb-6 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pt-5"
       >
         {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- it only hears of what the buttons within do, with keys too */}
-        <div
+        <MessageMenu
+          conversationId={id}
+          of={(event) => {
+            const line = all.find((l) => String(l.event?.id) === event)
+            return line && doable(line)
+          }}
           ref={body}
           role="log"
           aria-label={name}
@@ -576,7 +626,7 @@ function Said({
               <p aria-hidden>{"\u00a0"}</p>
             </Message>
           )}
-        </div>
+        </MessageMenu>
       </div>
       {far && (
         <Button
@@ -777,9 +827,13 @@ function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
   })
 }
 
-/** How it looks when one has just gone to it from a reply. */
-const marks = "transition-colors duration-160"
-const mark = "bg-accent"
+/** How it looks when one has just gone to it from a reply, or kept what it belongs to. */
+const marks = `transition-[background-color,box-shadow] duration-160 ${held}`
+/** It reaches 8px over what it marks on all sides, and moves nothing by that. Closer to each
+ * other than this no two messages are. */
+const mark = "bg-accent shadow-[0_0_0_8px_var(--accent)]"
+/** The same over all the space to the next one, which lies over whatever of it is too much. */
+const marksOn = "shadow-[0_0_0_8px_var(--accent),0_12px_0_8px_var(--accent)]"
 
 /** Has the next words be a reply to a message, beside that. */
 const Answer = ({ to }: { to(): void }) => (
@@ -789,7 +843,7 @@ const Answer = ({ to }: { to(): void }) => (
     aria-label={m.reply()}
     // What was said is read out as it comes, and this is no part of it.
     aria-live="off"
-    className="relative text-muted-foreground [&_svg]:size-3.5! pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:-z-1"
+    className="text-muted-foreground [&_svg]:size-3.5!"
     onClick={to}
   >
     <Reply />
@@ -819,14 +873,14 @@ function Row({
   agent,
   live,
   undelivered,
-  marked,
+  className,
   actions,
   below,
   seek,
 }: {
   line: Line
   /** What lies over the portrait. */
-  face: ReactNode
+  face?: ReactNode
   who(id: string): Person
   room: boolean
   pair: boolean
@@ -837,14 +891,13 @@ function Row({
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
   undelivered?: Undelivered[]
-  /** One has just gone to it from a reply. */
-  marked: boolean
+  className?: string
   /** What the user can do with it. */
   actions?: ReactNode
   /** What was put on it. */
   below?: ReactNode
   /** Goes to the message with an event. */
-  seek(event: string): void
+  seek?(event: string): void
 }) {
   const { own, sent, event, follows, reply } = line
   const state = sent && (sent.failed ? "failed" : "sending")
@@ -866,7 +919,7 @@ function Row({
       data-event={event?.id}
       data-news={newsOf(line)}
       tabIndex={-1}
-      className={cn("relative outline-none", follows && "-mt-3", marks, marked && mark)}
+      className={cn("relative outline-none", follows && "-mt-3", marks, className)}
     >
       <Message
         {...(own
@@ -890,7 +943,7 @@ function Row({
             of={reply}
             by={saidBy(reply, who)}
             agent={agent}
-            go={reply.event ? () => seek(reply.event) : undefined}
+            go={reply.event && seek ? () => seek(reply.event) : undefined}
             className="my-1"
           />
         )}
@@ -951,6 +1004,41 @@ function Row({
         </div>
       )}
       {face}
+    </div>
+  )
+}
+
+/** Some of what was said with an agent, to be read somewhere else. */
+export function Excerpt({
+  events,
+  who,
+  place,
+  agent,
+}: {
+  events: Event[]
+  who(id: string): Person
+  /** Where that was; without it, it was the agent's main conversation. */
+  place?: Place
+  agent: string
+}) {
+  const among = place?.private ? "external" : place?.group ? "group" : undefined
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      {lines(events, []).map((line) =>
+        line.text === undefined ? (
+          <Happened key={line.key} line={line} who={who} group={!!place?.group} />
+        ) : (
+          <Row
+            key={line.key}
+            line={line}
+            who={who}
+            room={!!place}
+            pair={!place}
+            among={among}
+            agent={agent}
+          />
+        ),
+      )}
     </div>
   )
 }

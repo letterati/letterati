@@ -14,6 +14,7 @@ export function AgentPage({
   id,
   about,
   back = about ? "/admin/agents/$agentId" : "/admin",
+  search,
   children,
 }: {
   id: string
@@ -21,6 +22,8 @@ export function AgentPage({
   about?: string
   /** An address of the same agent needs no more: the router fills it in. */
   back?: LinkProps["to"]
+  /** What was chosen on the page it leads back to. */
+  search?: Record<string, unknown>
   children(agent: Agent): ReactNode
 }) {
   const agents = useAgents()
@@ -39,6 +42,7 @@ export function AgentPage({
         </>
       }
       back={back}
+      search={search}
       below={back !== "/admin"}
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">{children(agent)}</div>

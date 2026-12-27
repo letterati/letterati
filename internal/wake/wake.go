@@ -623,8 +623,10 @@ func sayWords(c llm.ToolCall) string {
 type answer struct {
 	llm.Result
 	target llm.Target
-	// note is what the request ended with, if anything.
+	// note is what the request ended with, if anything, and sent how the rest of it was
+	// put into words.
 	note string
+	sent *timeline.Sent
 	took time.Duration
 }
 
@@ -652,9 +654,13 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	if len(items) == 0 || items[len(items)-1].Kind != timeline.KindResult {
 		note = w.voice.Now(began, w.zone)
 	}
+	var sent *timeline.Sent
 	generate := func() (llm.Result, bool, error) {
-		req, shows, err := w.request(items, note)
+		req, v, shows, err := w.request(items, note)
 		if err != nil {
+			return llm.Result{}, shows, err
+		}
+		if sent, err = w.sent(v, items); err != nil {
 			return llm.Result{}, shows, err
 		}
 		req.NoTools = noTools
@@ -678,7 +684,22 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 			res, err = again, nil
 		}
 	}
-	return answer{Result: res, target: target, note: note, took: w.r.Clock.Now().Sub(began)}, err
+	return answer{Result: res, target: target, note: note, sent: sent, took: w.r.Clock.Now().Sub(began)}, err
+}
+
+// sent is how a voice puts a request with these entries, for it to be told again.
+func (w *wake) sent(v prompt.Voice, items []timeline.Entry) (*timeline.Sent, error) {
+	// What the last step in this context was sent is what it came after.
+	before := 0
+	for i, it := range slices.Backward(items) {
+		if it.Kind == timeline.KindStep && it.Context == w.now.ID {
+			before = i
+			break
+		}
+	}
+	s, err := v.Put(w.now, items, before)
+	s.Most, _ = w.limits()
+	return &s, err
 }
 
 // use has the agent think with a model from now on. The voice learns whether that sees
@@ -709,13 +730,13 @@ const (
 )
 
 // request puts the next request together, with what is in its pictures, and
-// reports whether it has any. Those that cannot be had are left out, and the
+// reports in whose voice, and whether it has any. Those that cannot be had are left out, and the
 // agent is told that it does not see them.
 //
 // What does not fit into a model of which it is known how much it takes is
 // shortened, each entry by itself, the longest first. That is where a single
 // message is too long for it, or another one was chosen meanwhile that takes less.
-func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, error) {
+func (w *wake) request(items []timeline.Entry, note string) (llm.Request, prompt.Voice, bool, error) {
 	v := w.voice
 	v.Hidden = map[uuid.UUID]bool{}
 	most := maxPictures
@@ -725,7 +746,7 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 	for {
 		req, err := v.Request(w.now, items, note)
 		if err != nil {
-			return llm.Request{}, false, err
+			return llm.Request{}, v, false, err
 		}
 		var pictures []*llm.Picture
 		for _, m := range req.Messages {
@@ -737,7 +758,7 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 		for _, p := range slices.Backward(pictures) { // the latest matter most
 			id, err := uuid.Parse(p.ID)
 			if err != nil {
-				return llm.Request{}, false, err
+				return llm.Request{}, v, false, err
 			}
 			count, size = count+1, size+p.Size
 			if whole && count <= most && size <= maxPictureBytes {
@@ -750,7 +771,7 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 					continue
 				}
 				if w.ctx.Err() != nil {
-					return llm.Request{}, false, w.ctx.Err()
+					return llm.Request{}, v, false, w.ctx.Err()
 				}
 				w.r.Log.Error("a picture cannot be shown to an agent", "file", id, "err", err)
 				// What does not work now does not for the others either, and
@@ -764,7 +785,7 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 		}
 		if v.Longest = w.longest(v, items); v.Longest > 0 {
 			if req, err = v.Request(w.now, items, note); err != nil {
-				return llm.Request{}, false, err
+				return llm.Request{}, v, false, err
 			}
 			i := 0
 			for _, m := range req.Messages {
@@ -774,7 +795,7 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 				}
 			}
 		}
-		return req, len(pictures) > 0, nil
+		return req, v, len(pictures) > 0, nil
 	}
 }
 
@@ -810,7 +831,7 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 	}
 	s := timeline.Step{
 		Provider: res.target.Provider, Model: res.target.Model, Effort: res.target.Effort, For: w.insteadOf(), Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
-		Cut: res.Truncated, Now: res.note, Usage: res.Usage, TookMS: res.took.Milliseconds(),
+		Cut: res.Truncated, Now: res.note, Sent: res.sent, Usage: res.Usage, TookMS: res.took.Milliseconds(),
 	}
 	if s.Cut {
 		// Reasoning that led to calls goes back only along with them.

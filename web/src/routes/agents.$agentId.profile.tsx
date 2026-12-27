@@ -5,6 +5,7 @@ import { AgentSelf } from "@/agent-self"
 import { SpacesPart } from "@/agent-spaces"
 import { AgentAvatar } from "@/avatar"
 import { ContactsPart } from "@/contacts"
+import { FavoritesPart } from "@/favorites"
 import { useAddressed } from "@/lib/addressed"
 import { MessagingPart } from "@/messaging"
 import { Leaving } from "@/pausing"
@@ -32,6 +33,7 @@ function One() {
           <MessagingPart agent={agent} />
           <ContactsPart agent={agent} />
           <WakeRulesPart agent={agent} />
+          <FavoritesPart agent={agent} />
           <Leaving agent={agent} />
         </>
       )}

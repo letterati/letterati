@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/contexts"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
@@ -70,36 +71,25 @@ func (s *timelineService) ListTimeline(ctx context.Context, req *connect.Request
 		return nil, err
 	}
 	res := &letterativ1.ListTimelineResponse{Older: page.Older, Newer: page.Newer}
-	for _, t := range page.Traces {
-		one, err := r.entry(ctx, t)
-		if err != nil {
-			return nil, err
-		}
-		res.Entries = append(res.Entries, one)
-	}
-	for _, w := range page.Wakes {
-		one := &letterativ1.Wake{
-			Id: w.Seq, ConversationId: w.Conversation.String(), At: timestamppb.New(w.At), State: wakeStates[w.State],
-			Steps: int32(w.Steps), //nolint:gosec // a few hundred
-		}
-		if w.Why != nil {
-			if one.By, err = r.by(ctx, w.Conversation, w.Why); err != nil {
-				return nil, err
-			}
-			one.Why = occasion(w.Why)
-		}
-		res.Wakes = append(res.Wakes, one)
-	}
-	in, err := dbq.New(s.Pool).AwakeIn(ctx, r.agent.ID)
-	if err != nil {
+	if res.Entries, res.Wakes, err = r.page(ctx, page); err != nil {
 		return nil, err
 	}
-	for _, v := range in {
-		if v.ID != r.agent.Conversation {
-			res.Rooms = append(res.Rooms, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic, Private: v.Outside == events.OutsidePrivate, Group: v.Outside == events.OutsideGroup})
-		}
+	if res.Rooms, err = r.places(ctx); err != nil {
+		return nil, err
 	}
 	return connect.NewResponse(res), nil
+}
+
+// place finds out in which contexts some entries called a model.
+func (r *timelineReader) place(ctx context.Context, traces ...timeline.Trace) (err error) {
+	var calls []int64
+	for _, t := range traces {
+		if t.Kind == timeline.KindStep || t.Kind == timeline.KindSummary {
+			calls = append(calls, t.Seq)
+		}
+	}
+	r.calls, err = contexts.Places(ctx, dbq.New(r.Pool), r.agent.ID, calls)
+	return err
 }
 
 func (s *timelineService) GetTimelineEntry(ctx context.Context, req *connect.Request[letterativ1.GetTimelineEntryRequest]) (*connect.Response[letterativ1.GetTimelineEntryResponse], error) {
@@ -112,6 +102,9 @@ func (s *timelineService) GetTimelineEntry(ctx context.Context, req *connect.Req
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := r.place(ctx, t); err != nil {
 		return nil, err
 	}
 	one, err := r.entry(ctx, t)
@@ -129,6 +122,8 @@ type timelineReader struct {
 	most int
 	// voices are the agent's in each of its conversations.
 	voices map[uuid.UUID]prompt.Voice
+	// calls are where the calls of a model were made that it is to write of.
+	calls map[int64]contexts.Place
 }
 
 func (o Options) reader(ctx context.Context, agent string, most int) (*timelineReader, error) {
@@ -145,6 +140,49 @@ func (o Options) reader(ctx context.Context, agent string, most int) (*timelineR
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such agent"))
 	}
 	return &timelineReader{Options: o, agent: list[i], most: most, voices: map[uuid.UUID]prompt.Voice{}}, nil
+}
+
+// places are the conversations that the agent was ever awake in, but for its main one.
+func (r *timelineReader) places(ctx context.Context) ([]*letterativ1.TimelineRoom, error) {
+	in, err := dbq.New(r.Pool).AwakeIn(ctx, r.agent.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []*letterativ1.TimelineRoom
+	for _, v := range in {
+		if v.ID != r.agent.Conversation {
+			out = append(out, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic, Private: v.Outside == events.OutsidePrivate, Group: v.Outside == events.OutsideGroup})
+		}
+	}
+	return out, nil
+}
+
+// page writes the entries of one, and its wakes.
+func (r *timelineReader) page(ctx context.Context, p timeline.Page) (entries []*letterativ1.TimelineEntry, wakes []*letterativ1.Wake, err error) {
+	if err := r.place(ctx, p.Traces...); err != nil {
+		return nil, nil, err
+	}
+	for _, t := range p.Traces {
+		one, err := r.entry(ctx, t)
+		if err != nil {
+			return nil, nil, err
+		}
+		entries = append(entries, one)
+	}
+	for _, w := range p.Wakes {
+		one := &letterativ1.Wake{
+			Id: w.Seq, ConversationId: w.Conversation.String(), At: timestamppb.New(w.At), State: wakeStates[w.State],
+			Steps: int32(w.Steps), //nolint:gosec // a few hundred
+		}
+		if w.Why != nil {
+			if one.By, err = r.by(ctx, w.Conversation, w.Why); err != nil {
+				return nil, nil, err
+			}
+			one.Why = occasion(w.Why)
+		}
+		wakes = append(wakes, one)
+	}
+	return entries, wakes, nil
 }
 
 func (r *timelineReader) voice(ctx context.Context, conversation uuid.UUID) (prompt.Voice, error) {
@@ -238,7 +276,7 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		if err := t.Decode(&s); err != nil {
 			return nil, err
 		}
-		step := &letterativ1.TimelineStep{Model: modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage), Cut: s.Cut}
+		step := &letterativ1.TimelineStep{Model: placed(modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage), r.calls[t.Seq]), Cut: s.Cut}
 		if text := strings.TrimSpace(s.Text); text != "" {
 			step.Text = r.passage(text)
 		}
@@ -278,7 +316,7 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		}
 		sum := &letterativ1.TimelineSummary{Text: r.passage(s.Text), Nap: s.Nap}
 		if !s.Nap {
-			sum.Model = modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage)
+			sum.Model = placed(modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage), r.calls[t.Seq])
 		}
 		out.Body = &letterativ1.TimelineEntry_Summary{Summary: sum}
 	}
@@ -406,6 +444,9 @@ func modelCall(provider, model, effort string, absent *timeline.Absent, took int
 		out.InputTokens, out.OutputTokens = &u.Input, &u.Output
 		if !u.CachedUnreported {
 			out.CachedTokens = &u.Cached
+		}
+		if u.WrittenReported {
+			out.WrittenTokens = &u.Written
 		}
 	}
 	return out

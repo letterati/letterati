@@ -58,7 +58,9 @@ type Step struct {
 	Cut bool `json:"cut,omitempty"`
 	// Now is the note its request ended with. With the entries before it,
 	// that is the whole request.
-	Now    string    `json:"now,omitempty"`
+	Now string `json:"now,omitempty"`
+	// Sent is how the rest of it was put into words; nil in the older ones.
+	Sent   *Sent     `json:"sent,omitempty"`
 	Usage  llm.Usage `json:"usage"`
 	TookMS int64     `json:"took_ms"`
 }
@@ -97,13 +99,18 @@ type Summary struct {
 	// Nap means that it was the last step of a nap, which has what it cost.
 	Nap bool `json:"nap,omitempty"`
 	// TZ is the zone the user was in.
-	TZ       string    `json:"tz,omitempty"`
-	Provider string    `json:"provider"`
-	Model    string    `json:"model"`
-	Effort   string    `json:"effort,omitempty"`
-	For      *Absent   `json:"for,omitempty"`
-	Usage    llm.Usage `json:"usage"`
-	TookMS   int64     `json:"took_ms"`
+	TZ       string  `json:"tz,omitempty"`
+	Provider string  `json:"provider"`
+	Model    string  `json:"model"`
+	Effort   string  `json:"effort,omitempty"`
+	For      *Absent `json:"for,omitempty"`
+	// Ask is what its request had behind the entries: that the agent sum up. That, Now
+	// and Sent, which are as in Step, are missing in the older ones and in those of a nap.
+	Ask    string    `json:"ask,omitempty"`
+	Now    string    `json:"now,omitempty"`
+	Sent   *Sent     `json:"sent,omitempty"`
+	Usage  llm.Usage `json:"usage"`
+	TookMS int64     `json:"took_ms"`
 }
 
 // Entry is one entry of a timeline.

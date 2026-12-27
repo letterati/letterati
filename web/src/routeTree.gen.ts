@@ -24,6 +24,7 @@ import { Route as RoomsNewRouteImport } from './routes/rooms.new'
 import { Route as AdminSpacesIndexRouteImport } from './routes/admin.spaces.index'
 import { Route as AdminSpacesSpaceIdRouteImport } from './routes/admin.spaces.$spaceId'
 import { Route as AgentsAgentIdIndexRouteImport } from './routes/agents.$agentId.index'
+import { Route as AgentsAgentIdFavoritesRouteImport } from './routes/agents.$agentId.favorites'
 import { Route as AgentsAgentIdProfileRouteImport } from './routes/agents.$agentId.profile'
 import { Route as AdminAgentsAgentIdIndexRouteImport } from './routes/admin.agents.$agentId.index'
 import { Route as AdminAgentsAgentIdImRouteImport } from './routes/admin.agents.$agentId.im'
@@ -34,6 +35,8 @@ import { Route as AdminAgentsAgentIdStickersRouteImport } from './routes/admin.a
 import { Route as AdminAgentsAgentIdTimelineRouteImport } from './routes/admin.agents.$agentId.timeline'
 import { Route as AgentsAgentIdContactsIndexRouteImport } from './routes/agents.$agentId.contacts.index'
 import { Route as AgentsAgentIdContactsContactIdRouteImport } from './routes/agents.$agentId.contacts.$contactId'
+import { Route as AdminAgentsAgentIdContextsIndexRouteImport } from './routes/admin.agents.$agentId.contexts.index'
+import { Route as AdminAgentsAgentIdContextsContextIdRouteImport } from './routes/admin.agents.$agentId.contexts.$contextId'
 import { Route as AgentsAgentIdGroupsGroupIdIndexRouteImport } from './routes/agents.$agentId.groups.$groupId.index'
 import { Route as AgentsAgentIdGroupsGroupIdSettingsRouteImport } from './routes/agents.$agentId.groups.$groupId.settings'
 
@@ -112,6 +115,11 @@ const AgentsAgentIdIndexRoute = AgentsAgentIdIndexRouteImport.update({
   path: '/agents/$agentId/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgentsAgentIdFavoritesRoute = AgentsAgentIdFavoritesRouteImport.update({
+  id: '/agents/$agentId/favorites',
+  path: '/agents/$agentId/favorites',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AgentsAgentIdProfileRoute = AgentsAgentIdProfileRouteImport.update({
   id: '/agents/$agentId/profile',
   path: '/agents/$agentId/profile',
@@ -169,6 +177,18 @@ const AgentsAgentIdContactsContactIdRoute =
     path: '/agents/$agentId/contacts/$contactId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AdminAgentsAgentIdContextsIndexRoute =
+  AdminAgentsAgentIdContextsIndexRouteImport.update({
+    id: '/agents/$agentId/contexts/',
+    path: '/agents/$agentId/contexts/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminAgentsAgentIdContextsContextIdRoute =
+  AdminAgentsAgentIdContextsContextIdRouteImport.update({
+    id: '/agents/$agentId/contexts/$contextId',
+    path: '/agents/$agentId/contexts/$contextId',
+    getParentRoute: () => AdminRoute,
+  } as any)
 const AgentsAgentIdGroupsGroupIdIndexRoute =
   AgentsAgentIdGroupsGroupIdIndexRouteImport.update({
     id: '/agents/$agentId/groups/$groupId/',
@@ -196,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/rooms/new': typeof RoomsNewRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces/': typeof AdminSpacesIndexRoute
   '/agents/$agentId/': typeof AgentsAgentIdIndexRoute
@@ -208,7 +229,9 @@ export interface FileRoutesByFullPath {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId/': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts/': typeof AgentsAgentIdContactsIndexRoute
+  '/admin/agents/$agentId/contexts/$contextId': typeof AdminAgentsAgentIdContextsContextIdRoute
   '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/admin/agents/$agentId/contexts/': typeof AdminAgentsAgentIdContextsIndexRoute
   '/agents/$agentId/groups/$groupId/': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -224,6 +247,7 @@ export interface FileRoutesByTo {
   '/rooms/new': typeof RoomsNewRoute
   '/admin': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces': typeof AdminSpacesIndexRoute
   '/agents/$agentId': typeof AgentsAgentIdIndexRoute
@@ -236,7 +260,9 @@ export interface FileRoutesByTo {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts': typeof AgentsAgentIdContactsIndexRoute
+  '/admin/agents/$agentId/contexts/$contextId': typeof AdminAgentsAgentIdContextsContextIdRoute
   '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/admin/agents/$agentId/contexts': typeof AdminAgentsAgentIdContextsIndexRoute
   '/agents/$agentId/groups/$groupId': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRoutesById {
@@ -254,6 +280,7 @@ export interface FileRoutesById {
   '/rooms/new': typeof RoomsNewRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces/': typeof AdminSpacesIndexRoute
   '/agents/$agentId/': typeof AgentsAgentIdIndexRoute
@@ -266,7 +293,9 @@ export interface FileRoutesById {
   '/agents/$agentId/contacts/$contactId': typeof AgentsAgentIdContactsContactIdRoute
   '/admin/agents/$agentId/': typeof AdminAgentsAgentIdIndexRoute
   '/agents/$agentId/contacts/': typeof AgentsAgentIdContactsIndexRoute
+  '/admin/agents/$agentId/contexts/$contextId': typeof AdminAgentsAgentIdContextsContextIdRoute
   '/agents/$agentId/groups/$groupId/settings': typeof AgentsAgentIdGroupsGroupIdSettingsRoute
+  '/admin/agents/$agentId/contexts/': typeof AdminAgentsAgentIdContextsIndexRoute
   '/agents/$agentId/groups/$groupId/': typeof AgentsAgentIdGroupsGroupIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -285,6 +314,7 @@ export interface FileRouteTypes {
     | '/rooms/new'
     | '/admin/'
     | '/admin/spaces/$spaceId'
+    | '/agents/$agentId/favorites'
     | '/agents/$agentId/profile'
     | '/admin/spaces/'
     | '/agents/$agentId/'
@@ -297,7 +327,9 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId/'
     | '/agents/$agentId/contacts/'
+    | '/admin/agents/$agentId/contexts/$contextId'
     | '/agents/$agentId/groups/$groupId/settings'
+    | '/admin/agents/$agentId/contexts/'
     | '/agents/$agentId/groups/$groupId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -313,6 +345,7 @@ export interface FileRouteTypes {
     | '/rooms/new'
     | '/admin'
     | '/admin/spaces/$spaceId'
+    | '/agents/$agentId/favorites'
     | '/agents/$agentId/profile'
     | '/admin/spaces'
     | '/agents/$agentId'
@@ -325,7 +358,9 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId'
     | '/agents/$agentId/contacts'
+    | '/admin/agents/$agentId/contexts/$contextId'
     | '/agents/$agentId/groups/$groupId/settings'
+    | '/admin/agents/$agentId/contexts'
     | '/agents/$agentId/groups/$groupId'
   id:
     | '__root__'
@@ -342,6 +377,7 @@ export interface FileRouteTypes {
     | '/rooms/new'
     | '/admin/'
     | '/admin/spaces/$spaceId'
+    | '/agents/$agentId/favorites'
     | '/agents/$agentId/profile'
     | '/admin/spaces/'
     | '/agents/$agentId/'
@@ -354,7 +390,9 @@ export interface FileRouteTypes {
     | '/agents/$agentId/contacts/$contactId'
     | '/admin/agents/$agentId/'
     | '/agents/$agentId/contacts/'
+    | '/admin/agents/$agentId/contexts/$contextId'
     | '/agents/$agentId/groups/$groupId/settings'
+    | '/admin/agents/$agentId/contexts/'
     | '/agents/$agentId/groups/$groupId/'
   fileRoutesById: FileRoutesById
 }
@@ -366,6 +404,7 @@ export interface RootRouteChildren {
   RoomsRoomIdRoute: typeof RoomsRoomIdRoute
   RoomsArchivedRoute: typeof RoomsArchivedRoute
   RoomsNewRoute: typeof RoomsNewRoute
+  AgentsAgentIdFavoritesRoute: typeof AgentsAgentIdFavoritesRoute
   AgentsAgentIdProfileRoute: typeof AgentsAgentIdProfileRoute
   AgentsAgentIdIndexRoute: typeof AgentsAgentIdIndexRoute
   AgentsAgentIdContactsContactIdRoute: typeof AgentsAgentIdContactsContactIdRoute
@@ -481,6 +520,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentsAgentIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agents/$agentId/favorites': {
+      id: '/agents/$agentId/favorites'
+      path: '/agents/$agentId/favorites'
+      fullPath: '/agents/$agentId/favorites'
+      preLoaderRoute: typeof AgentsAgentIdFavoritesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/agents/$agentId/profile': {
       id: '/agents/$agentId/profile'
       path: '/agents/$agentId/profile'
@@ -551,6 +597,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentsAgentIdContactsContactIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/agents/$agentId/contexts/': {
+      id: '/admin/agents/$agentId/contexts/'
+      path: '/agents/$agentId/contexts'
+      fullPath: '/admin/agents/$agentId/contexts/'
+      preLoaderRoute: typeof AdminAgentsAgentIdContextsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/agents/$agentId/contexts/$contextId': {
+      id: '/admin/agents/$agentId/contexts/$contextId'
+      path: '/agents/$agentId/contexts/$contextId'
+      fullPath: '/admin/agents/$agentId/contexts/$contextId'
+      preLoaderRoute: typeof AdminAgentsAgentIdContextsContextIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/agents/$agentId/groups/$groupId/': {
       id: '/agents/$agentId/groups/$groupId/'
       path: '/agents/$agentId/groups/$groupId'
@@ -583,6 +643,8 @@ interface AdminRouteChildren {
   AdminAgentsAgentIdStickersRoute: typeof AdminAgentsAgentIdStickersRoute
   AdminAgentsAgentIdTimelineRoute: typeof AdminAgentsAgentIdTimelineRoute
   AdminAgentsAgentIdIndexRoute: typeof AdminAgentsAgentIdIndexRoute
+  AdminAgentsAgentIdContextsContextIdRoute: typeof AdminAgentsAgentIdContextsContextIdRoute
+  AdminAgentsAgentIdContextsIndexRoute: typeof AdminAgentsAgentIdContextsIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
@@ -600,6 +662,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAgentsAgentIdStickersRoute: AdminAgentsAgentIdStickersRoute,
   AdminAgentsAgentIdTimelineRoute: AdminAgentsAgentIdTimelineRoute,
   AdminAgentsAgentIdIndexRoute: AdminAgentsAgentIdIndexRoute,
+  AdminAgentsAgentIdContextsContextIdRoute:
+    AdminAgentsAgentIdContextsContextIdRoute,
+  AdminAgentsAgentIdContextsIndexRoute: AdminAgentsAgentIdContextsIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
@@ -612,6 +677,7 @@ const rootRouteChildren: RootRouteChildren = {
   RoomsRoomIdRoute: RoomsRoomIdRoute,
   RoomsArchivedRoute: RoomsArchivedRoute,
   RoomsNewRoute: RoomsNewRoute,
+  AgentsAgentIdFavoritesRoute: AgentsAgentIdFavoritesRoute,
   AgentsAgentIdProfileRoute: AgentsAgentIdProfileRoute,
   AgentsAgentIdIndexRoute: AgentsAgentIdIndexRoute,
   AgentsAgentIdContactsContactIdRoute: AgentsAgentIdContactsContactIdRoute,

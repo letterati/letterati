@@ -787,32 +787,6 @@
 .lt-message-quote strong {
   color: var(--lt-ink);
 }
-/* Beside the words, in the margin, so that these keep their width: side by side where the
-   words leave room, one over the other where they do not. That is what giving way before
-   all else does here. */
-.lt-message-line:has(> .lt-message-actions) {
-  --margin: 20px;
-  gap: 0;
-  max-width: calc(100% + var(--margin));
-  margin-right: calc(-1 * var(--margin));
-}
-.lt-message--own .lt-message-line:has(> .lt-message-actions) {
-  --margin: 48px;
-  max-width: calc(min(36rem, 85%) + var(--margin));
-  margin-right: 0;
-  margin-left: calc(-1 * var(--margin));
-}
-.lt-message-actions {
-  flex: 0 1000000 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  isolation: isolate;
-}
-.lt-message--own .lt-message-actions {
-  flex-direction: row-reverse;
-  padding-top: 7px;
-}
 /* under the words, on the side where these stand */
 .lt-message-reactions {
   min-width: 0;
@@ -823,39 +797,62 @@
   .lt-message--own .lt-message-line {
     max-width: 100%;
   }
-  .lt-message--own .lt-message-line:has(> .lt-message-actions) {
-    --margin: 8px;
-    max-width: calc(100% + var(--margin));
-  }
 }
-/* where the margin is narrower than they are, they take the rest from the words */
-@media (max-width: 767px) {
-  .lt-message-line:has(> .lt-message-actions) {
-    --margin: 8px;
-  }
+.lt-message-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--lt-space-1);
 }
-/* A finger needs them further apart. The lower one reaches a little into the space under a
-   message of one line, rather than push all the rest down. */
-@media (pointer: coarse) {
-  .lt-message-actions {
-    gap: 4px 8px;
-    margin-bottom: -12px;
-  }
+.lt-message--own .lt-message-foot,
+.lt-message--own .lt-message-actions {
+  flex-direction: row-reverse;
 }
+/* beside the date, and no higher than that is */
+.lt-message-actions {
+  display: flex;
+  flex: none;
+  margin-block: -4px;
+}
+/* A message without a date has no place for them, and to make one would pull a run of
+   messages apart. They lie over the space under it, for the keyboard. */
+.lt-message-actions--apart {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  margin: 0;
+}
+.lt-message-actions--apart:focus-within {
+  background: var(--lt-paper);
+}
+.lt-message > .lt-message-actions--apart {
+  left: var(--seal);
+  padding: 0;
+}
+.lt-message--own > .lt-message-actions--apart {
+  right: 0;
+  left: auto;
+}
+/* With a finger there is a menu after a long press. They are still there for who has the
+   page read out, but for one that says how it stands, such as that the message is kept. */
 @media (hover: none) {
-  .lt-message-actions {
-    opacity: 0.6;
+  .lt-message-actions > :not([data-stays]) {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }
 @media (hover: hover) {
-  .lt-message-actions {
-    /* Unseen, they make no message any higher. */
-    margin-bottom: -24px;
+  .lt-message-actions > * {
     opacity: 0;
     transition: opacity 0.16s ease-out;
   }
-  :is(.lt-message, .lt-message-line):is(:hover, :focus-within) .lt-message-actions,
-  .lt-message-actions:has([aria-expanded="true"]) {
+  .lt-message > .lt-message-actions--apart:not(:focus-within) {
+    pointer-events: none;
+  }
+  .lt-message:hover .lt-message-actions:not(.lt-message-actions--apart) > *,
+  /* what ended a turn, where the line of that has the date, and there is space below */
+  .lt-message-line:hover > .lt-message-actions--apart > *,
+  .lt-message-actions:is(:focus-within, :has([aria-expanded="true"])) > *,
+  .lt-message-actions > [data-stays] {
     opacity: 1;
   }
 }

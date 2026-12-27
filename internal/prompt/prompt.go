@@ -722,22 +722,19 @@ func (v Voice) Time(at time.Time, tz string) string {
 // Request puts a context, what it shows and a last note, if any, together. What
 // is in the pictures is still to be filled in.
 func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) (llm.Request, error) {
-	req := llm.Request{System: c.System, Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead"), PicturesLead: v.Say("pictures_lead")}
-	if c.Room != "" {
-		req.System += "\n\n" + c.Room
-	}
-	if c.Skills != "" {
-		req.System += "\n\n" + c.Skills
-	}
-	if c.Memory != "" {
-		req.System += "\n\n" + v.write("memory", words{Text: c.Memory})
+	req := llm.Request{Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead"), PicturesLead: v.Say("pictures_lead")}
+	for i, p := range v.head(c) {
+		if i > 0 {
+			req.System += "\n\n"
+		}
+		req.System += p.Text
 	}
 	for _, it := range items {
 		m, err := v.message(it)
 		if err != nil {
 			return llm.Request{}, err
 		}
-		if m.Text != "" || len(m.ToolCalls) > 0 || m.Result != nil {
+		if !empty(m) {
 			req.Messages = append(req.Messages, m)
 		}
 	}
@@ -747,6 +744,9 @@ func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) 
 	}
 	return req, nil
 }
+
+// empty reports whether a model is not sent a message: it has nothing to read.
+func empty(m llm.Message) bool { return m.Text == "" && len(m.ToolCalls) == 0 && m.Result == nil }
 
 // message is an entry as a model is shown it.
 func (v Voice) message(it timeline.Entry) (llm.Message, error) {
@@ -1076,20 +1076,26 @@ func (v Voice) Tokens(items []timeline.Entry) int {
 		if err != nil {
 			continue // Request says what is wrong with it
 		}
-		total += around + tokens(m.Text)
-		for _, r := range m.Reasoning {
-			total += tokens(string(r.Data))
-		}
-		for _, c := range m.ToolCalls {
-			total += around + tokens(c.ID+c.Name+string(c.Args)+c.Raw)
-		}
-		if r := m.Result; r != nil {
-			total += tokens(r.CallID + r.Name + r.Text)
-		}
-		for _, f := range shown(it) {
-			if v.Shows(f) {
-				total += pictureTokens(f)
-			}
+		total += v.weigh(it, m)
+	}
+	return total
+}
+
+// weigh estimates how long an entry is as the message that was made of it.
+func (v Voice) weigh(it timeline.Entry, m llm.Message) int {
+	total := around + tokens(m.Text)
+	for _, r := range m.Reasoning {
+		total += tokens(string(r.Data))
+	}
+	for _, c := range m.ToolCalls {
+		total += around + tokens(c.ID+c.Name+string(c.Args)+c.Raw)
+	}
+	if r := m.Result; r != nil {
+		total += tokens(r.CallID + r.Name + r.Text)
+	}
+	for _, f := range shown(it) {
+		if v.Shows(f) {
+			total += pictureTokens(f)
 		}
 	}
 	return total

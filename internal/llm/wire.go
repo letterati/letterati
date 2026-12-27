@@ -417,15 +417,7 @@ func turnsOf(t Target, msgs []Message, log *slog.Logger) ([]turn, error) {
 		case RoleUser, RoleDeveloper:
 		case RoleAssistant:
 			for _, r := range m.Reasoning {
-				// Reasoning goes back only to the model that wrote it, in its
-				// own format; from any other model it is dropped, never
-				// turned into text.
-				//
-				// Claude binds a thinking block to the content that preceded
-				// it; the tail that did is not part of the transcript, so a
-				// replayed block is a 400. Claude gets none back; a turn
-				// without one is accepted.
-				if r.Provider != t.Provider || !strings.EqualFold(r.Model, t.Model) || t.Provider == ProviderAnthropic {
+				if !t.Takes(r) {
 					continue
 				}
 				var parts []reasoningPart
@@ -449,6 +441,17 @@ func turnsOf(t Target, msgs []Message, log *slog.Logger) ([]turn, error) {
 		out = append(out, tn)
 	}
 	return out, nil
+}
+
+// Takes reports whether a model is sent this reasoning. It goes back only to the model
+// that wrote it, in its own format; from any other model it is dropped, never turned
+// into text.
+//
+// Claude binds a thinking block to the content that preceded it; the tail that did is not
+// part of the transcript, so a replayed block is a 400. Claude gets none back; a turn
+// without one is accepted.
+func (t Target) Takes(r Reasoning) bool {
+	return r.Provider == t.Provider && strings.EqualFold(r.Model, t.Model) && t.Provider != ProviderAnthropic
 }
 
 // empty reports an assistant message with nothing to send.
