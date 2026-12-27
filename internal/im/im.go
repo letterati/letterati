@@ -187,9 +187,11 @@ type Topic struct{ ID, Name string }
 // Replied is a message that another one is a reply to, as the platform tells of it. ID is
 // the one that Incoming or Answer had. The rest is for when Letterati does not know that:
 // Text is empty where the platform does not tell it, and Own says that the person wrote
-// it, and not the account.
+// it, and not the account. In a group From is who did, where the platform tells: it may
+// be neither of the two.
 type Replied struct {
 	ID, Text string
+	From     *Person
 	// Part is what the person picked out of it, if they did not reply to all of it.
 	Part      string
 	Own       bool
