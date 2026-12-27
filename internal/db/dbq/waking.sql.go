@@ -62,6 +62,27 @@ func (q *Queries) AddAwait(ctx context.Context, arg AddAwaitParams) (Await, erro
 	return i, err
 }
 
+const addWaitForUser = `-- name: AddWaitForUser :exec
+INSERT INTO user_waits (conversation_id, request_id, body, since) VALUES ($1, $2, $3, $4)
+`
+
+type AddWaitForUserParams struct {
+	ConversationID uuid.UUID
+	RequestID      *uuid.UUID
+	Body           []byte
+	Since          time.Time
+}
+
+func (q *Queries) AddWaitForUser(ctx context.Context, arg AddWaitForUserParams) error {
+	_, err := q.db.Exec(ctx, addWaitForUser,
+		arg.ConversationID,
+		arg.RequestID,
+		arg.Body,
+		arg.Since,
+	)
+	return err
+}
+
 const awaitsDue = `-- name: AwaitsDue :many
 SELECT a.agent_id, a.number, LEAST(a.due_at, a.until_at)::timestamptz AS due_at FROM awaits a JOIN agents g ON g.person_id = a.agent_id
 WHERE a.state = 'waiting' AND LEAST(a.due_at, a.until_at) <= $1::timestamptz AND g.dormant_since IS NULL AND g.goodbye_at IS NULL
@@ -212,6 +233,22 @@ func (q *Queries) EndAwaitsOf(ctx context.Context, agentID uuid.UUID) ([]string,
 		return nil, err
 	}
 	return items, nil
+}
+
+const endWaitsForUser = `-- name: EndWaitsForUser :exec
+DELETE FROM user_waits WHERE conversation_id = $1 AND ($2::boolean OR request_id IS NULL)
+`
+
+type EndWaitsForUserParams struct {
+	ConversationID uuid.UUID
+	Requests       bool
+}
+
+// The coding agent in a room goes on, and the end of its turn is not the last of it any
+// more. What it asked waits still, unless that is over too.
+func (q *Queries) EndWaitsForUser(ctx context.Context, arg EndWaitsForUserParams) error {
+	_, err := q.db.Exec(ctx, endWaitsForUser, arg.ConversationID, arg.Requests)
+	return err
 }
 
 const holdAwait = `-- name: HoldAwait :one
@@ -488,4 +525,97 @@ type SetNapParams struct {
 func (q *Queries) SetNap(ctx context.Context, arg SetNapParams) error {
 	_, err := q.db.Exec(ctx, setNap, arg.Minutes, arg.AgentID)
 	return err
+}
+
+const takeWaitsForUser = `-- name: TakeWaitsForUser :many
+WITH taken AS (DELETE FROM user_waits WHERE id = ANY($1::bigint[]) RETURNING id, conversation_id, request_id, body, since)
+SELECT w.id, w.conversation_id, w.body, w.since FROM taken w
+WHERE w.request_id IS NULL OR EXISTS (SELECT FROM coding_requests r WHERE r.id = w.request_id AND r.state = 'waiting')
+ORDER BY w.since, w.id
+`
+
+type TakeWaitsForUserRow struct {
+	ID             int64
+	ConversationID uuid.UUID
+	Body           []byte
+	Since          time.Time
+}
+
+// Whoever takes some deals with them. What was answered meanwhile waits no more.
+func (q *Queries) TakeWaitsForUser(ctx context.Context, ids []int64) ([]TakeWaitsForUserRow, error) {
+	rows, err := q.db.Query(ctx, takeWaitsForUser, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TakeWaitsForUserRow
+	for rows.Next() {
+		var i TakeWaitsForUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.Body,
+			&i.Since,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tellsOfAgentless = `-- name: TellsOfAgentless :one
+SELECT a.person_id FROM agents a
+WHERE a.sees_agentless_rooms AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL
+ORDER BY (
+    SELECT max(e.id) FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
+    WHERE e.conversation_id = a.main_conversation_id AND e.kind IN ('letter', 'message') AND p.kind = 'user'
+) DESC NULLS LAST, a.awake_at, a.person_id LIMIT 1
+`
+
+// Who tells the user of the rooms without an agent: of those that may see these
+// (AgentlessRooms) and hear something now, the one the user spoke to last.
+func (q *Queries) TellsOfAgentless(ctx context.Context) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, tellsOfAgentless)
+	var person_id uuid.UUID
+	err := row.Scan(&person_id)
+	return person_id, err
+}
+
+const waitsForUser = `-- name: WaitsForUser :many
+SELECT w.id, w.since FROM user_waits w
+WHERE w.request_id IS NOT NULL OR NOT EXISTS (
+    SELECT FROM members m JOIN coding_turns t ON t.coding_agent_id = m.coding_agent_id JOIN coding_steps s ON s.turn_id = t.id
+    WHERE m.conversation_id = w.conversation_id AND s.kind = 'agent' AND s.state = 'running')
+ORDER BY w.since, w.id
+`
+
+type WaitsForUserRow struct {
+	ID    int64
+	Since time.Time
+}
+
+// Since when things wait for the user, the first one first. The end of a turn does not
+// while a subagent is at work: the coding agent begins another with what that reports.
+func (q *Queries) WaitsForUser(ctx context.Context) ([]WaitsForUserRow, error) {
+	rows, err := q.db.Query(ctx, waitsForUser)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WaitsForUserRow
+	for rows.Next() {
+		var i WaitsForUserRow
+		if err := rows.Scan(&i.ID, &i.Since); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
