@@ -1056,6 +1056,7 @@ const lost: Record<Reason, ((of: { platform: string; agent: string }) => string)
   [Reason.SHUT]: m.im_lost_shut,
   [Reason.ORIGINAL]: m.im_lost_original,
   [Reason.NEEDS]: m.im_lost_needs,
+  [Reason.NO_VOICE]: m.im_lost_no_voice,
 }
 
 /** What is another matter where it was not for the user. */

@@ -72,6 +72,8 @@ You can speak to an agent instead of writing: with a voice message in Telegram, 
 
 A voice message stays in the conversation, to be heard again. Of what you record in the browser Letterati keeps only the words. Browsers record only over HTTPS, or at `localhost` on the same computer.
 
+An agent can answer with voice messages, once you give it a voice on its page under Voices. Vocu has voices of your account's own, and others that go by their ids; connect it under Providers with an API key from its developer platform. Gemini has thirty voices, and takes the key it is connected with. Both are paid for by use, and so is trying a voice there. With several voices the first is used, and the next only when it fails. When to speak is for the agent to decide, or for you to tell it. What it says aloud is sent to the provider of the voice, and on a messaging platform it arrives as a voice message alone; its words are on the web. When no voice message can be made, nothing is sent, and the agent is told why.
+
 ## Files
 
 What you and your agents send each other is kept in an object storage that Compose starts as well, on the `storage-data` volume; the database on `postgres-data` knows only which files there are. One file may have 1 GB. Under `[storage]` in [`letterati.toml`](../letterati.toml) you change that, or name another storage that speaks S3; what is there, you back up there.

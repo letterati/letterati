@@ -43,6 +43,7 @@ const keyPages: Record<string, string> = {
   openai: "https://platform.openai.com/api-keys",
   gemini: "https://aistudio.google.com/apikey",
   openrouter: "https://openrouter.ai/settings/keys",
+  vocu: "https://www.vocu.studio/apiKey",
 }
 
 /** Who has the models: how each is connected and billed, and what for. */
@@ -70,6 +71,7 @@ function ProviderRow({ provider, all }: { provider: Provider; all: GetModelsResp
   const name = providerName(id)
   const chatgpt = id === "chatgpt"
   const uses = usesOf(id, all, agents ?? [])
+  const speaking = speakingWith(id, agents ?? [])
   // A login that is refused is given anew where it is, so that the lists keep its models.
   const refused = connected && chatgpt && troubleOf(whole(id), all)?.kind === ModelProblem_Kind.AUTH
   const changes = compatible || (connected && !chatgpt) || refused
@@ -92,9 +94,11 @@ function ProviderRow({ provider, all }: { provider: Provider; all: GetModelsResp
             ) : (
               compatible && <p className="text-stuck">{m.compatible_lost()}</p>
             )}
-            {(connected || uses.length > 0) && (
+            {(connected || uses.length + speaking.length > 0) && (
               <p>
-                {uses.length > 0 ? m.provider_uses({ uses: inWords(uses) }) : m.provider_unused()}
+                {uses.length + speaking.length > 0
+                  ? m.provider_uses({ uses: inWords(uses, speaking) })
+                  : m.provider_unused()}
               </p>
             )}
           </div>
@@ -172,12 +176,17 @@ function Standing({
 }
 
 /** What a provider is used for, in words. */
-const inWords = (uses: ReturnType<typeof usesOf>) =>
-  uses
-    .map(({ use, agent }) =>
+const inWords = (uses: ReturnType<typeof usesOf>, speaking: Agent[] = []) =>
+  [
+    ...uses.map(({ use, agent }) =>
       agent ? m.use_of({ use: purpose(use), name: agent.name }) : purpose(use),
-    )
-    .join(m.list_separator())
+    ),
+    ...speaking.map(({ name }) => m.use_of({ use: m.use_speech(), name })),
+  ].join(m.list_separator())
+
+/** Who has a voice of a provider's. */
+const speakingWith = (provider: string, agents: Agent[]) =>
+  agents.filter(({ voices }) => voices.some((v) => v.provider === provider))
 
 /** How much each model of a compatible provider takes that is in use, by default or
  * by an agent. Those that share a model share its length. */
@@ -411,6 +420,7 @@ function Disconnect({ id, all, close }: { id: string; all: GetModelsResponse; cl
   const change = useChange(() => api.disconnect({ provider: id }), id)
   const agents = useAgents() ?? []
   const uses = usesOf(id, all, agents)
+  const speaking = speakingWith(id, agents)
   // One of the user's own does not come back once it is gone, and its models go with it.
   const goes = isCompatible(id)
   const its = (of: Target) => of.provider === id
@@ -433,6 +443,7 @@ function Disconnect({ id, all, close }: { id: string; all: GetModelsResponse; cl
         {uses.length > 0 && (
           <p>{(goes ? m.provider_loses : m.provider_rests)({ uses: inWords(uses) })}</p>
         )}
+        {speaking.length > 0 && <p>{m.voices_rest({ names: names(speaking) })}</p>}
         {silenced(listOf(all, "chat")) && <p>{m.provider_loses_last()}</p>}
         {left.length > 0 && <p>{m.provider_silences({ names: names(left) })}</p>}
         {back.length > 0 && <p>{m.provider_loses_own({ names: names(back) })}</p>}

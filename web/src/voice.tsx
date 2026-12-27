@@ -15,6 +15,9 @@ const why: Record<string, () => string> = {
   not_connected: m.voice_nobody,
 }
 
+/** Nothing is missing below it: the words are there that were heard, or that an agent said. */
+const whole = new Set(["heard", "said"])
+
 const press = "max-md:size-11 pointer-coarse:size-11"
 
 /** A voice message, to hear it again. What was said in it stands below, as the
@@ -38,7 +41,7 @@ export function Voice({ file }: { file: Kept }) {
   }
 
   return (
-    <div className={cn("grid gap-1", voice === "heard" && "pb-1")}>
+    <div className={cn("grid gap-1", whole.has(voice) && "pb-1")}>
       <fieldset aria-label={m.voice_label()} className="w-80 max-w-full min-w-0">
         {/* Browsers do not set what is in a fieldset in the middle of it. */}
         <div className="flex min-h-11 items-center gap-1.5 border px-1.5">
@@ -111,7 +114,7 @@ export function Voice({ file }: { file: Kept }) {
           </a>
         </div>
       </fieldset>
-      {voice !== "heard" && (
+      {!whole.has(voice) && (
         <p className="remark text-muted-foreground">{(why[voice] ?? m.voice_failed)()}</p>
       )}
     </div>

@@ -1,17 +1,18 @@
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react"
-import { type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
+import { type ReactNode, useId, useState } from "react"
 
 import { setOwnModels } from "@/lib/agents"
 import {
   briefly,
   effortsOf,
+  hasModels,
   isCompatible,
   isConnected,
   listOf,
   type Model,
   model,
+  modelProviders,
   mostModels,
   ownUses,
   providerName,
@@ -33,11 +34,11 @@ import {
 import { plain } from "@/lib/plain"
 import { when } from "@/lib/when"
 import { OneOf } from "@/one-of"
+import { Ordered } from "@/ordered"
 import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import type { GetModelsResponse } from "@rpc/letterati/v1/models_pb"
-import { Button } from "@/ui/button"
+import type { GetModelsResponse, ModelProblem_Kind } from "@rpc/letterati/v1/models_pb"
 import {
   Combobox,
   ComboboxCollection,
@@ -59,7 +60,7 @@ export function DefaultModels() {
   const { data, error } = useModels(looking)
   if (error && !data) return <p className="ui text-stuck">{m.models_failed()}</p>
   if (!data) return null
-  const none = data.providers.every((p) => !p.connected)
+  const none = !hasModels(data)
   // What was chosen is kept, and is there to be seen.
   if (none && uses.every((use) => listOf(data, use).length === 0)) return <ConnectFirst />
   return (
@@ -88,7 +89,7 @@ export function AgentModels({ agent }: { agent: Agent }) {
   const { data, error } = useModels(looking)
   if (error && !data) return <p className="ui text-stuck">{m.models_failed()}</p>
   if (!data) return null
-  const none = data.providers.every((p) => !p.connected)
+  const none = !hasModels(data)
   if (none && ownUses.every((use) => !agent[use] && listOf(data, use).length === 0))
     return <ConnectFirst />
   return (
@@ -195,25 +196,25 @@ function AgentList({
   )
 }
 
-/** What there is to say of a model beside its name: that it is in trouble, or that
- * it is the one that answers now, unless that goes without saying. */
-function State({
+/** What there is to say of a model or a voice beside its name: that it is in trouble, or
+ * that it is the one that answers now, unless that goes without saying. */
+export function State({
   of,
   line,
-  use,
+  waits,
   all,
+  say = briefly,
 }: {
   of: Target
   line: Target[]
-  use: Use
+  /** Whether one that is in trouble is left out for a while. */
+  waits: boolean
   all: GetModelsResponse
+  say?(kind: ModelProblem_Kind): string
 }) {
   const trouble = troubleOf(of, all)
-  // Only to talk with is one left out for a while. The others are asked each time, and
-  // what passes by itself is not worth a word there.
-  const waits = use === "chat" || use === "outside"
   if (trouble && (waits || trouble.stuck)) {
-    const why = briefly(trouble.kind)
+    const why = say(trouble.kind)
     return (
       <>
         <p className={cn("remark", trouble.stuck ? "text-stuck" : "text-fault")}>
@@ -234,9 +235,6 @@ function State({
 /** The levels have the names that the providers give them, in every language. */
 const levelName = (effort: string) => plain(effort) || m.list_effort_default()
 
-/** Tells one order of models from another. */
-const names = (of: Target[]) => of.map((one) => model(one.provider, one.model).value).join("\n")
-
 /** The models for a use, in the order in which they are taken. */
 function List({
   use,
@@ -249,218 +247,64 @@ function List({
   list: Target[]
   save(list: Target[]): Promise<unknown>
 }) {
-  const id = useId()
   const named = useNamed()
   const offers = useOffers(useConnected())
-  const set = useChange(save)
-  const add = useChange((to: Target) => save([...list, to]))
-  const [told, setTold] = useState("")
-  // The one that is being dragged, and the order it would leave behind.
-  const [held, setHeld] = useState<{ of: Target; order: Target[] }>()
-  const rows = useRef<HTMLOListElement>(null)
-  // Where the hand goes on once the list is as it was asked to be. What it pressed
-  // is moved or gone by then, and with that the focus would be lost.
-  const next = useRef<{ list: string; id: string }>(undefined)
-  // The rows stay where they are in the page while one is dragged, since one that is
-  // moved there lets go of the pointer. Only what is seen follows it.
-  const placed = set.isPending ? set.variables : list
-  const shown = held?.order ?? placed
-  useLayoutEffect(() => {
-    if (next.current?.list !== names(placed)) return
-    document.getElementById(next.current.id)?.focus()
-    next.current = undefined
-  })
-  // One change at a time: each is made to what the one before it left.
-  const busy = set.isPending || add.isPending
-
-  const change = (order: Target[], done: string) =>
-    set.mutate(order, {
-      onSuccess: () => setTold(done),
-      onSettled: () => setHeld(undefined),
-    })
-  const moved = (order: Target[], to: number) =>
-    change(
-      order,
-      m.list_moved({ model: named(order[to]!).label, place: to + 1, count: order.length }),
-    )
-
-  function move(at: number, by: 1 | -1) {
-    const to = at + by
-    if (busy || held || to < 0 || to >= list.length) return
-    const order = list.with(at, list[to]!).with(to, list[at]!)
-    // At the end of its way only the way back is left.
-    const back = to === 0 ? "down" : to === list.length - 1 ? "up" : undefined
-    next.current = { list: names(order), id: `${id}-${to}-${back ?? (by < 0 ? "up" : "down")}` }
-    moved(order, to)
-  }
-
-  function remove(at: number) {
-    if (busy || held) return
-    const rest = list.toSpliced(at, 1)
-    const after = Math.min(at, rest.length - 1)
-    // The last one to talk with cannot be taken out.
-    const none = after < 0 || (use === "chat" && rest.length === 1)
-    next.current = { list: names(rest), id: none ? `${id}-add` : `${id}-${after}-out` }
-    change(rest, m.list_removed({ model: named(list[at]!).label }))
-  }
-
-  function think(at: number, effort: string) {
-    const of = list[at]!
-    if (busy || held || effort === (of.effort ?? "")) return
-    set.mutate(list.with(at, { ...of, effort }), {
-      onSuccess: () =>
-        setTold(m.list_effort_set({ model: named(of).label, effort: levelName(effort) })),
-    })
-  }
-
-  function take(event: PointerEvent, of: Target) {
-    if (busy || event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setHeld({ of, order: list })
-  }
-  function drag(event: PointerEvent) {
-    if (!held || busy) return
-    const others = held.order.filter((of) => !same(of, held.of))
-    // It stands behind all whose middle the pointer has passed.
-    const to = others.filter((of) => {
-      const row = rows.current!.children[list.findIndex((one) => same(one, of))]
-      const { top, height } = row?.getBoundingClientRect() ?? { top: 0, height: 0 }
-      return event.clientY > top + height / 2
-    }).length
-    if (!same(held.order[to], held.of))
-      setHeld({ of: held.of, order: others.toSpliced(to, 0, held.of) })
-  }
-  function drop() {
-    if (!held || busy) return
-    if (names(held.order) === names(list)) return setHeld(undefined)
-    moved(
-      held.order,
-      held.order.findIndex((of) => same(of, held.of)),
-    )
-  }
-
-  const several = placed.length > 1
-  const full = placed.length === mostModels
-  const adds = !full && all.providers.some((p) => p.connected)
-  const more = adds || full || !!set.error
   return (
-    <>
-      {placed.length > 0 && (
-        <ol ref={rows} className={cn("grid", !more && "[&>li:last-child]:border-b-0")}>
-          {placed.map((of, i) => {
-            const { label, value } = named(of)
-            const at = shown.findIndex((one) => same(one, of))
-            const offer = offers.find((o) => o.provider === of.provider)
-            const efforts = use === "hearing" ? [] : effortsOf(of, all, offer)
-            const button = (does: "up" | "down" | "out") => ({
-              id: `${id}-${i}-${does}`,
-              variant: "ghost" as const,
-              size: "icon" as const,
-              className: "text-muted-foreground max-md:size-11",
-            })
-            return (
-              <li
-                key={value}
-                style={{ order: at }}
-                className={cn(
-                  "flex items-center gap-2 border-b py-1.5 pr-2 pl-4.5 max-md:pr-0.5",
-                  several && "pl-1.5 max-md:pl-0",
-                  same(of, held?.of) && "bg-muted",
-                )}
-              >
-                {several && (
-                  // For a hand alone: whoever cannot drag has the buttons.
-                  <span
-                    aria-hidden
-                    data-grip
-                    className="caption flex h-8 shrink-0 cursor-grab touch-none items-center gap-0.5 px-1 text-muted-foreground tabular-nums select-none active:cursor-grabbing max-md:h-11"
-                    onPointerDown={(event) => take(event, of)}
-                    onPointerMove={drag}
-                    onPointerUp={drop}
-                    onPointerCancel={() => !busy && setHeld(undefined)}
-                  >
-                    <GripVertical className="size-4" />
-                    <span className="w-2 text-center">{at + 1}</span>
-                  </span>
-                )}
-                <div className="flex min-w-0 flex-1 items-center gap-x-2 max-md:flex-wrap">
-                  <div className="min-w-0 flex-1 max-md:basis-full">
-                    <p className="ui wrap-anywhere">{label}</p>
-                    <div className="flex flex-wrap gap-x-3">
-                      <p className="caption text-muted-foreground">{providerName(of.provider)}</p>
-                      <State of={of} line={placed} use={use} all={all} />
-                    </div>
-                  </div>
-                  {efforts.length > 0 && (
-                    <div className="flex min-w-0 max-md:-ml-2">
-                      <OneOf
-                        label={m.list_effort({ model: label })}
-                        value={of.effort ?? ""}
-                        choices={["", ...efforts].map((one) => [one, levelName(one)])}
-                        choose={(to) => think(i, to)}
-                      />
-                    </div>
-                  )}
-                </div>
-                <div className="flex shrink-0">
-                  {several && (
-                    <>
-                      <Button
-                        {...button("up")}
-                        aria-label={m.list_up({ model: label })}
-                        disabled={i === 0}
-                        onClick={() => move(i, -1)}
-                      >
-                        <ArrowUp />
-                      </Button>
-                      <Button
-                        {...button("down")}
-                        aria-label={m.list_down({ model: label })}
-                        disabled={i === placed.length - 1}
-                        onClick={() => move(i, 1)}
-                      >
-                        <ArrowDown />
-                      </Button>
-                    </>
-                  )}
-                  {(several || use !== "chat") && (
-                    <Button
-                      {...button("out")}
-                      aria-label={m.list_out({ model: label })}
-                      onClick={() => remove(i)}
-                    >
-                      <X />
-                    </Button>
-                  )}
-                </div>
-              </li>
-            )
-          })}
-        </ol>
-      )}
-      <div className={cn("grid gap-2 px-4.5", more && "py-2.5")}>
-        {adds && (
-          <Add
-            id={`${id}-add`}
-            use={use}
-            list={placed}
-            add={async (to) => {
-              const order = [...list, to]
-              // The field goes away with the last one there is room for.
-              if (order.length === mostModels)
-                next.current = { list: names(order), id: `${id}-${list.length}-out` }
-              await add.mutateAsync(to)
-              setTold(m.list_added({ model: named(to).label }))
-            }}
-          />
-        )}
-        {full && (
-          <p className="remark text-muted-foreground">{m.list_full({ count: mostModels })}</p>
-        )}
-        {set.error && <Why reason={reason(set.error) ?? { text: m.models_failed() }} />}
-        <output className="sr-only">{told}</output>
-      </div>
-    </>
+    <Ordered
+      list={list}
+      save={save}
+      keyOf={(of) => model(of.provider, of.model).value}
+      nameOf={(of) => named(of).label}
+      most={mostModels}
+      // The last one to talk with cannot be taken out.
+      least={use === "chat" ? 1 : 0}
+      full={m.list_full({ count: mostModels })}
+      renderRow={(of, placed, change) => {
+        const { label } = named(of)
+        const offer = offers.find((o) => o.provider === of.provider)
+        const efforts = use === "hearing" ? [] : effortsOf(of, all, offer)
+        return (
+          <div className="flex min-w-0 flex-1 items-center gap-x-2 max-md:flex-wrap">
+            <div className="min-w-0 flex-1 max-md:basis-full">
+              <p className="ui wrap-anywhere">{label}</p>
+              <div className="flex flex-wrap gap-x-3">
+                <p className="caption text-muted-foreground">{providerName(of.provider)}</p>
+                {/* Only to talk with is one left out for a while. The others are asked each
+                    time, and what passes by itself is not worth a word there. */}
+                <State
+                  of={of}
+                  line={placed}
+                  waits={use === "chat" || use === "outside"}
+                  all={all}
+                />
+              </div>
+            </div>
+            {efforts.length > 0 && (
+              <div className="flex min-w-0 max-md:-ml-2">
+                <OneOf
+                  label={m.list_effort({ model: label })}
+                  value={of.effort ?? ""}
+                  choices={["", ...efforts].map((one) => [one, levelName(one)])}
+                  choose={(effort) =>
+                    effort !== (of.effort ?? "") &&
+                    change(
+                      { ...of, effort },
+                      m.list_effort_set({ model: label, effort: levelName(effort) }),
+                    )
+                  }
+                />
+              </div>
+            )}
+          </div>
+        )
+      }}
+      renderAdd={
+        hasModels(all)
+          ? (id, placed, add) => <Add id={id} use={use} list={placed} add={add} />
+          : undefined
+      }
+      renderWhy={(error) => <Why reason={reason(error) ?? { text: m.models_failed() }} />}
+    />
   )
 }
 
@@ -506,10 +350,7 @@ function Add({
   )
 }
 
-const useConnected = () =>
-  useModels()
-    .data?.providers.filter((p) => p.connected)
-    .map((p) => p.id) ?? []
+const useConnected = () => modelProviders(useModels().data)
 
 /** What a model is called, as far as its provider says. `of` are the only providers that
  * matter, where not all do. */

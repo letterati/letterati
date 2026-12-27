@@ -49,8 +49,15 @@ export const providerName = (id: string) =>
     openai: "OpenAI",
     gemini: "Gemini",
     openrouter: "OpenRouter",
+    vocu: "Vocu",
   })[id] ??
   (known(id)?.name || m.problem_no_provider())
+
+/** The connected providers that have models. One that only makes speech has none, and is
+ * nowhere to be chosen among them. */
+export const modelProviders = (all?: GetModelsResponse) =>
+  all?.providers.filter((p) => p.connected && !p.onlySpeaks).map((p) => p.id) ?? []
+export const hasModels = (all: GetModelsResponse) => modelProviders(all).length > 0
 
 /** A number of tokens, for people. */
 export const written = (tokens: number) => tokens.toLocaleString(getLocale())
@@ -257,10 +264,14 @@ export interface Reason {
 }
 
 /** Why a provider did not do what it was asked to; nothing when the error is
- * not about a provider. */
-export function reason(error: unknown): Reason | undefined {
+ * not about a provider. `instead` words what is not about a model. */
+export function reason(
+  error: unknown,
+  instead?: (problem: ModelProblem) => string | undefined,
+): Reason | undefined {
   const problem = ConnectError.from(error).findDetails(ModelProblemSchema)[0]
-  return problem && explain(problem)
+  const text = problem && instead?.(problem)
+  return text ? { text, detail: problem.detail } : problem && explain(problem)
 }
 
 /** Whether another model may help an agent that got no answer: this one is gone, or
