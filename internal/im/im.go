@@ -78,6 +78,9 @@ type Adapter interface {
 	// does. It cannot tell which one the account has, so it is only called for one that
 	// the platform was not given yet, or of which nobody knows whether it was.
 	SetAvatar(ctx context.Context, c Connection, picture Upload) Answer
+	// CustomEmoji are these custom emoji of the platform, by their ids, to be fetched: those
+	// that there are. A text and a reaction have them by their ids alone.
+	CustomEmoji(ctx context.Context, c Connection, ids []string) ([]Attachment, error)
 	// Leave has the account leave a group. The answer is Sent also when it is not there.
 	Leave(ctx context.Context, c Connection, group string) Answer
 	// HearsGroups asks whether the account is given all that is said in its groups, and
@@ -101,6 +104,11 @@ type Limits struct {
 	Repeat time.Duration
 	// Takes says whether the platform takes a file, by its size.
 	Takes func(events.File) bool
+	// Stickers says whether an account can send stickers of a format, and Emoji whether it
+	// can send custom emoji of this platform within words. Whether the platform lets this
+	// account do so is only known when it does.
+	Stickers func(format string) bool
+	Emoji    bool
 	// Reacts says whether an account can put an emoji on a message there, however that is
 	// written (with U+FE0F behind it, or without).
 	Reacts func(emoji string) bool
@@ -242,6 +250,12 @@ type Attachment struct {
 	// Voice says that it is what the person recorded there to be heard as a message,
 	// and not a recording of anything else.
 	Voice bool
+	// Sticker is what it is as a sticker or a custom emoji; nil for any other. Sent is what
+	// the account has to call it by to send it again, and Still opens a still picture of one
+	// that moves, if the platform has one.
+	Sticker *events.Sticker
+	Sent    string
+	Still   func(ctx context.Context) (io.ReadCloser, int64, error)
 	// Open begins to fetch it, and tells its size, or -1. An error is ErrTooBig or
 	// ErrNoFile where that is certain. The reader ends with ctx.
 	Open func(ctx context.Context) (io.ReadCloser, int64, error)
@@ -257,6 +271,10 @@ var (
 // Upload is a file to be sent.
 type Upload struct {
 	events.File
+	// Sent is what the account called it when it last sent this file as a sticker, or was
+	// given it; empty when it never was. When the platform does not know that any more, the
+	// file is uploaded.
+	Sent string
 	// Open reads it from the beginning, as often as it is called.
 	Open func(ctx context.Context) (io.ReadCloser, error)
 }
@@ -274,7 +292,8 @@ type Outgoing struct {
 	// one is a reply to; empty when it is none. Where that is not there any more, the
 	// answer is Refused for ReasonOriginal, and nothing is sent without it.
 	ReplyTo string
-	// Text is Markdown, and no longer than the platform takes.
+	// Text is Markdown, and no longer than the platform takes. A custom emoji stands in it
+	// as in events.Message, always with its id.
 	Text string
 	// System means that the core says this and not the agent, in plain words. It
 	// has to look other than what the agent says.
@@ -288,6 +307,11 @@ type Answer struct {
 	Outcome Outcome
 	// ID is the platform's own for a message that was sent.
 	ID string
+	// Sent is what the account calls the sticker now that was sent, for Upload.Sent.
+	Sent string
+	// Astray says what of a message that was sent did not arrive as it was meant: a sticker
+	// that became a file, or the ids of the custom emoji that became plain ones.
+	Astray Astray
 	// Reason is why it was refused, and Detail what the platform said.
 	Reason, Detail string
 	// After is how long to wait at least before it is tried again.
@@ -298,6 +322,12 @@ type Answer struct {
 	// Moved is the id that the group has now: nothing was sent, and with that it is to be
 	// tried again. The outcome is NotNow then.
 	Moved string
+}
+
+// Astray is what became something else on its way.
+type Astray struct {
+	Sticker bool
+	Emoji   []string
 }
 
 // Outcome is how sending a message ended.
