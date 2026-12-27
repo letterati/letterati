@@ -97,9 +97,13 @@ test("a room is stopped, archived, and comes back with the next word", async ({ 
   await expect(page.getByText("Too late.")).toHaveCount(0)
   await expect(beside(page, "Ferney")).toHaveCount(0)
 
+  ferney(say("On foot, then.", []))
   await box(page).fill("Shall we walk, then?")
   await box(page).press("Enter")
   await expect(row(page, topic)).toBeVisible()
   await expect(page.getByText("Archived. It comes back")).toBeHidden()
+  // It wakes some seconds later, and would take the answer meant for another test.
+  await expect(said(page, "Ferney").getByText("On foot, then.")).toBeVisible()
+  await expect(page.getByText("is writing")).toBeHidden()
   close()
 })
