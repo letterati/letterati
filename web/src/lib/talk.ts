@@ -2,18 +2,27 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect"
 
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import { ConversationService, type Event } from "@rpc/letterati/v1/conversations_pb"
+import { ConversationService, type Event, type Reaction } from "@rpc/letterati/v1/conversations_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 import { nameOf } from "./agents"
 import { wholly } from "./coding"
 import { listen, transport } from "./core"
+import { usedEmoji } from "./emoji"
 import { locale } from "./look"
 import type { Kept } from "./files"
 import type { Joining } from "./joining"
 import { readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
 import { putBackQuote, type Quote } from "./quote"
+import {
+  answered as wasAnswered,
+  clicked,
+  type Held,
+  heard,
+  refused as wasRefused,
+  shown,
+} from "./reactions"
 import { putBackReply, type Reply } from "./reply"
 import { api as rooms } from "./rooms"
 import type { Heard } from "./steps"
@@ -74,6 +83,7 @@ async function load(conversationId: string) {
   if (loading.has(conversationId)) return
   const meanwhile: Event[] = []
   loading.set(conversationId, meanwhile)
+  const since = told
   try {
     const { events, more } = await talk.listEvents({ conversationId })
     const last = events.at(-1)?.id ?? 0n
@@ -82,6 +92,7 @@ async function load(conversationId: string) {
       more,
     })
     arrived(events)
+    listed(events, since)
   } catch {
     // The core's next word is the time for another try.
   } finally {
@@ -93,7 +104,12 @@ async function load(conversationId: string) {
  * taken back; a room never does. */
 let mains = new Set<string>()
 
-listen(({ events, agents }) => {
+listen(({ events: all, agents, lastEvent }) => {
+  told = lastEvent
+  for (const { id, body } of all)
+    if (body.case === "reacted") hear(body.value.eventId, body.value.reactions, id)
+  // It changes what is there and is nothing that anybody said.
+  const events = all.filter((e) => e.body.case !== "reacted")
   const were = mains
   mains = new Set(agents.map((a) => a.mainConversationId))
   for (const [id, now] of talks) {
@@ -122,9 +138,64 @@ export async function older(conversationId: string) {
   const now = talks.get(conversationId)
   const before = now?.get()?.events[0]?.id
   if (!now || before === undefined) return
+  const since = told
   const { events, more } = await talk.listEvents({ conversationId, before })
+  listed(events, since)
   const have = now.get()
   if (have?.events[0]?.id === before) now.set({ events: [...events, ...have.events], more })
+}
+
+/** The last event the stream told of. What is asked for after that has it in it. */
+let told = 0n
+
+/** The reactions on messages, by the event of each. They are kept apart from what was
+ * said, since they change and that does not. */
+const reactions = store<ReadonlyMap<bigint, Held>>(new Map())
+const holds = (event: bigint, held: Held) =>
+  reactions.set(new Map(reactions.get()).set(event, held))
+const hear = (event: bigint, sides: Reaction[], upTo: bigint) =>
+  holds(event, heard(reactions.get().get(event), sides, upTo))
+
+/** Takes in what is on messages that were asked for when the stream had told of all up to
+ * an event. What it told since is newer. */
+function listed(events: Event[], since: bigint) {
+  const now = new Map(reactions.get())
+  for (const { id, reactions: sides } of events)
+    if (sides.length > 0 || now.has(id)) now.set(id, heard(now.get(id), sides, since))
+  reactions.set(now)
+}
+
+/** What is on each message, and whether the last thing the user did there failed. */
+export function useReactions() {
+  const all = reactions.use()
+  return (event: bigint) => ({
+    sides: shown(all.get(event)),
+    failed: !!all.get(event)?.failed,
+  })
+}
+
+/** The calls about each message go one after another, so that putting an emoji on it and
+ * taking it back reach the core in that order. */
+const calls = new Map<bigint, Promise<void>>()
+let clicks = 0
+
+/** Puts an emoji of the user's on a message, or takes it back. It is seen at once. */
+export function react(conversationId: string, eventId: bigint, emoji: string, on: boolean) {
+  const id = ++clicks
+  const held = () => reactions.get().get(eventId)
+  if (on) usedEmoji(emoji)
+  holds(eventId, clicked(held(), { id, emoji, on }))
+  async function call() {
+    try {
+      const now = await talk.setReaction({ conversationId, eventId, emoji, on, timeZone: zone })
+      holds(eventId, wasAnswered(held()!, id, now.reactions, now.lastEvent))
+    } catch {
+      holds(eventId, wasRefused(held()!, id))
+    }
+  }
+  const mine = (calls.get(eventId) ?? Promise.resolve()).then(call)
+  calls.set(eventId, mine)
+  void mine.then(() => calls.get(eventId) === mine && calls.delete(eventId))
 }
 
 const outboxKey = "letterati.outbox"
