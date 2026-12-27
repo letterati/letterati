@@ -65,4 +65,7 @@ message AskResponse {
   }
   Outcome outcome = 1;
   string text = 2;
+  // The files that the core wrote for the command, by their absolute paths, in an order
+  // that the two have settled. An empty one stands for a file that there is not.
+  repeated string paths = 3;
 }

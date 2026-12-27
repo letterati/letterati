@@ -3,6 +3,7 @@
   letterati event "……"   告诉你一件事，并为此唤醒你：给你写的程序用，有变化时找你。不写内容就从标准输入读
   letterati forward ……   把这台 Space 的端口、文件或目录变成链接，让用户打开；链接由你自己发
   letterati self ……      换你的头像
+  letterati sticker ……   整理你的贴纸库：收这台 Space 里的图片和视频，一次看全你有的贴纸
   letterati help         就是这个；每个子命令的细节看 letterati <子命令> help
 
 退出码：0 做成了；1 没有做；2 不知道做成没有。
@@ -61,6 +62,76 @@ show    把一个版本存成 JPEG 文件，不写版本就是最新的；写 us
 --agent 每个子命令都能用，见 letterati help{{end}}
 {{define "self_how"}}什么都没有做：请写 avatar set <图片>、avatar list、avatar restore <版本> 或 avatar show。用法见 letterati self help{{end}}
 {{define "self_version"}}什么都没有做：{{printf "%q" .Detail}} 不是版本，版本是一个数。有哪些看 letterati self avatar list{{end}}
+
+{{define "help_sticker"}}用法：letterati sticker list [<词> ……] [--recent] [--fav] [--sheet [--out <目录>]]
+      letterati sticker show <名字或编号> [--frames <张数>] [--video] [--out <目录>]
+      letterati sticker add <名字> --path <文件> --emoji <emoji> [--note "……"] [--fav]
+      letterati sticker note <名字> "……"
+      letterati sticker fav | unfav | rm <名字>
+      letterati sticker rename <名字> <新名字>
+
+整理你的贴纸库。库由 Letterati 保管，不在这台 Space 里。平时查名字、看一张、收藏别人发来的，用 sticker 工具；发出去用 say。
+
+list    列出你有的：名字、种类、emoji 和备注，★ 是特别收藏，排在前面。写了词就在名字、备注、emoji 和贴纸集里找，不分大小写，对上一个就算，对上越多越靠前。"开心|爱心" 和 开心 爱心 一样。
+        --recent  只列发过的，最近的在前，写明发过几次、上次是什么时候
+        --fav     只列特别收藏
+        --sheet   另外拼成图，一次看很多张：每张图最多 36 格，格子上的编号就是列表里的编号。会动的只画其中一帧
+show    把一张贴纸的文件存进这台 Space；会动的，旁边再放一张静态图。先按库里的名字找，找不到再按它在对话里的文件编号找。
+        --frames <张数>  会动的另外截几帧，均匀分布，存成 PNG，最多 30 张
+        --video          会动的另外转成 MP4，垫白底，给能看视频的模型用
+add     把这台 Space 里的一个文件收进库。名字不能重复，最长 40 个字，不能有 < 和 >。
+        图片（PNG、JPEG、WebP、GIF）存成 PNG，长边 512 像素。会动的 GIF 和视频转成没有声音的 WebM，最大 256 KB，最长 3 秒；超过的不会自动剪短，而是不收。.tgs 原样收。
+        --emoji   它代表的 emoji
+        --note    什么时候用它
+        --fav     同时加进特别收藏
+note    写明什么时候用它；写 "" 就清空。
+fav     加进特别收藏，数量不限；unfav 移出。
+rename  改名。
+rm      删除。以前发过的照样显示，改名以后也是。
+
+--out   文件存到哪个目录，不写就是 ~/.letterati/stickers。已经有的文件不会覆盖。
+--agent 每个子命令都能用，见 letterati help
+
+收会动的 GIF 和视频、给视频贴纸截帧、所有的 --video 都要用 ffmpeg，这台 Space 里要装了才行，装不装由你决定。其余的不需要它。
+
+以 - 开头的名字写在 -- 后面。列表或贴纸有了，但拼图、截帧或视频没有做成时，退出码也是 1。{{end}}
+{{define "sticker_how"}}什么都没有做：请写 list、show <名字>、add <名字> --path <文件> --emoji <emoji>、note <名字> "……"、fav <名字>、unfav <名字>、rename <名字> <新名字> 或 rm <名字>，并且只带它自己的选项。用法见 letterati sticker help{{end}}
+{{define "sticker_add"}}没有收：请用 --path 写明是这台 Space 里的哪个文件，用 --emoji 写明它代表哪个 emoji。别人在对话里发来的，用 sticker 工具收藏。{{end}}
+{{define "sticker_out"}}什么都没有做：--out 是拼图存到哪里，list 要和 --sheet 一起写。{{end}}
+{{define "sticker_frames"}}什么都没有做：--frames 要写 1 到 30 的数。{{end}}
+{{define "sticker_no_directory"}}什么都没有做：文件存不进 {{.File.Path}}。{{.Detail}}{{end}}
+{{define "sticker_missing"}}没有收：没有 {{.File.Path}} 这个文件。{{end}}
+{{define "sticker_unread"}}没有收：读不了 {{.File.Path}}。{{.Detail}}{{end}}
+{{define "sticker_big"}}没有收：{{.File.Path}} 超过了 64 MB。{{end}}
+{{define "sticker_kind"}}没有收：{{.File.Path}} 不是图片（PNG、JPEG、WebP、GIF），不是视频，也不是 .tgs。{{end}}
+{{define "sticker_broken"}}没有收：打不开图片 {{.File.Path}}。如果是会动的 WebP，请先转成 GIF。{{.Detail}}{{end}}
+{{define "sticker_pixels"}}没有收：{{with .File.Path}}{{.}}{{else}}这张图{{end}} 有 {{.File.Width}}×{{.File.Height}} 像素，最多 5000 万像素。{{end}}
+{{define "sticker_heavy"}}没有收：{{.File.Path}} 缩到 {{.File.Width}}×{{.File.Height}} 像素，存成 PNG 还有 {{.File.KB}} KB，贴纸最大 {{.File.MaxKB}} KB。换一张画面简单些或者颜色少些的图就放得下。{{end}}
+{{define "sticker_no_ffmpeg"}}没有收：{{.File.Path}} 是会动的，做成贴纸要用 ffmpeg，这台 Space 里没有装。装不装由你决定。{{end}}
+{{define "sticker_unread_video"}}没有收：{{.File.Path}} 读不出视频。{{.Detail}}{{end}}
+{{define "sticker_long"}}没有收：{{.File.Path}} 有{{if .File.Longer}}超过{{end}} {{printf "%.1f" .File.Seconds}} 秒，贴纸最长 3 秒。不会自动剪短，请先剪好。{{end}}
+{{define "sticker_unmade"}}没有收：没能把 {{.File.Path}} 转成 WebM。{{.Detail}}{{end}}
+{{define "sticker_heavy_video"}}没有收：{{.File.Path}} 转成 WebM，降低画质以后还有 {{.File.KB}} KB，贴纸最大 {{.File.MaxKB}} KB。换一段画面简单些或者短些的就放得下。{{end}}
+{{define "sticker_temporary"}}没有收：写不了临时文件。{{.Detail}}{{end}}
+{{define "sticker_nowhere"}}贴纸已经存进这台 Space，但是 Letterati 没有说存在哪里，所以没有截帧，也没有转视频。请再试一次。{{end}}
+{{define "sticker_frame"}}帧：{{.File.Path}}{{end}}
+{{define "sticker_one_frame"}}它不会动，唯一的一帧就是 {{.File.Path}}{{end}}
+{{define "sticker_video"}}视频：{{.File.Path}}{{end}}
+{{define "sticker_no_frames"}}贴纸已经存进这台 Space，帧没有截全：{{.Detail}}{{end}}
+{{define "sticker_no_video"}}贴纸已经存进这台 Space，没有转成视频：{{.Detail}}{{end}}
+{{define "sticker_sheet"}}拼图{{with .File.Numbers}}（{{.}}）{{end}}：{{.File.Path}}{{end}}
+{{define "sticker_sheet_nothing"}}没有可拼的，所以没有拼图。{{end}}
+{{define "sticker_empty"}}拼图上 {{.File.Numbers}} 是空的：{{.Detail}}{{end}}
+{{define "sticker_no_sheet"}}列表有了，拼图没有存全：{{.Detail}}{{end}}
+{{define "sticker_comma"}}、{{end}}
+{{define "why_ffmpeg"}}要用 ffmpeg，这台 Space 里没有装。装不装由你决定。{{end}}
+{{define "why_still"}}它不会动。{{end}}
+{{define "why_format"}}这个文件不是贴纸。{{end}}
+{{define "why_no_file"}}Letterati 没有它的文件。{{end}}
+{{define "why_unread"}}文件打不开。{{end}}
+{{define "why_thorvg"}}画不出这个 .tgs。{{end}}
+{{define "why_no_frame"}}ffmpeg 没有从里面取出一帧。{{end}}
+{{define "why_no_pictures"}}一张图也没有画出来。{{end}}
 
 {{define "help_agent"}}{{if .Agent}}现在是替{{.Agent}}调用的，你运行的命令在环境变量里带着这个。{{end}}cron、systemd 启动的程序没有这些环境变量，要写命令的完整路径，并写明你是谁；由此发生的事会送到你的主对话：
   {{.Path}} --agent {{if .Agent}}{{printf "%q" .Agent}}{{else}}<代号或名字>{{end}} <子命令> ……{{end}}

@@ -26,6 +26,19 @@ var texts = func() map[string]*template.Template {
 	return out
 }()
 
+// File is what the texts of `letterati sticker` speak of: a file, and what is wrong
+// with it, as far as that is a number.
+type File struct {
+	Path string
+	// Width and Height are in pixels, KB and MaxKB in kilobytes of 1024 bytes, and
+	// Seconds how long it plays. Longer says that it is more than that.
+	Width, Height, KB, MaxKB int
+	Seconds                  float64
+	Longer                   bool
+	// Numbers are those of the pictures on a sheet, as they are printed there.
+	Numbers string
+}
+
 // Say writes one of the texts, with what it speaks of.
 func Say(language, name string, about any) string {
 	t := texts[language]

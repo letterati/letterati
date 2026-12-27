@@ -5,6 +5,8 @@
   letterati forward ...   makes a link by which the user can open a port, a file or a directory of this
                           Space; you send the link yourself
   letterati self ...      changes your avatar
+  letterati sticker ...   puts your sticker library in order: takes in pictures and videos of this Space,
+                          and shows all that you have at once
   letterati help          this text; each subcommand has more: letterati <subcommand> help
 
 Exit status: 0 done; 1 not done; 2 nobody knows whether it was done.
@@ -63,6 +65,76 @@ show    Puts a version, or the newest, into a JPEG file. With user it is the use
 --agent as for every subcommand, see letterati help{{end}}
 {{define "self_how"}}Nothing was done: say avatar set <picture>, avatar list, avatar restore <version> or avatar show. See: letterati self help{{end}}
 {{define "self_version"}}Nothing was done: {{printf "%q" .Detail}} is no version; that is a number. See: letterati self avatar list{{end}}
+
+{{define "help_sticker"}}Usage: letterati sticker list [<word> ...] [--recent] [--fav] [--sheet [--out <directory>]]
+       letterati sticker show <name or number> [--frames <n>] [--video] [--out <directory>]
+       letterati sticker add <name> --path <file> --emoji <emoji> [--note "..."] [--fav]
+       letterati sticker note <name> "..."
+       letterati sticker fav | unfav | rm <name>
+       letterati sticker rename <name> <new name>
+
+Puts your sticker library in order. Letterati keeps it, not this Space. To look for a name, look at one, or collect what somebody sent, use the tool sticker; to send one, use say.
+
+list    What you have: name, kind, emoji and note, favorites (★) first. Words are looked for in the names, notes, emoji and sets, whatever their case; one that fits is enough, and those that fit more of them come first. "happy|heart" is the same as happy heart.
+        --recent  only what you have sent, the latest first, with how often and when
+        --fav     only favorites
+        --sheet   also draws them all into pictures, so that you see many at once: 36 at most on each, with the numbers that they have in the list. One that moves is shown by one frame.
+show    Puts the file of a sticker into this Space, and beside one that moves a still picture. It is looked for by its name in your library, and else by its number in your conversations.
+        --frames <n>  also up to 30 frames of one that moves, from its whole length, as PNG
+        --video       also an MP4 of it, on white, for models that watch videos
+add     Takes a file of this Space into your library. Each name is there once; it has 40 characters at most, and no < or >.
+        A picture (PNG, JPEG, WebP or GIF) becomes a PNG of 512 pixels on its longer side. A GIF that moves or a video becomes a WebM without sound, of 256 KB at most. It may play for 3 seconds; what is longer is not cut but refused. A .tgs is taken as it is.
+        --emoji   the emoji that it stands for
+        --note    when to use it
+        --fav     makes it a favorite at once
+note    Says when to use one; "" clears that.
+fav     Makes one a favorite, of which you can have any number; unfav undoes it.
+rename  Gives one another name.
+rm      Deletes one. What you sent before still shows it, also after rename.
+
+--out   Where the files go; without it that is ~/.letterati/stickers. A file that is there already is never overwritten.
+--agent as for every subcommand, see letterati help
+
+GIFs that move and videos take ffmpeg to add, and so do frames of a video sticker and every --video. It has to be installed in this Space; whether to do that is up to you. The rest works without it.
+
+A name that begins with - comes after --. The status is 1 also when the list or the sticker is there, but not the sheet, the frames or the video.{{end}}
+{{define "sticker_how"}}Nothing was done: say list, show <name>, add <name> --path <file> --emoji <emoji>, note <name> "...", fav <name>, unfav <name>, rename <name> <new name> or rm <name>, each only with its own options. See: letterati sticker help{{end}}
+{{define "sticker_add"}}Nothing was added: --path says which file of this Space, and --emoji which emoji it stands for. What somebody sent in a conversation you collect with the tool sticker.{{end}}
+{{define "sticker_out"}}Nothing was done: --out says where sheets go, so list needs --sheet with it.{{end}}
+{{define "sticker_frames"}}Nothing was done: --frames takes a number from 1 to 30.{{end}}
+{{define "sticker_no_directory"}}Nothing was done: no files can be put into {{.File.Path}}. {{.Detail}}{{end}}
+{{define "sticker_missing"}}Not added: there is no {{.File.Path}}.{{end}}
+{{define "sticker_unread"}}Not added: {{.File.Path}} cannot be read. {{.Detail}}{{end}}
+{{define "sticker_big"}}Not added: {{.File.Path}} has more than 64 MB.{{end}}
+{{define "sticker_kind"}}Not added: {{.File.Path}} is no picture (PNG, JPEG, WebP or GIF), no video and no .tgs.{{end}}
+{{define "sticker_broken"}}Not added: the picture {{.File.Path}} cannot be opened. If it is a WebP that moves, make a GIF of it first. {{.Detail}}{{end}}
+{{define "sticker_pixels"}}Not added: {{with .File.Path}}{{.}}{{else}}the picture{{end}} has {{.File.Width}}×{{.File.Height}} pixels, and may have 50 million.{{end}}
+{{define "sticker_heavy"}}Not added: at {{.File.Width}}×{{.File.Height}} pixels {{.File.Path}} still has {{.File.KB}} KB as a PNG, and a sticker may have {{.File.MaxKB}} KB. A simpler picture, or one with fewer colors, would fit.{{end}}
+{{define "sticker_no_ffmpeg"}}Not added: {{.File.Path}} moves, and to make a sticker of it takes ffmpeg, which is not installed in this Space. Whether to install it is up to you.{{end}}
+{{define "sticker_unread_video"}}Not added: {{.File.Path}} cannot be read as a video. {{.Detail}}{{end}}
+{{define "sticker_long"}}Not added: {{.File.Path}} plays for {{if .File.Longer}}more than {{end}}{{printf "%.1f" .File.Seconds}} seconds, and a sticker may for 3. It is not cut by itself; do that first.{{end}}
+{{define "sticker_unmade"}}Not added: no WebM could be made of {{.File.Path}}. {{.Detail}}{{end}}
+{{define "sticker_heavy_video"}}Not added: as a WebM {{.File.Path}} still has {{.File.KB}} KB at a lower quality, and a sticker may have {{.File.MaxKB}} KB. A simpler or a shorter one would fit.{{end}}
+{{define "sticker_temporary"}}Not added: a temporary file could not be written. {{.Detail}}{{end}}
+{{define "sticker_nowhere"}}The sticker is in this Space, but Letterati did not say where, so there are no frames and no video of it. Try again.{{end}}
+{{define "sticker_frame"}}Frame: {{.File.Path}}{{end}}
+{{define "sticker_one_frame"}}It does not move, so its only frame is {{.File.Path}}{{end}}
+{{define "sticker_video"}}Video: {{.File.Path}}{{end}}
+{{define "sticker_no_frames"}}The sticker is in this Space, but not all of the frames: {{.Detail}}{{end}}
+{{define "sticker_no_video"}}The sticker is in this Space, but no video of it: {{.Detail}}{{end}}
+{{define "sticker_sheet"}}Sheet{{with .File.Numbers}} of {{.}}{{end}}: {{.File.Path}}{{end}}
+{{define "sticker_sheet_nothing"}}There was nothing to draw, so there is no sheet.{{end}}
+{{define "sticker_empty"}}Empty on the sheet, {{.File.Numbers}}: {{.Detail}}{{end}}
+{{define "sticker_no_sheet"}}The list is there, but not all of the sheets: {{.Detail}}{{end}}
+{{define "sticker_comma"}}, {{end}}
+{{define "why_ffmpeg"}}that takes ffmpeg, which is not installed in this Space. Whether to install it is up to you.{{end}}
+{{define "why_still"}}it does not move.{{end}}
+{{define "why_format"}}the file is no sticker.{{end}}
+{{define "why_no_file"}}Letterati has no file for it.{{end}}
+{{define "why_unread"}}the file cannot be opened.{{end}}
+{{define "why_thorvg"}}the .tgs cannot be drawn.{{end}}
+{{define "why_no_frame"}}ffmpeg finds no frame in it.{{end}}
+{{define "why_no_pictures"}}none of the pictures could be drawn.{{end}}
 
 {{define "help_agent"}}{{if .Agent}}It is called for {{.Agent}}, as the environment of the commands you run says. {{end}}What cron or systemd starts does not have that environment. Write the whole path there, and say who you are; what comes of it then comes in your main conversation:
   {{.Path}} --agent {{if .Agent}}{{printf "%q" .Agent}}{{else}}<handle or name>{{end}} <subcommand> ...{{end}}

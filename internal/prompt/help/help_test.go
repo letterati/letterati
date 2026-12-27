@@ -21,6 +21,7 @@ func TestEveryLanguage(t *testing.T) {
 	about := struct {
 		Path, Agent, Name, Detail string
 		MaxEvent, MaxWaiting      int
+		File                      File
 	}{Path: "/bin/letterati", Name: "event", Detail: "x"}
 	first := names(Languages[0])
 	for _, l := range Languages {
