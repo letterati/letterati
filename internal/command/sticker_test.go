@@ -1,0 +1,80 @@
+package command_test
+
+import (
+	"encoding/base64"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/command"
+	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/stickers"
+	"github.com/letterati/letterati/internal/tests3"
+)
+
+// TestSticker: an agent takes files of its Space into its library, looks at them there and
+// puts them in order. Nothing is in it twice, and what is no sticker is not in it at all,
+// whatever the machine says of it.
+func TestSticker(t *testing.T) {
+	b := newBench(t)
+	ada, eve := b.somebody("Ada", "ada"), b.somebody("Eve", "eve")
+	b.Attach()
+	b.Give(b.ID, ada.ID, space.Authorized)
+	_, there := b.room(false, ada, eve)
+	store, _ := tests3.Files(t, b.Pool, clock.Real{}, 1<<20)
+	b.commands.Handle("sticker", command.Sticker(command.Stickers{Pool: b.Pool, Library: &stickers.Library{Clock: clock.Real{}}, Files: store, Spaces: b.Manager}))
+	spin, err := os.ReadFile("../space/daemon/thorvg/testdata/spin.tgs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(name string, data []byte) string {
+		return "echo " + base64.StdEncoding.EncodeToString(data) + " | base64 -d > " + name + "; "
+	}
+	b.runs(ada, there[0], put("cat.png", tests3.PNG(30, 20))+put("dog.png", tests3.PNG(20, 30))+put("spin.tgs", spin)+
+		`gzip -dc spin.tgs | sed 's/^{/{"tgs":1,/' | gzip > right.tgs; mkdir out; echo mine > out/cat.png`)
+	home := b.Machine.Home
+	for _, step := range []struct {
+		line string
+		code int
+		want string
+	}{
+		{"letterati sticker list", 0, "library is empty"},
+		{"letterati sticker add cat --path cat.png --emoji 😽 --note 'when happy' --fav", 0, "Added: ★ “cat” (sticker, 😽)"},
+		{"letterati sticker add kitten --path cat.png --emoji 😽", 1, "you have the same file already: ★ “cat”"},
+		{"letterati sticker add cat --path dog.png --emoji 🐶", 1, "something called “cat” already"},
+		{"letterati sticker add 'a<b' --path dog.png --emoji 🐶", 1, "no < or >"},
+		{"letterati sticker add dog --path dog.png --emoji woof", 1, "one emoji"},
+		{"letterati sticker add spin --path spin.tgs --emoji 🌀", 1, `does not have "tgs": 1`},
+		{"letterati sticker add spin --path right.tgs --emoji 🌀", 0, "Added: “spin” (sticker, moves, 🌀)"},
+		{"letterati sticker note spin 'round and round'", 0, "is now: round and round"},
+		{"letterati sticker list", 0, "- ★ “cat” (sticker, 😽); note: when happy\n- “spin” (sticker, moves, 🌀); note: round and round"},
+		{"letterati sticker list 'ROUND|dog' cat", 0, "Found: 2."},
+		{"letterati sticker list --recent", 0, "Found: none."},
+		{"letterati sticker list --sheet --out out", 0, "\nSheet: " + home + "/out/sheet-"},
+		{"ls -A out | grep -v sheet-", 0, "cat.png"},
+		{"letterati sticker show cat --out out", 0, "\nFile: " + home + "/out/cat-2.png"},
+		{"cat out/cat.png", 0, "mine"},
+		{"letterati sticker show spin --frames 2", 0, "\nFile: " + home + "/.letterati/stickers/spin.tgs\nStill picture: " + home + "/.letterati/stickers/spin-still.png\nFrame: " + home + "/.letterati/stickers/spin-frame-1.png\n"},
+		{"cmp right.tgs .letterati/stickers/spin.tgs && echo same", 0, "same"},
+		{"letterati sticker show 7", 1, "no sticker of that number"},
+		{"letterati sticker rename spin cat", 1, "already"},
+		{"letterati sticker rename spin top", 0, "“spin” is called “top” now"},
+		{"letterati sticker fav top", 0, "a favorite now"},
+		{"letterati sticker unfav top", 0, "no favorite any more"},
+		{"letterati sticker rm top", 0, "Deleted: “top”"},
+		{"letterati sticker rm top", 1, "nothing called “top”"},
+		{"letterati --agent eve sticker list", 1, "eve"},
+	} {
+		c := b.runs(ada, there[0], step.line)
+		if c.ExitCode != step.code || !strings.Contains(c.Output, step.want) {
+			t.Errorf("%s: %d %q", step.line, c.ExitCode, c.Output)
+		}
+	}
+	if all, err := stickers.All(t.Context(), b.Pool, ada.ID); err != nil || len(all) != 1 || all[0].File.Copy == "" {
+		t.Errorf("at the end the library has %+v, %v", all, err)
+	}
+	if ever, err := stickers.Ever(t.Context(), b.Pool, ada.ID); err != nil || len(ever) != 2 || ever[0].Name != "top" || ever[0].File.Copy != "image/png" {
+		t.Errorf("it ever had %+v, %v", ever, err)
+	}
+}

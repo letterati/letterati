@@ -76,7 +76,7 @@ list    列出你有的：名字、种类、emoji 和备注，★ 是特别收�
         --recent  只列发过的，最近的在前，写明发过几次、上次是什么时候
         --fav     只列特别收藏
         --sheet   另外拼成图，一次看很多张：每张图最多 36 格，格子上的编号就是列表里的编号。会动的只画其中一帧
-show    把一张贴纸的文件存进这台 Space；会动的，旁边再放一张静态图。先按库里的名字找，找不到再按它在对话里的文件编号找。
+show    把一张贴纸的文件存进这台 Space；会动的，旁边再放一张静态图。先按库里的名字找，找不到再按它在当前这个对话里的编号找。
         --frames <张数>  会动的另外截几帧，均匀分布，存成 PNG，最多 30 张
         --video          会动的另外转成 MP4，垫白底，给能看视频的模型用
 add     把这台 Space 里的一个文件收进库。名字不能重复，最长 40 个字，不能有 < 和 >。
@@ -127,7 +127,7 @@ rm      删除。以前发过的照样显示，改名以后也是。
 {{define "why_ffmpeg"}}要用 ffmpeg，这台 Space 里没有装。装不装由你决定。{{end}}
 {{define "why_still"}}它不会动。{{end}}
 {{define "why_format"}}这个文件不是贴纸。{{end}}
-{{define "why_no_file"}}Letterati 没有它的文件。{{end}}
+{{define "why_no_file"}}Letterati 没能把它的文件存过来。{{end}}
 {{define "why_unread"}}文件打不开。{{end}}
 {{define "why_thorvg"}}画不出这个 .tgs。{{end}}
 {{define "why_no_frame"}}ffmpeg 没有从里面取出一帧。{{end}}

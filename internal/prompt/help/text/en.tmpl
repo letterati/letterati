@@ -79,7 +79,7 @@ list    What you have: name, kind, emoji and note, favorites (★) first. Words 
         --recent  only what you have sent, the latest first, with how often and when
         --fav     only favorites
         --sheet   also draws them all into pictures, so that you see many at once: 36 at most on each, with the numbers that they have in the list. One that moves is shown by one frame.
-show    Puts the file of a sticker into this Space, and beside one that moves a still picture. It is looked for by its name in your library, and else by its number in your conversations.
+show    Puts the file of a sticker into this Space, and beside one that moves a still picture. It is looked for by its name in your library, and else by its number in the conversation that you call this from.
         --frames <n>  also up to 30 frames of one that moves, from its whole length, as PNG
         --video       also an MP4 of it, on white, for models that watch videos
 add     Takes a file of this Space into your library. Each name is there once; it has 40 characters at most, and no < or >.
@@ -130,7 +130,7 @@ A name that begins with - comes after --. The status is 1 also when the list or 
 {{define "why_ffmpeg"}}that takes ffmpeg, which is not installed in this Space. Whether to install it is up to you.{{end}}
 {{define "why_still"}}it does not move.{{end}}
 {{define "why_format"}}the file is no sticker.{{end}}
-{{define "why_no_file"}}Letterati has no file for it.{{end}}
+{{define "why_no_file"}}Letterati could not put its file here.{{end}}
 {{define "why_unread"}}the file cannot be opened.{{end}}
 {{define "why_thorvg"}}the .tgs cannot be drawn.{{end}}
 {{define "why_no_frame"}}ffmpeg finds no frame in it.{{end}}

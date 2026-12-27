@@ -932,6 +932,37 @@ Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq 
 {{define "avatar_storage"}}Nothing was done: Letterati cannot get at its file storage now. Try again later.{{end}}
 {{define "avatar_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
 {{define "avatar_what"}}Nothing was done: Letterati does not know this use of letterati self. See: letterati self help{{end}}
+{{define "library_item"}}{{if .Favorite}}★ {{end}}“{{plain .Name}}” ({{if eq .Kind "custom_emoji"}}custom emoji{{else}}sticker{{end}}{{with .File.Sticker}}{{if ne .Format "static"}}, moves{{end}}{{with .Emoji}}, {{short .}}{{end}}{{with .Set}}, of the set {{short .}}{{end}}{{end}}){{end}}
+{{define "library_list"}}{{with .Library}}{{if not .Total}}Your sticker library is empty. You collect what somebody sent with the tool sticker, and files of this Space with letterati sticker add.{{else}}Your sticker library has {{.Total}}.{{if or .Words .Favorites .Recent}} You asked for{{if .Favorites}} favorites{{else}} those{{end}}{{if .Recent}} that you have sent, the latest first{{end}}{{with .Words}}{{if $.Library.Recent}},{{end}} with one of: {{plain (join . ", ")}}{{end}}. Found: {{if .Found}}{{add (len .Found) .More}}{{else}}none{{end}}.{{end}}{{if .Numbered}}{{if .Found}} The numbers are those on the sheet.{{end}}{{end}}{{range $i, $one := .Found}}
+{{if $.Library.Numbered}}{{add $i 1}}.{{else}}-{{end}} {{template "library_item" .}}{{if .Times}}; sent {{if eq .Times 1}}once{{else}}{{.Times}} times{{end}}, last {{.When}}{{end}}{{if .By}}; found by {{plain (join .By ", ")}}{{end}}{{with .Note}}; note: {{short .}}{{end}}{{end}}{{if .More}}
+{{.More}} more are not in this list.{{end}}{{end}}{{end}}{{end}}
+{{define "library_shown"}}{{with .Library}}{{if .Number}}The sticker {{.Number}} of this conversation{{if .One.Name}}, which you have in your library: {{template "library_item" .One}}{{else}}, which you do not have in your library{{with .One.File.Sticker}}{{if ne .Format "static"}}; it moves{{end}}{{with .Emoji}}; it stands for {{short .}}{{end}}{{with .Set}}; it is of the set {{short .}}{{end}}{{end}}{{end}}{{else}}{{template "library_item" .One}}{{end}}.{{with .One.Note}}
+Note: {{plain .}}{{end}}{{range $i, $path := .Paths}}
+{{if $i}}Still picture{{else}}File{{end}}: {{plain $path}}{{end}}{{end}}{{end}}
+{{define "library_added"}}Added: {{template "library_item" .Library.One}}. You can send it with say.{{with .Library.One.Note}}
+Note: {{plain .}}{{end}}{{end}}
+{{define "library_noted"}}{{with .Library.One}}{{if .Note}}The note of “{{plain .Name}}” is now: {{plain .Note}}{{else}}“{{plain .Name}}” has no note now.{{end}}{{end}}{{end}}
+{{define "library_favored"}}“{{plain .Library.One.Name}}” is {{if .Library.One.Favorite}}{{if .Library.Same}}a favorite already{{else}}a favorite now{{end}}{{else}}{{if .Library.Same}}no favorite anyway{{else}}no favorite any more{{end}}{{end}}.{{end}}
+{{define "library_renamed"}}{{if .Library.Same}}Nothing was changed: it is called “{{plain .Library.One.Name}}” already.{{else}}“{{plain .Library.Was}}” is called “{{plain .Library.One.Name}}” now. What you sent before still shows it.{{end}}{{end}}
+{{define "library_deleted"}}Deleted: {{template "library_item" .Library.One}}. What you sent before still shows it.{{end}}
+{{define "library_none"}}Nothing was done: your sticker library has nothing called “{{short .Library.Name}}”. See: letterati sticker list{{end}}
+{{define "library_number"}}Nothing was done: your sticker library has nothing called “{{short .Library.Name}}”, and in the conversation that this was called from there is no sticker of that number for you.{{end}}
+{{define "library_taken"}}Nothing was done: your sticker library has something called “{{short .Library.Name}}” already. Take another name.{{end}}
+{{define "library_has"}}Not added: you have the same file already: {{template "library_item" .Library.One}}.{{end}}
+{{define "library_name_empty"}}Nothing was done: the name is empty.{{end}}
+{{define "library_name_long"}}Nothing was done: a name has {{maxSticker}} characters at most.{{end}}
+{{define "library_name_marks"}}Nothing was done: a name has no < or >.{{end}}
+{{define "library_name_line"}}Nothing was done: a name is one line, and has no control characters.{{end}}
+{{define "library_note_long"}}Nothing was done: a note has {{maxStickerNote}} characters at most.{{end}}
+{{define "library_emoji"}}Not added: --emoji takes one emoji, such as 😀.{{end}}
+{{define "library_wrong"}}Not added: {{with .Library.Wrong}}{{if eq .Why "codec"}}the WebM is not coded as VP9{{else if eq .Why "mark"}}the .tgs does not have "tgs": 1 in it{{else if eq .Why "broken"}}the file is damaged{{else if eq .Why "big"}}the file is too big{{with .Size}}, with {{size .}}{{end}}{{else if eq .Why "side"}}it is {{.Width}}×{{.Height}}{{else if eq .Why "rate"}}it has {{.Rate}} frames a second{{else if eq .Why "long"}}it plays for {{printf "%.2f" .Seconds}} seconds{{else}}the file is none of the kinds that a sticker can be{{end}}{{end}}. A sticker is a PNG or WebP picture of 512 pixels a side and 512 KB at most, a WebM in VP9 without sound, of 3 seconds and 256 KB at most, or a .tgs of 512×512, of 60 frames a second, 3 seconds and 64 KB at most, and with "tgs": 1 in it.{{end}}
+{{define "library_missing"}}Nothing was done: there is no {{plain .Library.Path}} in this Space.{{end}}
+{{define "library_there"}}Nothing was done: there are too many files like {{plain .Library.Path}} already. Say with --out where else to put it.{{end}}
+{{define "library_unreadable"}}Nothing was done with {{plain .Library.Path}}: {{plain .Library.Reason}}{{end}}
+{{define "library_away"}}Nothing was done: the connection to this Space broke off. Try again in a moment.{{end}}
+{{define "library_storage"}}Nothing was done: Letterati cannot get at its file storage now. Try again later.{{end}}
+{{define "library_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
+{{define "library_what"}}Nothing was done: Letterati does not know this use of letterati sticker. See: letterati sticker help{{end}}
 
 {{define "process"}}Look after the commands you ran. list has those that run and those that ended lately, in each of your Spaces; output shows the output of one; input writes to one that was run with keep_input; stop ends one.{{end}}
 {{define "process_action"}}What to do.{{end}}

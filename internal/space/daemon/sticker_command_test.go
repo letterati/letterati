@@ -275,7 +275,7 @@ func TestStickerFiles(t *testing.T) {
 		t.Fatalf("a list on %q: %+v", sheets, r)
 	}
 	if want := "The list.\nSheet of 1–36: " + sheets[0] + "\nSheet of 37: " + sheets[1] +
-		"\nEmpty on the sheet, 1, 27: the file cannot be opened.\nEmpty on the sheet, 4–6: Letterati has no file for it.\n"; r.code != 0 || r.out != want {
+		"\nEmpty on the sheet, 1, 27: the file cannot be opened.\nEmpty on the sheet, 4–6: Letterati could not put its file here.\n"; r.code != 0 || r.out != want {
 		t.Errorf("a list: %+v, want %s", r, want)
 	}
 	if w, h := size(sheets[0]); w != 6*256 || h != 6*256 {

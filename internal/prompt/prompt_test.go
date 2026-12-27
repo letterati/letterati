@@ -20,6 +20,7 @@ import (
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
+	"github.com/letterati/letterati/internal/stickers"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -126,6 +127,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		One: AvatarVersion{Version: 3, From: 1, BySelf: true}, All: []AvatarVersion{{Version: 3, From: 1}, {Version: 1, BySelf: true}}, Path: "/b\nc", Reason: "no",
 		Bots: []AvatarBot{{Platform: "Telegram", Has: true}, {Platform: "Feishu", Has: true, Reviewed: true}, {Platform: "Lark", Refused: true}, {Platform: "Carrier", Refused: true, Detail: "too\nlarge"}, {Platform: "Pigeon"}},
 	}, {OfUser: true, Path: "/a", Reason: "no"}}
+	cat := stickers.Item{Kind: stickers.Sticker, Name: "cat", File: events.File{Type: "image/png", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽"}}}
+	wink := stickers.Item{Kind: stickers.CustomEmoji, Name: "wink", Note: "For\njokes.", Favorite: true, File: events.File{Type: "video/webm", Sticker: &events.Sticker{Format: events.StickerVideo, Emoji: "😉", Set: "Cats"}}}
+	libraries := []Library{{Name: "cat", One: cat, Path: "/a", Reason: "no", Wrong: stickers.FileError{Why: stickers.FileBig, Size: 1 << 20}},
+		{Name: "wink", One: wink, Was: "eye", Same: true, Total: 2, Found: []LibraryItem{{Item: wink}, {Item: cat}}, Numbered: true, Paths: []string{"/a.webm", "/a-still.png"}, Wrong: stickers.FileError{Why: stickers.FileSide, Width: 100, Height: 90}},
+		{One: stickers.Item{File: wink.File}, Number: 12, Total: 9, More: 1, Found: []LibraryItem{{Item: wink, By: []string{"joke", "cat"}, Times: 2, When: "now"}, {Item: cat, By: []string{"cat"}, Times: 1, When: "now"}}, Words: []string{"joke", "cat"}, Recent: true, Favorites: true, Paths: []string{"/a.webm"}, Wrong: stickers.FileError{Why: stickers.FileMark}},
+		{One: wink, Number: 12, Total: 9, Words: []string{"dog"}, Wrong: stickers.FileError{Why: stickers.FileLong, Seconds: 4}}, {One: cat, Same: true, Total: 9, Favorites: true, Wrong: stickers.FileError{Why: stickers.FileKind}}, {One: cat, Total: 9, Recent: true, Wrong: stickers.FileError{Why: stickers.FileBroken}}}
 	forwards := []events.Forward{{About: events.ForwardClosed, Names: []string{"app"}}, {About: events.ForwardPublic, Names: []string{"app"}}, {About: events.ForwardPrivate, Names: []string{"app"}}, {About: events.ForwardsEnded, Names: []string{"app", "notes"}, Space: "Laptop"}}
 	app := forward.Forward{Name: "app", To: space.ForwardTo{Port: 3000}, Link: "https://app.links.example/"}
 	site := forward.Forward{Name: "site", To: space.ForwardTo{Path: "/home/a/site"}, Public: true}
@@ -158,6 +165,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Skills, w.News = ways, news[i%len(news)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
 		w.Avatar, w.Avatars = avatar[i%len(avatar)], avatars[i%len(avatars)]
+		if w.Library = libraries[i%len(libraries)]; w.Library.Reason == "" {
+			w.Library.Name, w.Library.Path, w.Library.Reason = "wink", "/b\nc", "no"
+		}
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
 		w.Profile, w.Versions = profiles[i%len(profiles)], been[i%len(been):]
 		w.IM.Via, w.IM.Bot = *some[1].Via, "Ferney (@ferney_bot)"
@@ -202,7 +212,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots", "library_item"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

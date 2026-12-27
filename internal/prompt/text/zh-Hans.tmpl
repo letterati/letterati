@@ -932,6 +932,37 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "avatar_storage"}}什么都没有做：Letterati 现在用不了存文件的地方。晚点再试。{{end}}
 {{define "avatar_no_space"}}什么都没有做：这台 Space 已经不归你用了。{{end}}
 {{define "avatar_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati self help{{end}}
+{{define "library_item"}}{{if .Favorite}}★ {{end}}「{{plain .Name}}」（{{if eq .Kind "custom_emoji"}}自定义表情{{else}}贴纸{{end}}{{with .File.Sticker}}{{if ne .Format "static"}}，会动{{end}}{{with .Emoji}}，{{short .}}{{end}}{{with .Set}}，贴纸集 {{short .}}{{end}}{{end}}）{{end}}
+{{define "library_list"}}{{with .Library}}{{if not .Total}}你的贴纸库是空的。别人发来的用 sticker 工具收藏，这台 Space 里的文件用 letterati sticker add 收。{{else}}你的贴纸库里有 {{.Total}} 个。{{if or .Words .Favorites .Recent}}你要找的是{{if .Recent}}发过的{{end}}{{if .Favorites}}特别收藏{{else}}贴纸和表情{{end}}{{if .Recent}}，最近的在前{{end}}{{with .Words}}，对得上其中一个词：{{plain (join . "、")}}{{end}}。{{if .Found}}找到 {{add (len .Found) .More}} 个。{{else}}一个也没有找到。{{end}}{{end}}{{if .Numbered}}{{if .Found}}编号就是拼图上的编号。{{end}}{{end}}{{range $i, $one := .Found}}
+{{if $.Library.Numbered}}{{add $i 1}}.{{else}}-{{end}} {{template "library_item" .}}{{if .Times}}；发过 {{.Times}} 次，上次是 {{.When}}{{end}}{{if .By}}；对上了 {{plain (join .By "、")}}{{end}}{{with .Note}}；备注：{{short .}}{{end}}{{end}}{{if .More}}
+还有 {{.More}} 个没有列出来。{{end}}{{end}}{{end}}{{end}}
+{{define "library_shown"}}{{with .Library}}{{if .Number}}这个对话里编号 {{.Number}} 的贴纸，{{if .One.Name}}你的库里有：{{template "library_item" .One}}{{else}}你的库里没有{{with .One.File.Sticker}}{{if ne .Format "static"}}；它会动{{end}}{{with .Emoji}}；代表 {{short .}}{{end}}{{with .Set}}；贴纸集 {{short .}}{{end}}{{end}}{{end}}{{else}}{{template "library_item" .One}}{{end}}。{{with .One.Note}}
+备注：{{plain .}}{{end}}{{range $i, $path := .Paths}}
+{{if $i}}静态图{{else}}文件{{end}}：{{plain $path}}{{end}}{{end}}{{end}}
+{{define "library_added"}}收好了：{{template "library_item" .Library.One}}。可以用 say 发。{{with .Library.One.Note}}
+备注：{{plain .}}{{end}}{{end}}
+{{define "library_noted"}}{{with .Library.One}}{{if .Note}}「{{plain .Name}}」的备注现在是：{{plain .Note}}{{else}}「{{plain .Name}}」现在没有备注了。{{end}}{{end}}{{end}}
+{{define "library_favored"}}「{{plain .Library.One.Name}}」{{if .Library.One.Favorite}}{{if .Library.Same}}本来就是特别收藏{{else}}现在是特别收藏了{{end}}{{else}}{{if .Library.Same}}本来就不是特别收藏{{else}}不再是特别收藏了{{end}}{{end}}。{{end}}
+{{define "library_renamed"}}{{if .Library.Same}}没有改：它本来就叫「{{plain .Library.One.Name}}」。{{else}}「{{plain .Library.Was}}」现在叫「{{plain .Library.One.Name}}」。以前发过的照样显示。{{end}}{{end}}
+{{define "library_deleted"}}删除了：{{template "library_item" .Library.One}}。以前发过的照样显示。{{end}}
+{{define "library_none"}}什么都没有做：你的贴纸库里没有「{{short .Library.Name}}」。有哪些看 letterati sticker list{{end}}
+{{define "library_number"}}什么都没有做：你的贴纸库里没有「{{short .Library.Name}}」，调用这个命令的对话里也没有你看得到的、编号是它的贴纸。{{end}}
+{{define "library_taken"}}什么都没有做：你的贴纸库里已经有「{{short .Library.Name}}」了。请换一个名字。{{end}}
+{{define "library_has"}}没有收：同一个文件已经在库里了：{{template "library_item" .Library.One}}。{{end}}
+{{define "library_name_empty"}}什么都没有做：名字是空的。{{end}}
+{{define "library_name_long"}}什么都没有做：名字最长 {{maxSticker}} 个字。{{end}}
+{{define "library_name_marks"}}什么都没有做：名字里不能有 < 和 >。{{end}}
+{{define "library_name_line"}}什么都没有做：名字只能是一行，不能有控制字符。{{end}}
+{{define "library_note_long"}}什么都没有做：备注最长 {{maxStickerNote}} 个字。{{end}}
+{{define "library_emoji"}}没有收：--emoji 要写一个 emoji，比如 😀。{{end}}
+{{define "library_wrong"}}没有收：{{with .Library.Wrong}}{{if eq .Why "codec"}}这个 WebM 不是 VP9 编码的{{else if eq .Why "mark"}}这个 .tgs 里没有 "tgs": 1{{else if eq .Why "broken"}}文件损坏了{{else if eq .Why "big"}}文件太大{{with .Size}}，有 {{size .}}{{end}}{{else if eq .Why "side"}}它是 {{.Width}}×{{.Height}}{{else if eq .Why "rate"}}它每秒有 {{.Rate}} 帧{{else if eq .Why "long"}}它有 {{printf "%.2f" .Seconds}} 秒{{else}}这种文件当不了贴纸{{end}}{{end}}。贴纸可以是 PNG 或 WebP 图片，长边最多 512 像素、最大 512 KB；也可以是没有声音的 VP9 WebM，最长 3 秒、最大 256 KB；或者 512×512 的 .tgs，每秒最多 60 帧、最长 3 秒、最大 64 KB，里面要有 "tgs": 1。{{end}}
+{{define "library_missing"}}什么都没有做：这台 Space 上没有 {{plain .Library.Path}}。{{end}}
+{{define "library_there"}}什么都没有做：已经有太多像 {{plain .Library.Path}} 这样的文件了。用 --out 写另外一个目录。{{end}}
+{{define "library_unreadable"}}什么都没有做，{{plain .Library.Path}}：{{plain .Library.Reason}}{{end}}
+{{define "library_away"}}什么都没有做：和这台 Space 的连接断了。过一会儿再试。{{end}}
+{{define "library_storage"}}什么都没有做：Letterati 现在用不了存文件的地方。晚点再试。{{end}}
+{{define "library_no_space"}}什么都没有做：这台 Space 已经不归你用了。{{end}}
+{{define "library_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati sticker help{{end}}
 
 {{define "process"}}管你自己运行过的命令。list 列出每一台 Space 里在跑的和最近结束的；output 看一条的输出；input 给它写输入，运行时要带 keep_input；stop 停掉它。{{end}}
 {{define "process_action"}}要做什么。{{end}}
