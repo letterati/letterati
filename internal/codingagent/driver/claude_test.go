@@ -102,6 +102,44 @@ Did {"Turn":"#3","Step":{"key":"D","kind":"command","state":"unanswered","comman
 TurnEnded {"Turn":"#3","State":"done","Say":"","Problem":null}
 Did {"Turn":"#3","Step":{"key":"C","kind":"command","state":"failed","command":"serve","exit_code":7,"cut":true,"more":"/tmp/serve"}}
 `},
+		"a subagent goes on after its command": {ready(
+			`{"type":"assistant","uuid":"u1","message":{"id":"m1","content":[{"type":"tool_use","id":"A","name":"Agent","input":{"description":"look","prompt":"Look."}}]}}`,
+			`{"type":"system","subtype":"task_started","task_id":"S","tool_use_id":"A","is_backgrounded":true,"task_type":"local_agent"}`,
+			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"A","content":"x"}]},"tool_use_result":{"isAsync":true,"agentId":"S"}}`,
+			`{"type":"result","subtype":"success","is_error":false,"num_turns":1}`,
+			"# from here",
+			`{"type":"assistant","uuid":"u2","parent_tool_use_id":"A","message":{"id":"m2","content":[{"type":"tool_use","id":"B","name":"Bash","input":{"command":"make","run_in_background":true}}]}}`,
+			`{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"S"},{"task_id":"T"}]}`,
+			`{"type":"system","subtype":"task_started","task_id":"T","tool_use_id":"B","is_backgrounded":true,"owned_by_subagent":true,"parent_task_id":"S","task_type":"local_bash"}`,
+			`{"type":"user","parent_tool_use_id":"A","message":{"content":[{"type":"tool_result","tool_use_id":"B","content":"Command running in background with ID: T."}]}}`,
+			`{"type":"system","subtype":"task_notification","task_id":"S","tool_use_id":"A","status":"completed","summary":"It is being made."}`,
+			endOne("B"), // which goes on without it
+			`{"type":"control_response","response":{"subtype":"error","request_id":"<stop_task>","error":"busy"}}`,
+			`{"type":"system","subtype":"task_notification","task_id":"T","tool_use_id":"B","status":"completed","summary":"\"make\" completed (exit code 0)"}`,
+			"# told what came of it",
+			`{"type":"system","subtype":"task_started","task_id":"S","tool_use_id":"A","is_backgrounded":true,"task_type":"local_agent"}`,
+			`{"type":"assistant","uuid":"u3","parent_tool_use_id":"A","message":{"id":"m3","content":[{"type":"tool_use","id":"C","name":"Read","input":{"file_path":"/out"}}]}}`,
+			`{"type":"user","parent_tool_use_id":"A","message":{"content":[{"type":"tool_result","tool_use_id":"C","content":"x"}]}}`,
+			`{"type":"system","subtype":"task_notification","task_id":"S","tool_use_id":"A","status":"completed","summary":"It is made."}`,
+			"# spoken to with another tool",
+			`{"type":"system","subtype":"task_started","task_id":"S","tool_use_id":"D","is_backgrounded":true,"task_type":"local_agent"}`,
+		), `
+Did {"Turn":"#3","Step":{"key":"B","parent":"A","kind":"command","state":"running","command":"make"}}
+Did {"Turn":"#3","Step":{"key":"B","parent":"A","kind":"command","state":"done","command":"make"}}
+Did {"Turn":"#3","Step":{"key":"A","kind":"agent","state":"done","name":"look","text":"Look.","output":"It is being made."}}
+> {"request":{"subtype":"stop_task","task_id":"T"},"request_id":"#4","type":"control_request"}
+Resisted {"Turn":"#3","Key":"B"}
+Did {"Turn":"#3","Step":{"key":"B","parent":"A","kind":"command","state":"done","command":"make","exit_code":0}}
+# told what came of it
+Did {"Turn":"#3","Step":{"key":"#5","parent":"A","kind":"words","state":"done","text":"It is being made."}}
+Did {"Turn":"#3","Step":{"key":"A","kind":"agent","state":"running","name":"look","text":"Look."}}
+Did {"Turn":"#3","Step":{"key":"C","parent":"A","kind":"look","state":"running","name":"Read","detail":"/out"}}
+Did {"Turn":"#3","Step":{"key":"C","parent":"A","kind":"look","state":"done","name":"Read","detail":"/out"}}
+Did {"Turn":"#3","Step":{"key":"A","kind":"agent","state":"done","name":"look","text":"Look.","output":"It is made."}}
+# spoken to with another tool
+Did {"Turn":"#3","Step":{"key":"#6","parent":"A","kind":"words","state":"done","text":"It is made."}}
+Did {"Turn":"#3","Step":{"key":"A","kind":"agent","state":"running","name":"look","text":"Look."}}
+`},
 		"one of several is ended": {ready(
 			`{"type":"assistant","uuid":"u1","message":{"id":"m1","content":[{"type":"tool_use","id":"A","name":"Bash","input":{"command":"serve"}},{"type":"tool_use","id":"B","name":"Agent","input":{"description":"look","prompt":"Look."}},{"type":"tool_use","id":"C","name":"Bash","input":{"command":"watch"}}]}}`,
 			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"A","content":"x"}]},"tool_use_result":{"stdout":"","stderr":"","backgroundTaskId":"T"}}`,
