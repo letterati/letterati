@@ -36,7 +36,7 @@ const (
 
 // Limits of a message.
 func (l *Lark) Limits() im.Limits {
-	return im.Limits{Text: maxText, Size: size, Repeat: repeat, Takes: func(f events.File) bool { return f.Size > 0 && f.Size <= maxFile }}
+	return im.Limits{Text: maxText, Size: size, Repeat: repeat, Takes: func(f events.File) bool { return f.Size > 0 && f.Size <= maxFile }, Reacts: reacts}
 }
 
 // size is how many bytes a text is at most in the request: as JSON within JSON,
