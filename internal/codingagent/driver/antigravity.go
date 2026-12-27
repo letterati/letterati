@@ -16,16 +16,28 @@ import (
 // nothing of their end but that the turn ends after them. It has a tool to set
 // itself a timer, which nothing but a hook in a directory of its own could turn
 // off; a timer is gone when the process ends.
+//
+// When it makes a conversation shorter by itself it does not say so, and nowhere
+// tells at what length it will: the length only is less the next time.
 func Antigravity() Driver {
 	return acp{acpVendor{
 		Name: "Antigravity",
 		Start: func(errors string) string {
 			return "exec 2>" + errors + "\n" + agySignedIn + "\n" + agyConfigured + "\nexec agy acp"
 		},
-		Instruct: func(open map[string]any, instructions string) {
-			// Subagents do not have the tools of the room then. The other way
-			// would be a file in another directory that it works in too.
-			open["_meta"] = map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": instructions}}}
+		Meta: func(instructions, room string) map[string]any {
+			own := map[string]any{}
+			if instructions != "" {
+				// Subagents do not have the tools of the room then. The other way
+				// would be a file in another directory that it works in too.
+				own["systemPrompt"] = map[string]any{"append": instructions}
+			}
+			if room != "" {
+				// Else it is told their names only, and reads what each is for
+				// out of files of its own before it uses one.
+				own["eagerMcpServers"] = []string{room}
+			}
+			return map[string]any{"antigravity": own}
 		},
 		Configured: agySettings,
 		Lost: func(_ int, message string) bool {
@@ -41,7 +53,7 @@ func Antigravity() Driver {
 			return ProblemOther
 		},
 		Refine: agyRefine,
-		Shown:  []string{"CommandLine", "Cwd", "WaitMsBeforeAsync", "Path", "Target", "Replacement", "Content"},
+		Shown:  agyShown,
 		Why:    "toolSummary",
 		Parent: func(call string) string {
 			conversation, _, below := strings.Cut(call, ":")
@@ -50,16 +62,23 @@ func Antigravity() Driver {
 			}
 			return conversation
 		},
-		Idle: "/usage",
-		Stays: func(input json.RawMessage) bool {
-			var in struct {
-				Stays bool `json:"IsDaemon"`
-			}
-			return understood(input, &in) && in.Stays
-		},
+		Idle:   "/usage",
 		End:    agyEnd,
 		Stands: agyStands,
 	}}
+}
+
+// agyShown leaves out several edits of one file only when a request shows all of
+// each: one may say that it is for every place where its text is found.
+func agyShown(input json.RawMessage) []string {
+	shown := []string{"CommandLine", "Cwd", "WaitMsBeforeAsync", "NotificationTimeoutSeconds", "Path", "Target", "Replacement", "Content"}
+	var in struct {
+		Edits []json.RawMessage `json:"Edits"`
+	}
+	if understood(input, &in) && !slices.ContainsFunc(in.Edits, func(one json.RawMessage) bool { return len(beyond(one, "Target", "Replacement")) > 0 }) {
+		shown = append(shown, "Edits")
+	}
+	return shown
 }
 
 // agyEnd ends the processes of a command. Antigravity itself has a way to do that for
@@ -164,6 +183,8 @@ func agyRefine(t *acpTool, room string, step *Step) {
 		Server    string          `json:"ServerName"`
 		Tool      string          `json:"ToolName"`
 		Arguments json.RawMessage `json:"Arguments"`
+
+		Overwrite bool `json:"Overwrite"`
 	}
 	_ = understood(t.Input, &in)
 	if m := agyCut.FindStringSubmatch(step.Output); m != nil {
@@ -171,6 +192,11 @@ func agyRefine(t *acpTool, room string, step *Step) {
 		if at, err := url.Parse(m[1]); err == nil && at.Scheme == "file" {
 			step.More = at.Path
 		}
+	}
+	if strings.HasPrefix(t.Name, "mcp_") || t.Name == "call_mcp_tool" {
+		// It says of some that they are commands.
+		step.Kind, step.Name, step.Input = Tool, t.Name, object(beyond(t.Input, "toolSummary"))
+		step.Command = ""
 	}
 	if name, ok := strings.CutPrefix(t.Name, "mcp_"+room+"_"); ok && room != "" {
 		step.Name = name
@@ -197,6 +223,11 @@ func agyRefine(t *acpTool, room string, step *Step) {
 		}
 	case "invoke_subagent":
 		*step = Step{Key: step.Key, Kind: Agent, State: step.State, Name: cmp.Or(in.Role, in.Type), Text: in.Prompt, Output: step.Output}
+	case "write_file":
+		// Before it is done, it does not tell of what is there already.
+		if in.Overwrite && step.State == Running && len(step.Files) == 1 {
+			step.Files[0].Kind = "change"
+		}
 	case "call_mcp_tool":
 		// The way to the tools it was not shown at first.
 		if in.Server != "" && in.Tool != "" {

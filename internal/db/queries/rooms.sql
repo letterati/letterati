@@ -282,11 +282,14 @@ ORDER BY e.id DESC LIMIT 1;
 SELECT m.id FROM agents a JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 WHERE a.person_id = @agent_id;
 
--- name: Unanswered :many
--- The agents in a room that have named a member since that last said something
--- there.
-SELECT DISTINCT a.person_id FROM events e
+-- name: AgentsSaid :many
+-- What the agents who are there said in a conversation aloud, the latest first, and whom
+-- they named. What was said at once counts as one. A question with so much said after it
+-- is no longer waited for.
+SELECT m.id AS member, a.person_id, COALESCE(e.payload->'to', '[]')::jsonb AS named
+FROM events e
 JOIN members m ON m.id = e.author_id AND m.left_at IS NULL
 JOIN agents a ON a.person_id = m.person_id
-WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND e.payload->'to' ? (@member_id::uuid)::text
-  AND e.id > COALESCE((SELECT max(l.id) FROM events l WHERE l.conversation_id = @conversation_id AND l.author_id = @member_id AND l.kind = 'message'), 0);
+WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND NOT e.payload ? 'whisper' AND NOT e.payload ? 'continues'
+ORDER BY e.id DESC
+LIMIT 300;

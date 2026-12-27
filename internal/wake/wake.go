@@ -74,9 +74,11 @@ type wake struct {
 	// looked says that the core has looked after the agent's Skills in this wake, or
 	// tried to on a machine that was there.
 	looked bool
-	// watched says that the user has the conversation open that this wake is in, where people from outside speak, as it was
-	// before the step that comes, and heard that the agent was told so in this wake.
-	watched, heard bool
+	// watched says that the user has the conversation open that this wake is in, where
+	// people from outside speak, as it was before the step that comes, and heard is the
+	// context in which the agent was told so in this wake.
+	watched bool
+	heard   uuid.UUID
 	// pictures are those that the call being answered shows, and archived is the room
 	// that it archived.
 	pictures []events.File
@@ -282,14 +284,11 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
-		if w.outside() && len(inbox) == 0 && w.items[len(w.items)-1].Kind == timeline.KindResult && (!w.heard || w.watched != was) {
-			// With something new it stands beside the time (ask).
-			told, w.heard = true, true
-			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), Once: true}); err != nil {
-				return err
-			}
-		}
-		if len(inbox) == 0 && !told {
+		// It stays before the agent for the rest of the wake, which the note that a request
+		// ends with does not (ask): asked for its next step, an agent would otherwise find no
+		// ground for what it has just said, and take it back.
+		watched := w.outside() && (w.heard != w.now.ID || w.watched != was)
+		if len(inbox) == 0 && !told && !watched {
 			return nil
 		}
 		aside, err := w.piled(inbox)
@@ -328,6 +327,11 @@ func (w *wake) look() error {
 				if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: note}); err != nil {
 					return err
 				}
+			}
+		}
+		if watched {
+			if err := w.tellWatched(t); err != nil {
+				return err
 			}
 		}
 		if !last.Next.IsZero() {
@@ -595,9 +599,6 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	var note string
 	if len(items) == 0 || items[len(items)-1].Kind != timeline.KindResult {
 		note = w.voice.Now(began, w.zone)
-		if w.outside() {
-			note, w.heard = note+" "+w.voice.Watched(w.watched), true
-		}
 	}
 	generate := func() (llm.Result, bool, error) {
 		req, shows, err := w.request(items, note)

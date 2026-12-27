@@ -68,6 +68,11 @@ func (w *wake) fit() error {
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("go_on"), Once: true}); err != nil {
 			return err
 		}
+		if w.outside() {
+			if err := w.tellWatched(t); err != nil {
+				return err
+			}
+		}
 		w.items, err = timeline.Items(w.ctx, tx, w.now.ID)
 		return err
 	})

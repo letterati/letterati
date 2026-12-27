@@ -181,7 +181,7 @@ func TestAPrivateChat(t *testing.T) {
 	if got := toolNames(first); got != "say react read_memory edit_memory search_past reminder view_picture room_history pass_on" {
 		t.Errorf("her tools: %s", got)
 	}
-	if got := last(first); !strings.HasPrefix(got, "[2026-12-23 Wed 17:00, Mira]\nHello, Ada.\n") || strings.Contains(all(first), "Is anybody there?") {
+	if got := unnumbered(all(first)); !strings.Contains(got, "[2026-12-23 Wed 17:00, Mira]\nHello, Ada.\n") || strings.Contains(got, "Is anybody there?") {
 		t.Errorf("she hears %q", got)
 	}
 	if got := last(latest(m.inside("Ada"))); !strings.HasPrefix(got, "Said, and on its way to the other on Carrier; Kim can see it on the web too.") {
@@ -223,7 +223,7 @@ func TestAPrivateChat(t *testing.T) {
 	m.settled()
 	got := m.sees("Ada", "")
 	for _, want := range []string{
-		"passed on by yourself from the private chat with “Mira” (" + c.ID.String()[:8] + "), not something Kim said]\nMira asks whether Kim has time.",
+		"passed on by yourself from the private chat with “Mira” (" + c.ID.String()[:8] + "), not something Kim said. What Kim has to decide, only Kim can answer: ask them with say, then end. Pass nothing back until they answer, and then only the answer, without a word on what they left out]\nMira asks whether Kim has time.",
 		"People who can talk with you in private: 1.", c.ID.String()[:8] + " “Mira”, Carrier, account “mira_m”; 2026-12-23 Wed 17:0",
 		"From the private chat with “Mira” on Carrier", "Is anybody there?", "Kim (whispered): Do not tell her.", "Passed on to yourself in the private chat with “Mira”.",
 		"Kim lets “Mira” (Carrier, " + c.ID.String()[:8] + ") talk with you in private from now on.",
@@ -269,7 +269,7 @@ func TestSomebodyIsBlockedWhileItIsAwake(t *testing.T) {
 	m.until("it is sent", func() bool { return len(m.carrier.Sent("Ada")) == 1 })
 	thinks, thought := make(chan struct{}), make(chan struct{})
 	m.before = func(ctx context.Context, _ string, req llm.Request) error {
-		if inPrivate(req) && strings.HasSuffix(last(req), "Go on.") {
+		if inPrivate(req) && strings.Contains(all(req), "Go on.") {
 			thinks <- struct{}{}
 			<-thought // it does not notice that it was stopped
 		}
@@ -739,15 +739,19 @@ func TestTheUserLooksIntoAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "Hello.")
 	m.settled()
 	const is, isNot = "Kim has this private chat open now.", "Kim does not have this private chat open now."
-	ends := func(req llm.Request) string { return req.Messages[len(req.Messages)-1].Text }
-	if got := ends(m.inside("Ada")[0]); !strings.Contains(got, "It is now 2026-12-23 Wed 17:00. "+isNot) {
+	// ends is what she is told after what was said last.
+	ends := func(req llm.Request, said string) string {
+		_, after, _ := strings.Cut(all(req), said)
+		return after
+	}
+	if got := ends(m.inside("Ada")[0], "Hello."); !strings.Contains(got, isNot) {
 		t.Errorf("she is told %q", got)
 	}
 	c := m.chat("Ada", mira).ID
 	m.watches(m.home("Ada").Conversation, true) // another page
 	m.writes(mira, "Ada", "Are you alone?")
 	m.settled()
-	if got := ends(latest(m.inside("Ada"))); !strings.Contains(got, isNot) {
+	if got := ends(latest(m.inside("Ada")), "Are you alone?"); !strings.Contains(got, isNot) {
 		t.Errorf("she is told %q", got)
 	}
 	n := len(m.inside("Ada"))
@@ -760,7 +764,8 @@ func TestTheUserLooksIntoAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "Who is there?")
 	m.settled()
 	inside := m.inside("Ada")[n:]
-	if len(inside) != 2 || !strings.Contains(ends(inside[0]), is) || strings.Contains(all(inside[1])[len(all(inside[0])):], "private chat open") {
+	// It stands there for her next step too, and once.
+	if len(inside) != 2 || strings.Count(ends(inside[0], "Who is there?"), is) != 1 || strings.Count(ends(inside[1], "Who is there?"), "private chat open") != 1 || !strings.Contains(ends(inside[1], "Who is there?"), is) {
 		t.Fatalf("asked %d times, and she sees %s", len(inside), all(inside[len(inside)-1]))
 	}
 
@@ -771,7 +776,7 @@ func TestTheUserLooksIntoAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "Still there?")
 	m.settled()
 	inside = m.inside("Ada")[n:]
-	if len(inside) != 2 || !strings.Contains(ends(inside[0]), is) || !strings.Contains(last(inside[1]), isNot) {
+	if len(inside) != 2 || !strings.Contains(ends(inside[0], "Still there?"), is) || !strings.Contains(last(inside[1]), isNot) {
 		t.Errorf("asked %d times, and she sees %s", len(inside), all(inside[len(inside)-1]))
 	}
 }
@@ -787,8 +792,8 @@ func TestPicturesInAPrivateChat(t *testing.T) {
 	m.until("it is taken in", func() bool { return m.count("SELECT count(*) FROM files WHERE state = 'kept'") == 2 })
 	m.settled()
 	req := m.inside("Ada")[0]
-	if got := pictures(t, req); len(got) != 1 || !strings.Contains(last(req), "file 2: me.png, picture, 6 × 4") {
-		t.Errorf("she sees %v, %s", got, last(req))
+	if got := pictures(t, req); len(got) != 1 || !strings.Contains(all(req), "file 2: me.png, picture, 6 × 4") {
+		t.Errorf("she sees %v, %s", got, all(req))
 	}
 	see := func(n int, id string) llm.ToolCall {
 		c := call("view_picture", map[string]any{"number": n})
