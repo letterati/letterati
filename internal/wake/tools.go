@@ -41,6 +41,7 @@ const (
 	toolWakeRules   = "wake_rules"
 	toolAwait       = "await"
 	toolViewPicture = "view_picture"
+	toolSticker     = "sticker"
 	toolWebSearch   = "web_search"
 
 	maxSay = 20_000
@@ -95,7 +96,7 @@ func (w *wake) definitions() []llm.Tool {
 	inSpace := func(name string, params ...param) llm.Tool {
 		return tool(name, append(params, param{"space", typeTextOrNull})...)
 	}
-	say := []param{{"text", typeTexts}, {"reply_to", typeNumberOrNull}}
+	say := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeNumberOrNull}}
 	if w.agent.Room {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
@@ -112,7 +113,7 @@ func (w *wake) definitions() []llm.Tool {
 			inSpace(spacetools.SaveFile, param{"number", typeNumber}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
 		}
 	}
-	view := tool(toolViewPicture, param{"number", typeNumber})
+	view, library := tool(toolViewPicture, param{"number", typeNumber}), w.stickerTool()
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
 	var listing []param
 	if w.voice.Outside || w.voice.Grouped {
@@ -160,7 +161,7 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	if w.agent.Room {
 		tools := []llm.Tool{
-			tool(toolSay, say...), read, search, view, remind, rules, await,
+			tool(toolSay, say...), read, search, view, library, remind, rules, await,
 			open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
 			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}), change(param{"room", typeTextOrNull}),
 		}
@@ -175,7 +176,7 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"old_text", typeTextOrNull}, param{"new_text", typeTextOrNull},
 			param{"restore", typeNumberOrNull}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
-		read, search, view, remind, rules, await, open,
+		read, search, view, library, remind, rules, await, open,
 		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
 		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}), change(param{"room", typeText}),
 	}
@@ -185,7 +186,8 @@ func (w *wake) definitions() []llm.Tool {
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space, or fetched from one, is different (space.go), what has to be asked there
-// (coding.go), and what is searched on the web (search.go). What is called where
+// (coding.go), what is searched on the web (search.go), and the picture of a sticker or a
+// custom emoji (stickers.go). What is called where
 // people from outside speak never comes past the first line (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if w.outside() {
@@ -196,6 +198,9 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	}
 	if c.Name == toolWebSearch && w.offered(c.Name) && c.Raw == "" {
 		return w.searchWeb(c)
+	}
+	if c.Name == toolSticker && w.offered(c.Name) && c.Raw == "" {
+		return w.useStickers(step, c)
 	}
 	if w.r.Coding != nil && w.offered(c.Name) && c.Raw == "" {
 		switch c.Name {
@@ -300,6 +305,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		// Of what concerns private chats and groups.
 		About   string `json:"about"`
 		Refused bool   `json:"refused"`
+		// Sticker is the one that goes out with what it says.
+		Sticker string `json:"sticker"`
 	}
 	no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 	remembered := func(r memory.Result, err error) (string, bool, error) {
@@ -336,7 +343,14 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if err != nil {
 			return "", false, err
 		}
-		all, ok := sayings(args.Text, with)
+		chosen, whys, err := w.pick(tx, args.Text, args.Sticker)
+		if err != nil {
+			return "", false, err
+		}
+		if len(whys) > 0 {
+			return w.unnamed(whys)
+		}
+		all, ok := sayings(args.Text, with, chosen)
 		if !ok {
 			return no(unsaid(args.Text))
 		}
@@ -366,6 +380,9 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			call.Via = route.Via
 			if there, err := w.canReply(tx, route, all); err != nil || !there {
 				return w.notThere(route, all, err)
+			}
+			if whys := w.carried(route, all); len(whys) > 0 {
+				return w.unnamed(whys)
 			}
 		}
 		res, err := call.Say(w.ctx, tx, all, to)
@@ -462,13 +479,19 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	return no("unknown_tool")
 }
 
-// sayings are the messages of one call of say: a text each, and the files with the
-// last one. It reports false when there are none, or they are too long together.
-func sayings(all texts, with []events.File) (out []rooms.Saying, ok bool) {
+// sayings are the messages of one call of say: a text each, the files with the last one, and
+// the sticker as one of its own after that. It reports false when there are none, or they
+// are too long together.
+func sayings(all texts, with []events.File, chosen picked) (out []rooms.Saying, ok bool) {
 	size := 0
 	for _, text := range all {
 		if text = events.Clean(text); text != "" {
-			out = append(out, rooms.Saying{Text: text})
+			one := rooms.Saying{Text: text}
+			names, _ := events.EmojiNames(text)
+			for _, name := range names {
+				one.Emoji = append(one.Emoji, chosen.emoji[name])
+			}
+			out = append(out, one)
 			size += utf8.RuneCountInString(text)
 		}
 	}
@@ -477,6 +500,9 @@ func sayings(all texts, with []events.File) (out []rooms.Saying, ok bool) {
 			out = append(out, rooms.Saying{})
 		}
 		out[len(out)-1].Files = with
+	}
+	if len(chosen.sticker) > 0 {
+		out = append(out, rooms.Saying{Files: chosen.sticker})
 	}
 	return out, len(out) > 0 && size <= maxSay
 }

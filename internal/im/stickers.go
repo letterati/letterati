@@ -247,3 +247,37 @@ func (s *Service) wentAstray(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r d
 	}
 	return rooms.About(ctx, tx, r.AgentID, key, about, s.Clock.Now())
 }
+
+// Why something of an agent's library cannot be sent on a platform.
+const (
+	// NoSticker means that an account can send no stickers there, or none of this format,
+	// NoEmoji that it can send no custom emoji, OtherEmoji that this one is of another
+	// platform, and BareEmoji that nobody knows which emoji it stands for, without which
+	// there is nothing to send.
+	NoSticker  = "sticker"
+	NoEmoji    = "emoji"
+	OtherEmoji = "other"
+	BareEmoji  = "bare"
+)
+
+// Carries says why a sticker or a custom emoji cannot be sent where a route leads: one of
+// the constants above, or empty when it can. On the web all of them can.
+func (s *Service) Carries(to Route, f events.File) string {
+	if to.Via == nil || f.Sticker == nil {
+		return ""
+	}
+	limits := s.Adapters[to.Via.Platform].Limits()
+	switch is := f.Sticker; {
+	case is.EmojiID == "" && !limits.Stickers(is.Format):
+		return NoSticker
+	case is.EmojiID == "":
+		return ""
+	case !limits.Emoji:
+		return NoEmoji
+	case is.Platform != to.Via.Platform:
+		return OtherEmoji
+	case is.Emoji == "":
+		return BareEmoji
+	}
+	return ""
+}

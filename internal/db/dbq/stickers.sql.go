@@ -233,6 +233,48 @@ func (q *Queries) IsSticker(ctx context.Context, id uuid.UUID) (bool, error) {
 	return column_1, err
 }
 
+const messageFor = `-- name: MessageFor :one
+SELECT payload FROM events WHERE id = $1 AND conversation_id = $2::uuid AND kind = 'message'
+    AND may_find(conversation_id, author_id, payload, $3::uuid)
+`
+
+type MessageForParams struct {
+	ID             int64
+	ConversationID uuid.UUID
+	AgentID        uuid.UUID
+}
+
+// What was said in one of the messages of a conversation, when the agent may find it.
+func (q *Queries) MessageFor(ctx context.Context, arg MessageForParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, messageFor, arg.ID, arg.ConversationID, arg.AgentID)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
+const messageWithEmoji = `-- name: MessageWithEmoji :one
+SELECT payload FROM events WHERE conversation_id = $1::uuid AND kind = 'message'
+    AND (strpos(payload->>'text', '<emoji id="' || $2::text || '">') > 0
+        OR payload->'emoji' @> jsonb_build_array(jsonb_build_object('sticker', jsonb_build_object('emoji_id', $2))))
+    AND may_find(conversation_id, author_id, payload, $3::uuid)
+ORDER BY id DESC LIMIT 1
+`
+
+type MessageWithEmojiParams struct {
+	ConversationID uuid.UUID
+	EmojiID        string
+	AgentID        uuid.UUID
+}
+
+// The latest message of a conversation that has a custom emoji and that the agent may find:
+// by its id in the text, or, where an agent said it, among the pictures of that.
+func (q *Queries) MessageWithEmoji(ctx context.Context, arg MessageWithEmojiParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, messageWithEmoji, arg.ConversationID, arg.EmojiID, arg.AgentID)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
 const noteSticker = `-- name: NoteSticker :one
 UPDATE stickers SET note = $1 WHERE agent_id = $2 AND name = $3 AND deleted_at IS NULL RETURNING id, agent_id, kind, name, note, favorite, file_id, sha256, format, emoji, platform, unique_id, emoji_id, set_name, created_at, deleted_at
 `

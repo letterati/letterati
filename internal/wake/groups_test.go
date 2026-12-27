@@ -73,7 +73,7 @@ func TestAGroup(t *testing.T) {
 	m.settled()
 	m.until("both are sent", func() bool { return m.spoken("Ada") == "@Bea Bea knows." && m.spoken("Bea") == "@Ada Water them." })
 	first := m.inside("Ada")[0]
-	if got := toolNames(first); got != "say read_memory edit_memory search_past reminder view_picture room_history pass_on" {
+	if got := toolNames(first); got != "say read_memory edit_memory search_past reminder view_picture sticker room_history pass_on" {
 		t.Errorf("her tools: %s", got)
 	}
 	got := all(first)
@@ -99,7 +99,8 @@ func TestAGroup(t *testing.T) {
 	})
 	var id string
 	m.must(m.pool.QueryRow(t.Context(), "SELECT platform_id FROM im_outgoing WHERE event_id = $1", said).Scan(&id))
-	m.mind("Bea", "chat: Do you, Bea?", call("say", map[string]any{"text": []string{"I do."}, "to": nil, "reply_to": said}))
+	// The reply tells how that begins, too.
+	m.mind("Bea", "chat: Bea knows.", call("say", map[string]any{"text": []string{"I do."}, "to": nil, "reply_to": said}))
 	m.carrier.Write("Bea", im.Incoming{ID: "reply", From: mira, Text: "Do you, Bea?", At: m.clock.Now(), In: &garden, Meant: true, ReplyTo: &im.Replied{ID: id, From: &im.Person{ID: "Ada", Name: "Ada", Bot: true}, Text: "Bea knows."}})
 	m.until("it is sent", func() bool {
 		m.clock.Advance(100 * time.Millisecond)

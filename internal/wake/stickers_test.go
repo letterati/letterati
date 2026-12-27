@@ -1,0 +1,109 @@
+package wake_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/stickers"
+	"github.com/letterati/letterati/internal/tests3"
+)
+
+// An agent sends what is in its library, and only as a whole. Another one can take what was
+// said to all, and finds nothing of what was whispered.
+func TestStickersInAGroup(t *testing.T) {
+	m, _ := gardeners(t, "Ada", "Bea")
+	library := stickers.Library{Clock: m.clock}
+	for i, n := range []stickers.New{
+		{Name: "cat", Is: events.Sticker{Format: events.StickerStatic, Emoji: "😽"}},
+		{Name: "secret", Note: "When Kim asks.", Is: events.Sticker{Format: events.StickerStatic, Emoji: "🤫"}},
+		{Name: "wave", Is: events.Sticker{Format: events.StickerStatic, Emoji: "👋", Platform: "carrier", EmojiID: "7"}},
+		{Name: "far", Is: events.Sticker{Format: events.StickerStatic, Emoji: "🌍", Platform: "pigeon", EmojiID: "8"}},
+	} {
+		n.File = m.stores("sticker.png", tests3.PNG(8, 8+i)).ID
+		_, err := library.Add(t.Context(), m.pool, m.ids["Ada"], n, 0)
+		m.must(err)
+	}
+	says := func(args map[string]any) llm.ToolCall { return call("say", args) }
+	sent := func() (out []im.Outgoing) {
+		return slices.DeleteFunc(m.carrier.Sent("Ada"), func(o im.Outgoing) bool { return !o.Group })
+	}
+
+	for i, one := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"text": []string{"Hi.", "<emoji>dog</emoji>"}, "sticker": "wave"}, "no custom emoji called “dog”"},
+		{map[string]any{"text": []string{"Hi.", "`<emoji>wave</emoji>`"}}, "cannot stand in code"},
+		{map[string]any{"text": []string{"Hi.", `<emoji id="7">👋</emoji>`}}, "is written as <emoji>its name</emoji>"},
+		{map[string]any{"text": []string{"Hi.", "<emoji>far</emoji>"}, "sticker": "cat"}, "a custom emoji of another platform"},
+	} {
+		about := fmt.Sprintf("Try %d.", i)
+		m.mind("Ada", "chat: "+about, says(one.args))
+		m.talks(mira, about, "Ada")
+		m.settled()
+		if got := m.insight("Ada"); !strings.Contains(got, one.want) || len(sent()) > 0 {
+			t.Errorf("%v: %d are sent, and she reads %s", one.args, len(sent()), got)
+		}
+	}
+	m.mind("Ada", "chat: Whisper.", says(map[string]any{"text": nil, "sticker": "secret", "whisper": true}))
+	m.talks(mira, "Whisper.", "Ada")
+	m.settled()
+	m.mind("Ada", "chat: Aloud.", says(map[string]any{"text": []string{"Hi <emoji>wave</emoji>"}, "sticker": "cat"}))
+	m.talks(mira, "Aloud.", "Ada")
+	m.settled()
+	m.until("both are sent", func() bool { return len(sent()) == 2 })
+	if got := sent(); got[0].Text != `Hi <emoji id="7">👋</emoji>` || got[1].File == nil || got[1].File.Sticker.Name != "cat" {
+		t.Errorf("sent %+v", got)
+	}
+
+	number := func(name string) (id int64) {
+		m.must(m.pool.QueryRow(t.Context(), "SELECT id FROM events WHERE payload->'files'->0->'sticker'->>'name' = $1", name).Scan(&id))
+		return id
+	}
+	collect := func(id string, args map[string]any) llm.ToolCall {
+		args["action"] = "collect"
+		c := call("sticker", args)
+		c.ID = id
+		return c
+	}
+	m.mind("Bea", "chat: Take them.", collect("a", map[string]any{"message": number("secret"), "name": "psst"}),
+		collect("b", map[string]any{"message": number("cat"), "name": "kitten", "note": "For Mira."}), collect("c", map[string]any{"message": number("cat"), "name": "twice"}),
+		collect("d", map[string]any{"emoji_id": "7", "name": "hello"}), collect("e", map[string]any{"emoji_id": "8", "name": "world"}))
+	m.talks(mira, "Take them.", "Bea")
+	m.settled()
+	all, err := stickers.All(t.Context(), m.pool, m.ids["Bea"])
+	m.must(err)
+	if len(all) != 2 || all[0].Name != "kitten" || all[0].File.Sticker.Emoji != "😽" || all[1].Name != "hello" || all[1].Kind != stickers.CustomEmoji {
+		t.Errorf("Bea has %+v", all)
+	}
+	got := m.insight("Bea")
+	for _, want := range []string{fmt.Sprintf("there is no message #%d in this conversation", number("secret")), "your library has it already: “kitten”", "no custom emoji with the id 8"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+	if strings.Contains(got, "🤫") {
+		t.Errorf("Bea reads %s", got)
+	}
+	m.mind("Ada", "chat: What have you got?", call("sticker", map[string]any{"action": "find", "words": "Kim secret"}))
+	m.talks(mira, "What have you got?", "Ada")
+	m.settled()
+	if got := m.insight("Ada"); !strings.Contains(got, "“secret”, a sticker") || strings.Contains(got, "When Kim asks") {
+		t.Errorf("Ada reads %s", got)
+	}
+
+	// Where the platform takes none, nothing of it is said.
+	m.connect("Ada", "pigeon", &there)
+	m.mind("Ada", "home: From afar.", says(map[string]any{"text": []string{"Hello there."}, "sticker": "cat"}))
+	m.pigeon.Write("Ada", incoming("1", "From afar."))
+	m.until("she wakes", func() bool { m.clock.Advance(1e8); return strings.Contains(m.sees("Ada", ""), "From afar.") })
+	m.settled()
+	if got := m.sees("Ada", ""); !strings.Contains(got, "Letterati cannot send stickers") || m.count("SELECT count(*) FROM events WHERE payload->>'text' = 'Hello there.'") != 0 {
+		t.Errorf("Ada reads %s", got)
+	}
+}

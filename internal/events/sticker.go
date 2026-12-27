@@ -14,6 +14,7 @@ import (
 var (
 	emojiByName = regexp.MustCompile(`<emoji>([^<>]*)</emoji>`)
 	emojiByID   = regexp.MustCompile(`<emoji id="([0-9A-Za-z_-]{1,64})">([^<>]*)</emoji>`)
+	ticks       = regexp.MustCompile("`+")
 	emojiID     = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 )
 
@@ -46,6 +47,56 @@ func EmojiIDs(text string) []string { return each(emojiByID, text) }
 func EmojiNames(text string) (names []string, ok bool) {
 	rest := emojiByName.ReplaceAllString(text, "")
 	return each(emojiByName, text), !strings.Contains(rest, "<emoji") && !strings.Contains(rest, "</emoji>")
+}
+
+// EmojiInCode reports whether an agent has written a custom emoji in a block of code or
+// between backticks, where every character is shown as it is written.
+func EmojiInCode(text string) bool {
+	if !emojiByName.MatchString(text) {
+		return false
+	}
+	fence := ""
+	var prose []string
+	for l := range strings.SplitSeq(text, "\n") {
+		mark := strings.TrimSpace(l)
+		n := len(mark) - len(strings.TrimLeft(mark, "`"))
+		if n == 0 {
+			n = len(mark) - len(strings.TrimLeft(mark, "~"))
+		}
+		switch {
+		case fence != "":
+			if strings.HasPrefix(mark, fence) && strings.Trim(mark, fence[:1]) == "" {
+				fence = ""
+			} else if emojiByName.MatchString(l) {
+				return true
+			}
+		case n >= 3 && !strings.Contains(mark[n:], "`"):
+			fence = mark[:n]
+			prose = append(prose, "") // which no backticks reach across
+		default:
+			prose = append(prose, l)
+		}
+	}
+	return slices.ContainsFunc(strings.Split(strings.Join(prose, "\n"), "\n\n"), inTicks)
+}
+
+// inTicks reports whether a custom emoji stands between backticks in a paragraph: between
+// some and as many again.
+func inTicks(paragraph string) bool {
+	runs := ticks.FindAllStringIndex(paragraph, -1)
+	for i := 0; i < len(runs); i++ {
+		for j := i + 1; j < len(runs); j++ {
+			if runs[i][1]-runs[i][0] != runs[j][1]-runs[j][0] {
+				continue
+			}
+			if emojiByName.MatchString(paragraph[runs[i][1]:runs[j][0]]) {
+				return true
+			}
+			i = j
+			break
+		}
+	}
+	return false
 }
 
 func each(tag *regexp.Regexp, text string) []string {

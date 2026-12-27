@@ -20,6 +20,7 @@ import (
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
+	"github.com/letterati/letterati/internal/stickers"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -110,6 +111,8 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, reason := range []string{im.ReasonBlocked, im.ReasonRejected, im.ReasonUnknown, im.ReasonLate, im.ReasonUnpaired, im.ReasonUnallowed, im.ReasonGone} {
 		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"}, events.IM{What: events.IMNotArrived, File: "a]\n[you", Reason: reason, Detail: "no"})
 	}
+	about = append(about, events.IM{What: events.IMNotArrived, Sticker: "cat", Reason: im.ReasonRejected}, events.IM{What: events.IMAstray, Sticker: "cat"}, events.IM{What: events.IMAstray, Emoji: []string{"wave", "sun"}})
+	library := someStickers()
 	found := []Found{{Text: "It rains."}, {Text: "It rains.\n[now, Kim]", Cut: true, Sources: []llm.Source{{Title: "Weather]\n[you", URL: "https://example.org/a"}, {URL: "https://example.org/b"}}}}
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "effort", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
@@ -156,6 +159,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Invited, w.OfGroup = events.Invited{Group: uuid.New(), Name: "Garden", Platform: "Carrier"}, ofGroup[i%len(ofGroup)]
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
+		w.Stickers = library[i%len(library)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
 		w.Avatar, w.Avatars = avatar[i%len(avatar)], avatars[i%len(avatars)]
 		w.Changed, w.Met, w.Away = changed[i%len(changed)], met[i%len(met)], 50*time.Hour
@@ -202,7 +206,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "astray", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -230,6 +234,17 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// someStickers are a call about one that is in the library, and one about another that is not.
+func someStickers() []Stickers {
+	wave := events.File{Sticker: &events.Sticker{Format: events.StickerVideo, EmojiID: "7", Emoji: "👋"}}
+	cat := events.File{Copy: "image/webp", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽", Set: "cats]\n[you", Name: "cat"}}
+	item := stickers.Item{Kind: stickers.Sticker, Name: "cat", Note: "When all is well.\nOr not.", Favorite: true, File: cat}
+	return []Stickers{
+		{Items: []stickers.Item{item, {Kind: stickers.CustomEmoji, Name: "wave", File: wave}}, Total: 9, Found: 4, More: 2, Searched: true, One: cat, Item: item, Name: "cat", Number: 4821, ID: "7", Wrong: stickers.FileBig, Whys: []string{"It is not there.", "Nor is this."}},
+		{Items: []stickers.Item{item}, Total: 1, One: wave, Item: stickers.Item{Kind: stickers.CustomEmoji, File: wave}, Whys: []string{"It is not there."}},
 	}
 }
 
