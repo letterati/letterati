@@ -38,8 +38,10 @@ func (t *Telegram) Receive(ctx context.Context, c im.Connection, take im.Take) e
 	// the bot can receive.
 	for wait := time.Duration(0); ; wait = pollFor {
 		var updates []json.RawMessage
+		// Telegram does not give reactions unless they are named, and in groups only to an
+		// administrator.
 		err := t.call(ctx, token, "getUpdates", map[string]any{
-			"offset": next, "timeout": int(wait / time.Second), "allowed_updates": []string{"message", "my_chat_member"},
+			"offset": next, "timeout": int(wait / time.Second), "allowed_updates": []string{"message", "my_chat_member", "message_reaction"},
 		}, &updates)
 		if r, ok := errors.AsType[*refusal](err); ok && r.Code == http.StatusConflict {
 			return t.conflict(ctx, token, r)
@@ -55,6 +57,7 @@ func (t *Telegram) Receive(ctx context.Context, c im.Connection, take im.Take) e
 				// keep the others from coming.
 				Message json.RawMessage `json:"message"`
 				Member  json.RawMessage `json:"my_chat_member"`
+				Reacted json.RawMessage `json:"message_reaction"`
 			}
 			if err := json.Unmarshal(raw, &u); err != nil {
 				return fmt.Errorf("telegram: read an update: %w", err)
@@ -62,6 +65,12 @@ func (t *Telegram) Receive(ctx context.Context, c im.Connection, take im.Take) e
 			next = max(next, u.ID+1)
 			if u.Member != nil {
 				if m, ok := stands(u.Member); ok {
+					came = append(came, m)
+				}
+				continue
+			}
+			if u.Reacted != nil {
+				if m, ok := reacted(u.ID, u.Reacted); ok {
 					came = append(came, m)
 				}
 				continue

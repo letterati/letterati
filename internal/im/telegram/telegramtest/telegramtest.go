@@ -49,6 +49,7 @@ type update struct {
 	ID      int64 `json:"update_id"`
 	Message any   `json:"message,omitempty"`
 	Member  any   `json:"my_chat_member,omitempty"`
+	Reacted any   `json:"message_reaction,omitempty"`
 }
 
 // Group is a group on the platform. A small one that is not Super counts messages for
@@ -200,6 +201,28 @@ func (s *Server) Write(token string, messages ...map[string]any) {
 // makes one.
 func (s *Server) WriteMember(token string, member map[string]any) {
 	s.change(func() { s.bots[token].comes(update{Member: member}) })
+}
+
+// React tells a bot that somebody has these reactions on a message in a chat from now on.
+// Each is an emoji, or by its number one of somebody's own.
+func (s *Server) React(token string, chat map[string]any, message, from int64, is ...string) {
+	all := []map[string]string{}
+	for _, one := range is {
+		if _, err := strconv.ParseInt(one, 10, 64); err == nil {
+			all = append(all, map[string]string{"type": "custom_emoji", "custom_emoji_id": one})
+		} else {
+			all = append(all, map[string]string{"type": "emoji", "emoji": one})
+		}
+	}
+	s.change(func() {
+		m := map[string]any{"chat": chat, "message_id": message, "date": at.Unix(), "old_reaction": []any{}, "new_reaction": all}
+		if from == anonymous {
+			m["actor_chat"] = chat
+		} else {
+			m["user"] = person(from)
+		}
+		s.bots[token].comes(update{Reacted: m})
+	})
 }
 
 func (b *Bot) comes(u update) {
@@ -434,7 +457,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			found := []update{}
 			for _, u := range b.updates {
 				// What a bot does not ask for it is never told of.
-				if u.Member == nil || strings.Contains(fmt.Sprint(params["allowed_updates"]), "my_chat_member") {
+				asked := fmt.Sprint(params["allowed_updates"])
+				if (u.Member == nil || strings.Contains(asked, "my_chat_member")) && (u.Reacted == nil || strings.Contains(asked, "message_reaction")) {
 					found = append(found, u)
 				}
 			}
@@ -499,6 +523,22 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 		ok(map[string]any{"message_id": id, "chat": in})
+	case "setMessageReaction":
+		all, _ := params["reaction"].([]any)
+		for _, one := range all {
+			if e, _ := one.(map[string]any); e["type"] != "emoji" || strings.ContainsAny(fmt.Sprint(e["emoji"]), "🏻🏼🏽🏾🏿") {
+				Refuse(http.StatusBadRequest, "Bad Request: REACTION_INVALID", 0)(w)
+				return
+			}
+		}
+		if len(all) > 1 {
+			Refuse(http.StatusBadRequest, "Bad Request: REACTIONS_TOO_MANY", 0)(w)
+			return
+		}
+		s.mu.Lock()
+		b.Sent = append(b.Sent, call)
+		s.mu.Unlock()
+		ok(true)
 	case "leaveChat":
 		chat, _ := strconv.ParseInt(fmt.Sprint(params["chat_id"]), 10, 64)
 		s.mu.Lock()

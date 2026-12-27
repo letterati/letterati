@@ -55,6 +55,7 @@ type bot struct {
 	names []string          // those it was given
 	faces []string          // what was in the avatars it was given
 	left  []string          // the groups it has left
+	put   []im.Reaction     // its reactions, in order
 }
 
 // Name is what it is called.
@@ -192,6 +193,32 @@ func (p *Platform) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 	return a
 }
 
+// React puts a reaction on a message, unless it was told to answer otherwise.
+func (p *Platform) React(_ context.Context, c im.Connection, r im.Reaction) im.Answer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.tried++
+	a := im.Answer{Outcome: im.Sent}
+	if len(p.answers) > 0 {
+		a, p.answers = p.answers[0], p.answers[1:]
+	}
+	b := p.of(c.Account)
+	if a.Outcome == im.Sent || a.Outcome == im.Unknown {
+		b.put = append(b.put, r)
+	}
+	if a.Outcome == im.Sent && r.Emoji != "" {
+		a.ID = "reaction-" + strconv.Itoa(len(b.put)-1)
+	}
+	return a
+}
+
+// Reactions are those a bot has put on messages or taken back, in order.
+func (p *Platform) Reactions(account string) []im.Reaction {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]im.Reaction(nil), p.of(account).put...)
+}
+
 // called is the id of what a bot has sent. In a group no other bot has the same one for
 // something else.
 func called(c im.Connection, m im.Outgoing, nth int) string {
@@ -265,6 +292,9 @@ func (p *Platform) Write(account string, m ...im.Incoming) {
 	p.change(func() {
 		b := p.of(account)
 		for _, one := range m {
+			if one.ID == "" && one.Reacted != nil {
+				one.ID = "react:" + strconv.Itoa(len(b.came))
+			}
 			if one.ID == "" && one.Stands == nil && (one.In == nil || one.In.Was == "") {
 				one.ID = "m" + strconv.Itoa(len(b.came))
 			}
@@ -333,11 +363,12 @@ func (p *Platform) Used(account string) []string {
 
 // Two are platforms that differ in all they may: one that is asked and cannot
 // tell a message that is sent again, and one that pushes and can. Neither takes a
-// file of more than a hundred bytes.
+// file of more than a hundred bytes, nor any emoji on a message but a few.
 func Two() (carrier, pigeon *Platform) {
 	small := func(f events.File) bool { return f.Size <= 100 }
-	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }, Takes: small}},
-		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Takes: small, Repeat: time.Hour}}
+	reacts := func(e string) bool { return events.HasEmoji([]string{"👍", "❤", "🎉"}, e) }
+	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }, Takes: small, Reacts: reacts}},
+		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Takes: small, Reacts: reacts, Repeat: time.Hour}}
 }
 
 // Leave has a bot leave a group, unless it was told to answer otherwise.
