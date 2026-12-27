@@ -282,6 +282,24 @@ Withdrawn {"Request":"#6"}
 Did {"Turn":"#5","Step":{"key":"s2:call_b","parent":"S","kind":"command","state":"stopped","command":"make"}}
 Did {"Turn":"#5","Step":{"key":"S","kind":"agent","state":"stopped","name":"Looker","text":"Look."}}
 `},
+		// The turn stays open for a command that the model does not wait for.
+		"one that the turn waits for is ended": {agyReady(
+			agyUses(agyRuns("call_a", "make", `,"IsDaemon":false`)),
+			agySays("step-1", "It runs."), agyUsage,
+			func(s driver.Session) driver.Result {
+				if all := s.Tasks(); len(all) == 1 {
+					return s.End(all[0].Key)
+				}
+				return driver.Result{}
+			},
+			agyUsed("failed", agyRuns("call_a", "make", `,"IsDaemon":false`), agyExit(-1, "Command was terminated by signal or canceled.")),
+		), `
+Did {"Turn":"#5","Step":{"key":"call_a","kind":"command","state":"running","command":"make"}}
+$ a command
+> {"id":"#6","jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"text":"STOPPED 'make'","type":"text"}],"sessionId":"s1"}}
+> {"id":"#7","jsonrpc":"2.0","method":"_letterati/sign","params":{}}
+Did {"Turn":"#5","Step":{"key":"call_a","kind":"command","state":"stopped","command":"make"}}
+`},
 		// An answer that is quicker than the sign is no less of an answer.
 		"quick": {agyReady(
 			agySays("step-1", "Done."), agyUsage, agyRest,

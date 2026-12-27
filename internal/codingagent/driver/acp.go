@@ -60,8 +60,6 @@ type acpVendor struct {
 	// turn it began by itself, too. When it has nothing to say in between, the
 	// turn is over.
 	Idle string
-	// Stays says of what a command was given that it is meant to go on by itself.
-	Stays func(input json.RawMessage) bool
 	// End is a command for a shell that ends one of its commands, by the name of
 	// the tool call, for the protocol has no way to; empty when there is none.
 	End func(call string) string
@@ -718,9 +716,10 @@ func (s *acpSession) told(l *acpLine) {
 			s.measured(Context{Tokens: u.Used, Window: u.Size})
 		}
 		// It comes with every answer of the model's, before the tools that
-		// this uses. What was begun before to stay is not waited for.
+		// this uses. So the model did not wait for what was begun before, even
+		// if the turn stays open for it.
 		for i, o := range s.Open {
-			s.Open[i].Left = o.Left || o.Step.Parent == "" && s.vendor.Stays(s.Used[o.Step.Key].Input)
+			s.Open[i].Left = o.Left || o.Step.Parent == "" && o.Step.Kind == Command
 		}
 		if s.Turn != "" && !s.calls("prompt") && !s.Stopping {
 			s.Stirred++

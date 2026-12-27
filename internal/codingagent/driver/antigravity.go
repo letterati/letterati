@@ -59,13 +59,7 @@ func Antigravity() Driver {
 			}
 			return conversation
 		},
-		Idle: "/usage",
-		Stays: func(input json.RawMessage) bool {
-			var in struct {
-				Stays bool `json:"IsDaemon"`
-			}
-			return understood(input, &in) && in.Stays
-		},
+		Idle:   "/usage",
 		End:    agyEnd,
 		Stands: agyStands,
 	}}
