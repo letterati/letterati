@@ -38,7 +38,9 @@ func TestAnAgentIsToldWhatWaitsForTheUser(t *testing.T) {
 	w.clock.Advance(time.Minute)
 	(&messaging{house: w.house}).present()
 	w.clock.Advance(time.Minute)
-	w.until("it is dropped", waits(0))
+	// The runner may have looked before the last minute, and only sleep now for as long as
+	// was left then: so time has to go on.
+	w.until("it is dropped", func() bool { w.clock.Advance(100 * time.Millisecond); return waits(0)() })
 	if n := told(); n != 0 {
 		t.Errorf("told %d times though the user was there", n)
 	}
