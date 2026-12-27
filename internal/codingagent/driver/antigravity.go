@@ -22,10 +22,19 @@ func Antigravity() Driver {
 		Start: func(errors string) string {
 			return "exec 2>" + errors + "\n" + agySignedIn + "\n" + agyConfigured + "\nexec agy acp"
 		},
-		Instruct: func(open map[string]any, instructions string) {
-			// Subagents do not have the tools of the room then. The other way
-			// would be a file in another directory that it works in too.
-			open["_meta"] = map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": instructions}}}
+		Meta: func(instructions, room string) map[string]any {
+			own := map[string]any{}
+			if instructions != "" {
+				// Subagents do not have the tools of the room then. The other way
+				// would be a file in another directory that it works in too.
+				own["systemPrompt"] = map[string]any{"append": instructions}
+			}
+			if room != "" {
+				// Else it is told their names only, and reads what each is for
+				// out of files of its own before it uses one.
+				own["eagerMcpServers"] = []string{room}
+			}
+			return map[string]any{"antigravity": own}
 		},
 		Configured: agySettings,
 		Lost: func(_ int, message string) bool {
@@ -171,6 +180,11 @@ func agyRefine(t *acpTool, room string, step *Step) {
 		if at, err := url.Parse(m[1]); err == nil && at.Scheme == "file" {
 			step.More = at.Path
 		}
+	}
+	if strings.HasPrefix(t.Name, "mcp_") || t.Name == "call_mcp_tool" {
+		// It says of some that they are commands.
+		step.Kind, step.Name, step.Input = Tool, t.Name, object(beyond(t.Input, "toolSummary"))
+		step.Command = ""
 	}
 	if name, ok := strings.CutPrefix(t.Name, "mcp_"+room+"_"); ok && room != "" {
 		step.Name = name

@@ -32,8 +32,10 @@ type acpVendor struct {
 	// Start is the shell line that starts it. What it prints as errors goes to
 	// the file.
 	Start func(errors string) string
-	// Instruct puts instructions into what a conversation is opened with.
-	Instruct func(open map[string]any, instructions string)
+	// Meta is what a conversation is opened with beside the protocol: the
+	// instructions, and that it is to know the tools of room from the start.
+	// Either may be empty.
+	Meta func(instructions, room string) map[string]any
 	// Configured reads what its own configuration says from a line that is not
 	// the protocol's. Without one, a new conversation begins with that.
 	Configured func(line []byte) (Settings, bool)
@@ -195,8 +197,8 @@ func (s *acpSession) open() {
 			"name": s.Tools.Name, "command": s.Tools.Command[0], "args": s.Tools.Command[1:], "env": []any{},
 		}}
 	}
-	if s.Instructions != "" {
-		s.vendor.Instruct(with, s.Instructions)
+	if s.Instructions != "" || s.Room != "" {
+		with["_meta"] = s.vendor.Meta(s.Instructions, s.Room)
 	}
 	if s.Name == "" {
 		s.call(acpCall{What: "open"}, "session/new", with)

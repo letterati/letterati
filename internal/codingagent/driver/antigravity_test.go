@@ -145,6 +145,16 @@ Asked {"Turn":"#5","Request":{"id":"#13","step":"G","kind":"tool","name":"mcp_ma
 > {"error":{"code":-32601,"message":"not supported: fs/read_text_file"},"id":"8","jsonrpc":"2.0"}
 Did {"Turn":"#5","Step":{"key":"#14","kind":"notice","state":"done","text":"CANNOT ASK Antigravity"}}
 `},
+		// It says of the tools of a server that they are commands.
+		"tools of servers": {agyReady(
+			agyAsks("1", `"toolCallId":"A","name":"call_mcp_tool","kind":"execute","title":"MCP Tool room_say","rawInput":{"Arguments":{"text":"Hm."},"ServerName":"letterati","ToolName":"room_say"}`, agyBoth),
+			agyAsks("2", `"toolCallId":"B","name":"call_mcp_tool","kind":"execute","title":"MCP Tool room_say","rawInput":{"Arguments":{"to":"x"},"ServerName":"mail","ToolName":"room_say"}`, agyBoth),
+		), `
+> {"id":"1","jsonrpc":"2.0","result":{"outcome":{"optionId":"allow","outcome":"selected"}}}
+Did {"Turn":"#5","Step":{"key":"A","kind":"tool","state":"running","name":"room_say","input":{"text":"Hm."}}}
+Did {"Turn":"#5","Step":{"key":"B","kind":"tool","state":"running","name":"mail.room_say","input":{"to":"x"}}}
+Asked {"Turn":"#5","Request":{"id":"#6","step":"B","kind":"tool","name":"mail.room_say","input":{"to":"x"},"scope":"mail.room_say"}}
+`},
 		// The reason comes when the program has stopped for the refusal, and it
 		// goes on in the same turn.
 		"refusals": {agyReady(
@@ -386,13 +396,13 @@ func TestAntigravityGoesOn(t *testing.T) {
 		fmt.Sprintf(`{"jsonrpc":"2.0",`+resumed, -32000, "Authentication required"),
 		say("b", "Do it now.", driver.Settings{}),
 		fmt.Sprintf(`{"jsonrpc":"2.0",`+resumed, -32603, "Failed to read session s1; retry"),
-	}.check(t, driver.Antigravity(), driver.Open{Directory: "/w", Session: "s1", Instructions: "Be kind."}, `
+	}.check(t, driver.Antigravity(), driver.Open{Directory: "/w", Session: "s1", Instructions: "Be kind.", Tools: &driver.Tools{Name: "letterati", Command: []string{"/bin/tools"}}}, `
 > {"id":"#1","jsonrpc":"2.0","method":"initialize","params":{"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"letterati","title":"Letterati","version":"1"},"protocolVersion":1}}
-> {"id":"#2","jsonrpc":"2.0","method":"session/resume","params":{"_meta":{"antigravity":{"systemPrompt":{"append":"Be kind."}}},"cwd":"/w","mcpServers":[],"sessionId":"s1"}}
+> {"id":"#2","jsonrpc":"2.0","method":"session/resume","params":{"_meta":{"antigravity":{"eagerMcpServers":["letterati"],"systemPrompt":{"append":"Be kind."}}},"cwd":"/w","mcpServers":[{"args":[],"command":"/bin/tools","env":[],"name":"letterati"}],"sessionId":"s1"}}
 TurnBegan {"Turn":"#3","Alone":false}
 Taken {"Input":"a","Turn":"#3"}
 TurnEnded {"Turn":"#3","State":"failed","Say":"","Problem":{"kind":"signed_out","detail":"Authentication required"}}
-> {"id":"#4","jsonrpc":"2.0","method":"session/resume","params":{"_meta":{"antigravity":{"systemPrompt":{"append":"Be kind."}}},"cwd":"/w","mcpServers":[],"sessionId":"s1"}}
+> {"id":"#4","jsonrpc":"2.0","method":"session/resume","params":{"_meta":{"antigravity":{"eagerMcpServers":["letterati"],"systemPrompt":{"append":"Be kind."}}},"cwd":"/w","mcpServers":[{"args":[],"command":"/bin/tools","env":[],"name":"letterati"}],"sessionId":"s1"}}
 Lost {}
 `)
 }
