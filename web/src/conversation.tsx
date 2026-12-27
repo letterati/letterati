@@ -819,7 +819,7 @@ function Invited({
 /** Which model answers from here on, and why not the first one. */
 function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
   const provider = problem?.provider ?? ""
-  const called = useNamed([provider, byProvider])
+  const called = useNamed({ of: [provider, byProvider] })
   return m.model_replaced({
     model: plain(called({ provider, model }).label),
     why: problem ? briefly(problem.kind) : m.why_failed(),

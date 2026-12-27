@@ -6,6 +6,7 @@ import { type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useS
 import { setOwnModels } from "@/lib/agents"
 import {
   briefly,
+  canDraw,
   effortsOf,
   isCompatible,
   isConnected,
@@ -116,6 +117,7 @@ function ruleOf(use: Use, list: Target[]) {
   if (use === "chat") return m.rule_chat()
   if (use === "outside") return list.length > 0 ? m.rule_outside() : m.rule_outside_none()
   if (use === "search") return list.length > 0 ? m.rule_search() : m.rule_search_none()
+  if (use === "draw") return list.length > 0 ? m.rule_draw() : m.rule_draw_none()
   return list.length > 0 ? m.rule_hearing() : m.rule_hearing_none()
 }
 
@@ -129,7 +131,7 @@ function AgentList({
   all: GetModelsResponse
 }) {
   const id = useId()
-  const named = useNamed()
+  const named = useNamed({ use })
   const common = listOf(all, use)
   const own = agent[use]?.models
   // Its own begin with the default ones. Where there are none to talk with, nothing can
@@ -250,8 +252,8 @@ function List({
   save(list: Target[]): Promise<unknown>
 }) {
   const id = useId()
-  const named = useNamed()
-  const offers = useOffers(useConnected())
+  const named = useNamed({ use })
+  const offers = useOffers(useConnected(use), use === "draw")
   const set = useChange(save)
   const add = useChange((to: Target) => save([...list, to]))
   const [told, setTold] = useState("")
@@ -351,7 +353,7 @@ function List({
             const { label, value } = named(of)
             const at = shown.findIndex((one) => same(one, of))
             const offer = offers.find((o) => o.provider === of.provider)
-            const efforts = use === "hearing" ? [] : effortsOf(of, all, offer)
+            const efforts = use === "hearing" || use === "draw" ? [] : effortsOf(of, all, offer)
             const button = (does: "up" | "down" | "out") => ({
               id: `${id}-${i}-${does}`,
               variant: "ghost" as const,
@@ -476,18 +478,21 @@ function Add({
   list: Target[]
   add(to: Target): Promise<unknown>
 }) {
-  const providers = useConnected()
-  const offers = useOffers(providers)
+  const providers = useConnected(use)
+  const offers = useOffers(providers, use === "draw")
   const nobody =
     use === "search"
       ? offers.every((o) => o.data && !o.data.some((i) => i.searches)) && m.models_search_nobody()
-      : use === "hearing" &&
-        !providers.some((p) => transcriber(p) || isCompatible(p)) &&
-        m.models_hearing_nobody()
+      : use === "draw"
+        ? offers.every((o) => o.data?.length === 0) && m.models_draw_nobody()
+        : use === "hearing" &&
+          !providers.some((p) => transcriber(p) || isCompatible(p)) &&
+          m.models_hearing_nobody()
   if (nobody) return <p className="remark text-pretty text-muted-foreground">{nobody}</p>
   return (
     <ModelPicker
       id={id}
+      use={use}
       choose={(to) => to && add(to)}
       only={(to) =>
         (use !== "search" || to.searches) &&
@@ -506,15 +511,17 @@ function Add({
   )
 }
 
-const useConnected = () =>
+/** The providers that are connected, or those of them that there is something of for a use. */
+const useConnected = (use?: Use) =>
   useModels()
-    .data?.providers.filter((p) => p.connected)
+    .data?.providers.filter((p) => p.connected && (use !== "draw" || canDraw(p.id)))
     .map((p) => p.id) ?? []
 
 /** What a model is called, as far as its provider says. `of` are the only providers that
- * matter, where not all do. */
-export function useNamed(of?: string[]) {
-  const offers = useOffers(useConnected().filter((p) => !of || of.includes(p)))
+ * matter, where not all do, and those that draw have a list of their own. */
+export function useNamed({ of, use }: { of?: string[]; use?: Use } = {}) {
+  const connected = useConnected(use).filter((p) => !of || of.includes(p))
+  const offers = useOffers(connected, use === "draw")
   return (to: Target) =>
     offers.find((o) => o.provider === to.provider)?.data?.find((o) => o.id === to.model) ??
     model(to.provider, to.model)
@@ -537,6 +544,7 @@ export function Offers() {
 /** Chooses a model from all that is connected. */
 export function ModelPicker({
   id,
+  use,
   chosen,
   choose: save,
   unset,
@@ -546,6 +554,8 @@ export function ModelPicker({
   children,
 }: {
   id: string
+  /** What it is for, where that is more than to talk with. */
+  use?: Use
   /** The one that is chosen now. */
   chosen?: Target
   /** Without any it is what `unset` says. */
@@ -560,8 +570,8 @@ export function ModelPicker({
   /** Stands behind it. */
   children?: ReactNode
 }) {
-  const providers = useConnected()
-  const offers = useOffers(providers)
+  const providers = useConnected(use)
+  const offers = useOffers(providers, use === "draw")
   // What stands in the field while one searches. Were it left to the field, that
   // would go back to what is chosen as soon as what was typed adds to the list.
   const [text, setText] = useState<string>()
@@ -569,7 +579,7 @@ export function ModelPicker({
   const choose = useChange(async (to: Model) =>
     save(to.id ? { provider: to.provider, model: to.id } : undefined),
   )
-  const named = useNamed()
+  const named = useNamed({ use })
   const none = unset === undefined ? undefined : model("", "", unset)
   // A compatible provider may have more than it lists, and need not list any: what
   // is typed can be chosen as it stands.

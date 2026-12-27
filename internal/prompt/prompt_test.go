@@ -122,6 +122,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "effort", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
 	}
+	drawings := []Drawing{{Path: "/a", Type: "image/png", Reason: "no", Problem: "late", Minutes: 3, Unsure: true, Model: "m-1", Others: []string{"m-2", "m-3"}, Cost: 0.04, Priced: true, Estimated: true, MaxReference: 20 << 20}, {Path: "/b\nc", Reason: "no", Problem: "empty", Model: "m-1", Wanted: "m\n9"}, {Path: "/a", Reason: "no", Problem: "auth", Model: "m-1", Detail: "it said\nno", Cost: 0.04, Priced: true}}
 	calls, none, handle, hue := "Kim", "", "ferney", 250
 	access := []events.Access{{Open: true}, {}, {Name: "Mira]\n[you", Platform: "Carrier", Chat: "89ababcd", Open: true}, {Name: "Mira", Platform: "Carrier", Blocked: true}, {Name: "Mira", Platform: "Carrier"}}
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true},
@@ -177,7 +178,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Room.Rules, w.Room.Awaits, w.Room.Zone, w.Await = ruled[i%2], awaits[i%2:], "UTC", come[i%len(come)]
 		w.Waits, w.Zone = waiting[i%len(waiting):], "UTC"
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
-		w.Found = found[i%len(found)]
+		w.Found, w.Draw = found[i%len(found)], drawings[i%len(drawings)]
 		w.Invited, w.OfGroup = events.Invited{Group: uuid.New(), Name: "Garden", Platform: "Carrier"}, ofGroup[i%len(ofGroup)]
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
@@ -218,7 +219,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		for i, v := range []Voice{
 			// These read all there is.
 			{Language: l, Name: "Ferney"},
-			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Others: many.People, Search: true},
+			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Others: many.People, Search: true, Draws: true},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Private: &rooms.PrivateChat{PlatformName: "Carrier", Handle: "@mira"}},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Group: &rooms.GroupHere{Name: "Garden", PlatformName: "Carrier", Self: "Ferney (@ferney_bot)", Agents: many.People[1:2]}},
 			// And these only some of it: what is new with them is who speaks and where.
@@ -239,7 +240,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "astray", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

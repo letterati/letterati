@@ -83,6 +83,7 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + 
 // One that asks the core (cli.ask) has somebody there who answers to the same name
 // (internal/command).
 var subcommands = []subcommand{
+	{"draw", (*cli).draw},
 	{"event", (*cli).event},
 	{"forward", (*cli).forward},
 	{"self", (*cli).self},
@@ -220,6 +221,9 @@ type about struct {
 	// MaxEvent is how much text an event has at most, in KiB, and MaxWaiting how many
 	// may wait.
 	MaxEvent, MaxWaiting int
+	// MaxDrawPrompt is how long the description of a picture may be, in KiB, and
+	// MaxReferences how many pictures may go with it.
+	MaxDrawPrompt, MaxReferences int
 	// File is one that `letterati sticker` made, or could not make something of.
 	File help.File
 }
@@ -231,6 +235,7 @@ func (c *cli) sayOf(name, detail string) string { return c.sayOfFile(name, detai
 func (c *cli) sayOfFile(name, detail string, f help.File) string {
 	return help.Say(c.Language, name, about{
 		Path: c.l.command(), Agent: c.Agent, Name: c.name, Detail: detail, MaxEvent: MaxEvent >> 10, MaxWaiting: MaxWaiting, File: f,
+		MaxDrawPrompt: MaxDrawPrompt >> 10, MaxReferences: MaxReferences,
 	})
 }
 
@@ -243,9 +248,10 @@ func (c *cli) refuse(name, detail string) int {
 }
 
 // AskWait is how long the core has to answer a subcommand, all in all. For a sheet of
-// stickers it may have to bring a whole library over, on whatever line there is.
+// stickers it may have to bring a whole library over, on whatever line there is. A picture
+// may take a model three minutes, with files to be brought over before and after it.
 func AskWait(subcommand string) time.Duration {
-	if subcommand == "sticker" {
+	if subcommand == "sticker" || subcommand == "draw" {
 		return 5 * time.Minute
 	}
 	return 30 * time.Second

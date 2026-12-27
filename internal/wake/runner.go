@@ -62,6 +62,9 @@ type Options struct {
 	// does it by default first, and whether they were chosen for that: otherwise it is
 	// just the one the agent talks with. It is nil when nobody searches.
 	Searchers func(ctx context.Context, agent uuid.UUID) (list []llm.Target, chosen bool, err error)
+	// Painters returns those that draw for it, with a command in its Spaces. It is only told
+	// that it can.
+	Painters func(ctx context.Context, agent uuid.UUID) ([]llm.Target, error)
 	// Spaces is what the agents work with in their Spaces; nil when there are
 	// none.
 	Spaces *spacetools.Tools

@@ -96,16 +96,20 @@ export type Target = Pick<ChosenModel, "provider" | "model" | "effort">
 export const same = (a?: Target, b?: Target) => a?.provider === b?.provider && a?.model === b?.model
 
 /** What models are for: to talk with, to talk with others in private chats, to search the
- * web with, and to turn the user's recordings into words. An agent may have models of its
- * own for all but the last. */
-export const ownUses = ["chat", "outside", "search"] as const
+ * web with, to draw, and to turn the user's recordings into words. An agent may have models
+ * of its own for all but the last. */
+export const ownUses = ["chat", "outside", "search", "draw"] as const
 export const uses = [...ownUses, "hearing"] as const
 export type Use = (typeof uses)[number]
 
 export const purpose = (use: Use) =>
-  ({ chat: m.use_chat, outside: m.use_outside, search: m.use_search, hearing: m.use_hearing })[
-    use
-  ]()
+  ({
+    chat: m.use_chat,
+    outside: m.use_outside,
+    search: m.use_search,
+    draw: m.use_draw,
+    hearing: m.use_hearing,
+  })[use]()
 
 /** How many a list may have. The core takes no more. */
 export const mostModels = 6
@@ -218,8 +222,8 @@ export const tryModel = async (to: { provider: string; model: string }) => {
   if (isCompatible(to.provider)) await api.tryModel(to)
 }
 
-const offered = async (provider: string, signal?: AbortSignal) => {
-  const { models } = await api.listProviderModels({ provider }, { signal })
+const offered = async (provider: string, signal?: AbortSignal, draw = false) => {
+  const { models } = await api.listProviderModels({ provider, draw }, { signal })
   return models.map((o) => model(provider, o.id, o.name, o.searches, o.efforts))
 }
 
@@ -230,12 +234,15 @@ export async function chooseFirst(provider: string, choose: (model: Target) => u
   await queries.invalidateQueries({ queryKey: settings })
 }
 
-/** What each of the providers offers, or why it does not say. */
-export const useOffers = (providers: string[]) =>
+/** Whether pictures can be drawn with a provider. The core knows the same ones. */
+export const canDraw = (provider: string) => ["openai", "gemini", "openrouter"].includes(provider)
+
+/** What each of the providers offers to talk with, or to draw, or why it does not say. */
+export const useOffers = (providers: string[], draw = false) =>
   useQueries({
     queries: providers.map((provider) => ({
-      queryKey: ["offer", provider],
-      queryFn: ({ signal }: { signal: AbortSignal }) => offered(provider, signal),
+      queryKey: draw ? ["offer", provider, "draw"] : ["offer", provider],
+      queryFn: ({ signal }: { signal: AbortSignal }) => offered(provider, signal, draw),
       staleTime: 5 * 60_000,
     })),
   }).map((query, i) => ({ provider: providers[i]!, ...query }))

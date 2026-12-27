@@ -962,7 +962,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{- else if eq .Why "not_put_back"}}存着，但无法放回这台机器，之后会再试
 {{- else}}有读不了的{{if .Detail}}：{{plain .Detail}}{{else}}内容{{end}}{{end}}{{end}}
 
-{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会醒来看到结果，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去；要用图片或视频做贴纸，用 letterati sticker add。用法见 letterati help，换头像也是。{{end}}
+{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会醒来看到结果，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去；要用图片或视频做贴纸，用 letterati sticker add{{if .Draws}}；画图用 letterati draw{{end}}。用法见 letterati help，换头像也是。{{end}}
 {{define "run_command_command"}}要运行的命令或脚本。{{end}}
 {{define "begins"}}{{if .Works.Name}}这个聊天室的目录（别的 Space 上是家目录）{{else}}家目录{{end}}{{end}}
 {{define "run_command_directory"}}在哪个目录里运行，相对路径从{{template "begins" .}}算；null 就是那里。{{end}}
@@ -1270,3 +1270,31 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 
 {{/* Takes the place of what does not fit into the context of a small model. */}}
 {{define "left_out"}}[这里被 Letterati 略去了一段：内容太长，你的模型放不下。略去的字数：{{.Text}}。]{{end}}
+
+{{/* letterati draw 的回答。 */}}
+{{define "drawn"}}画好了，存在 {{plain .Draw.Path}}（{{.Draw.Type}}）。
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_cost"}}用的模型：{{.Model}}。{{if not .Priced}}花费不知道。{{else if .Estimated}}花费约 ${{printf "%.4f" .Cost}}，按公开价格估算。{{else}}花费 ${{printf "%.4f" .Cost}}。{{end}}{{end}}
+{{define "draw_others"}}{{range $i, $m := .Others}}{{if $i}}、{{end}}{{$m}}{{end}}{{end}}
+{{define "draw_failed"}}没有画成。{{template "draw_problem" .Draw}}{{if .Draw.Detail}}服务商说：“{{plain .Draw.Detail}}”。{{end}}{{if .Draw.Unsure}}这一次可能还是花了钱。{{end}}没有换别的模型去画。{{if .Draw.Others}}可以再画一次，用 --model 指定：{{template "draw_others" .Draw}}。{{end}}{{end}}
+{{define "draw_problem"}}{{if eq .Problem "late"}}{{.Model}} 过了 {{.Minutes}} 分钟还没有画完。
+{{- else if eq .Problem "empty"}}{{.Model}} 的回答里没有图片，换个描述也许可以。
+{{- else}}{{template "search_problem" .}}{{end}}{{end}}
+{{define "draw_nobody"}}没有画：没有选用画图模型，或者它的服务商没有连接。只有用户能在“管理后台 → 模型与用途”里改。{{end}}
+{{define "draw_unknown"}}没有画：没有“{{plain .Draw.Wanted}}”这个可以画图的模型。能用的：{{template "draw_others" .Draw}}。{{end}}
+{{define "draw_asleep"}}没有画：你正在休眠，或者在和用户道别，这期间不画图。{{end}}
+{{define "draw_missing"}}没有画：没有 {{plain .Draw.Path}} 这个文件。{{end}}
+{{define "draw_kind"}}没有画：{{plain .Draw.Path}} 不是 PNG、JPEG、WebP 或 GIF 图片。{{end}}
+{{define "draw_shut"}}没有画：{{plain .Draw.Path}} 坏了，或者太大。参考图最大 {{size .Draw.MaxReference}}。{{end}}
+{{define "draw_there"}}没有画：已经有 {{plain .Draw.Path}} 了，不会覆盖已有的文件。用 --out 写另外一个地方。{{end}}
+{{define "draw_unreadable"}}没有画。{{plain .Draw.Path}}：{{plain .Draw.Reason}}{{end}}
+{{define "draw_away"}}没有画：和这台 Space 的连接断了。过一会儿再试。{{end}}
+{{define "draw_storage"}}没有画：Letterati 现在用不了存文件的地方。晚点再试。{{end}}
+{{define "draw_no_space"}}没有画：这台 Space 已经不归你用了。{{end}}
+{{define "draw_what"}}没有画：Letterati 不认识这种用法。用法见 letterati draw help{{end}}
+{{define "draw_taken"}}画了，但是没有存下来：画的时候 {{plain .Draw.Path}} 有了别的文件，不会覆盖。图没有了，钱还是花了。
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_unsaved"}}画了，但是没有存到 {{plain .Draw.Path}}：{{plain .Draw.Reason}}。图没有了，钱还是花了。
+{{template "draw_cost" .Draw}}{{end}}
+{{define "draw_lost"}}画了，但是没有存下来：这台 Space 已经不归你用了。图没有了，钱还是花了。
+{{template "draw_cost" .Draw}}{{end}}

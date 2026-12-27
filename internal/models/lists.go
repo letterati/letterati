@@ -21,6 +21,8 @@ const (
 	// Search is searching the web for an agent. Without any model of its own the one
 	// that the agent talks with does it, if it can.
 	Search = "search"
+	// Draw is drawing pictures for an agent. Without any model of its own nobody does.
+	Draw = "draw"
 	// Outside is talking with people who are not the user, in private chats. Without any
 	// model of its own that is done as Chat is.
 	Outside = "outside"
@@ -38,6 +40,8 @@ var (
 	ErrList = fmt.Errorf("a list has up to %d models, each of them once, and at least one to talk with", MaxModels)
 	// ErrNoSearch means that a model cannot search the web.
 	ErrNoSearch = errors.New("this model cannot search the web")
+	// ErrNoDrawing means that no pictures are drawn with a model's provider.
+	ErrNoDrawing = errors.New("this model does not draw")
 	// ErrDeaf means that a model turns no recordings into words.
 	ErrDeaf = errors.New("this model does not transcribe")
 	// ErrEffort means that there is no such effort, or that there is none for a use.
@@ -124,6 +128,14 @@ func (s *Service) Searchers(ctx context.Context, agent uuid.UUID) (list []llm.Ta
 	return line[:1], false, nil
 }
 
+// Painters are the models that an agent may have draw, the one that does it by default
+// first. There are none where none was chosen, or none of those is connected: each picture
+// costs money, so nobody draws whom the user did not choose for it.
+func (s *Service) Painters(ctx context.Context, agent uuid.UUID) ([]llm.Target, error) {
+	l, err := s.list(ctx, agent, Draw)
+	return l.connected, err
+}
+
 // Transcribers are the models that turn recordings into words, in the order in which
 // they are asked: those the user chose and that are connected, which may be none, or, if
 // they never chose, the first of llm.Transcribers that is connected. A recording goes to
@@ -178,7 +190,7 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 // Those that are in keeps as well have the effort they had there, whatever list says:
 // whoever only adds or moves one need not know of the others' efforts.
 func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, list []llm.Target, keeps ...llm.Target) error {
-	if !slices.Contains([]string{Chat, Search, Outside, Hearing}, usage) || usage == Hearing && agent != nil {
+	if !slices.Contains([]string{Chat, Search, Draw, Outside, Hearing}, usage) || usage == Hearing && agent != nil {
 		return ErrUnknown
 	}
 	if len(list) > MaxModels || usage == Chat && len(list) == 0 {
@@ -192,9 +204,11 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 			return ErrList
 		case usage == Search && !t.Searches():
 			return ErrNoSearch
+		case usage == Draw && !t.Draws():
+			return ErrNoDrawing
 		case usage == Hearing && !t.Transcribes():
 			return ErrDeaf
-		case t.Effort != "" && (usage == Hearing || !llm.IsEffort(t.Effort)):
+		case t.Effort != "" && (usage == Hearing || usage == Draw || !llm.IsEffort(t.Effort)):
 			return ErrEffort
 		}
 	}
@@ -207,9 +221,12 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 		if slices.ContainsFunc(had, t.Same) {
 			continue
 		}
-		if usage == Hearing {
+		switch usage {
+		case Hearing:
 			err = s.tryHearing(ctx, t)
-		} else {
+		case Draw:
+			err = s.findPainter(ctx, t)
+		default:
 			err = s.Try(ctx, t)
 		}
 		if err != nil {
@@ -366,4 +383,23 @@ func (s *Service) tryHearing(ctx context.Context, t llm.Target) error {
 		e.Name = access.Name
 	}
 	return err
+}
+
+// findPainter makes sure that a model is among those that draw. To try it would cost
+// money, and its provider's list says it for nothing.
+func (s *Service) findPainter(ctx context.Context, t llm.Target) error {
+	list, err := s.ModelsThatDraw(ctx, t.Provider)
+	if err == nil && !slices.ContainsFunc(list, func(m llm.Model) bool { return m.ID == t.Model }) {
+		err = ErrNoDrawing
+	}
+	return err
+}
+
+// ModelsThatDraw lists what a connected provider offers for that.
+func (s *Service) ModelsThatDraw(ctx context.Context, provider string) ([]llm.Model, error) {
+	access, err := s.Access(ctx, provider)
+	if err != nil {
+		return nil, err
+	}
+	return llm.Painters(ctx, provider, access)
 }
