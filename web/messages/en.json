@@ -1277,7 +1277,7 @@
   "groups_blocked": "{count} blocked",
   "groups_limit": "Wakes per group within 24 hours",
   "groups_failed": "The groups could not be read. Reload the page.",
-  "groups_deaf_telegram": "Privacy mode is on for {name}’s {platform} bot, so it does not receive the messages in groups. Turn off privacy mode in BotFather, then remove the bot from the groups it is already in and invite it again.",
+  "groups_deaf_telegram": "Privacy mode is on for {name}’s {platform} bot, so it does not receive all messages in groups. Turn off privacy mode in BotFather, then remove the bot from the groups it is already in and invite it again.",
   "groups_deaf_app": "{name}’s {platform} app lacks the permission im:message.group_msg, so it does not receive all messages in groups. In the developer console, grant this permission, add the events im.chat.member.bot.added_v1, im.chat.member.bot.deleted_v1 and im.chat.disbanded_v1, and publish a new version.",
   "groups_check": "Check again",
   "groups_check_failed": "Could not check: the platform cannot be reached.",

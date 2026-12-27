@@ -1169,7 +1169,7 @@
   "groups_blocked": "已屏蔽{count}个",
   "groups_limit": "每个群聊24小时唤醒次数上限",
   "groups_failed": "群聊读取失败，请重新打开此页面。",
-  "groups_deaf_telegram": "{name}的{platform} bot已开启隐私模式，无法收到群聊中的消息。请在BotFather中关闭隐私模式，再将bot移出已加入的群聊并重新邀请。",
+  "groups_deaf_telegram": "{name}的{platform} bot已开启隐私模式，无法收到群聊中的全部消息。请在BotFather中关闭隐私模式，再将bot移出已加入的群聊并重新邀请。",
   "groups_deaf_app": "{name}的{platform}应用缺少权限im:message.group_msg，无法收到群聊中的全部消息。请在开发者后台开通此权限，添加事件im.chat.member.bot.added_v1、im.chat.member.bot.deleted_v1和im.chat.disbanded_v1，然后发布新版本。",
   "groups_check": "重新检查",
   "groups_check_failed": "检查未完成：无法连接平台。",
