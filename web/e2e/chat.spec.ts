@@ -117,3 +117,41 @@ test("one stops the agent, which goes on with the next word", async ({ page }) =
   await expect(log(page).getByText("Too late.")).toHaveCount(0)
   provider.close()
 })
+
+test("the user and the agent put emoji on a message, which every page sees", async ({
+  page,
+  context,
+}) => {
+  const provider = await connected(page)
+  const other = await context.newPage()
+  await other.goto("/")
+  const row = (p: Page) => log(p).locator("[data-event]", { hasText: "The moon is up." })
+  const of = (p: Page, name: string) => row(p).getByRole("group", { name })
+
+  provider.will({ calls: [["say", { text: "I see it." }]] })
+  await box(page).fill("The moon is up.")
+  await box(page).press("Enter")
+  await expect(log(page).getByText("I see it.")).toBeVisible()
+  await row(page).hover()
+  await row(page).getByRole("button", { name: "React", exact: true }).click()
+  await page.getByRole("searchbox", { name: "Search emoji" }).fill("party popper")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await expect(of(page, "Your reactions")).toHaveText(/🎉/)
+  await expect(of(other, "Your reactions")).toHaveText(/🎉/)
+
+  // It knows the message by the number that stands over it.
+  const [, number] = /#(\d+)[^#]*The moon is up\./.exec(provider.shown())!
+  provider.will({ calls: [["react", { message: Number(number), emoji: "🌕" }]] })
+  await box(page).fill("Did you see how round it is?")
+  await box(page).press("Enter")
+  await expect(of(page, "Ferney’s reactions")).toHaveText(/🌕/)
+  await expect(of(other, "Ferney’s reactions")).toHaveText(/🌕/)
+
+  await of(other, "Your reactions").getByRole("button", { name: "Remove 🎉" }).click()
+  await expect(of(page, "Your reactions")).toHaveCount(0)
+  await page.reload()
+  await expect(of(page, "Ferney’s reactions")).toHaveText(/🌕/)
+  await expect(of(page, "Your reactions")).toHaveCount(0)
+  provider.close()
+})
