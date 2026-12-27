@@ -25,6 +25,7 @@ const presence = "presence.spec.ts"
 const rooms = "rooms.spec.ts"
 const spaces = "spaces.spec.ts"
 const timeline = "timeline.spec.ts"
+const favorites = "favorites.spec.ts"
 const lists = "model-lists.spec.ts"
 const containers = "containers.spec.ts"
 const cloud = "kibotos.spec.ts"
@@ -148,9 +149,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     {
+      name: "favorites",
+      testMatch: favorites,
+      dependencies: ["timeline"],
+      use: { ...devices["Desktop Chrome"], storageState: session },
+    },
+    {
       name: "model-lists",
       testMatch: lists,
-      dependencies: ["timeline"],
+      dependencies: ["favorites"],
       use: { ...devices["Desktop Chrome"], storageState: session },
     },
     // It takes away the machine that came with the first letter.

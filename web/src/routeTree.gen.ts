@@ -24,6 +24,7 @@ import { Route as RoomsNewRouteImport } from './routes/rooms.new'
 import { Route as AdminSpacesIndexRouteImport } from './routes/admin.spaces.index'
 import { Route as AdminSpacesSpaceIdRouteImport } from './routes/admin.spaces.$spaceId'
 import { Route as AgentsAgentIdIndexRouteImport } from './routes/agents.$agentId.index'
+import { Route as AgentsAgentIdFavoritesRouteImport } from './routes/agents.$agentId.favorites'
 import { Route as AgentsAgentIdProfileRouteImport } from './routes/agents.$agentId.profile'
 import { Route as AdminAgentsAgentIdIndexRouteImport } from './routes/admin.agents.$agentId.index'
 import { Route as AdminAgentsAgentIdImRouteImport } from './routes/admin.agents.$agentId.im'
@@ -112,6 +113,11 @@ const AgentsAgentIdIndexRoute = AgentsAgentIdIndexRouteImport.update({
   path: '/agents/$agentId/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgentsAgentIdFavoritesRoute = AgentsAgentIdFavoritesRouteImport.update({
+  id: '/agents/$agentId/favorites',
+  path: '/agents/$agentId/favorites',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AgentsAgentIdProfileRoute = AgentsAgentIdProfileRouteImport.update({
   id: '/agents/$agentId/profile',
   path: '/agents/$agentId/profile',
@@ -196,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/rooms/new': typeof RoomsNewRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces/': typeof AdminSpacesIndexRoute
   '/agents/$agentId/': typeof AgentsAgentIdIndexRoute
@@ -224,6 +231,7 @@ export interface FileRoutesByTo {
   '/rooms/new': typeof RoomsNewRoute
   '/admin': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces': typeof AdminSpacesIndexRoute
   '/agents/$agentId': typeof AgentsAgentIdIndexRoute
@@ -254,6 +262,7 @@ export interface FileRoutesById {
   '/rooms/new': typeof RoomsNewRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
+  '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces/': typeof AdminSpacesIndexRoute
   '/agents/$agentId/': typeof AgentsAgentIdIndexRoute
@@ -285,6 +294,7 @@ export interface FileRouteTypes {
     | '/rooms/new'
     | '/admin/'
     | '/admin/spaces/$spaceId'
+    | '/agents/$agentId/favorites'
     | '/agents/$agentId/profile'
     | '/admin/spaces/'
     | '/agents/$agentId/'
@@ -313,6 +323,7 @@ export interface FileRouteTypes {
     | '/rooms/new'
     | '/admin'
     | '/admin/spaces/$spaceId'
+    | '/agents/$agentId/favorites'
     | '/agents/$agentId/profile'
     | '/admin/spaces'
     | '/agents/$agentId'
@@ -342,6 +353,7 @@ export interface FileRouteTypes {
     | '/rooms/new'
     | '/admin/'
     | '/admin/spaces/$spaceId'
+    | '/agents/$agentId/favorites'
     | '/agents/$agentId/profile'
     | '/admin/spaces/'
     | '/agents/$agentId/'
@@ -366,6 +378,7 @@ export interface RootRouteChildren {
   RoomsRoomIdRoute: typeof RoomsRoomIdRoute
   RoomsArchivedRoute: typeof RoomsArchivedRoute
   RoomsNewRoute: typeof RoomsNewRoute
+  AgentsAgentIdFavoritesRoute: typeof AgentsAgentIdFavoritesRoute
   AgentsAgentIdProfileRoute: typeof AgentsAgentIdProfileRoute
   AgentsAgentIdIndexRoute: typeof AgentsAgentIdIndexRoute
   AgentsAgentIdContactsContactIdRoute: typeof AgentsAgentIdContactsContactIdRoute
@@ -479,6 +492,13 @@ declare module '@tanstack/react-router' {
       path: '/agents/$agentId'
       fullPath: '/agents/$agentId/'
       preLoaderRoute: typeof AgentsAgentIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/$agentId/favorites': {
+      id: '/agents/$agentId/favorites'
+      path: '/agents/$agentId/favorites'
+      fullPath: '/agents/$agentId/favorites'
+      preLoaderRoute: typeof AgentsAgentIdFavoritesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agents/$agentId/profile': {
@@ -612,6 +632,7 @@ const rootRouteChildren: RootRouteChildren = {
   RoomsRoomIdRoute: RoomsRoomIdRoute,
   RoomsArchivedRoute: RoomsArchivedRoute,
   RoomsNewRoute: RoomsNewRoute,
+  AgentsAgentIdFavoritesRoute: AgentsAgentIdFavoritesRoute,
   AgentsAgentIdProfileRoute: AgentsAgentIdProfileRoute,
   AgentsAgentIdIndexRoute: AgentsAgentIdIndexRoute,
   AgentsAgentIdContactsContactIdRoute: AgentsAgentIdContactsContactIdRoute,

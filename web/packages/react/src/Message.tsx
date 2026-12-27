@@ -67,7 +67,7 @@ export interface MessageProps {
   state?: "sending" | "failed"
   /** the speaker's portrait, to give to `Light` as its source while he works */
   portraitRef?: Ref<HTMLSpanElement>
-  /** small buttons: reply, react, keep. They stand in the margin and show on hover, and always on a touch screen. */
+  /** small buttons: reply, react, keep. They stand beside the date and show on hover. On a touch screen only those with `data-stays` do, and a long press has to offer the rest; so has a context menu where there is no date. */
   actions?: ReactNode
   /** what others put on it, under the words */
   reactions?: ReactNode
@@ -96,6 +96,13 @@ export function Message({
     head = from && !follows,
     whom = to && [to].flat().join(w.between)
   const when = [date, date && via].filter(Boolean).join(" · ")
+  const below = (!head || unnamed) && when
+  const buttons = (apart: boolean) =>
+    actions && (
+      <div className={cx("lt-message-actions", apart && "lt-message-actions--apart")}>
+        {actions}
+      </div>
+    )
   const note = [whom && w.to(whom), whisper && w.whisper].filter(Boolean).join(" · ")
   return (
     <article
@@ -120,6 +127,7 @@ export function Message({
               <span className="lt-message-meta caption">
                 {[note, when].filter(Boolean).join(" · ")}
               </span>
+              {when && buttons(false)}
             </>
           )}
         </header>
@@ -134,16 +142,19 @@ export function Message({
           )}
           {children}
         </div>
-        {actions && <div className="lt-message-actions">{actions}</div>}
       </div>
       {reactions && <div className="lt-message-reactions">{reactions}</div>}
-      {(((!head || unnamed) && when) || state === "failed") && (
-        <p className="lt-message-meta caption">
-          {(!head || unnamed) && when}
-          {(!head || unnamed) && when && state === "failed" && " · "}
-          {state === "failed" && <span className="lt-message-failed">{w.failed}</span>}
-        </p>
+      {(below || state === "failed") && (
+        <div className="lt-message-foot">
+          <p className="lt-message-meta caption">
+            {below}
+            {below && state === "failed" && " · "}
+            {state === "failed" && <span className="lt-message-failed">{w.failed}</span>}
+          </p>
+          {below && buttons(false)}
+        </div>
       )}
+      {!when && buttons(true)}
     </article>
   )
 }

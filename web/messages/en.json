@@ -1637,5 +1637,21 @@
   "approval_approved": "Approved",
   "approval_approved_room": "Approved for this room",
   "approval_denied": "Refused",
-  "approval_gone": "Withdrawn"
+  "approval_gone": "Withdrawn",
+  "favorite_keep": "Add to favorites",
+  "favorite_drop": "Remove from favorites",
+  "favorite_steps": "Steps",
+  "favorites_title": "Favorites",
+  "favorites_count": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} exchange",
+        "n=other": "{count} exchanges"
+      }
+    }
+  ],
+  "favorites_none": "There are no favorites yet.",
+  "favorites_more": "Show older"
 }

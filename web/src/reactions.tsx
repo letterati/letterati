@@ -112,11 +112,6 @@ export function ReactButton({
   react: Press
 }) {
   const [open, setOpen] = useState(false)
-  const popup = useRef<HTMLDivElement>(null)
-  const search = useRef<HTMLInputElement>(null)
-  /** Whether a key was used last: with those one goes on where one was. */
-  const keys = useRef(false)
-  const own = ownOf(sides)
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
@@ -126,41 +121,94 @@ export function ReactButton({
             size="icon-xs"
             aria-label={m.react()}
             aria-live="off"
-            className="relative text-muted-foreground [&_svg]:size-3.5! pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:-z-1"
+            className="text-muted-foreground [&_svg]:size-3.5!"
           />
         }
       >
         <SmilePlus />
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner sideOffset={4} collisionPadding={8} className="isolate z-50">
-          <Popover.Popup
-            ref={popup}
-            aria-label={m.emoji_choose()}
-            // With a finger the keyboard would cover what one came to see.
-            initialFocus={touch ? popup : search}
-            finalFocus={() => keys.current}
-            onKeyDownCapture={() => {
-              keys.current = true
-            }}
-            onPointerDownCapture={() => {
-              keys.current = false
-            }}
-            // It goes to the other side of the message rather than shrink to nothing.
-            className="h-[min(24rem,var(--available-height))] min-h-[min(18rem,45dvh)] max-w-[calc(100vw-1rem)] overflow-hidden bg-popover text-popover-foreground shadow-md outline-none"
-          >
-            <Emoji
-              conversationId={conversationId}
-              chosen={own}
-              searchRef={search}
-              choose={(emoji, picture) => {
-                setOpen(false)
-                react(emoji, !hasEmoji(own, emoji), picture)
-              }}
-            />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <Choice {...{ conversationId, sides, react }} close={() => setOpen(false)} />
     </Popover.Root>
+  )
+}
+
+interface Place {
+  x: number
+  y: number
+}
+
+/** The same without a button, at a place in the window. */
+export function ReactPopup({
+  at,
+  close,
+  ...of
+}: {
+  conversationId: string
+  sides: Side[]
+  react: Press
+  at: Place
+  close(): void
+}) {
+  return (
+    <Popover.Root open onOpenChange={(open) => !open && close()}>
+      <Choice {...of} at={at} close={close} />
+    </Popover.Root>
+  )
+}
+
+function Choice({
+  conversationId,
+  sides,
+  react,
+  at,
+  close,
+}: {
+  conversationId: string
+  sides: Side[]
+  react: Press
+  at?: Place
+  close(): void
+}) {
+  const popup = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  /** Whether a key was used last: with those one goes on where one was. */
+  const keys = useRef(false)
+  const own = ownOf(sides)
+  return (
+    <Popover.Portal>
+      <Popover.Positioner
+        anchor={at && { getBoundingClientRect: () => new DOMRect(at.x, at.y) }}
+        align={at && "start"}
+        sideOffset={4}
+        collisionPadding={8}
+        className="isolate z-50"
+      >
+        <Popover.Popup
+          ref={popup}
+          aria-label={m.emoji_choose()}
+          // With a finger the keyboard would cover what one came to see.
+          initialFocus={touch ? popup : search}
+          finalFocus={() => keys.current}
+          onKeyDownCapture={() => {
+            keys.current = true
+          }}
+          onPointerDownCapture={() => {
+            keys.current = false
+          }}
+          // It goes to the other side of the message rather than shrink to nothing.
+          className="h-[min(24rem,var(--available-height))] min-h-[min(18rem,45dvh)] max-w-[calc(100vw-1rem)] overflow-hidden bg-popover text-popover-foreground shadow-md outline-none"
+        >
+          <Emoji
+            conversationId={conversationId}
+            chosen={own}
+            searchRef={search}
+            choose={(emoji, picture) => {
+              close()
+              react(emoji, !hasEmoji(own, emoji), picture)
+            }}
+          />
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
   )
 }
