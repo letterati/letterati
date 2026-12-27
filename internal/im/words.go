@@ -45,7 +45,7 @@ var said = map[string]map[string]string{
 		sayPaused:     "This is Letterati, not {agent}, who is paused. What you write here is kept, and {agent} sees it once you press Resume in Letterati on the web.",
 		sayParted:     "This is Letterati, not {agent}: the two of you have said goodbye. What you write here does not reach {agent} and is not kept. You can meet again in Letterati on the web, under Administration → {agent}.",
 		sayToAndFro:   "{agent} has been passing messages on between two of its conversations for over half an hour, and has not stopped. Letterati does not stop it by itself. Letterati on the web shows more, under Administration → System messages.",
-		sayInvited:    "This is Letterati, not {agent}. {agent} is now in the group “{group}”, and is told nothing of what is said there until you allow it: in Letterati on the web, under {agent} → Groups.",
+		sayInvited:    "This is Letterati, not {agent}. {agent} is now in the group “{group}”, and is told nothing of what is said there until you allow it: in Letterati on the web, under {agent} → Contacts.",
 		sayFiles:      "Sent by {agent}, to be seen in Letterati on the web: ",
 		sayAnd:        ", ",
 
@@ -66,7 +66,7 @@ var said = map[string]map[string]string{
 		sayPaused:     "这是 Letterati，不是 {agent}：{agent} 正在休眠。你在这里写的都会留着，在 Letterati 的网页上结束休眠以后，它会看到。",
 		sayParted:     "这是 Letterati，不是 {agent}：你们已经道别了。你在这里写的不会传给它，也不会留着。想重逢，请到 Letterati 网页的「管理后台 → {agent}」。",
 		sayToAndFro:   "{agent} 在自己的两个对话之间来回传话，已经超过半小时，还没有停。Letterati 不会自动拦下它。详细情况在 Letterati 网页的「管理后台 → 系统消息」里。",
-		sayInvited:    "这是 Letterati，不是 {agent}。{agent} 已经进了群聊“{group}”，在你允许之前，它看不到群里说的话，也不会发言。请到 Letterati 网页上 {agent} 的「群聊」里决定。",
+		sayInvited:    "这是 Letterati，不是 {agent}。{agent} 已经进了群聊“{group}”，在你允许之前，它看不到群里说的话，也不会发言。请到 Letterati 网页的「{agent} → 联系人」里决定。",
 		sayFiles:      "{agent} 发了文件，在 Letterati 的网页上看：",
 		sayAnd:        "、",
 
