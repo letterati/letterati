@@ -804,9 +804,11 @@ function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
 
 /** How it looks when one has just gone to it from a reply, or kept what it belongs to. */
 const marks = "transition-[background-color,box-shadow] duration-160"
-const mark = "bg-accent"
-/** The same over the space to the next one, which lies over whatever of it is too much. */
-const marksOn = "shadow-[0_20px_0_0_var(--accent)]"
+/** It reaches 8px over what it marks on all sides, and moves nothing by that. Closer to each
+ * other than this no two messages are. */
+const mark = "bg-accent shadow-[0_0_0_8px_var(--accent)]"
+/** The same over all the space to the next one, which lies over whatever of it is too much. */
+const marksOn = "shadow-[0_0_0_8px_var(--accent),0_12px_0_8px_var(--accent)]"
 
 /** Has the next words be a reply to a message, beside that. */
 const Answer = ({ to }: { to(): void }) => (
