@@ -422,6 +422,16 @@ type Notice struct {
 	Seen                bool
 }
 
+type Passkey struct {
+	ID           uuid.UUID
+	Host         string
+	CredentialID []byte
+	Credential   []byte
+	Name         string
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+}
+
 type PendingWake struct {
 	MemberID uuid.UUID
 	DueAt    time.Time
@@ -659,6 +669,7 @@ type WebSession struct {
 	TokenHash []byte
 	CreatedAt time.Time
 	ExpiresAt time.Time
+	ProvedAt  time.Time
 }
 
 type WorkspaceCleanup struct {

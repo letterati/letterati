@@ -102,7 +102,7 @@ func serve(t *testing.T) *core {
 		Forwards: links,
 		Speech:   speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers}),
 		Voices:   voices.New(voices.Options{Pool: pool, Log: log, Models: providers, Files: kept}),
-		Auth:     a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Notices: notices.New(pool, clk, log, ring), Files: kept, Skills: skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: kept}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, Version: "v1", Migration: 9, StartedAt: start,
+		Auth:     a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Notices: notices.New(pool, clk, log, ring), Files: kept, Skills: skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: kept}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, PublicURL: "https://letterati.example", Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", rpcapi.Handler(o))
@@ -187,8 +187,12 @@ func TestWatchAnswersAtOnceAndBeats(t *testing.T) {
 }
 
 // Every method there is, so that a new service cannot be forgotten.
-func TestEverythingButLoginNeedsASession(t *testing.T) {
+func TestEverythingButLoggingInNeedsASession(t *testing.T) {
 	c := serve(t)
+	ways := map[string]bool{
+		letterativ1connect.AuthServiceLoginProcedure: true, letterativ1connect.AuthServiceGetLoginOptionsProcedure: true,
+		letterativ1connect.AuthServiceBeginPasskeyLoginProcedure: true, letterativ1connect.AuthServiceFinishPasskeyLoginProcedure: true,
+	}
 	seen := 0
 	protoregistry.GlobalFiles.RangeFilesByPackage("letterati.v1", func(file protoreflect.FileDescriptor) bool {
 		for i := range file.Services().Len() {
@@ -196,7 +200,7 @@ func TestEverythingButLoginNeedsASession(t *testing.T) {
 			for j := range service.Methods().Len() {
 				method := service.Methods().Get(j)
 				procedure := fmt.Sprintf("/%s/%s", service.FullName(), method.Name())
-				if procedure == letterativ1connect.AuthServiceLoginProcedure {
+				if ways[procedure] {
 					continue
 				}
 				seen++

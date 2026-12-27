@@ -6,6 +6,14 @@ SELECT * FROM im_accounts ORDER BY connected_at, id;
 SELECT * FROM im_accounts WHERE agent_id = @agent_id
 ORDER BY (peer_id IS NOT NULL) DESC, spoke_at DESC NULLS LAST, paired_at DESC NULLS LAST, id;
 
+-- name: PairedIMAccounts :many
+-- One for each platform where the user is paired: of those of all agents one that works,
+-- if there is any, and of these the one the user spoke on last, or else was paired last.
+SELECT * FROM im_accounts one WHERE one.id IN (
+    SELECT DISTINCT ON (platform) id FROM im_accounts WHERE peer_id IS NOT NULL
+    ORDER BY platform, problem <> '', spoke_at DESC NULLS LAST, paired_at DESC, id
+) ORDER BY one.spoke_at DESC NULLS LAST, one.id;
+
 -- name: IMAccount :one
 SELECT * FROM im_accounts WHERE id = @id;
 

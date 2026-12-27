@@ -79,6 +79,8 @@ func notice(l notices.Listed) *letterativ1.Notice {
 			left.SpaceId, left.SpaceName = n.SpaceID.String(), l.SpaceName
 		}
 		out.About = &letterativ1.Notice_LeftMachine{LeftMachine: left}
+	case notices.Passkey:
+		out.About = &letterativ1.Notice_PasskeyChange{PasskeyChange: &letterativ1.PasskeyChange{Deleted: d.What == notices.Deleted, Name: d.Name}}
 	case notices.Passing:
 		out.About = &letterativ1.Notice_Passing{Passing: &letterativ1.Passing{
 			Passes: int32(d.Passes), //nolint:gosec // within ten minutes

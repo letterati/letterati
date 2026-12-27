@@ -67,19 +67,16 @@ tabs.addEventListener("message", ({ data }) => {
   else location.reload()
 })
 
-/** Why logging in failed; nothing when it did not. */
-export async function login(code: string): Promise<"wrong" | "too-many" | "failed" | undefined> {
-  try {
-    await auth.login({ code })
-  } catch (error) {
-    const why = ConnectError.from(error).code
-    if (why === Code.InvalidArgument) return "wrong"
-    return why === Code.ResourceExhausted ? "too-many" : "failed"
-  }
+/** Has this page and the browser's other tabs go on once there is a session. */
+export function loggedIn() {
   stream?.hurry()
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
   tabs.postMessage("logged-in")
-  return undefined
+}
+
+export async function login(code: string) {
+  await auth.login({ code })
+  loggedIn()
 }
 
 /** The page is loaded anew, so that nothing it knew stays in memory. */

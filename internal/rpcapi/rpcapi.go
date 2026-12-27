@@ -36,7 +36,7 @@ import (
 // Prefix is the path every service is served under.
 const Prefix = "/rpc"
 
-// maxRequest is far above any call's size. Anyone can call Login, so it must
+// maxRequest is far above any call's size. Anyone can try to log in, so that must
 // not read without end.
 const maxRequest = 1 << 20
 
@@ -72,6 +72,9 @@ type Options struct {
 	// CookieName is the session cookie's. Cookies ignore ports, so two
 	// cores on one machine must not share a name.
 	CookieName string
+	// PublicURL is where the user's browser finds the Web UI; empty when nobody said.
+	// Passkeys work there alone.
+	PublicURL string
 	// Port is the core's own. ChatGPT sends the browser there.
 	Port    int
 	Version string
@@ -80,8 +83,8 @@ type Options struct {
 	StartedAt time.Time
 }
 
-// Handler serves every service under Prefix. Every call but Login needs a
-// session.
+// Handler serves every service under Prefix. Every call but those to log in needs
+// a session.
 func Handler(o Options) http.Handler {
 	with := connect.WithHandlerOptions(connect.WithReadMaxBytes(maxRequest), connect.WithInterceptors(plainErrors{o.Log}))
 	mux := http.NewServeMux()
@@ -101,6 +104,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewNoticeServiceHandler(&noticeService{o}, with))
 	mux.Handle(letterativ1connect.NewReminderServiceHandler(&reminderService{o}, with))
 	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
+	mux.Handle(letterativ1connect.NewPasskeyServiceHandler(&passkeyService{o}, with))
 	mux.Handle(letterativ1connect.NewProfileServiceHandler(&profileService{o}, with))
 	mux.Handle(letterativ1connect.NewRoomServiceHandler(&roomService{o}, with))
 	mux.Handle(letterativ1connect.NewSpaceServiceHandler(&spaceService{o}, with))

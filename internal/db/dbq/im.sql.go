@@ -821,6 +821,56 @@ func (q *Queries) PairIMAccount(ctx context.Context, arg PairIMAccountParams) er
 	return err
 }
 
+const pairedIMAccounts = `-- name: PairedIMAccounts :many
+SELECT id, agent_id, platform, account, name, handle, credential, cursor, problem, problem_detail, peer_id, peer_name, peer_handle, paired_at, spoke_at, connected_at, name_problem, avatar_file_id, avatar_problem, hears_groups FROM im_accounts one WHERE one.id IN (
+    SELECT DISTINCT ON (platform) id FROM im_accounts WHERE peer_id IS NOT NULL
+    ORDER BY platform, problem <> '', spoke_at DESC NULLS LAST, paired_at DESC, id
+) ORDER BY one.spoke_at DESC NULLS LAST, one.id
+`
+
+// One for each platform where the user is paired: of those of all agents one that works,
+// if there is any, and of these the one the user spoke on last, or else was paired last.
+func (q *Queries) PairedIMAccounts(ctx context.Context) ([]ImAccount, error) {
+	rows, err := q.db.Query(ctx, pairedIMAccounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImAccount
+	for rows.Next() {
+		var i ImAccount
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.Platform,
+			&i.Account,
+			&i.Name,
+			&i.Handle,
+			&i.Credential,
+			&i.Cursor,
+			&i.Problem,
+			&i.ProblemDetail,
+			&i.PeerID,
+			&i.PeerName,
+			&i.PeerHandle,
+			&i.PairedAt,
+			&i.SpokeAt,
+			&i.ConnectedAt,
+			&i.NameProblem,
+			&i.AvatarFileID,
+			&i.AvatarProblem,
+			&i.HearsGroups,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const payloadOf = `-- name: PayloadOf :one
 SELECT payload FROM events WHERE id = $1
 `

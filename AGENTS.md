@@ -11,7 +11,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/command` | Answers `letterati`, the command that agents and their programs have in a Space: finds out who calls, and has each subcommand done |
 | `internal/config` | Configuration from a TOML file and flags |
 | `internal/agents` | Who there is: the user, the agents, and the first letter that makes one |
-| `internal/auth` | One-time login codes and Web UI sessions |
+| `internal/auth` | One-time login codes, passkeys and Web UI sessions |
 | `internal/bell` | Tells whoever waits that something changed in the database |
 | `internal/chatgpt` | Signing in with ChatGPT, for the owner's subscription |
 | `internal/clock` | The time source every rule that depends on time reads |
@@ -28,7 +28,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/memory` | What an agent keeps for itself, a list and documents, what it keeps about each person it has a private chat with, and the search of what was said |
 | `internal/models` | Which providers are connected, and which models serve which use, in their order, by default and for an agent |
-| `internal/notices` | What went wrong and the user has to know of, counted and kept for the administration to show, without an error's own words; no agent is told of it |
+| `internal/notices` | What went wrong and the user has to know of, and changes to the passkeys, counted and kept for the administration to show, without an error's own words; no agent is told of it |
 | `internal/presence` | Whether the user is at a page, as the pages report it, which conversation is open there, and which page makes a sound; kept in memory |
 | `internal/prompt` | Every word the core says to a model, in each language, in `text/`; `help` has what the command `letterati` says by itself on a machine |
 | `internal/reminders` | What agents want to be woken for, and when, and the daily one that each has from the start |
@@ -43,6 +43,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/speech` | Turns what the user says aloud into words, with the first of the models they chose that can, and keeps nothing of it |
 | `internal/stickers` | The library of stickers and custom emoji that each agent has, with every change to it, and what a file has to be to be a sticker |
 | `internal/testdocker` | A keeper on the real Docker for each test |
+| `internal/testpasskey` | A passkey for tests, which signs as a browser does |
 | `internal/testpg` | A Postgres database of its own for each test |
 | `internal/tests3` | A bucket of its own on an object storage for each test |
 | `internal/testssh` | A user of its own on a machine with SSH for each test |
@@ -84,7 +85,7 @@ A test has to be worth writing, running and changing. Write one for what, once b
 - Tests run against a real Postgres, a real object storage, a real machine over SSH and the real Docker, and fail without them. `go test -short` skips them on purpose.
 - A migration that has been released is never edited: add the next number. Until the first release the baseline may change. It only goes up: nothing takes a database back, so write no `Down`.
 - Secrets that belong to the product are entered in the Web UI and sealed by `internal/vault`. Never log one, print one or put one in the config.
-- Every call but `Login` needs a session: `internal/rpcapi/guard.go` stands before all services. Return a `*connect.Error` for what the page can act on; any other error is logged and only its id is sent.
+- Every call but the four to log in needs a session: `internal/rpcapi/guard.go` stands before all services and names them. Return a `*connect.Error` for what the page can act on; any other error is logged and only its id is sent.
 - A file goes through as a stream and is never held in memory as a whole, and none is moved within a transaction. An agent gets one through `files.Store.For`, which knows whether it is in a conversation the file was sent in. Its name and what is in it are never logged.
 - What the pages tell of a request is made by the code that made the request, `internal/prompt`, and never by a second one like it. Whatever it goes by that may change later, such as a name, goes into `timeline.Sent` with the step, or the page says of every step before the change that it was told otherwise.
 - What a model reads is written in `internal/prompt/text/`, in every language at once, and never in Go code. It may only promise an agent what it can really do.
