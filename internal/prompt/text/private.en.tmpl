@@ -113,7 +113,7 @@ There you see neither this conversation nor your list, so put what you need into
 {{- else}}{{template "user" $}} no longer lets “{{plain .Name}}” ({{template "platform" .Platform}}, {{.Chat}}) talk with you in private: what they say is kept but does not wake you, and you cannot write to them.{{end}}
 {{- else if .Open}}{{template "user" $}} changed the default for private chats: anybody on whom nothing else is decided can talk with you in private from now on.
 {{- else}}{{template "user" $}} changed the default for private chats: nobody on whom nothing else is decided can talk with you in private from now on.{{end}}{{end}}{{end}}
-{{define "list_rooms_refused"}}true to list only the people who want to talk with you in private and whom {{template "user" .}} does not let; otherwise false or null.{{end}}
+{{define "list_rooms_refused"}}true to list only the people who want to talk with you in private and whom {{template "user" .}} does not let{{if .Grouped}}, and the groups in which you may not speak{{end}}; otherwise false or null.{{end}}
 {{define "private_listed"}}{{with .Room}}{{if or .Open .Shut}}{{if .Size}}
 
 {{end}}{{if .Private}}People who can talk with you in private: {{.Open}}.{{if lt (len .Private) .Open}} These are the {{len .Private}} with whom something was said last.{{end}} Each line has the id of the private chat, their name, the platform and when something was last said{{if not .Size}}; the times are those of {{.Page.Zone}}{{end}}.
@@ -123,9 +123,9 @@ People who want to and whom {{template "user" $}} does not let: {{.Shut}}. To se
 {{define "private_one"}}{{.ID}} “{{plain .Topic}}”, {{template "platform" .Platform}}{{with .Handle}}, account “{{plain .}}”{{end}}{{end}}
 {{define "private_refused"}}{{with .Room}}{{if .Private}}People who want to talk with you in private and whom {{template "user" $}} does not let: {{.Shut}}.{{if lt (len .Private) .Shut}} These are the {{len .Private}} who said something last.{{end}} room_history reads what they said. The times are those of {{.Page.Zone}}.
 {{- range .Private}}
-{{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Blocked}}; blocked{{end}}{{if .Noted}}; you keep notes on them{{end}}{{end}}{{else}}There is nobody like that.{{end}}{{end}}{{end}}
-{{define "read_memory_about"}}To read what you keep about somebody, their name as list_rooms gives it, or the id of the private chat; otherwise null. You can only read it here, and change it in the private chat with them.{{end}}
+{{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Blocked}}; blocked{{end}}{{if .Noted}}; you keep notes on them{{end}}{{end}}{{else if not .Groups}}There is nobody like that{{if $.Grouped}}, and no such group{{end}}.{{end}}{{end}}{{template "groups_refused" .}}{{end}}
+{{define "read_memory_about"}}To read what you keep about somebody{{if .Grouped}} or a group{{end}}, their name as list_rooms gives it, or the id of the private chat{{if .Grouped}} or group{{end}}; otherwise null. You can only read it here, and change it in the private chat with them{{if .Grouped}} or in the group{{end}}.{{end}}
 {{define "notes_none"}}You keep nothing about “{{.Memory.About}}”.{{end}}
-{{define "private_none"}}Nothing done: nobody called “{{.Room.Name}}” has a private chat with you. list_rooms tells who there is.{{end}}
+{{define "private_none"}}Nothing done: nobody called “{{.Room.Name}}” has a private chat with you{{if .Grouped}}, and you are in no group of that name{{end}}. list_rooms tells who there is.{{end}}
 {{define "private_several"}}Nothing done: several people who have a private chat with you are called “{{.Room.Name}}”. Give the id instead: {{join .Room.Names ", "}}.{{end}}
 {{define "passed_to_private"}}Passed on to yourself in the private chat with “{{.Room.Room.Topic}}”. Do not pass it on again.{{end}}

@@ -88,8 +88,8 @@ func (w *wake) tool(name string, params ...param) llm.Tool {
 
 // definitions are the tools.
 func (w *wake) definitions() []llm.Tool {
-	if w.agent.Private {
-		return w.privateTools()
+	if w.outside() {
+		return w.outsideTools()
 	}
 	tool := w.tool
 	inSpace := func(name string, params ...param) llm.Tool {
@@ -115,7 +115,7 @@ func (w *wake) definitions() []llm.Tool {
 	view := tool(toolViewPicture, param{"number", typeNumber})
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
 	var listing []param
-	if w.voice.Outside {
+	if w.voice.Outside || w.voice.Grouped {
 		reading, listing = append(reading, param{"about", typeTextOrNull}), []param{{"refused", typeYesOrNull}}
 	}
 	read := tool(toolReadMemory, reading...)
@@ -185,11 +185,11 @@ func (w *wake) definitions() []llm.Tool {
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space, or fetched from one, is different (space.go), what has to be asked there
-// (coding.go), and what is searched on the web (search.go). What is called in a private
-// chat never comes past the first line (private.go).
+// (coding.go), and what is searched on the web (search.go). What is called where
+// people from outside speak never comes past the first line (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
-	if w.agent.Private {
-		return w.actPrivate(step, i, c)
+	if w.outside() {
+		return w.actOutside(step, i, c)
 	}
 	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
 		return w.actInSpace(step, i, c)
@@ -297,7 +297,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Quiet     *int64 `json:"quiet_minutes"`
 		Within    *int64 `json:"max_minutes"`
 		Every     bool   `json:"every"`
-		// Of what concerns private chats.
+		// Of what concerns private chats and groups.
 		About   string `json:"about"`
 		Refused bool   `json:"refused"`
 	}
@@ -376,7 +376,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if err != nil {
 			return "", false, err
 		}
-		if route != (im.Route{}) {
+		if route.Via != nil || route.Why != "" {
 			return w.voice.Sent(route, res.Events, left), true, nil
 		}
 		return told(res, nil)
@@ -434,12 +434,19 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolEditMemory:
 		return remembered(memory.Edit(w.ctx, tx, memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}))
 	case toolReadMemory:
-		if w.voice.Outside && strings.TrimSpace(args.About) != "" {
+		if (w.voice.Outside || w.voice.Grouped) && strings.TrimSpace(args.About) != "" {
 			on, res, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, args.About)
 			if err != nil {
 				return "", false, err
 			}
 			if res != nil {
+				g, found, err := rooms.FindGroup(w.ctx, tx, w.agent.ID, args.About)
+				if err != nil {
+					return "", false, err
+				}
+				if found {
+					return remembered(memory.ReadGroup(w.ctx, tx, w.agent.ID, g.Conversation.ID, g.Conversation.Topic, args.Start))
+				}
 				return told(*res, nil)
 			}
 			return remembered(memory.ReadNotes(w.ctx, tx, w.agent.ID, on.PersonID, on.Conversation.Topic, args.Start))

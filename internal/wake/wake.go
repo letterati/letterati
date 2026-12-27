@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,7 +74,7 @@ type wake struct {
 	// looked says that the core has looked after the agent's Skills in this wake, or
 	// tried to on a machine that was there.
 	looked bool
-	// watched says that the user has the private chat open that this wake is in, as it was
+	// watched says that the user has the conversation open that this wake is in, where people from outside speak, as it was
 	// before the step that comes, and heard that the agent was told so in this wake.
 	watched, heard bool
 	// pictures are those that the call being answered shows, and archived is the room
@@ -94,12 +95,12 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 	w := &wake{r: r, ctx: ctx, agent: a, voice: voice(a), mark: -1}
 	w.voice.RoomsAt = strings.TrimSuffix(r.Address, "/") + "/rooms/"
 	w.voice.Taken, w.voice.MaxFile = taken(all, a), r.Files.Max
-	if r.Spaces != nil && !a.Private {
+	if r.Spaces != nil && a.Outside == "" {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
 			return err
 		}
 	}
-	if r.Searchers != nil && !a.Private {
+	if r.Searchers != nil && a.Outside == "" {
 		list, _, err := r.Searchers(ctx, a.ID)
 		if err != nil {
 			return err
@@ -198,14 +199,14 @@ func (w *wake) passed(tx pgx.Tx, p rooms.Passed) {
 
 // usage is what the agent's model is for.
 func usage(a agents.Agent) string {
-	if a.Private {
+	if a.Outside != "" {
 		return models.Outside
 	}
 	return models.Chat
 }
 
 func voice(a agents.Agent) prompt.Voice {
-	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), UserFullName: a.User.Name, HomeZone: a.User.TimeZone, InRoom: a.Room, SeesAgentless: a.SeesAgentless && !a.Private}
+	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), UserFullName: a.User.Name, HomeZone: a.User.TimeZone, InRoom: a.Room, SeesAgentless: a.SeesAgentless && a.Outside == ""}
 }
 
 func taken(all []agents.Agent, but agents.Agent) string {
@@ -278,7 +279,7 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
-		if w.agent.Private && len(inbox) == 0 && w.items[len(w.items)-1].Kind == timeline.KindResult && (!w.heard || w.watched != was) {
+		if w.outside() && len(inbox) == 0 && w.items[len(w.items)-1].Kind == timeline.KindResult && (!w.heard || w.watched != was) {
 			// With something new it stands beside the time (ask).
 			told, w.heard = true, true
 			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), Once: true}); err != nil {
@@ -365,18 +366,16 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 // it is now, and in a main conversation of where else the user can speak there.
 // What changes of these is told as it does, so that the context stays the same.
 //
-// The agent's memory list stands in all of them but in a private chat, where it is what
-// the agent keeps about whom it talks with there.
+// The agent's memory list stands in all of them but where people from outside speak: there
+// it is what the agent keeps about them.
 func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.Tool, seqs []int64) error {
 	var room, remembered string
 	var err error
 	switch {
-	case w.agent.Private:
-		chat, err := rooms.PrivateHere(w.ctx, tx, w.agent.Conversation)
-		if err != nil {
+	case w.outside():
+		if err := w.enter(tx); err != nil {
 			return err
 		}
-		w.voice.Private = &chat
 		room = w.voice.Say("room")
 	case w.agent.Room:
 		here, err := w.call(0, 0).Here(w.ctx, tx, w.agent.Name)
@@ -394,9 +393,14 @@ func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.T
 		}
 	}
 
-	if w.agent.Private {
+	switch {
+	case w.voice.Private != nil:
 		remembered, err = memory.NotesOn(w.ctx, tx, w.agent.ID, w.voice.Private.Person)
-	} else {
+	case w.voice.Group != nil:
+		remembered, err = memory.OnGroup(w.ctx, tx, w.agent.ID, w.voice.Group.ID)
+	case w.outside():
+		err = fmt.Errorf("nothing is kept about conversations that are %q", w.agent.Outside)
+	default:
 		remembered, err = memory.List(w.ctx, tx, w.agent.ID)
 	}
 	if err != nil {
@@ -448,14 +452,14 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 	}
 	for _, c := range open {
 		res := timeline.Result{CallID: c.ID, Name: c.Name, Text: w.voice.Say("interrupted"), Error: true}
-		if w.r.Spaces != nil && !w.agent.Private && spacetools.Is(c.Name) {
+		if w.r.Spaces != nil && !w.outside() && spacetools.Is(c.Name) {
 			known, err := w.r.Spaces.Interrupted(w.ctx, tx, w.spaceCall(c.step, c.place, c.ToolCall))
 			if err != nil {
 				return err
 			}
 			res.Text = w.voice.Space(known)
 		}
-		if c.Name == toolWebSearch && !w.agent.Private {
+		if c.Name == toolWebSearch && !w.outside() {
 			res.Text = w.voice.Say("web_search_interrupted")
 		}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, res); err != nil {
@@ -571,7 +575,7 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	var note string
 	if len(items) == 0 || items[len(items)-1].Kind != timeline.KindResult {
 		note = w.voice.Now(began, w.zone)
-		if w.agent.Private {
+		if w.outside() {
 			note, w.heard = note+" "+w.voice.Watched(w.watched), true
 		}
 	}
@@ -752,7 +756,7 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 			}
 		}
 		now := w.r.Clock.Now()
-		if !w.agent.Private { // that it is awake at all, the user learns from what it says to them
+		if !w.outside() { // that it is awake at all, the user learns from what it says to them
 			woke, err := dbq.New(tx).SetAwake(w.ctx, dbq.SetAwakeParams{PersonID: w.agent.ID, Now: &now})
 			if err != nil {
 				return err

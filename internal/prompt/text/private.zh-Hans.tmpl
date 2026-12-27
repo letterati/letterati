@@ -113,7 +113,7 @@
 {{- else}}{{template "user" $}}不再让「{{plain .Name}}」（{{template "platform" .Platform}}，{{.Chat}}）和你私聊：对方说的话会留着，但不会唤醒你，你也不能写给对方。{{end}}
 {{- else if .Open}}{{template "user" $}}改了私聊的默认策略：没有单独决定过的人，从现在起都可以和你私聊。
 {{- else}}{{template "user" $}}改了私聊的默认策略：没有单独决定过的人，从现在起都不能和你私聊。{{end}}{{end}}{{end}}
-{{define "list_rooms_refused"}}true 是只列出那些想和你私聊、但{{template "user" .}}没有允许的人；别的写 false 或 null。{{end}}
+{{define "list_rooms_refused"}}true 是只列出那些想和你私聊、但{{template "user" .}}没有允许的人{{if .Grouped}}，和你不能说话的群聊{{end}}；别的写 false 或 null。{{end}}
 {{define "private_listed"}}{{with .Room}}{{if or .Open .Shut}}{{if .Size}}
 
 {{end}}{{if .Private}}和你私聊的有 {{.Open}} 个人{{if lt (len .Private) .Open}}，这里是最近说过话的 {{len .Private}} 个{{end}}。每行是私聊的 id、对方的名字、在哪个平台上、最后一次说话的时间{{if not .Size}}，时间是 {{.Page.Zone}} 的{{end}}。
@@ -123,9 +123,9 @@
 {{define "private_one"}}{{.ID}}「{{plain .Topic}}」，{{template "platform" .Platform}}{{with .Handle}}，账号「{{plain .}}」{{end}}{{end}}
 {{define "private_refused"}}{{with .Room}}{{if .Private}}想和你私聊、但{{template "user" $}}没有允许的有 {{.Shut}} 个人{{if lt (len .Private) .Shut}}，这里是最近说过话的 {{len .Private}} 个{{end}}。对方说过的话用 room_history 读。时间是 {{.Page.Zone}} 的。
 {{- range .Private}}
-{{template "private_one" .}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Blocked}}；已屏蔽{{end}}{{if .Noted}}；你记下过关于对方的事{{end}}{{end}}{{else}}没有这样的人。{{end}}{{end}}{{end}}
-{{define "read_memory_about"}}要读你记下的关于某个人的事，写对方在 list_rooms 里的名字，或者那个私聊的 id；别的写 null。只能读，要改就在和对方的私聊里改。{{end}}
+{{template "private_one" .}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Blocked}}；已屏蔽{{end}}{{if .Noted}}；你记下过关于对方的事{{end}}{{end}}{{else if not .Groups}}没有这样的人{{if $.Grouped}}，也没有这样的群聊{{end}}。{{end}}{{end}}{{template "groups_refused" .}}{{end}}
+{{define "read_memory_about"}}要读你记下的关于某个人{{if .Grouped}}或者某个群聊{{end}}的事，写 list_rooms 里的名字，或者那个私聊{{if .Grouped}}、群聊{{end}}的 id；别的写 null。只能读，要改就在和对方的私聊{{if .Grouped}}或者那个群聊{{end}}里改。{{end}}
 {{define "notes_none"}}你没有记下关于「{{.Memory.About}}」的事。{{end}}
-{{define "private_none"}}什么都没有做：没有叫「{{.Room.Name}}」的人和你私聊。有哪些用 list_rooms 看。{{end}}
+{{define "private_none"}}什么都没有做：没有叫「{{.Room.Name}}」的人和你私聊{{if .Grouped}}，也没有叫这个名字的群聊{{end}}。有哪些用 list_rooms 看。{{end}}
 {{define "private_several"}}什么都没有做：和你私聊的人里有几个都叫「{{.Room.Name}}」。改写 id：{{join .Room.Names "、"}}。{{end}}
 {{define "passed_to_private"}}传给和「{{.Room.Room.Topic}}」私聊的自己了。不要再传一遍。{{end}}

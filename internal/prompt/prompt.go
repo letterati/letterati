@@ -128,7 +128,7 @@ func indent(s string) string {
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for _, l := range Languages {
-		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(written, "text/"+l+".tmpl", "text/private."+l+".tmpl"))
+		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(written, "text/"+l+".tmpl", "text/private."+l+".tmpl", "text/group."+l+".tmpl"))
 	}
 	return out
 }()
@@ -153,9 +153,12 @@ type Voice struct {
 	// words of its own, which have "private/" before their name. Whatever has none
 	// there is worded as in a room.
 	Private *rooms.PrivateChat
+	// Group is the group this is about; nil for all else. It is to that, and to "group/",
+	// what Private is to a private chat.
+	Group *rooms.GroupHere
 	// Outside says that somebody who is not the user ever wrote to the agent, which
-	// it is told of in its main conversation.
-	Outside bool
+	// it is told of in its main conversation, and Grouped that its account is in a group.
+	Outside, Grouped bool
 	// Others are the other agents that are awake, or, in a room, those of them that it
 	// could bring there.
 	Others []rooms.Person
@@ -302,6 +305,10 @@ type words struct {
 	Access  events.Access
 	Most    int
 	Present bool
+	// Invited is the group that the user brought the agent into, and OfGroup what they
+	// decided on it there, or changed of what it keeps about that.
+	Invited events.Invited
+	OfGroup events.Group
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
@@ -484,19 +491,19 @@ func (v Voice) Sent(r im.Route, said []int64, files []events.File) string {
 	return v.write("said_where", words{Route: r, Numbers: said, Files: files})
 }
 
-// Whispered tells the agent in a private chat that only the user sees what it said, and
-// whether they have the chat open to do so.
+// Whispered tells the agent in a private chat or a group that only the user sees what it said, and
+// whether they have that open to do so.
 func (v Voice) Whispered(said []int64, present bool) string {
 	return v.write("whispered", words{Numbers: said, Present: present})
 }
 
-// Watched tells the agent in a private chat whether the user has it open.
+// Watched tells the agent there whether the user has it open.
 func (v Voice) Watched(present bool) string {
 	return v.write("watched", words{Present: present})
 }
 
-// LastWake tells the agent in a private chat that what the external person says does not come to
-// it before next, since that has woken it as often as it may.
+// LastWake tells the agent there that what others say does not wake it before next, since
+// that has done so as often as it may.
 func (v Voice) LastWake(most int, next time.Time, tz string) string {
 	return v.write("private_last", words{Most: most, When: v.Time(next, tz)})
 }
@@ -531,6 +538,8 @@ func (v Voice) write(name string, w words) string {
 	}
 	if v.Private != nil && t.Lookup("private/"+name) != nil {
 		name = "private/" + name
+	} else if v.Group != nil && t.Lookup("group/"+name) != nil {
+		name = "group/" + name
 	} else if v.InRoom && t.Lookup("room/"+name) != nil {
 		name = "room/" + name
 	}
@@ -759,6 +768,20 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("access", w)}, nil
 	}
+	if e.Kind == events.KindInvited {
+		if err := e.Decode(&w.Invited); err != nil {
+			return llm.Message{}, err
+		}
+		w.To = rooms.Short(w.Invited.Group)
+		return llm.Message{Role: llm.RoleUser, Text: v.write("invited", w)}, nil
+	}
+	if e.Kind == events.KindGroup {
+		if err := e.Decode(&w.OfGroup); err != nil {
+			return llm.Message{}, err
+		}
+		w.To = rooms.Short(w.OfGroup.Group)
+		return llm.Message{Role: llm.RoleUser, Text: v.write("group", w)}, nil
+	}
 	if e.Kind == events.KindGoodbye || e.Kind == events.KindStopped && !v.InRoom {
 		return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
 	}
@@ -776,11 +799,14 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
 		w.ReplyTo, w.ReplyBy = line.ReplyTo, line.ReplyBy
-		if e.Kind == events.KindPass && !line.Private {
-			if from := e.Conversation; line.ToMain {
+		if e.Kind == events.KindPass {
+			// Only a room has a page that anybody can be given the link of.
+			if from := e.Conversation; line.ToMain && !line.Private && !line.Group {
 				w.RoomLink = v.RoomsAt + from.String()
 			} else if from, err = uuid.Parse(line.OtherID); err == nil {
-				w.To, w.RoomLink = rooms.Short(from), v.RoomsAt+from.String()
+				if w.To = rooms.Short(from); !line.OtherPrivate && !line.OtherGroup {
+					w.RoomLink = v.RoomsAt + from.String()
+				}
 			}
 		}
 		name := "happened"
