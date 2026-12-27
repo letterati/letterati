@@ -115,6 +115,10 @@ type claudeSession struct {
 	// that goes on there.
 	Background map[string]open
 	Listed     []string
+	// Rested are the subagents that have ended, the latest last. Any of them may go
+	// on: when a command that it left in the background has ended, or because it is
+	// spoken to again.
+	Rested []open
 	// Past is what the user ended in another process. Of what they end in this one
 	// it tells its model by itself, with what that hears next.
 	Past []string
@@ -602,7 +606,11 @@ func (s *claudeSession) system(l *claudeLine) {
 			s.tell(Did{s.Turn, Step{Key: cmp.Or(l.UUID, s.id()), Kind: Compact, State: Done}})
 		}
 	case "task_started":
-		if o := s.step(l.Tool); o != nil {
+		// One that goes on is known by its task: the tool may be the one that it was
+		// spoken to with.
+		if i := slices.IndexFunc(s.Rested, func(o open) bool { return o.Task == l.Task }); i >= 0 {
+			s.goesOn(i)
+		} else if o := s.step(l.Tool); o != nil {
 			o.Task = l.Task
 		}
 	case "background_tasks_changed":
@@ -613,6 +621,34 @@ func (s *claudeSession) system(l *claudeLine) {
 	case "task_notification":
 		s.finished(l)
 	}
+}
+
+// mostRested is how many subagents that have ended are remembered.
+const mostRested = 50
+
+// rests ends a subagent, which may go on later.
+func (s *claudeSession) rests(o open, state State, change func(*Step)) {
+	s.end(o.Step.Key, state, func(step *Step) {
+		change(step)
+		if o.Task != "" {
+			o.Step = *step
+			s.Rested = append(s.Rested, o)
+			s.Rested = s.Rested[max(0, len(s.Rested)-mostRested):]
+		}
+	})
+}
+
+// goesOn begins a subagent again that had ended. What it does then names the tool
+// that it was made with, and what it reported before becomes one of the things that
+// it said.
+func (s *claudeSession) goesOn(i int) {
+	o := s.Rested[i]
+	s.Rested = slices.Delete(s.Rested, i, i+1)
+	if o.Step.Output != "" {
+		s.tell(Did{o.Turn, Step{Key: s.id(), Parent: o.Step.Key, Kind: Words, State: Done, Text: o.Step.Output}})
+	}
+	o.Apart, o.Step.State, o.Step.Output = true, Running, ""
+	s.start(o)
 }
 
 // finished tells of the end of something in the background.
@@ -639,7 +675,7 @@ func (s *claudeSession) finished(l *claudeLine) {
 	if i < 0 {
 		return // somebody waits for it, and gets its report
 	}
-	s.end(s.Open[i].Step.Key, state, func(step *Step) {
+	s.rests(s.Open[i], state, func(step *Step) {
 		if state != Stopped {
 			step.Output = l.Summary
 		}
@@ -849,7 +885,7 @@ func (s *claudeSession) used(l *claudeLine) {
 				o.Apart, o.Task = true, cmp.Or(o.Task, r.ID)
 				continue
 			}
-			s.end(b.ToolUse, state, func(step *Step) {
+			s.rests(*o, state, func(step *Step) {
 				if state != Stopped {
 					step.Output = cmp.Or(claudeText(r.Content), text)
 				}
@@ -883,6 +919,9 @@ func (s *claudeSession) ran(o open, state State, text string, rich json.RawMessa
 		Means      *string `json:"returnCodeInterpretation"`
 	}
 	_ = understood(rich, &r)
+	if r.Stdout == nil && slices.Contains(s.Listed, o.Task) {
+		r.Background = o.Task // of a subagent's it does not say so here
+	}
 	s.end(o.Step.Key, state, func(step *Step) {
 		step.Cut, step.More = r.File != "" || claudeShorter.MatchString(text), r.File
 		switch {
