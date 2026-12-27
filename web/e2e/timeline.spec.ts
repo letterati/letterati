@@ -58,6 +58,25 @@ test("an answer is traced back to what the agent did for it", async ({ page }) =
   await expect(texts.filter({ hasText: "tu-whit" })).not.toHaveText(/end$/)
   await wake.getByRole("button", { name: "Read all 3,203 characters" }).click()
   await expect(texts.filter({ hasText: "tu-whit" })).toHaveText(/end$/)
+
+  // From a step to what the model was sent in it, and back.
+  await wake
+    .getByRole("link", { name: /^context #\d+, entry \d+$/ })
+    .last()
+    .click()
+  await expect(page.getByRole("heading", { name: /^Ferney Context #\d+$/ })).toBeVisible()
+  const request = page.getByRole("region", { name: /^Request of step \d+$/ })
+  await expect(request.getByText("identical to what was sent")).toBeVisible()
+  await request
+    .getByRole("button", { name: /^Entry \d+ Received events .*What do owls do\?/ })
+    .click()
+  await expect(request.locator("pre", { hasText: "What do owls do?" })).toBeVisible()
+  await request.getByRole("button", { name: "Tool definitions" }).click()
+  await expect(request.locator("pre", { hasText: "edit_memory" })).toBeVisible()
+  await request.getByRole("link", { name: "Show in the timeline", exact: true }).click()
+  await expect(page.getByRole("button", { name: "From this step" })).toBeVisible()
+  await expect(wake.getByText("10 in", { exact: true })).toHaveCount(1)
+
   await wake.getByRole("link", { name: "Your chat with Ferney" }).click()
   await expect(page.getByRole("log")).toBeVisible()
   provider.close()

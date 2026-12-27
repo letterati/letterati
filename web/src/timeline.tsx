@@ -14,6 +14,7 @@ import {
   useState,
 } from "react"
 
+import { CacheUse } from "@/cache-use"
 import { Block } from "@/code"
 import { Menu } from "@/coding-menu"
 import { span } from "@/elapsed"
@@ -45,6 +46,7 @@ import { PlaceLink, placeName } from "@/place"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   type Argument,
+  CacheUse_State,
   type ModelCall,
   Occasion,
   type Passage,
@@ -654,43 +656,61 @@ const took = (ms: number) =>
 const count = (tokens?: bigint) => (tokens === undefined ? "—" : written(Number(tokens)))
 
 /** What one call of a model was, and what it took. */
-const Cost = ({
-  of: { provider, model, effort, tookMs, inputTokens, cachedTokens, outputTokens, for: absent },
+function Cost({
+  of,
   entry,
   children,
 }: {
   of: ModelCall
   entry: TimelineEntry
   children?: ReactNode
-}) => (
-  <p
-    data-still
-    data-step={entry.id}
-    className={cn(
-      "caption mt-1.5 flex flex-wrap gap-x-3 border-t pt-2.5 pb-1 text-muted-foreground tabular-nums transition-colors duration-160 first:mt-0 first:border-t-0 first:pt-1.5",
-      use(Marked) === Number(entry.id) ? "mx-2.5 bg-accent px-2" : "mx-4.5",
-    )}
-  >
-    <span className="wrap-anywhere">
-      {providerName(provider)} · {plain(model)}
-      {effort && ` · ${plain(effort)}`}
-    </span>
-    {absent?.model && (
+}) {
+  const { provider, model, effort, tookMs, inputTokens, cachedTokens, outputTokens } = of
+  const { for: absent, context, cache } = of
+  const { id: agentId } = use(Whose)
+  return (
+    <p
+      data-still
+      data-step={entry.id}
+      className={cn(
+        "caption mt-1.5 flex flex-wrap gap-x-3 border-t pt-2.5 pb-1 text-muted-foreground tabular-nums transition-colors duration-160 first:mt-0 first:border-t-0 first:pt-1.5",
+        use(Marked) === Number(entry.id) ? "mx-2.5 bg-accent px-2" : "mx-4.5",
+      )}
+    >
       <span className="wrap-anywhere">
-        {m.timeline_instead({
-          model: `${providerName(absent.provider)} · ${plain(absent.model)}`,
-          why: briefly(absent.why),
-        })}
+        {providerName(provider)} · {plain(model)}
+        {effort && ` · ${plain(effort)}`}
       </span>
-    )}
-    <Time of={entry} />
-    <span>{m.timeline_took({ time: tookMs > 0 ? took(Number(tookMs)) : "—" })}</span>
-    <span>{m.timeline_input({ count: count(inputTokens) })}</span>
-    <span>{m.timeline_cached({ count: count(cachedTokens) })}</span>
-    <span>{m.timeline_output({ count: count(outputTokens) })}</span>
-    {children}
-  </p>
-)
+      {absent?.model && (
+        <span className="wrap-anywhere">
+          {m.timeline_instead({
+            model: `${providerName(absent.provider)} · ${plain(absent.model)}`,
+            why: briefly(absent.why),
+          })}
+        </span>
+      )}
+      <Time of={entry} />
+      <span>{m.timeline_took({ time: tookMs > 0 ? took(Number(tookMs)) : "—" })}</span>
+      <span>{m.timeline_input({ count: count(inputTokens) })}</span>
+      <span>{m.timeline_cached({ count: count(cachedTokens) })}</span>
+      <span>{m.timeline_output({ count: count(outputTokens) })}</span>
+      {context && (
+        <Link
+          to="/admin/agents/$agentId/contexts/$contextId"
+          params={{ agentId, contextId: context.id }}
+          search={{ step: Number(entry.id) }}
+          className={link}
+        >
+          {context.position
+            ? m.timeline_context({ number: context.number, position: context.position })
+            : m.timeline_context_end({ number: context.number })}
+        </Link>
+      )}
+      {cache && cache.state !== CacheUse_State.FIRST && <CacheUse of={of} alone />}
+      {children}
+    </p>
+  )
+}
 
 function Step({
   entry,
