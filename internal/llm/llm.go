@@ -28,11 +28,13 @@ const (
 	ProviderOpenAI     = "openai"
 	ProviderGemini     = "gemini"
 	ProviderOpenRouter = "openrouter"
+	// ProviderVocu makes speech, and has no models to talk with.
+	ProviderVocu = "vocu"
 )
 
 // Providers are those with a protocol or an address of their own, in the order
 // they are shown. Beside them there may be any number of compatible ones.
-var Providers = []string{ProviderChatGPT, ProviderAnthropic, ProviderOpenAI, ProviderGemini, ProviderOpenRouter}
+var Providers = []string{ProviderChatGPT, ProviderAnthropic, ProviderOpenAI, ProviderGemini, ProviderOpenRouter, ProviderVocu}
 
 // compatible begins the id of a server that speaks Chat Completions as OpenAI
 // does. There may be several, so each has an id of its own, and a name for people.
@@ -52,6 +54,7 @@ var baseURLs = map[string]string{
 	ProviderOpenAI:     "https://api.openai.com/v1",
 	ProviderGemini:     "https://generativelanguage.googleapis.com/v1beta",
 	ProviderOpenRouter: "https://openrouter.ai/api/v1",
+	ProviderVocu:       "https://v1.vocu.studio",
 }
 
 // Access is what it takes to call a provider.

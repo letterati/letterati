@@ -128,7 +128,7 @@ const local = "compatible:1"
 func init() { answers[llm.ProviderChatGPT] = answers[llm.ProviderOpenAI] }
 
 func TestEveryProviderIsReadAlike(t *testing.T) {
-	for _, name := range append(slices.Clone(llm.Providers), local) {
+	for _, name := range append(slices.DeleteFunc(slices.Clone(llm.Providers), llm.OnlySpeaks), local) {
 		t.Run(name, func(t *testing.T) {
 			p := answering(t, http.StatusOK, answers[name]...)
 			var streamed strings.Builder
