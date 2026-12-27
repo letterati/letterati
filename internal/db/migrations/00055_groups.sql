@@ -10,6 +10,12 @@ CREATE TABLE group_chats (
     platform_name   text NOT NULL,
     -- The platform's own id for it, which may become another one.
     chat_id         text NOT NULL,
+    -- The one it had before that, if it has become another: something that was said by
+    -- then may come late, and is of this group.
+    was_id          text NOT NULL DEFAULT '',
+    -- Whether each account knows a message there by another id. Where they all have the
+    -- same, one agent can reply to what only another one's account sent or was given.
+    apart           boolean NOT NULL DEFAULT false,
     UNIQUE (platform, chat_id)
 );
 
@@ -27,9 +33,38 @@ CREATE TABLE group_agents (
     invited_by      text        NOT NULL DEFAULT '',
     inviter_name    text        NOT NULL DEFAULT '',
     joined_at       timestamptz NOT NULL,
+    -- When it came, left or was seen there last, by the platform's clock: what is told of a
+    -- time before that says nothing any more about whether it is there.
+    stood_at        timestamptz NOT NULL,
     PRIMARY KEY (conversation_id, agent_id)
 );
 CREATE INDEX group_agents_agent ON group_agents (agent_id);
+
+-- What a conversation is in which people from outside speak: private for a private chat,
+-- group for a group, and empty for a main conversation or a room, where nobody but the
+-- user and the agents can be. Whatever is only for one of these asks here, so that nobody
+-- forgets a kind.
+-- +goose StatementBegin
+CREATE FUNCTION outside(conversation uuid) RETURNS text LANGUAGE sql STABLE AS $$
+    SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM private_chats p WHERE p.conversation_id = conversation) THEN 'private'
+        WHEN EXISTS (SELECT 1 FROM group_chats g WHERE g.conversation_id = conversation) THEN 'group'
+        ELSE ''
+    END
+$$;
+-- +goose StatementEnd
+
+-- Whether an agent may find something that was said. In a group a whisper is between the
+-- user and one agent: nobody else who is there may ever come upon it. Whatever finds a
+-- message for an agent by anything but what was delivered to it asks here.
+-- +goose StatementBegin
+CREATE FUNCTION may_find(conversation uuid, author uuid, payload jsonb, agent uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT NOT payload ? 'whisper' OR outside(conversation) <> 'group' OR EXISTS (
+        SELECT 1 FROM members m WHERE m.conversation_id = conversation AND m.person_id = agent
+          AND (m.id = author OR COALESCE(payload->'to', '[]') ? m.id::text)
+    )
+$$;
+-- +goose StatementEnd
 
 -- What each account calls a message in a group. On some platforms it has another id for
 -- every account that it comes to. said_at and the event tell then which are the same.
@@ -38,6 +73,9 @@ CREATE TABLE group_messages (
     platform_id text        NOT NULL,
     event_id    bigint      NOT NULL REFERENCES events (id) ON DELETE CASCADE,
     said_at     timestamptz NOT NULL,
+    -- The group has another id since then, and the platform knows the message by this one no
+    -- more: nothing can be a reply to it there.
+    lapsed      boolean     NOT NULL DEFAULT false,
     PRIMARY KEY (account_id, platform_id)
 );
 CREATE INDEX group_messages_event ON group_messages (event_id);

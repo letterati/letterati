@@ -2,7 +2,7 @@
 -- An agent's own rules, what counts first before the rest: the place, and then the
 -- event.
 SELECT r.event, r.place, r.conversation_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds, COALESCE(c.topic, '') AS topic,
-    EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
+    COALESCE(outside(c.id), '')::text AS outside
 FROM wake_rules r LEFT JOIN conversations c ON c.id = r.conversation_id
 WHERE r.agent_id = @agent_id
 ORDER BY r.conversation_id IS NULL, r.place = '', r.event = '', c.topic, r.place, r.event;

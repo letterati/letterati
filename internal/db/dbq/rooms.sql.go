@@ -21,7 +21,7 @@ LEFT JOIN LATERAL (
 WHERE EXISTS (SELECT FROM agents a WHERE a.person_id = $1::uuid AND a.sees_agentless_rooms)
   AND NOT EXISTS (SELECT FROM members m JOIN agents a ON a.person_id = m.person_id WHERE m.conversation_id = c.id AND m.left_at IS NULL)
   AND NOT EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = c.id)
-  AND NOT EXISTS (SELECT FROM private_chats o WHERE o.conversation_id = c.id)
+  AND outside(c.id) = ''
 ORDER BY last.id DESC NULLS LAST, c.id
 `
 
@@ -33,8 +33,8 @@ type AgentlessRoomsRow struct {
 // The rooms that an agent may read and join without being in them, those with the latest
 // talk first: none unless the user lets it, and then those in which no agent is now. Who
 // was there before does not matter, so that one that was taken out may come back. The main
-// conversation of an agent and its private chats are no such rooms, whoever is still in
-// them. This is the only place that says so.
+// conversation of an agent, its private chats and groups are no such rooms, whoever is still
+// in them. This is the only place that says so.
 func (q *Queries) AgentlessRooms(ctx context.Context, agentID uuid.UUID) ([]AgentlessRoomsRow, error) {
 	rows, err := q.db.Query(ctx, agentlessRooms, agentID)
 	if err != nil {
@@ -75,7 +75,7 @@ SELECT m.conversation_id, EXISTS (
 FROM members m JOIN conversations c ON c.id = m.conversation_id
 WHERE m.person_id = $1::uuid AND m.left_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
-  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
+  AND outside(c.id) = ''
 ORDER BY c.created_at, c.id
 `
 
@@ -118,7 +118,7 @@ SELECT COALESCE(sum((SELECT count(*) FROM events e
 FROM conversations c
 JOIN persons you ON you.kind = 'user'
 JOIN members u ON u.conversation_id = c.id AND u.person_id = you.id
-WHERE c.archived_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
+WHERE c.archived_at IS NOT NULL AND outside(c.id) = ''
 `
 
 type ArchivedStandingRow struct {
@@ -270,7 +270,7 @@ func (q *Queries) DropWakesOf(ctx context.Context, arg DropWakesOfParams) (int64
 }
 
 const getConversation = `-- name: GetConversation :one
-SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.space_id, c.space_name, c.directory, c.pinned, c.opened_from, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main, (o.conversation_id IS NOT NULL)::boolean AS private,
+SELECT c.id, c.created_at, c.topic, c.archived_at, c.recipient_id, c.space_id, c.space_name, c.directory, c.pinned, c.opened_from, EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id) AS main, outside(c.id)::text AS outside,
     COALESCE(NOT (o.access = 'allowed' OR o.access = '' AND a.private_open), false)::boolean AS shut
 FROM conversations c LEFT JOIN private_chats o ON o.conversation_id = c.id LEFT JOIN agents a ON a.person_id = o.agent_id
 WHERE c.id = $1
@@ -279,12 +279,12 @@ WHERE c.id = $1
 type GetConversationRow struct {
 	Conversation Conversation
 	Main         bool
-	Private      bool
+	Outside      string
 	Shut         bool
 }
 
-// private is that of an agent with somebody from outside, and shut says that they are not to
-// talk there now.
+// outside is what kind of conversation with people from outside it is, and empty when it is
+// none. shut says that whom a private chat is with is not to talk there now.
 func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConversationRow, error) {
 	row := q.db.QueryRow(ctx, getConversation, id)
 	var i GetConversationRow
@@ -300,7 +300,7 @@ func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConvers
 		&i.Conversation.Pinned,
 		&i.Conversation.OpenedFrom,
 		&i.Main,
-		&i.Private,
+		&i.Outside,
 		&i.Shut,
 	)
 	return i, err
@@ -310,7 +310,8 @@ const history = `-- name: History :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
-  AND e.kind NOT IN ('nudge', 'im', 'replaced') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await') OR m.person_id = $3::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced', 'group') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await') OR m.person_id = $3::uuid)
+  AND may_find(e.conversation_id, e.author_id, e.payload, $3::uuid)
   AND ($4::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> $4
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4 AND d.state <> 'unheard'))
 ORDER BY e.id DESC
@@ -335,6 +336,7 @@ type HistoryRow struct {
 // a program, and how its commands ended, is not for this one, nor what did not arrive elsewhere or which model answers, and
 // whom the user nudged is for nobody but that one, who was told then. With missed_by
 // it is only what was said without that member, or was not handed to it because the user had said goodbye.
+// What the user and another agent whisper to each other is for those two alone.
 func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow, error) {
 	rows, err := q.db.Query(ctx, history,
 		arg.ConversationID,
@@ -526,7 +528,7 @@ LEFT JOIN LATERAL (
     SELECT e.id, e.occurred_at FROM events e WHERE e.conversation_id = c.id AND e.kind = 'message' ORDER BY e.id DESC LIMIT 1
 ) last ON true
 WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
-  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
+  AND outside(c.id) = ''
   AND (c.archived_at IS NOT NULL) = $1::boolean
 ORDER BY c.archived_at DESC, c.created_at DESC, c.id DESC
 `
@@ -639,12 +641,12 @@ func (q *Queries) PlaceRoom(ctx context.Context, arg PlaceRoomParams) (int64, er
 const placesOf = `-- name: PlacesOf :many
 SELECT m.conversation_id FROM members m JOIN conversations c ON c.id = m.conversation_id
 WHERE m.person_id = $1::uuid AND m.left_at IS NULL AND c.archived_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
+  AND outside(c.id) = ''
 ORDER BY c.created_at, c.id
 `
 
 // Where an agent is and the user may look: its main conversation and the rooms
-// it is in that are not archived. Its private chats are no rooms: they stay
+// it is in that are not archived. Its private chats and groups are no rooms: they stay
 // whatever becomes of the agent, and there may be very many.
 func (q *Queries) PlacesOf(ctx context.Context, personID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, placesOf, personID)
@@ -743,7 +745,7 @@ LEFT JOIN LATERAL (
 ) last ON true
 WHERE m.person_id = $1::uuid AND m.left_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.main_conversation_id = c.id)
-  AND NOT EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id)
+  AND outside(c.id) = ''
 ORDER BY last.id DESC NULLS LAST, c.id
 `
 

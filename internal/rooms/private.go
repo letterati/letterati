@@ -140,15 +140,15 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if err != nil || p.shut {
 		return err
 	}
-	free, err := WakesOf(ctx, tx, p.ID, now)
-	if err != nil {
-		return err
-	}
 	how, err := p.waking(ctx, tx, events.OnOutside)
 	if err != nil {
 		return err
 	}
 	for _, member := range p.agents() {
+		free, err := WakesOf(ctx, tx, member, now)
+		if err != nil {
+			return err
+		}
 		if err := events.Bring(ctx, tx, event, member, how(member), now, free.Next, 0); err != nil {
 			return err
 		}
@@ -218,15 +218,35 @@ type Wakes struct {
 	Next       time.Time
 }
 
-// WakesOf counts them for a private chat.
-func WakesOf(ctx context.Context, q dbq.DBTX, chat uuid.UUID, now time.Time) (Wakes, error) {
-	r, err := dbq.New(q).PrivateWakes(ctx, dbq.PrivateWakesParams{ConversationID: chat, After: now.Add(-WakesWithin)})
+// WakesOf counts them for an agent in a private chat or in a group, as a member. In a
+// group each agent has its own.
+func WakesOf(ctx context.Context, q dbq.DBTX, member uuid.UUID, now time.Time) (Wakes, error) {
+	a, err := dbq.New(q).GetAgentOfMember(ctx, member)
 	if err != nil {
-		return Wakes{}, fmt.Errorf("how often the agent turned to %s: %w", chat, err)
+		return Wakes{}, fmt.Errorf("which agent is member %s: %w", member, err)
 	}
-	t := Wakes{Used: int(r.Used), Most: int(r.Most)}
+	return wakesOf(ctx, q, a, now)
+}
+
+func wakesOf(ctx context.Context, q dbq.DBTX, a dbq.GetAgentOfMemberRow, now time.Time) (Wakes, error) {
+	var t Wakes
+	var last time.Time
+	after := now.Add(-WakesWithin)
+	if a.Outside == events.OutsideGroup {
+		r, err := dbq.New(q).GroupWakes(ctx, dbq.GroupWakesParams{ConversationID: a.ConversationID, After: after, AgentID: a.Person.ID})
+		if err != nil {
+			return t, fmt.Errorf("how often agent %s turned to %s: %w", a.Person.ID, a.ConversationID, err)
+		}
+		t.Used, t.Most, last = int(r.Used), int(r.Most), r.LastIn
+	} else {
+		r, err := dbq.New(q).PrivateWakes(ctx, dbq.PrivateWakesParams{ConversationID: a.ConversationID, After: after})
+		if err != nil {
+			return t, fmt.Errorf("how often the agent turned to %s: %w", a.ConversationID, err)
+		}
+		t.Used, t.Most, last = int(r.Used), int(r.Most), r.LastIn
+	}
 	if t.Used >= t.Most {
-		t.Next = r.LastIn.Add(WakesWithin)
+		t.Next = last.Add(WakesWithin)
 	}
 	return t, nil
 }
@@ -234,24 +254,33 @@ func WakesOf(ctx context.Context, q dbq.DBTX, chat uuid.UUID, now time.Time) (Wa
 // TakeWake has an agent turn to what somebody said, if it may now, and returns how
 // it stands after that. Whoever calls this holds the agent's timeline and marks what
 // was said as seen in the same transaction, so that it counts once.
-func TakeWake(ctx context.Context, tx pgx.Tx, chat uuid.UUID, now time.Time) (bool, Wakes, error) {
-	t, err := WakesOf(ctx, tx, chat, now)
+func TakeWake(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) (bool, Wakes, error) {
+	q := dbq.New(tx)
+	a, err := q.GetAgentOfMember(ctx, member)
+	if err != nil {
+		return false, Wakes{}, fmt.Errorf("which agent is member %s: %w", member, err)
+	}
+	t, err := wakesOf(ctx, tx, a, now)
 	if err != nil || !t.Next.IsZero() {
 		return false, t, err
 	}
-	q := dbq.New(tx)
-	if err := q.ForgetPrivateWakes(ctx, dbq.ForgetPrivateWakesParams{ConversationID: chat, Before: now.Add(-WakesWithin)}); err != nil {
-		return false, t, err
+	before := now.Add(-WakesWithin)
+	if a.Outside == events.OutsideGroup {
+		if err = q.ForgetGroupWakes(ctx, dbq.ForgetGroupWakesParams{ConversationID: a.ConversationID, AgentID: a.Person.ID, Before: before}); err == nil {
+			err = q.TakeGroupWake(ctx, dbq.TakeGroupWakeParams{ConversationID: a.ConversationID, AgentID: a.Person.ID, At: now})
+		}
+	} else if err = q.ForgetPrivateWakes(ctx, dbq.ForgetPrivateWakesParams{ConversationID: a.ConversationID, Before: before}); err == nil {
+		err = q.TakePrivateWake(ctx, dbq.TakePrivateWakeParams{ConversationID: a.ConversationID, At: now})
 	}
-	if err := q.TakePrivateWake(ctx, dbq.TakePrivateWakeParams{ConversationID: chat, At: now}); err != nil {
-		return false, t, fmt.Errorf("count a wake for %s: %w", chat, err)
+	if err != nil {
+		return false, t, fmt.Errorf("count a wake for %s: %w", member, err)
 	}
-	t, err = WakesOf(ctx, tx, chat, now)
+	t, err = wakesOf(ctx, tx, a, now)
 	return true, t, err
 }
 
-// NotArrived tells an agent in a private chat that something it said there did not
-// get to the external person. It is no reason to wake.
+// NotArrived tells an agent in a private chat or a group that something it said there did
+// not get to the platform. It is no reason to wake.
 func NotArrived(ctx context.Context, tx pgx.Tx, member uuid.UUID, request string, m events.IM, now time.Time) error {
 	return alone(ctx, tx, member, "", now, func(uuid.UUID, string) events.New {
 		return events.New{RequestID: request, Kind: events.KindIM, Payload: m, At: now}
@@ -287,13 +316,18 @@ func (c Call) SayPrivate(ctx context.Context, tx pgx.Tx, all []Saying, whisper b
 	return Result{Say: "said", Name: p.Topic, Events: said}, err
 }
 
-// Outside is whether anybody but the user ever wrote to the agent.
-func (c Call) Outside(ctx context.Context, q dbq.DBTX) (bool, error) {
+// Outside is whether anybody but the user ever wrote to the agent in private, and whether
+// its account is in a group.
+func (c Call) Outside(ctx context.Context, q dbq.DBTX) (private, group bool, err error) {
 	n, err := dbq.New(q).CountPrivate(ctx, c.Agent)
 	if err != nil {
-		return false, fmt.Errorf("who writes to agent %s: %w", c.Agent, err)
+		return false, false, fmt.Errorf("who writes to agent %s: %w", c.Agent, err)
 	}
-	return n.Open+n.Shut > 0, nil
+	in, err := dbq.New(q).GroupsIn(ctx, c.Agent)
+	if err != nil {
+		return false, false, fmt.Errorf("the groups of agent %s: %w", c.Agent, err)
+	}
+	return n.Open+n.Shut > 0, len(in) > 0, nil
 }
 
 // private adds the agent's private chats to a list of its rooms: those that are open,
@@ -490,7 +524,7 @@ func tellAccess(ctx context.Context, tx pgx.Tx, agent uuid.UUID, to events.Acces
 	return note(ctx, tx, agent, events.New{RequestID: "access:" + uuid.NewString(), Kind: events.KindAccess, Payload: to, At: now})
 }
 
-// decide does something about who may talk with an agent. Whatever waits goes by that
+// decide does something about who may talk with an agent, or where it may. Whatever waits goes by that
 // at once: what is not for the agent any more is not brought to it, nor is anything
 // sent that waits to be, and a wake that is due at another time now is looked at.
 func (s *Store) decide(ctx context.Context, agent uuid.UUID, do func(tx pgx.Tx, a dbq.Agent, now time.Time) error) error {
@@ -516,7 +550,10 @@ func (s *Store) decide(ctx context.Context, agent uuid.UUID, do func(tx pgx.Tx, 
 		if err := q.ShutPrivate(ctx, dbq.ShutPrivateParams{AgentID: agent, Reason: ReasonShut}); err != nil {
 			return err
 		}
-		return q.HurryPrivate(ctx, dbq.HurryPrivateParams{AgentID: agent, Now: now})
+		if err := q.HurryPrivate(ctx, dbq.HurryPrivateParams{AgentID: agent, Now: now}); err != nil {
+			return err
+		}
+		return q.HurryGroups(ctx, dbq.HurryGroupsParams{AgentID: agent, Now: now})
 	})
 	if errors.Is(err, ErrNobody) {
 		return err

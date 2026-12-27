@@ -125,7 +125,7 @@ func (c Call) await(ctx context.Context, tx pgx.Tx, w Awaiting, others int, res 
 	res.Room = listed(p.Conversation)
 	res.Size = utf8.RuneCountInString(set.Text)
 	switch {
-	case p.main || p.private:
+	case p.main || p.outside():
 		return no("await_no_room", 0)
 	case p.ArchivedAt != nil:
 		return no("await_archived", 0)

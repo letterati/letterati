@@ -142,7 +142,7 @@ WHERE w.member_id = @member_id;
 
 -- name: AwakeIn :many
 -- The conversations an agent was ever awake in, the latest first.
-SELECT v.id, v.topic, EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = v.id) AS private
+SELECT v.id, v.topic, outside(v.id)::text AS outside
 FROM members m JOIN conversations v ON v.id = m.conversation_id
 CROSS JOIN LATERAL (SELECT max(c.created_at) AS at FROM contexts c WHERE c.member_id = m.id) last
 WHERE m.person_id = @agent_id::uuid AND last.at IS NOT NULL

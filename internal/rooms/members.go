@@ -140,7 +140,7 @@ func (p *place) join(ctx context.Context, tx pgx.Tx, agents []uuid.UUID, coding 
 	if len(coming) == 0 {
 		return nil
 	}
-	if p.main || p.private || !mayMeet(slices.Concat(there, coming)) {
+	if p.main || p.outside() || !mayMeet(slices.Concat(there, coming)) {
 		return ErrNobody
 	}
 	for _, one := range coming {
@@ -193,7 +193,7 @@ func (c Call) mine(ctx context.Context, tx pgx.Tx, room string) (place, *Result,
 	}
 	if found {
 		p, err := enter(ctx, tx, in.ID)
-		if err != nil || !p.private {
+		if err != nil || !p.outside() {
 			return p, nil, err
 		}
 	}

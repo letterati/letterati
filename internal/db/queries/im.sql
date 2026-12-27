@@ -100,8 +100,8 @@ LIMIT 1;
 -- name: AddOutgoing :one
 -- It returns 0 for what was written down before.
 WITH added AS (
-    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, text, file_id, reply_to, needs_id, created_at, due_at)
-    VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @text, sqlc.narg(file_id), sqlc.narg(reply_to), sqlc.narg(needs_id), @now, @now)
+    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, topic, text, file_id, reply_to, needs_id, created_at, due_at)
+    VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @topic, @text, sqlc.narg(file_id), sqlc.narg(reply_to), sqlc.narg(needs_id), @now, @now)
     ON CONFLICT (key) DO NOTHING
     RETURNING id
 )
@@ -138,8 +138,15 @@ UPDATE im_outgoing SET state = 'failed', reason = @reason WHERE needs_id = @id::
 SELECT (EXISTS (SELECT FROM events WHERE request_id = @key) OR EXISTS (SELECT FROM im_outgoing WHERE key = @key))::boolean AS heard;
 
 -- name: NextOutgoing :one
--- What an account sends next. The ones behind it wait for it.
-SELECT * FROM im_outgoing WHERE account_id = @account_id::uuid AND state IN ('waiting', 'sending') ORDER BY id LIMIT 1;
+-- What an account sends next. To whomever it writes, a person or a group, the ones behind
+-- it wait for it, but no other of them does: a group may take little at once. What a core
+-- was sending when it was killed comes before all. grouped says that it is to a group.
+SELECT sqlc.embed(o), (outside(e.conversation_id) = 'group')::boolean AS grouped
+FROM im_outgoing o JOIN im_accounts a ON a.id = o.account_id LEFT JOIN events e ON e.id = o.event_id
+WHERE o.account_id = @account_id::uuid AND o.state IN ('waiting', 'sending') AND NOT EXISTS (
+    SELECT 1 FROM im_outgoing b WHERE b.account_id = o.account_id AND b.state IN ('waiting', 'sending') AND b.id < o.id
+      AND COALESCE(b.peer_id, a.peer_id) IS NOT DISTINCT FROM COALESCE(o.peer_id, a.peer_id))
+ORDER BY o.state <> 'sending', o.due_at, o.id LIMIT 1;
 
 -- name: BeginOutgoing :one
 -- It returns whom it is to; nothing when it is not to be sent any more.
@@ -198,3 +205,6 @@ UPDATE agents SET im_platform = @platform WHERE person_id = @agent_id
 
 -- name: MainConversation :one
 SELECT main_conversation_id FROM agents WHERE person_id = @agent_id;
+
+-- name: SetHearsGroups :execrows
+UPDATE im_accounts SET hears_groups = @hears::boolean WHERE id = @id AND credential = @credential AND hears_groups IS DISTINCT FROM @hears::boolean;

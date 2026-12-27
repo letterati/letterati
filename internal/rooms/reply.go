@@ -24,6 +24,9 @@ type ReplyTo struct {
 	// it on a platform. With neither it is the agent's.
 	Own, System   bool
 	ForwardedFrom *events.Origin
+	// From is who said it in a group, on Platform, where that is known; nil otherwise.
+	From     *Speaker
+	Platform string
 }
 
 // message is one of a conversation, by its event, for a reply to it; nil when there is
@@ -62,6 +65,12 @@ func (p place) replied(ctx context.Context, q dbq.DBTX, to *ReplyTo, by uuid.UUI
 		case to.System || to.Text == "":
 		case to.Own:
 			found.By = by
+		case p.group:
+			// There are others there: that the platform does not say who it was does not make
+			// it the agent, also where it is the only one.
+			if found.By, err = p.whose(ctx, q, to.Platform, to.From); err != nil {
+				return nil, err
+			}
 		case len(agents) == 1:
 			found.By = agents[0]
 		}
@@ -91,9 +100,20 @@ func (p place) answers(r *events.Reply, by uuid.UUID) uuid.UUID {
 // aloud: whoever hears that does not see the whisper.
 func (c Call) Replied(ctx context.Context, q dbq.DBTX, number int64, whisper bool) (*events.Reply, *Result, error) {
 	r, err := message(ctx, q, c.Conversation, number)
-	switch {
-	case err != nil:
+	if err != nil {
 		return nil, nil, err
+	}
+	if r != nil && r.Whisper {
+		// In a group there are whispers that the agent knows nothing of, and is told nothing.
+		found, err := dbq.New(q).MayFind(ctx, dbq.MayFindParams{EventID: number, AgentID: c.Agent})
+		if err != nil {
+			return nil, nil, fmt.Errorf("who may see message %d: %w", number, err)
+		}
+		if !found {
+			r = nil
+		}
+	}
+	switch {
 	case r == nil:
 		return nil, &Result{Say: "reply_unknown", Refused: true, Number: number}, nil
 	case r.Whisper && !whisper:

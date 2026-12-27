@@ -102,7 +102,7 @@ func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) erro
 const eventsAfter = `-- name: EventsAfter :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access')
+WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
 ORDER BY e.id
 LIMIT $2
 `
@@ -122,7 +122,7 @@ type EventsAfterRow struct {
 // With who wrote each, a person or a coding agent. This and the next are what
 // the user is shown: how an agent's command ended, and what it reminded itself
 // of, heard from a program or was told of its messaging accounts, its Spaces, its links, itself, a goodbye, who
-// may talk with it and what it waited for, is for that agent alone, and a coding agent's turn is shown by itself.
+// may talk with it, its groups and what it waited for, is for that agent alone, and a coding agent's turn is shown by itself.
 func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]EventsAfterRow, error) {
 	rows, err := q.db.Query(ctx, eventsAfter, arg.After, arg.Most)
 	if err != nil {
@@ -158,7 +158,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 const eventsBefore = `-- name: EventsBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access')
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -381,12 +381,12 @@ const leaveUnheard = `-- name: LeaveUnheard :exec
 UPDATE deliveries d SET state = CASE d.state WHEN 'seen' THEN 'handled' ELSE 'unheard' END
 FROM events e, members m
 WHERE e.id = d.event_id AND m.id = d.member_id AND m.person_id = $1::uuid
-  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access'))
+  AND (d.state = 'seen' OR d.state = 'pending' AND e.kind NOT IN ('im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group'))
 `
 
 // What an agent has not seen by the time that it parts from the user is not handed
 // to it any more, but for what became of itself, the user's profile, the avatars, its Spaces, its links, its messaging accounts
-// and who may talk with it: that holds when they meet again. What it has seen is over.
+// its groups and who may talk with it: that holds when they meet again. What it has seen is over.
 func (q *Queries) LeaveUnheard(ctx context.Context, personID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, leaveUnheard, personID)
 	return err
@@ -397,10 +397,10 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'replaced') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
-    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped') ORDER BY e.id DESC LIMIT 1
+    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited') ORDER BY e.id DESC LIMIT 1
 ) heard
 WHERE a.nap_minutes IS NOT NULL AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM pending_wakes w WHERE w.member_id = m.id)
@@ -494,6 +494,22 @@ type MarkSeenParams struct {
 func (q *Queries) MarkSeen(ctx context.Context, arg MarkSeenParams) error {
 	_, err := q.db.Exec(ctx, markSeen, arg.MemberID, arg.EventIds)
 	return err
+}
+
+const mayFind = `-- name: MayFind :one
+SELECT may_find(e.conversation_id, e.author_id, e.payload, $1::uuid)::boolean AS found FROM events e WHERE e.id = $2
+`
+
+type MayFindParams struct {
+	AgentID uuid.UUID
+	EventID int64
+}
+
+func (q *Queries) MayFind(ctx context.Context, arg MayFindParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mayFind, arg.AgentID, arg.EventID)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const messageIn = `-- name: MessageIn :one

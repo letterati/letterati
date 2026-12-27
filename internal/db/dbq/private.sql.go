@@ -231,12 +231,15 @@ func (q *Queries) InsertNotes(ctx context.Context, arg InsertNotesParams) error 
 }
 
 const isShutFor = `-- name: IsShutFor :one
-SELECT (NOT (c.access = 'allowed' OR c.access = '' AND a.private_open))::boolean AS shut
-FROM events e JOIN private_chats c ON c.conversation_id = e.conversation_id JOIN agents a ON a.person_id = c.agent_id
+SELECT COALESCE(
+    (SELECT NOT (c.access = 'allowed' OR c.access = '' AND a.private_open) FROM private_chats c JOIN agents a ON a.person_id = c.agent_id WHERE c.conversation_id = e.conversation_id),
+    outside(e.conversation_id) = 'group' AND m.left_at IS NOT NULL, false)::boolean AS shut
+FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.id = $1
 `
 
-// Whether somebody whom an agent said something may not talk with it any more.
+// Whether somebody whom an agent said something may not talk with it any more, or, where
+// that was a group, whether the agent may not speak there any more.
 func (q *Queries) IsShutFor(ctx context.Context, eventID int64) (bool, error) {
 	row := q.db.QueryRow(ctx, isShutFor, eventID)
 	var shut bool

@@ -78,6 +78,18 @@ const (
 	KindReplaced = "replaced"
 	// KindAwait is an Await, by the agent that waited. Only that agent is told.
 	KindAwait = "await"
+	// KindInvited is an Invited, by the user, in the main conversation of the agent that
+	// they brought into a group. That agent and the user are told.
+	KindInvited = "invited"
+	// KindGroup is a Group, of the agent. Only that agent is told.
+	KindGroup = "group"
+)
+
+// What a conversation is in which people from outside speak, as the database tells it
+// (the function outside). It is empty for a main conversation and a room.
+const (
+	OutsidePrivate = "private"
+	OutsideGroup   = "group"
 )
 
 // Letter is the first thing an agent ever hears: what the user wrote to
@@ -119,14 +131,26 @@ type Message struct {
 	// said it; nil for the web alone.
 	Via *Via `json:"via,omitempty"`
 
-	// The rest is only in private chats. Whisper means that the user said it to the
-	// agent, or the agent to the user, and that the external person does not see it. It is left
-	// out when it is not so, and the queries ask whether it is there.
+	// The rest is only in private chats and groups. Whisper means that the user said it
+	// to the agent, or the agent to the user, and that nobody else sees it: in a group
+	// neither the people from outside nor another agent, and To has the agent when it is
+	// the user's. It is left out when it is not so, and the queries ask whether it is there
+	// (the function may_find).
 	Whisper bool `json:"whisper,omitempty"`
 	// Named are files that came along and were not fetched, and Unshown means that it
 	// was something that is neither words nor a file.
 	Named   []NamedFile `json:"named,omitempty"`
 	Unshown bool        `json:"unshown,omitempty"`
+	// Topic is the one of a group's topics that it was said in; nil in the main one, and
+	// where there are none.
+	Topic *Topic `json:"topic,omitempty"`
+}
+
+// Topic is a topic of a group on a messaging platform, by the platform's id for it. Name
+// is empty when the platform did not tell it.
+type Topic struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
 }
 
 // Reply is a message that another one is a reply to, as it was when that was said. It is
@@ -421,10 +445,11 @@ type Renamed struct {
 }
 
 // Stopped says that the user stopped whatever went on in a conversation just then.
-// Private is a private chat; with Blocked the user blocked the external person. But is the
+// Private is a private chat, and Group a group; with Blocked the user blocked the external person. But is the
 // member that archived the room it is in, which goes on with what it is at.
 type Stopped struct {
 	Private bool       `json:"private,omitempty"`
+	Group   bool       `json:"group,omitempty"`
 	Blocked bool       `json:"blocked,omitempty"`
 	But     *uuid.UUID `json:"but,omitempty"`
 }
@@ -441,7 +466,9 @@ type Pass struct {
 	// when it is renamed.
 	Topic string `json:"topic"`
 	// Private means that it is no room but a private chat, and Topic the external person's name.
+	// Group means that it is a group.
 	Private bool `json:"private,omitempty"`
+	Group   bool `json:"group,omitempty"`
 	// Other is the room or private chat at the other end, when that is not the main
 	// conversation. Such a pass is an event of both: this one is of the room that it goes
 	// to, or with Out of the one that it comes from, and that is delivered to nobody. The
@@ -450,10 +477,12 @@ type Pass struct {
 	Out   bool   `json:"out,omitempty"`
 }
 
-// Other is another room, and what it was called then.
+// Other is another room, and what it was called then. Private and Group are as in Pass.
 type Other struct {
-	ID    uuid.UUID `json:"id"`
-	Topic string    `json:"topic"`
+	ID      uuid.UUID `json:"id"`
+	Topic   string    `json:"topic"`
+	Private bool      `json:"private,omitempty"`
+	Group   bool      `json:"group,omitempty"`
 }
 
 // Access tells an agent what the user decided on who may talk with it in private.
@@ -653,6 +682,30 @@ const (
 type Terminal struct {
 	// Space is what the Space is called.
 	Space string `json:"space"`
+}
+
+// Invited says that the user has brought an agent into a group on a messaging platform,
+// where nothing is decided on it yet.
+type Invited struct {
+	// Group is the group's conversation, and Name and Platform what the group and the
+	// platform are called.
+	Group    uuid.UUID `json:"group"`
+	Name     string    `json:"name"`
+	Platform string    `json:"platform"`
+}
+
+// Group tells an agent what the user has decided on it in a group, in its main
+// conversation, or, in the group, how they have changed what it keeps about that.
+type Group struct {
+	// Group, Name and Platform are as in Invited.
+	Group    uuid.UUID `json:"group"`
+	Name     string    `json:"name"`
+	Platform string    `json:"platform"`
+	// Access is what was decided, as internal/rooms has it; empty when that was taken back.
+	Access string `json:"access,omitempty"`
+	// Keeps is what the agent keeps about the group from then on, and may be empty; nil
+	// when this is about the access.
+	Keeps *string `json:"keeps,omitempty"`
 }
 
 // Changed tells an agent what the user has changed about it, and nothing of what

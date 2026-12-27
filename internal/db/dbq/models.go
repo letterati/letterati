@@ -236,6 +236,7 @@ type GroupAgent struct {
 	InvitedBy      string
 	InviterName    string
 	JoinedAt       time.Time
+	StoodAt        time.Time
 }
 
 type GroupChat struct {
@@ -243,6 +244,8 @@ type GroupChat struct {
 	Platform       string
 	PlatformName   string
 	ChatID         string
+	WasID          string
+	Apart          bool
 }
 
 type GroupMemory struct {
@@ -259,6 +262,7 @@ type GroupMessage struct {
 	PlatformID string
 	EventID    int64
 	SaidAt     time.Time
+	Lapsed     bool
 }
 
 type GroupWake struct {

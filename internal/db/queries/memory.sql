@@ -80,7 +80,7 @@ WITH past AS (
 SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files, COALESCE(n.named, '[]')::jsonb AS named, COALESCE(n.whisper, false)::boolean AS whisper, COALESCE(n.forwarded_from, 'null')::jsonb AS forwarded_from,
        COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM person_accounts o WHERE o.person_id = a.person_id) AS by_external, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic, c.id AS conversation_id, COALESCE(n.number, 0)::bigint AS number,
        EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main,
-       EXISTS (SELECT 1 FROM private_chats o WHERE o.conversation_id = c.id) AS private
+       outside(c.id)::text AS outside, COALESCE(a.called || CASE WHEN a.handle <> '' THEN ' (@' || a.handle || ')' ELSE '' END, '')::text AS called
 FROM placed h
 JOIN placed n ON n.member_id = h.member_id AND abs(n.nth - h.nth) <= @reach::bigint
 JOIN conversations c ON c.id = n.conversation_id

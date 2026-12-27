@@ -72,10 +72,10 @@ type Reminder struct {
 	member     uuid.UUID
 	// Conversation is where it was set, and Room what that is called; empty for
 	// the agent's main conversation. With Private it is a private chat, and Room who
-	// that is with.
-	Conversation uuid.UUID
-	Room         string
-	Private      bool
+	// that is with; with Group it is a group on a messaging platform.
+	Conversation   uuid.UUID
+	Room           string
+	Private, Group bool
 }
 
 func from(r dbq.Reminder) Reminder {
@@ -116,7 +116,7 @@ func list(ctx context.Context, q dbq.DBTX, agent uuid.UUID, member *uuid.UUID, o
 		out[i] = from(r.Reminder)
 		out[i].Conversation = r.ConversationID
 		if !r.Main {
-			out[i].Room, out[i].Private = r.Topic, r.Private
+			out[i].Room, out[i].Private, out[i].Group = r.Topic, r.Outside == events.OutsidePrivate, r.Outside == events.OutsideGroup
 		}
 	}
 	return out, nil
