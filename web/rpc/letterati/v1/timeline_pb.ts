@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/timeline.proto.
  */
 export const file_letterati_v1_timeline: GenFile = /*@__PURE__*/
-  fileDesc("ChtsZXR0ZXJhdGkvdjEvdGltZWxpbmUucHJvdG8SDGxldHRlcmF0aS52MSLOAQoTTGlzdFRpbWVsaW5lUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSKAoEa2luZBgDIAEoDjIaLmxldHRlcmF0aS52MS5UaW1lbGluZUtpbmQSEAoGYmVmb3JlGAQgASgDSAASDwoFYWZ0ZXIYBSABKANIABIoCgJhdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIABINCgV3YWtlcxgHIAMoA0IGCgRmcm9tIrABChRMaXN0VGltZWxpbmVSZXNwb25zZRIsCgdlbnRyaWVzGAEgAygLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lRW50cnkSIQoFd2FrZXMYAiADKAsyEi5sZXR0ZXJhdGkudjEuV2FrZRINCgVvbGRlchgDIAEoCBINCgVuZXdlchgEIAEoCBIpCgVyb29tcxgFIAMoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZVJvb20iNwoXR2V0VGltZWxpbmVFbnRyeVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSCgoCaWQYAiABKAMiRgoYR2V0VGltZWxpbmVFbnRyeVJlc3BvbnNlEioKBWVudHJ5GAEgASgLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lRW50cnkiSQoMVGltZWxpbmVSb29tEgoKAmlkGAEgASgJEg0KBXRvcGljGAIgASgJEg8KB3ByaXZhdGUYAyABKAgSDQoFZ3JvdXAYBCABKAgiuwEKBFdha2USCgoCaWQYASABKAMSFwoPY29udmVyc2F0aW9uX2lkGAIgASgJEiYKAmF0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIjCgN3aHkYBCABKA4yFi5sZXR0ZXJhdGkudjEuT2NjYXNpb24SCgoCYnkYBSABKAkSDQoFc3RlcHMYBiABKAUSJgoFc3RhdGUYByABKA4yFy5sZXR0ZXJhdGkudjEuV2FrZVN0YXRlIuQCCg1UaW1lbGluZUVudHJ5EgoKAmlkGAEgASgDEgwKBHdha2UYAiABKAMSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKBWhlYXJkGAQgASgLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lSGVhcmRIABIqCgRzdGVwGAUgASgLMhoubGV0dGVyYXRpLnYxLlRpbWVsaW5lU3RlcEgAEioKBGNhbGwYBiABKAsyGi5sZXR0ZXJhdGkudjEuVGltZWxpbmVDYWxsSAASKgoEc2FpZBgHIAEoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZVNhaWRIABIlCgRub3RlGAggASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2VIABIwCgdzdW1tYXJ5GAkgASgLMh0ubGV0dGVyYXRpLnYxLlRpbWVsaW5lU3VtbWFyeUgAQgYKBGJvZHkiJwoHUGFzc2FnZRIMCgR0ZXh0GAEgASgJEg4KBmxlbmd0aBgCIAEoBSL8AgoNVGltZWxpbmVIZWFyZBIkCgR3aGF0GAEgASgOMhYubGV0dGVyYXRpLnYxLk9jY2FzaW9uEgoKAmJ5GAIgASgJEiMKBHRleHQYAyABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIhCgVmaWxlcxgEIAMoCzISLmxldHRlcmF0aS52MS5GaWxlEgsKA3ZpYRgFIAEoCRIPCgd3aGlzcGVyGAYgASgIEiYKBW5hbWVkGAcgAygLMhcubGV0dGVyYXRpLnYxLk5hbWVkRmlsZRIPCgd1bnNob3duGAggASgIEiIKBXF1b3RlGAkgASgLMhMubGV0dGVyYXRpLnYxLlF1b3RlEiwKDmZvcndhcmRlZF9mcm9tGAogASgLMhQubGV0dGVyYXRpLnYxLk9yaWdpbhIlCghyZXBseV90bxgLIAEoCzITLmxldHRlcmF0aS52MS5SZXBseRIhCgVlbW9qaRgMIAMoCzISLmxldHRlcmF0aS52MS5GaWxlIv0BCglNb2RlbENhbGwSEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDwoHdG9va19tcxgDIAEoAxIZCgxpbnB1dF90b2tlbnMYBCABKANIAIgBARIaCg1vdXRwdXRfdG9rZW5zGAUgASgDSAGIAQESGgoNY2FjaGVkX3Rva2VucxgGIAEoA0gCiAEBEiYKA2ZvchgHIAEoCzIZLmxldHRlcmF0aS52MS5BYnNlbnRNb2RlbBIOCgZlZmZvcnQYCCABKAlCDwoNX2lucHV0X3Rva2Vuc0IQCg5fb3V0cHV0X3Rva2Vuc0IQCg5fY2FjaGVkX3Rva2VucyJcCgtBYnNlbnRNb2RlbBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCRIsCgN3aHkYAyABKA4yHy5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtLktpbmQizAEKDFRpbWVsaW5lU3RlcBImCgVtb2RlbBgBIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbENhbGwSCwoDY3V0GAIgASgIEiMKBHRleHQYAyABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIoCglyZWFzb25pbmcYBCABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIOCgZzZWFsZWQYBSABKAgSKAoEb3BlbhgGIAMoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZUNhbGwisAEKDFRpbWVsaW5lQ2FsbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEikKCWFyZ3VtZW50cxgDIAMoCzIWLmxldHRlcmF0aS52MS5Bcmd1bWVudBIlCgZyZXN1bHQYBCABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIOCgZmYWlsZWQYBSABKAgSJAoIcGljdHVyZXMYBiADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZSI+CghBcmd1bWVudBIMCgRuYW1lGAEgASgJEiQKBXZhbHVlGAIgASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2UivgEKDFRpbWVsaW5lU2FpZBIjCgR0ZXh0GAEgASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2USIQoFZmlsZXMYAiADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZRILCgN2aWEYAyABKAkSDwoHd2hpc3BlchgEIAEoCBIlCghyZXBseV90bxgFIAEoCzITLmxldHRlcmF0aS52MS5SZXBseRIhCgVlbW9qaRgGIAMoCzISLmxldHRlcmF0aS52MS5GaWxlImsKD1RpbWVsaW5lU3VtbWFyeRIjCgR0ZXh0GAEgASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2USCwoDbmFwGAIgASgIEiYKBW1vZGVsGAMgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsQ2FsbCqpAQoMVGltZWxpbmVLaW5kEh0KGVRJTUVMSU5FX0tJTkRfVU5TUEVDSUZJRUQQABIXChNUSU1FTElORV9LSU5EX0hFQVJEEAESGQoVVElNRUxJTkVfS0lORF9USE9VR0hUEAISFgoSVElNRUxJTkVfS0lORF9DQUxMEAMSFgoSVElNRUxJTkVfS0lORF9TQUlEEAQSFgoSVElNRUxJTkVfS0lORF9DT1JFEAUqggEKCVdha2VTdGF0ZRIaChZXQUtFX1NUQVRFX1VOU1BFQ0lGSUVEEAASFAoQV0FLRV9TVEFURV9HT0lORxABEhYKEldBS0VfU1RBVEVfV0FJVElORxACEhYKEldBS0VfU1RBVEVfU1RPUFBFRBADEhMKD1dBS0VfU1RBVEVfT1ZFUhAEKqwDCghPY2Nhc2lvbhIYChRPQ0NBU0lPTl9VTlNQRUNJRklFRBAAEhMKD09DQ0FTSU9OX0xFVFRFUhABEhQKEE9DQ0FTSU9OX01FU1NBR0UQAhIQCgxPQ0NBU0lPTl9OQVAQAxIVChFPQ0NBU0lPTl9SRU1JTkRFUhAEEhIKDk9DQ0FTSU9OX0RBSUxZEAUSEQoNT0NDQVNJT05fUEFTUxAGEhQKEE9DQ0FTSU9OX0NPTU1BTkQQBxIRCg1PQ0NBU0lPTl9UVVJOEAgSEwoPT0NDQVNJT05fSk9JTkVEEAkSFAoQT0NDQVNJT05fU1RPUFBFRBAKEhEKDU9DQ0FTSU9OX1JPT00QCxIQCgxPQ0NBU0lPTl9NRVQQDBIRCg1PQ0NBU0lPTl9TRUxGEA0SFAoQT0NDQVNJT05fUkVTVU1FRBAOEhQKEE9DQ0FTSU9OX0dPT0RCWUUQDxISCg5PQ0NBU0lPTl9OVURHRRAQEhQKEE9DQ0FTSU9OX1BST0dSQU0QERISCg5PQ0NBU0lPTl9BV0FJVBASEhUKEU9DQ0FTSU9OX1JFQUNUSU9OEBMyywEKD1RpbWVsaW5lU2VydmljZRJVCgxMaXN0VGltZWxpbmUSIS5sZXR0ZXJhdGkudjEuTGlzdFRpbWVsaW5lUmVxdWVzdBoiLmxldHRlcmF0aS52MS5MaXN0VGltZWxpbmVSZXNwb25zZRJhChBHZXRUaW1lbGluZUVudHJ5EiUubGV0dGVyYXRpLnYxLkdldFRpbWVsaW5lRW50cnlSZXF1ZXN0GiYubGV0dGVyYXRpLnYxLkdldFRpbWVsaW5lRW50cnlSZXNwb25zZUKvAQoQY29tLmxldHRlcmF0aS52MUINVGltZWxpbmVQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_conversations, file_letterati_v1_models]);
+  fileDesc("ChtsZXR0ZXJhdGkvdjEvdGltZWxpbmUucHJvdG8SDGxldHRlcmF0aS52MSLOAQoTTGlzdFRpbWVsaW5lUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSKAoEa2luZBgDIAEoDjIaLmxldHRlcmF0aS52MS5UaW1lbGluZUtpbmQSEAoGYmVmb3JlGAQgASgDSAASDwoFYWZ0ZXIYBSABKANIABIoCgJhdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIABINCgV3YWtlcxgHIAMoA0IGCgRmcm9tIrABChRMaXN0VGltZWxpbmVSZXNwb25zZRIsCgdlbnRyaWVzGAEgAygLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lRW50cnkSIQoFd2FrZXMYAiADKAsyEi5sZXR0ZXJhdGkudjEuV2FrZRINCgVvbGRlchgDIAEoCBINCgVuZXdlchgEIAEoCBIpCgVyb29tcxgFIAMoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZVJvb20iNwoXR2V0VGltZWxpbmVFbnRyeVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSCgoCaWQYAiABKAMiRgoYR2V0VGltZWxpbmVFbnRyeVJlc3BvbnNlEioKBWVudHJ5GAEgASgLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lRW50cnkiSQoMVGltZWxpbmVSb29tEgoKAmlkGAEgASgJEg0KBXRvcGljGAIgASgJEg8KB3ByaXZhdGUYAyABKAgSDQoFZ3JvdXAYBCABKAgiuwEKBFdha2USCgoCaWQYASABKAMSFwoPY29udmVyc2F0aW9uX2lkGAIgASgJEiYKAmF0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIjCgN3aHkYBCABKA4yFi5sZXR0ZXJhdGkudjEuT2NjYXNpb24SCgoCYnkYBSABKAkSDQoFc3RlcHMYBiABKAUSJgoFc3RhdGUYByABKA4yFy5sZXR0ZXJhdGkudjEuV2FrZVN0YXRlIuQCCg1UaW1lbGluZUVudHJ5EgoKAmlkGAEgASgDEgwKBHdha2UYAiABKAMSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKBWhlYXJkGAQgASgLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lSGVhcmRIABIqCgRzdGVwGAUgASgLMhoubGV0dGVyYXRpLnYxLlRpbWVsaW5lU3RlcEgAEioKBGNhbGwYBiABKAsyGi5sZXR0ZXJhdGkudjEuVGltZWxpbmVDYWxsSAASKgoEc2FpZBgHIAEoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZVNhaWRIABIlCgRub3RlGAggASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2VIABIwCgdzdW1tYXJ5GAkgASgLMh0ubGV0dGVyYXRpLnYxLlRpbWVsaW5lU3VtbWFyeUgAQgYKBGJvZHkiJwoHUGFzc2FnZRIMCgR0ZXh0GAEgASgJEg4KBmxlbmd0aBgCIAEoBSL8AgoNVGltZWxpbmVIZWFyZBIkCgR3aGF0GAEgASgOMhYubGV0dGVyYXRpLnYxLk9jY2FzaW9uEgoKAmJ5GAIgASgJEiMKBHRleHQYAyABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIhCgVmaWxlcxgEIAMoCzISLmxldHRlcmF0aS52MS5GaWxlEgsKA3ZpYRgFIAEoCRIPCgd3aGlzcGVyGAYgASgIEiYKBW5hbWVkGAcgAygLMhcubGV0dGVyYXRpLnYxLk5hbWVkRmlsZRIPCgd1bnNob3duGAggASgIEiIKBXF1b3RlGAkgASgLMhMubGV0dGVyYXRpLnYxLlF1b3RlEiwKDmZvcndhcmRlZF9mcm9tGAogASgLMhQubGV0dGVyYXRpLnYxLk9yaWdpbhIlCghyZXBseV90bxgLIAEoCzITLmxldHRlcmF0aS52MS5SZXBseRIhCgVlbW9qaRgMIAMoCzISLmxldHRlcmF0aS52MS5GaWxlIoEDCglNb2RlbENhbGwSEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDwoHdG9va19tcxgDIAEoAxIZCgxpbnB1dF90b2tlbnMYBCABKANIAIgBARIaCg1vdXRwdXRfdG9rZW5zGAUgASgDSAGIAQESGgoNY2FjaGVkX3Rva2VucxgGIAEoA0gCiAEBEiYKA2ZvchgHIAEoCzIZLmxldHRlcmF0aS52MS5BYnNlbnRNb2RlbBIOCgZlZmZvcnQYCCABKAkSGwoOd3JpdHRlbl90b2tlbnMYCSABKANIA4gBARIrCgdjb250ZXh0GAogASgLMhoubGV0dGVyYXRpLnYxLkNvbnRleHRQbGFjZRIlCgVjYWNoZRgLIAEoCzIWLmxldHRlcmF0aS52MS5DYWNoZVVzZUIPCg1faW5wdXRfdG9rZW5zQhAKDl9vdXRwdXRfdG9rZW5zQhAKDl9jYWNoZWRfdG9rZW5zQhEKD193cml0dGVuX3Rva2VucyI8CgxDb250ZXh0UGxhY2USCgoCaWQYASABKAkSDgoGbnVtYmVyGAIgASgFEhAKCHBvc2l0aW9uGAMgASgFIuMDCghDYWNoZVVzZRIrCgVzdGF0ZRgBIAEoDjIcLmxldHRlcmF0aS52MS5DYWNoZVVzZS5TdGF0ZRInCgN3aHkYAiABKA4yGi5sZXR0ZXJhdGkudjEuQ2FjaGVVc2UuV2h5EhcKD2V4cGVjdGVkX3Rva2VucxgDIAEoAxIXCg9iZWZvcmVfcHJvdmlkZXIYBCABKAkSFAoMYmVmb3JlX21vZGVsGAUgASgJEhQKDGtlcHRfc2Vjb25kcxgGIAEoBSJ0CgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEg8KC1NUQVRFX0ZJUlNUEAESDQoJU1RBVEVfSElUEAISEQoNU1RBVEVfUEFSVElBTBADEg4KClNUQVRFX01JU1MQBBIRCg1TVEFURV9VTktOT1dOEAUirAEKA1doeRITCg9XSFlfVU5TUEVDSUZJRUQQABISCg5XSFlfVU5SRVBPUlRFRBABEhMKD1dIWV9OT1RfQ09VTlRFRBACEhIKDldIWV9OT1RfQ0FDSEVEEAMSDQoJV0hZX01PREVMEAQSDwoLV0hZX0VYUElSRUQQBRIPCgtXSFlfQ0hBTkdFRBAGEhAKDFdIWV9OT19UT09MUxAHEhAKDFdIWV9QUk9WSURFUhAIIlwKC0Fic2VudE1vZGVsEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEiwKA3doeRgDIAEoDjIfLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0uS2luZCLMAQoMVGltZWxpbmVTdGVwEiYKBW1vZGVsGAEgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsQ2FsbBILCgNjdXQYAiABKAgSIwoEdGV4dBgDIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlEigKCXJlYXNvbmluZxgEIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlEg4KBnNlYWxlZBgFIAEoCBIoCgRvcGVuGAYgAygLMhoubGV0dGVyYXRpLnYxLlRpbWVsaW5lQ2FsbCKwAQoMVGltZWxpbmVDYWxsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSKQoJYXJndW1lbnRzGAMgAygLMhYubGV0dGVyYXRpLnYxLkFyZ3VtZW50EiUKBnJlc3VsdBgEIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlEg4KBmZhaWxlZBgFIAEoCBIkCghwaWN0dXJlcxgGIAMoCzISLmxldHRlcmF0aS52MS5GaWxlIj4KCEFyZ3VtZW50EgwKBG5hbWUYASABKAkSJAoFdmFsdWUYAiABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZSK+AQoMVGltZWxpbmVTYWlkEiMKBHRleHQYASABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIhCgVmaWxlcxgCIAMoCzISLmxldHRlcmF0aS52MS5GaWxlEgsKA3ZpYRgDIAEoCRIPCgd3aGlzcGVyGAQgASgIEiUKCHJlcGx5X3RvGAUgASgLMhMubGV0dGVyYXRpLnYxLlJlcGx5EiEKBWVtb2ppGAYgAygLMhIubGV0dGVyYXRpLnYxLkZpbGUiawoPVGltZWxpbmVTdW1tYXJ5EiMKBHRleHQYASABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRILCgNuYXAYAiABKAgSJgoFbW9kZWwYAyABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxDYWxsKqkBCgxUaW1lbGluZUtpbmQSHQoZVElNRUxJTkVfS0lORF9VTlNQRUNJRklFRBAAEhcKE1RJTUVMSU5FX0tJTkRfSEVBUkQQARIZChVUSU1FTElORV9LSU5EX1RIT1VHSFQQAhIWChJUSU1FTElORV9LSU5EX0NBTEwQAxIWChJUSU1FTElORV9LSU5EX1NBSUQQBBIWChJUSU1FTElORV9LSU5EX0NPUkUQBSqCAQoJV2FrZVN0YXRlEhoKFldBS0VfU1RBVEVfVU5TUEVDSUZJRUQQABIUChBXQUtFX1NUQVRFX0dPSU5HEAESFgoSV0FLRV9TVEFURV9XQUlUSU5HEAISFgoSV0FLRV9TVEFURV9TVE9QUEVEEAMSEwoPV0FLRV9TVEFURV9PVkVSEAQqrAMKCE9jY2FzaW9uEhgKFE9DQ0FTSU9OX1VOU1BFQ0lGSUVEEAASEwoPT0NDQVNJT05fTEVUVEVSEAESFAoQT0NDQVNJT05fTUVTU0FHRRACEhAKDE9DQ0FTSU9OX05BUBADEhUKEU9DQ0FTSU9OX1JFTUlOREVSEAQSEgoOT0NDQVNJT05fREFJTFkQBRIRCg1PQ0NBU0lPTl9QQVNTEAYSFAoQT0NDQVNJT05fQ09NTUFORBAHEhEKDU9DQ0FTSU9OX1RVUk4QCBITCg9PQ0NBU0lPTl9KT0lORUQQCRIUChBPQ0NBU0lPTl9TVE9QUEVEEAoSEQoNT0NDQVNJT05fUk9PTRALEhAKDE9DQ0FTSU9OX01FVBAMEhEKDU9DQ0FTSU9OX1NFTEYQDRIUChBPQ0NBU0lPTl9SRVNVTUVEEA4SFAoQT0NDQVNJT05fR09PREJZRRAPEhIKDk9DQ0FTSU9OX05VREdFEBASFAoQT0NDQVNJT05fUFJPR1JBTRAREhIKDk9DQ0FTSU9OX0FXQUlUEBISFQoRT0NDQVNJT05fUkVBQ1RJT04QEzLLAQoPVGltZWxpbmVTZXJ2aWNlElUKDExpc3RUaW1lbGluZRIhLmxldHRlcmF0aS52MS5MaXN0VGltZWxpbmVSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkxpc3RUaW1lbGluZVJlc3BvbnNlEmEKEEdldFRpbWVsaW5lRW50cnkSJS5sZXR0ZXJhdGkudjEuR2V0VGltZWxpbmVFbnRyeVJlcXVlc3QaJi5sZXR0ZXJhdGkudjEuR2V0VGltZWxpbmVFbnRyeVJlc3BvbnNlQq8BChBjb20ubGV0dGVyYXRpLnYxQg1UaW1lbGluZVByb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_conversations, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.ListTimelineRequest
@@ -508,6 +508,25 @@ export type ModelCall = Message<"letterati.v1.ModelCall"> & {
    * @generated from field: string effort = 8;
    */
   effort: string;
+
+  /**
+   * What was written to the provider's cache, which input_tokens has in it, too.
+   *
+   * @generated from field: optional int64 written_tokens = 9;
+   */
+  writtenTokens?: bigint | undefined;
+
+  /**
+   * The context it was made in, and how it used the cache there.
+   *
+   * @generated from field: letterati.v1.ContextPlace context = 10;
+   */
+  context?: ContextPlace | undefined;
+
+  /**
+   * @generated from field: letterati.v1.CacheUse cache = 11;
+   */
+  cache?: CacheUse | undefined;
 };
 
 /**
@@ -516,6 +535,201 @@ export type ModelCall = Message<"letterati.v1.ModelCall"> & {
  */
 export const ModelCallSchema: GenMessage<ModelCall> = /*@__PURE__*/
   messageDesc(file_letterati_v1_timeline, 9);
+
+/**
+ * ContextPlace is where in an agent's contexts a call was made.
+ *
+ * @generated from message letterati.v1.ContextPlace
+ */
+export type ContextPlace = Message<"letterati.v1.ContextPlace"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * As in ContextSummary.
+   *
+   * @generated from field: int32 number = 2;
+   */
+  number: number;
+
+  /**
+   * Which entry of the context the step is, from 1; 0 for a summary, which only the next
+   * one has.
+   *
+   * @generated from field: int32 position = 3;
+   */
+  position: number;
+};
+
+/**
+ * Describes the message letterati.v1.ContextPlace.
+ * Use `create(ContextPlaceSchema)` to create a new message.
+ */
+export const ContextPlaceSchema: GenMessage<ContextPlace> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_timeline, 10);
+
+/**
+ * CacheUse is how a call used the provider's cache, judged by the call before it in the
+ * same context: that one leaves there what it sent, and this one sends it again.
+ *
+ * @generated from message letterati.v1.CacheUse
+ */
+export type CacheUse = Message<"letterati.v1.CacheUse"> & {
+  /**
+   * @generated from field: letterati.v1.CacheUse.State state = 1;
+   */
+  state: CacheUse_State;
+
+  /**
+   * @generated from field: letterati.v1.CacheUse.Why why = 2;
+   */
+  why: CacheUse_Why;
+
+  /**
+   * What it should have read: what the call before read and wrote, or an estimate where
+   * the provider does not say what was written.
+   *
+   * @generated from field: int64 expected_tokens = 3;
+   */
+  expectedTokens: bigint;
+
+  /**
+   * Whom the call before asked, for WHY_MODEL.
+   *
+   * @generated from field: string before_provider = 4;
+   */
+  beforeProvider: string;
+
+  /**
+   * @generated from field: string before_model = 5;
+   */
+  beforeModel: string;
+
+  /**
+   * How long the provider keeps it, for WHY_EXPIRED.
+   *
+   * @generated from field: int32 kept_seconds = 6;
+   */
+  keptSeconds: number;
+};
+
+/**
+ * Describes the message letterati.v1.CacheUse.
+ * Use `create(CacheUseSchema)` to create a new message.
+ */
+export const CacheUseSchema: GenMessage<CacheUse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_timeline, 11);
+
+/**
+ * @generated from enum letterati.v1.CacheUse.State
+ */
+export enum CacheUse_State {
+  /**
+   * @generated from enum value: STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The first in its context. There is nothing to judge it by.
+   *
+   * @generated from enum value: STATE_FIRST = 1;
+   */
+  FIRST = 1,
+
+  /**
+   * It read nine tenths of what it should have, or more.
+   *
+   * @generated from enum value: STATE_HIT = 2;
+   */
+  HIT = 2,
+
+  /**
+   * @generated from enum value: STATE_PARTIAL = 3;
+   */
+  PARTIAL = 3,
+
+  /**
+   * @generated from enum value: STATE_MISS = 4;
+   */
+  MISS = 4,
+
+  /**
+   * @generated from enum value: STATE_UNKNOWN = 5;
+   */
+  UNKNOWN = 5,
+}
+
+/**
+ * Describes the enum letterati.v1.CacheUse.State.
+ */
+export const CacheUse_StateSchema: GenEnum<CacheUse_State> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_timeline, 11, 0);
+
+/**
+ * @generated from enum letterati.v1.CacheUse.Why
+ */
+export enum CacheUse_Why {
+  /**
+   * @generated from enum value: WHY_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Why it is unknown: the provider did not say what was read; what the call before
+   * took was not counted; or that one left nothing in the cache.
+   *
+   * @generated from enum value: WHY_UNREPORTED = 1;
+   */
+  UNREPORTED = 1,
+
+  /**
+   * @generated from enum value: WHY_NOT_COUNTED = 2;
+   */
+  NOT_COUNTED = 2,
+
+  /**
+   * @generated from enum value: WHY_NOT_CACHED = 3;
+   */
+  NOT_CACHED = 3,
+
+  /**
+   * Why it read less, by the first of these that holds: another model or provider was
+   * asked; it is longer ago than the provider keeps it; what was sent before is put in
+   * other words or without some of its pictures; a summary was asked for, without
+   * tools; or none of them.
+   *
+   * @generated from enum value: WHY_MODEL = 4;
+   */
+  MODEL = 4,
+
+  /**
+   * @generated from enum value: WHY_EXPIRED = 5;
+   */
+  EXPIRED = 5,
+
+  /**
+   * @generated from enum value: WHY_CHANGED = 6;
+   */
+  CHANGED = 6,
+
+  /**
+   * @generated from enum value: WHY_NO_TOOLS = 7;
+   */
+  NO_TOOLS = 7,
+
+  /**
+   * @generated from enum value: WHY_PROVIDER = 8;
+   */
+  PROVIDER = 8,
+}
+
+/**
+ * Describes the enum letterati.v1.CacheUse.Why.
+ */
+export const CacheUse_WhySchema: GenEnum<CacheUse_Why> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_timeline, 11, 1);
 
 /**
  * @generated from message letterati.v1.AbsentModel
@@ -546,7 +760,7 @@ export type AbsentModel = Message<"letterati.v1.AbsentModel"> & {
  * Use `create(AbsentModelSchema)` to create a new message.
  */
 export const AbsentModelSchema: GenMessage<AbsentModel> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 10);
+  messageDesc(file_letterati_v1_timeline, 12);
 
 /**
  * TimelineStep is one answer of a model.
@@ -599,7 +813,7 @@ export type TimelineStep = Message<"letterati.v1.TimelineStep"> & {
  * Use `create(TimelineStepSchema)` to create a new message.
  */
 export const TimelineStepSchema: GenMessage<TimelineStep> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 11);
+  messageDesc(file_letterati_v1_timeline, 13);
 
 /**
  * @generated from message letterati.v1.TimelineCall
@@ -647,7 +861,7 @@ export type TimelineCall = Message<"letterati.v1.TimelineCall"> & {
  * Use `create(TimelineCallSchema)` to create a new message.
  */
 export const TimelineCallSchema: GenMessage<TimelineCall> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 12);
+  messageDesc(file_letterati_v1_timeline, 14);
 
 /**
  * @generated from message letterati.v1.Argument
@@ -672,7 +886,7 @@ export type Argument = Message<"letterati.v1.Argument"> & {
  * Use `create(ArgumentSchema)` to create a new message.
  */
 export const ArgumentSchema: GenMessage<Argument> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 13);
+  messageDesc(file_letterati_v1_timeline, 15);
 
 /**
  * TimelineSaid is a message of the agent's. The call it said it with is not told
@@ -723,7 +937,7 @@ export type TimelineSaid = Message<"letterati.v1.TimelineSaid"> & {
  * Use `create(TimelineSaidSchema)` to create a new message.
  */
 export const TimelineSaidSchema: GenMessage<TimelineSaid> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 14);
+  messageDesc(file_letterati_v1_timeline, 16);
 
 /**
  * @generated from message letterati.v1.TimelineSummary
@@ -752,7 +966,7 @@ export type TimelineSummary = Message<"letterati.v1.TimelineSummary"> & {
  * Use `create(TimelineSummarySchema)` to create a new message.
  */
 export const TimelineSummarySchema: GenMessage<TimelineSummary> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 15);
+  messageDesc(file_letterati_v1_timeline, 17);
 
 /**
  * @generated from enum letterati.v1.TimelineKind

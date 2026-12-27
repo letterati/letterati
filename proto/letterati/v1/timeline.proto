@@ -209,6 +209,63 @@ message ModelCall {
   AbsentModel for = 7;
   // Empty where none was set for the model.
   string effort = 8;
+  // What was written to the provider's cache, which input_tokens has in it, too.
+  optional int64 written_tokens = 9;
+  // The context it was made in, and how it used the cache there.
+  ContextPlace context = 10;
+  CacheUse cache = 11;
+}
+
+// ContextPlace is where in an agent's contexts a call was made.
+message ContextPlace {
+  string id = 1;
+  // As in ContextSummary.
+  int32 number = 2;
+  // Which entry of the context the step is, from 1; 0 for a summary, which only the next
+  // one has.
+  int32 position = 3;
+}
+
+// CacheUse is how a call used the provider's cache, judged by the call before it in the
+// same context: that one leaves there what it sent, and this one sends it again.
+message CacheUse {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // The first in its context. There is nothing to judge it by.
+    STATE_FIRST = 1;
+    // It read nine tenths of what it should have, or more.
+    STATE_HIT = 2;
+    STATE_PARTIAL = 3;
+    STATE_MISS = 4;
+    STATE_UNKNOWN = 5;
+  }
+  State state = 1;
+  enum Why {
+    WHY_UNSPECIFIED = 0;
+    // Why it is unknown: the provider did not say what was read; what the call before
+    // took was not counted; or that one left nothing in the cache.
+    WHY_UNREPORTED = 1;
+    WHY_NOT_COUNTED = 2;
+    WHY_NOT_CACHED = 3;
+    // Why it read less, by the first of these that holds: another model or provider was
+    // asked; it is longer ago than the provider keeps it; what was sent before is put in
+    // other words or without some of its pictures; a summary was asked for, without
+    // tools; or none of them.
+    WHY_MODEL = 4;
+    WHY_EXPIRED = 5;
+    WHY_CHANGED = 6;
+    WHY_NO_TOOLS = 7;
+    WHY_PROVIDER = 8;
+  }
+  Why why = 2;
+  // What it should have read: what the call before read and wrote, or an estimate where
+  // the provider does not say what was written.
+  int64 expected_tokens = 3;
+  // Whom the call before asked, for WHY_MODEL.
+  string before_provider = 4;
+  string before_model = 5;
+  // How long the provider keeps it, for WHY_EXPIRED.
+  int32 kept_seconds = 6;
 }
 
 message AbsentModel {

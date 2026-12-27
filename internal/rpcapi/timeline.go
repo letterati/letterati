@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/contexts"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
@@ -69,6 +70,9 @@ func (s *timelineService) ListTimeline(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, err
 	}
+	if err := r.place(ctx, page.Traces...); err != nil {
+		return nil, err
+	}
 	res := &letterativ1.ListTimelineResponse{Older: page.Older, Newer: page.Newer}
 	for _, t := range page.Traces {
 		one, err := r.entry(ctx, t)
@@ -90,16 +94,34 @@ func (s *timelineService) ListTimeline(ctx context.Context, req *connect.Request
 		}
 		res.Wakes = append(res.Wakes, one)
 	}
-	in, err := dbq.New(s.Pool).AwakeIn(ctx, r.agent.ID)
-	if err != nil {
+	if res.Rooms, err = r.rooms(ctx); err != nil {
 		return nil, err
 	}
+	return connect.NewResponse(res), nil
+}
+
+// rooms are those the agent was ever awake in, but for its main conversation.
+func (r *timelineReader) rooms(ctx context.Context) ([]*letterativ1.TimelineRoom, error) {
+	in, err := dbq.New(r.Pool).AwakeIn(ctx, r.agent.ID)
+	var out []*letterativ1.TimelineRoom
 	for _, v := range in {
 		if v.ID != r.agent.Conversation {
-			res.Rooms = append(res.Rooms, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic, Private: v.Outside == events.OutsidePrivate, Group: v.Outside == events.OutsideGroup})
+			out = append(out, &letterativ1.TimelineRoom{Id: v.ID.String(), Topic: v.Topic, Private: v.Outside == events.OutsidePrivate, Group: v.Outside == events.OutsideGroup})
 		}
 	}
-	return connect.NewResponse(res), nil
+	return out, err
+}
+
+// place finds out in which contexts some entries called a model.
+func (r *timelineReader) place(ctx context.Context, traces ...timeline.Trace) (err error) {
+	var calls []int64
+	for _, t := range traces {
+		if t.Kind == timeline.KindStep || t.Kind == timeline.KindSummary {
+			calls = append(calls, t.Seq)
+		}
+	}
+	r.places, err = contexts.Places(ctx, dbq.New(r.Pool), r.agent.ID, calls)
+	return err
 }
 
 func (s *timelineService) GetTimelineEntry(ctx context.Context, req *connect.Request[letterativ1.GetTimelineEntryRequest]) (*connect.Response[letterativ1.GetTimelineEntryResponse], error) {
@@ -112,6 +134,9 @@ func (s *timelineService) GetTimelineEntry(ctx context.Context, req *connect.Req
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := r.place(ctx, t); err != nil {
 		return nil, err
 	}
 	one, err := r.entry(ctx, t)
@@ -129,6 +154,8 @@ type timelineReader struct {
 	most int
 	// voices are the agent's in each of its conversations.
 	voices map[uuid.UUID]prompt.Voice
+	// places are where the calls of a model were made that it is to write of.
+	places map[int64]contexts.Place
 }
 
 func (o Options) reader(ctx context.Context, agent string, most int) (*timelineReader, error) {
@@ -238,7 +265,7 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		if err := t.Decode(&s); err != nil {
 			return nil, err
 		}
-		step := &letterativ1.TimelineStep{Model: modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage), Cut: s.Cut}
+		step := &letterativ1.TimelineStep{Model: placed(modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage), r.places[t.Seq]), Cut: s.Cut}
 		if text := strings.TrimSpace(s.Text); text != "" {
 			step.Text = r.passage(text)
 		}
@@ -278,7 +305,7 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		}
 		sum := &letterativ1.TimelineSummary{Text: r.passage(s.Text), Nap: s.Nap}
 		if !s.Nap {
-			sum.Model = modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage)
+			sum.Model = placed(modelCall(s.Provider, s.Model, s.Effort, s.For, s.TookMS, s.Usage), r.places[t.Seq])
 		}
 		out.Body = &letterativ1.TimelineEntry_Summary{Summary: sum}
 	}
@@ -406,6 +433,9 @@ func modelCall(provider, model, effort string, absent *timeline.Absent, took int
 		out.InputTokens, out.OutputTokens = &u.Input, &u.Output
 		if !u.CachedUnreported {
 			out.CachedTokens = &u.Cached
+		}
+		if u.WrittenReported {
+			out.WrittenTokens = &u.Written
 		}
 	}
 	return out

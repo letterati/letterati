@@ -85,6 +85,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewAgentServiceHandler(&agentService{o}, with))
 	mux.Handle(letterativ1connect.NewAvatarServiceHandler(&avatarService{o}, with))
 	mux.Handle(letterativ1connect.NewContactServiceHandler(&contactService{o}, with))
+	mux.Handle(letterativ1connect.NewContextServiceHandler(&contextService{o}, with))
 	mux.Handle(letterativ1connect.NewConversationServiceHandler(&conversationService{o}, with))
 	mux.Handle(letterativ1connect.NewAuthServiceHandler(&login{o}, with))
 	mux.Handle(letterativ1connect.NewCodingAgentServiceHandler(&codingAgentService{o}, with))
