@@ -4,7 +4,6 @@ import { Link, type LinkProps } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowDown, ArrowLeft, Reply } from "lucide-react"
 import {
-  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -460,9 +459,24 @@ function Said({
       below: (sides.length > 0 || failed || lost) && (
         <Reactions sides={sides} failed={failed || lost} who={who} react={reacts} />
       ),
-      marked: marked === String(event) || kept.isNew(event),
     }
   }
+
+  const isMarked = ({ line }: (typeof rows)[number]) =>
+    !!line?.event && (marked === String(line.event.id) || kept.isNew(line.event.id))
+  const some = rows.some(isMarked)
+  /** Whether a row is marked: a message by itself, and what stands between two such messages,
+   * as the line of a turn does, with them. */
+  const isLit = (at: number) => {
+    if (!some) return false
+    if (rows[at]?.line?.text !== undefined) return isMarked(rows[at])
+    const before = rows.slice(0, at).findLast((row) => row.line?.text !== undefined)
+    const after = rows.slice(at + 1).find((row) => row.line?.text !== undefined)
+    return !!before && !!after && isMarked(before) && isMarked(after)
+  }
+  /** Marked rows one after another are one piece. */
+  const markOf = (at: number) =>
+    isLit(at) ? cn(mark, at + 1 !== cut && isLit(at + 1) && marksOn) : undefined
 
   function drawn({ line, turn }: (typeof rows)[number], at: number) {
     if (turn) {
@@ -470,7 +484,7 @@ function Said({
       const end = rows[at + 1]?.line
       const to = end && turnOf(end) === turn.id ? names(end, who, pair) : undefined
       return (
-        <Fragment key={turn.id}>
+        <div key={turn.id} className={cn("min-w-0", marks, markOf(at))}>
           {work!.draw(
             turn,
             running ? turning : undefined,
@@ -478,7 +492,7 @@ function Said({
             // In the middle of its line.
             face(work!.by(turn), turn.id, "top-0 pointer-coarse:top-0"),
           )}
-        </Fragment>
+        </div>
       )
     }
     const above = rows[at - 1]?.turn
@@ -486,7 +500,10 @@ function Said({
     // Several such lines in a row belong together.
     if (line.text === undefined)
       return (
-        <div key={line.key} className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3")}>
+        <div
+          key={line.key}
+          className={cn(i > 0 && all[i - 1]!.text === undefined && "-mt-3", marks, markOf(at))}
+        >
           <Happened
             line={line}
             who={who}
@@ -508,19 +525,18 @@ function Said({
           tabIndex={-1}
           // Close to the line of the turn that led to it, and among
           // others under the name in that.
-          className={cn(
-            "lt-message-line -mt-2 outline-none",
-            room && "pl-8",
-            marks,
-            parts?.marked && mark,
-          )}
+          className={cn("relative -mt-2 outline-none", marks, markOf(at))}
         >
-          <div className="min-w-0 flex-auto">
-            <Article>{line.text}</Article>
-            {parts?.below && <div className="lt-message-reactions">{parts.below}</div>}
+          <div className={cn("lt-message-line", room && "pl-8")}>
+            <div className="min-w-0 flex-auto">
+              <Article>{line.text}</Article>
+              {parts?.below && <div className="lt-message-reactions">{parts.below}</div>}
+            </div>
+            {/* The words have the whole width, so these always stand one over the other. */}
+            {parts?.actions && (
+              <div className="lt-message-actions w-6 md:-ml-1">{parts.actions}</div>
+            )}
           </div>
-          {/* The words have the whole width, so these always stand one over the other. */}
-          {parts?.actions && <div className="lt-message-actions w-6 md:-ml-1">{parts.actions}</div>}
         </article>
       )
     const follows = line.follows && !above && at !== cut
@@ -546,6 +562,7 @@ function Said({
         agent={agent}
         live={i === lit ? live : undefined}
         {...parts}
+        className={markOf(at)}
         seek={(event) => sought.set({ conversation: id, event })}
         undelivered={line.event && undelivered?.get(line.event.id)}
       />
@@ -786,8 +803,10 @@ function InPlace({ of: { model, problem, by, byProvider } }: { of: Replaced }) {
 }
 
 /** How it looks when one has just gone to it from a reply, or kept what it belongs to. */
-const marks = "transition-colors duration-160"
+const marks = "transition-[background-color,box-shadow] duration-160"
 const mark = "bg-accent"
+/** The same over the space to the next one, which lies over whatever of it is too much. */
+const marksOn = "shadow-[0_20px_0_0_var(--accent)]"
 
 /** Has the next words be a reply to a message, beside that. */
 const Answer = ({ to }: { to(): void }) => (
@@ -827,7 +846,7 @@ function Row({
   agent,
   live,
   undelivered,
-  marked = false,
+  className,
   actions,
   below,
   seek,
@@ -845,8 +864,7 @@ function Row({
   live?: RefObject<HTMLSpanElement | null>
   /** It is not on the platform it was for. */
   undelivered?: Undelivered[]
-  /** One has just gone to it from a reply, or kept what it belongs to. */
-  marked?: boolean
+  className?: string
   /** What the user can do with it. */
   actions?: ReactNode
   /** What was put on it. */
@@ -874,7 +892,7 @@ function Row({
       data-event={event?.id}
       data-news={newsOf(line)}
       tabIndex={-1}
-      className={cn("relative outline-none", follows && "-mt-3", marks, marked && mark)}
+      className={cn("relative outline-none", follows && "-mt-3", marks, className)}
     >
       <Message
         {...(own
