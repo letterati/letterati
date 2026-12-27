@@ -532,7 +532,7 @@ func (q *Queries) MainConversation(ctx context.Context, agentID uuid.UUID) (uuid
 }
 
 const nextOutgoing = `-- name: NextOutgoing :one
-SELECT o.id, o.account_id, o.event_id, o.key, o.peer_id, o.text, o.state, o.reason, o.detail, o.tries, o.created_at, o.due_at, o.asked_at, o.platform_id, o.file_id, o.reply_to, o.needs_id, o.topic, (outside(e.conversation_id) = 'group')::boolean AS grouped
+SELECT o.id, o.account_id, o.event_id, o.key, o.peer_id, o.text, o.state, o.reason, o.detail, o.tries, o.created_at, o.due_at, o.asked_at, o.platform_id, o.file_id, o.reply_to, o.needs_id, o.topic, o.reaction, (outside(e.conversation_id) = 'group')::boolean AS grouped
 FROM im_outgoing o JOIN im_accounts a ON a.id = o.account_id LEFT JOIN events e ON e.id = o.event_id
 WHERE o.account_id = $1::uuid AND o.state IN ('waiting', 'sending') AND NOT EXISTS (
     SELECT 1 FROM im_outgoing b WHERE b.account_id = o.account_id AND b.state IN ('waiting', 'sending') AND b.id < o.id
@@ -570,6 +570,7 @@ func (q *Queries) NextOutgoing(ctx context.Context, accountID uuid.UUID) (NextOu
 		&i.ImOutgoing.ReplyTo,
 		&i.ImOutgoing.NeedsID,
 		&i.ImOutgoing.Topic,
+		&i.ImOutgoing.Reaction,
 		&i.Grouped,
 	)
 	return i, err

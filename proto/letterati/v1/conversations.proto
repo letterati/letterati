@@ -20,6 +20,43 @@ service ConversationService {
   // MarkRead says that the user has read a conversation up to an event of
   // it. It only goes forward. To say something is to have read all before it.
   rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
+  // SetReaction puts an emoji of the user's on a message, or takes it back. The user may
+  // have several on one. Nothing happens when it is so already. It fails with
+  // InvalidArgument for what is no emoji, and with NotFound when there is no such message
+  // or the user cannot react to it: that is only for what was said in an agent's main
+  // conversation or in a room.
+  rpc SetReaction(SetReactionRequest) returns (SetReactionResponse);
+}
+
+message SetReactionRequest {
+  string conversation_id = 1;
+  int64 event_id = 2;
+  string emoji = 3;
+  bool on = 4;
+  // The IANA name of the zone it is done in.
+  string time_zone = 5;
+}
+
+message SetReactionResponse {
+  // All that are on the message now.
+  repeated Reaction reactions = 1;
+  // The last event there is, as in WatchResponse.last_event: what Watch tells of later ones
+  // is newer than this answer.
+  int64 last_event = 2;
+}
+
+// Reaction is all that one of them has on a message now.
+message Reaction {
+  // The agent or the external person it is by; empty when it is by the user.
+  string agent_id = 1;
+  // In the order in which they were put there.
+  repeated string emoji = 2;
+}
+
+// Reacted is what is on a message from then on, of all who are there.
+message Reacted {
+  int64 event_id = 1;
+  repeated Reaction reactions = 2;
 }
 
 message ListEventsRequest {
@@ -284,7 +321,12 @@ message Event {
     // In the agent's main conversation: the user brought it into a group, where it waits
     // to be allowed.
     Invited invited = 23;
+    // The reactions on a message changed. Only SystemService.Watch tells of it; ListEvents
+    // has them with the message.
+    Reacted reacted = 24;
   }
+  // What is on a message or a letter as it is asked for.
+  repeated Reaction reactions = 25;
   // What the page that sent it gave as its id; empty when it is not a message
   // from the user.
   string sent_id = 7;

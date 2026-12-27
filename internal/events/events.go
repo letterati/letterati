@@ -83,6 +83,9 @@ const (
 	KindInvited = "invited"
 	// KindGroup is a Group, of the agent. Only that agent is told.
 	KindGroup = "group"
+	// KindReaction is a Reaction, by whoever put it on a message or took it back. It is
+	// told to the agents that are there and may find the message, and to no coding agent.
+	KindReaction = "reaction"
 )
 
 // What a conversation is in which people from outside speak, as the database tells it
@@ -171,6 +174,22 @@ type Reply struct {
 	// Whisper and ForwardedFrom are as the message has them.
 	Whisper       bool    `json:"whisper,omitempty"`
 	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
+}
+
+// Reaction is what whoever it is by has on a message from then on: all of it, and not only
+// what changed. What a platform did not take does not count.
+type Reaction struct {
+	// Emoji are in the order in which they were put there; none when all were taken back.
+	Emoji []string `json:"emoji,omitempty"`
+	// Of is the message. Its Event is always there.
+	Of Reply `json:"of"`
+	// Via is where it was put on it; nil for the web.
+	Via *Via `json:"via,omitempty"`
+	// Whisper and To are those of the message when that is a whisper: whoever may not find
+	// it may not learn of this either, which the database asks of both in the same way (the
+	// function may_find).
+	Whisper bool        `json:"whisper,omitempty"`
+	To      []uuid.UUID `json:"to,omitempty"`
 }
 
 const (
