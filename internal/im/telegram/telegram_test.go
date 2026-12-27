@@ -125,7 +125,7 @@ func TestReceive(t *testing.T) {
 		telegramtest.Private(8, 7, map[string]any{"photo": photo["photo"], "forward_origin": map[string]any{"type": "channel", "chat": map[string]any{"id": -9, "title": "News", "username": "news"}, "author_signature": "Lee"}}),
 		telegramtest.Private(9, 7, map[string]any{"text": "/start secret_1", "forward_origin": map[string]any{"type": "user", "sender_user": map[string]any{"id": 4, "is_bot": true, "first_name": "Clock", "username": "clock_bot"}}}),
 		telegramtest.Private(9, 7, map[string]any{"voice": map[string]any{"file_id": "x"}, "forward_origin": map[string]any{"type": "chat", "sender_chat": map[string]any{"id": -8, "title": "Friends"}}}),
-		telegramtest.Private(8, 7, map[string]any{"sticker": map[string]any{"file_id": "x"}, "caption": "No."}),
+		telegramtest.Private(8, 7, map[string]any{"poll": map[string]any{"id": "x"}, "caption": "No."}),
 		telegramtest.Private(8, 7, map[string]any{"pinned_message": map[string]any{}}),
 		map[string]any{"message_id": "not a number"},
 		telegramtest.InGroup(map[string]any{"id": -6, "type": "channel"}, 9, 7, map[string]any{"text": "To all."}),
@@ -317,21 +317,21 @@ func TestGroups(t *testing.T) {
 	moved := im.Answer{Outcome: im.NotNow, Moved: "-1005"}
 	for _, m := range []im.Outgoing{{Text: "Hello."}, {File: file()}} {
 		m.To, m.Group = "-5", true
-		if a := tg.Send(t.Context(), c, m); a != moved {
+		if a := tg.Send(t.Context(), c, m); !reflect.DeepEqual(a, moved) {
 			t.Errorf("%+v", a)
 		}
 	}
-	if a := tg.Leave(t.Context(), c, "-5"); a != moved {
+	if a := tg.Leave(t.Context(), c, "-5"); !reflect.DeepEqual(a, moved) {
 		t.Errorf("%+v", a)
 	}
 
 	s.Next("leaveChat", telegramtest.Refuse(429, "Too Many Requests: retry after 7", 7))
-	if a := tg.Leave(t.Context(), c, "-1005"); a != (im.Answer{Outcome: im.NotNow, After: 7 * time.Second}) {
+	if a := tg.Leave(t.Context(), c, "-1005"); !reflect.DeepEqual(a, im.Answer{Outcome: im.NotNow, After: 7 * time.Second}) {
 		t.Errorf("%+v", a)
 	}
 	// It is left, and then not there any more; of the last one nobody knows.
 	for _, id := range []string{"-1005", "-1005", "-7"} {
-		if a := tg.Leave(t.Context(), c, id); a != (im.Answer{Outcome: im.Sent}) {
+		if a := tg.Leave(t.Context(), c, id); !reflect.DeepEqual(a, im.Answer{Outcome: im.Sent}) {
 			t.Errorf("%s: %+v", id, a)
 		}
 	}
@@ -415,13 +415,13 @@ func TestSend(t *testing.T) {
 		{telegramtest.Refuse(400, "Bad Request: chat not found", 0), im.Answer{Outcome: im.Refused, Reason: im.ReasonBlocked, Detail: "Bad Request: chat not found"}},
 	} {
 		s.Next("sendRichMessage", c.answer)
-		if a := send(im.Outgoing{Text: "Hello."}); a != c.want {
+		if a := send(im.Outgoing{Text: "Hello."}); !reflect.DeepEqual(a, c.want) {
 			t.Errorf("%+v, not %+v", a, c.want)
 		}
 	}
 	s.Next("sendRichMessage", telegramtest.Refuse(400, "Bad Request: no", 0))
 	s.Next("sendMessage", telegramtest.Refuse(400, "Bad Request: not that either", 0))
-	if a := send(im.Outgoing{Text: "Hello."}); a != (im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: "Bad Request: not that either"}) {
+	if a := send(im.Outgoing{Text: "Hello."}); !reflect.DeepEqual(a, im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: "Bad Request: not that either"}) {
 		t.Errorf("%+v", a)
 	}
 	if n := len(s.Sent(token)); n != before {
@@ -545,7 +545,7 @@ func TestReplies(t *testing.T) {
 	gone, before := im.Answer{Outcome: im.Refused, Reason: im.ReasonOriginal}, len(s.Sent(token))
 	s.Next("sendRichMessage", telegramtest.Refuse(400, "Bad Request: message to be replied not found", 0))
 	for _, id := range []string{"7:90", "8:90"} {
-		if a := tg.Send(t.Context(), c, im.Outgoing{To: "7", ReplyTo: id, Text: "I will."}); a != gone {
+		if a := tg.Send(t.Context(), c, im.Outgoing{To: "7", ReplyTo: id, Text: "I will."}); !reflect.DeepEqual(a, gone) {
 			t.Errorf("%s: %+v", id, a)
 		}
 	}

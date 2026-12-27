@@ -306,7 +306,11 @@ func (w *wake) look() error {
 				}
 				continue
 			}
-			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindHeard, d.Event.ID, nil); err != nil {
+			as, err := w.heardAs(tx, events.FromRow(d.Event, nil))
+			if err != nil {
+				return err
+			}
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindHeard, d.Event.ID, as); err != nil {
 				return err
 			}
 			note := ""

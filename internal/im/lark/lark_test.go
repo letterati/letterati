@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -403,17 +404,17 @@ func TestSend(t *testing.T) {
 		{larktest.Refuse(400, 230053, "The user has stopped the bot from sending messages."), im.Answer{Outcome: im.Refused, Reason: im.ReasonBlocked, Detail: "The user has stopped the bot from sending messages (230053)"}},
 	} {
 		s.Next(messages, c.answer)
-		if got := send(im.Outgoing{Text: "Hello."}); got != c.want {
+		if got := send(im.Outgoing{Text: "Hello."}); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%+v, not %+v", got, c.want)
 		}
 	}
 	s.Next(messages, slices.Repeat([]http.HandlerFunc{larktest.Refuse(400, 230028, "The messages do NOT pass the audit.")}, 2)...)
-	if got := send(im.Outgoing{Text: "Hello."}); got != (im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: "The messages do NOT pass the audit (230028)"}) {
+	if got := send(im.Outgoing{Text: "Hello."}); !reflect.DeepEqual(got, im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: "The messages do NOT pass the audit (230028)"}) {
 		t.Errorf("%+v", got)
 	}
 	// Whoever has not been allowed yet is not refused for good.
 	a.Status(0)
-	if got := send(im.Outgoing{Text: "Hello."}); got != (im.Answer{Outcome: im.NotNow}) {
+	if got := send(im.Outgoing{Text: "Hello."}); !reflect.DeepEqual(got, im.Answer{Outcome: im.NotNow}) {
 		t.Errorf("%+v", got)
 	}
 	a.Status(2)
@@ -473,7 +474,7 @@ func TestContent(t *testing.T) {
 		{"image", `{}`, "(other)"},
 		{"file", `broken`, "(other)"},
 		{"folder", `{"file_key":"file_1","file_name":"plans"}`, "(other)"},
-		{"sticker", `{"file_key":"x"}`, "(other)"},
+		{"sticker", `{"file_key":"x"}`, "(sticker x)"},
 		{"merge_forward", `Merged and Forwarded Message`, "(other)"},
 		{"interactive", `{"title":"x"}`, "(other)"},
 		{"something_new", `{}`, "(other)"},

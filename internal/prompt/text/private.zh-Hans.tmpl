@@ -55,7 +55,7 @@
 [{{template "named_file" .}}]{{end}}{{if .Line.Unshown}}
 [{{template "unshown"}}]{{end}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}
-{{define "named_file"}}{{if .Voice}}语音消息，没有下载，听不到{{else}}文件{{if .Name}}「{{plain .Name}}」{{end}}，没有下载，打不开{{end}}{{end}}
+{{define "named_file"}}{{if .Sticker}}贴纸{{with .Emoji}}，代表 {{plain .}}{{end}}；拿不到它的图，你看不到{{else if .Voice}}语音消息，没有下载，听不到{{else}}文件{{if .Name}}「{{plain .Name}}」{{end}}，没有下载，打不开{{end}}{{end}}
 {{define "named"}}{{range .}} [{{template "named_file" .}}]{{end}}{{end}}
 {{define "unshown"}}发来的不是文字也不是文件，这里显示不出来{{end}}
 {{define "unfetched"}}{{template "named" .Named}}{{if .Unshown}} [{{template "unshown"}}]{{end}}{{end}}

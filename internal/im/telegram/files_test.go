@@ -169,7 +169,7 @@ func TestSendFiles(t *testing.T) {
 		return io.NopCloser(io.LimitReader(zeros{}, 40<<20)), nil
 	}
 	s.Next("before sendDocument", telegramtest.HangUp)
-	if a := send(long); a != (im.Answer{Outcome: im.NotNow}) {
+	if a := send(long); !reflect.DeepEqual(a, im.Answer{Outcome: im.NotNow}) {
 		t.Errorf("%+v", a)
 	}
 	s.Next("before sendDocument", telegramtest.Refuse(413, "Request Entity Too Large", 0))
@@ -181,7 +181,7 @@ func TestSendFiles(t *testing.T) {
 	short := upload("application/pdf", 0, 0)
 	short.Size = 5
 	for _, f := range []*im.Upload{gone, short} {
-		if a := send(f); a != (im.Answer{Outcome: im.NotNow}) {
+		if a := send(f); !reflect.DeepEqual(a, im.Answer{Outcome: im.NotNow}) {
 			t.Errorf("%+v", a)
 		}
 	}

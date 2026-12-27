@@ -55,7 +55,7 @@ You wrote this yourself. It is as it was when this context began; for what chang
 [{{template "named_file" .}}]{{end}}{{if .Line.Unshown}}
 [{{template "unshown"}}]{{end}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}
-{{define "named_file"}}{{if .Voice}}voice message; not downloaded, so you cannot hear it{{else}}file{{if .Name}} “{{plain .Name}}”{{end}}; not downloaded, so you cannot open it{{end}}{{end}}
+{{define "named_file"}}{{if .Sticker}}sticker{{with .Emoji}}, stands for {{plain .}}{{end}}; its picture cannot be had, so you cannot see it{{else if .Voice}}voice message; not downloaded, so you cannot hear it{{else}}file{{if .Name}} “{{plain .Name}}”{{end}}; not downloaded, so you cannot open it{{end}}{{end}}
 {{define "named"}}{{range .}} [{{template "named_file" .}}]{{end}}{{end}}
 {{define "unshown"}}something that is neither words nor a file, and cannot be shown here{{end}}
 {{define "unfetched"}}{{template "named" .Named}}{{if .Unshown}} [{{template "unshown"}}]{{end}}{{end}}

@@ -108,19 +108,21 @@
 
 {{define "platform"}}{{if eq . "Feishu"}}飞书{{else}}{{plain .}}{{end}}{{end}}
 {{define "forwarded"}}{{with .Origin}}；转发来的，{{if eq .By "user"}}原来是{{template "user" $}}发的{{else if eq .By "agent"}}原来是你说的{{else if .Name}}原来是{{if eq .Kind "group"}}群{{else if eq .Kind "channel"}}频道{{else if eq .Kind "bot"}} bot {{end}}「{{plain .Name}}」{{if .Handle}}（@{{plain .Handle}}）{{end}}{{if or (eq .Kind "group") (eq .Kind "channel")}}里{{end}}发的{{if .Signature}}，署名「{{plain .Signature}}」{{end}}{{else}}不知道原来是谁发的{{end}}{{end}}{{end}}
-{{define "message"}}[{{with .Number}}#{{.}}，{{end}}{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Text}}
+{{define "message"}}[{{with .Number}}#{{.}}，{{end}}{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{range .Line.Named}}
+[{{template "named_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
-{{define "file"}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{with .Voice}}。{{template "voice" .}}{{end}}{{end}}
+{{define "file"}}{{if .Sticker}}{{template "sticker" .}}{{else}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{with .Voice}}。{{template "voice" .}}{{end}}{{end}}{{end}}
+{{define "sticker"}}{{if .Own}}贴纸「{{.Own}}」，在你的贴纸库里{{else}}贴纸{{with .Sticker.Name}}，发的一方叫它「{{plain .}}」{{end}}{{end}}{{with .Sticker.Emoji}}，代表 {{plain .}}{{end}}{{if ne .Sticker.Format "static"}}，会动{{end}}，文件 {{.Number}}{{end}}
 {{define "voice"}}{{if eq . "heard"}}语音消息，由语音转成文字，可能有听错的字{{else if eq . "silent"}}语音消息，里面听不到有人说话{{else}}语音消息，没能转成文字：{{if eq . "long"}}太长了{{else if eq . "not_connected"}}没有连接或没有选用转写服务（管理后台 → 模型与用途）{{else if eq . "auth"}}转写服务不接受现在的密钥{{else if eq . "limit"}}转写服务额度用完了{{else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}转写服务没有及时回应{{else}}出了问题{{end}}{{end}}{{end}}
 {{define "file_kind"}}{{if .Width}}图片，{{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}，{{size .Size}}{{end}}
 {{define "files"}}{{range .Files}}
-[{{template "file" .}}{{if .Width}}；{{if $.Shows .}}随这条消息给你看{{else}}你看不到它{{end}}{{end}}]{{end}}{{end}}
+[{{template "file" ($.Attached .)}}{{if and .Width (not .Sticker)}}；{{if $.Shows .}}随这条消息给你看{{else}}你看不到它{{end}}{{end}}]{{end}}{{end}}
 {{/* The line of a file that the user speaks of. What is in a file is nobody's word: it stands on the line below, set in. */}}
 {{/* 一条消息回复的那一条。原文可能是任何人说的，所以另起一行，缩进去。 */}}
 {{define "replied"}}{{with .ReplyTo}}
 [回复{{if .Event}} #{{.Event}}{{else}}一条消息{{end}}{{if .System}}，那是 Letterati 发的，不是你说的{{else if $.ReplyBy}}，{{$.ReplyBy}}说的{{end}}{{template "replied_rest" $}}{{end}}{{end}}
-{{define "replied_rest"}}{{with .ReplyTo}}{{if .Whisper}}，是悄悄话{{end}}{{if .Files}}，带着{{range .Files}}「{{plain .}}」{{end}}{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{if .Part}}；只引用了其中这一段{{else if not (or .Event .Text .System)}}；找不到原来那条了{{end}}]{{if .Text}}
+{{define "replied_rest"}}{{with .ReplyTo}}{{if .Whisper}}，是悄悄话{{end}}{{if .Files}}，带着{{range .Files}}「{{plain .}}」{{end}}{{end}}{{with .Sticker}}，是一张贴纸{{with .Emoji}}，代表 {{plain .}}{{end}}{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{if .Part}}；只引用了其中这一段{{else if not (or .Event .Text .System .Sticker)}}；找不到原来那条了{{end}}]{{if .Text}}
 > {{.Text}}{{end}}{{end}}{{end}}
 {{define "numbers"}}{{if eq (len .Numbers) 1}}这条是 #{{index .Numbers 0}}。{{else if .Numbers}}这几条是 {{range $i, $n := .Numbers}}{{if $i}}、{{end}}#{{$n}}{{end}}。{{end}}{{end}}
 {{define "quoted"}}{{with .}}
@@ -296,8 +298,8 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "view_picture"}}你在的对话里发过的图片，不在眼前了，用它再看一次。编号用 search_past 或 room_history 找。{{end}}
 {{define "view_picture_number"}}文件的编号。{{end}}
-{{define "picture_shown"}}{{range .Files}}这是{{template "file" .}}。{{end}}{{end}}
-{{define "picture_none"}}{{range .Files}}没有给你看：{{template "file" .}}，不是图片，或者打不开。{{end}}{{end}}
+{{define "picture_shown"}}{{range .Files}}这是{{template "file" ($.Attached .)}}。{{end}}{{end}}
+{{define "picture_none"}}{{range .Files}}没有给你看：{{template "file" ($.Attached .)}}，不是图片，或者打不开。{{end}}{{end}}
 {{define "file_unknown"}}什么都没有做：你现在在的对话里，没有编号是 {{range .Files}}{{.Number}}{{end}} 的文件。{{end}}
 
 {{define "choose_color"}}给自己选一个颜色。你的头像和你在场时的光会是这个颜色，以后还能改。{{end}}
@@ -383,7 +385,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- if .Cut}}带「…」的太长，没有显示完，把时间范围缩小到那一条能看到更多。{{end}}
 {{range .Entries}}
 {{if .Gap}}……
-{{end}}{{if .Hit}}» {{end}}{{with .Number}}#{{.}} {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}和{{else if .Group}}群聊{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从别的对话传给自己{{end}}{{else if .Called}}那里的「{{plain .Called}}」{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
+{{end}}{{if .Hit}}» {{end}}{{with .Number}}#{{.}} {{end}}{{$.Time .At $.Memory.Found.Zone}} {{if .Room}}{{if .Private}}和{{else if .Group}}群聊{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从别的对话传给自己{{end}}{{else if .Called}}那里的「{{plain .Called}}」{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
 
 {{define "wake_rules"}}查看和修改什么会唤醒你。不唤醒你的事也会到，你下次醒来时看到。set 设一条，同一事件、同一地方原来的那条就换掉；nap 定主对话安静多久以后你小憩。几条都符合时，最具体的算数：先看地方（某个对话、一类地方、不限），再看事件。规则改不了的：别人之间说的话不唤醒你；{{template "user" .}}没有开口时，Agent 之间越醒越慢{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}{{if .Grouped}}；{{template "user" .}}给群里的人定的唤醒次数{{end}}。{{end}}
 {{define "wake_rules_action"}}做什么。{{end}}
@@ -726,7 +728,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "history"}}{{with .Room}}{{if .Room.Group}}{{template "platform" .Room.Platform}} 群聊「{{.Room.Topic}}」里{{else if .Room.Platform}}和「{{.Room.Topic}}」在 {{template "platform" .Room.Platform}} 上的私聊里{{else}}聊天室「{{.Room.Topic}}」里{{end}}的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}前面还有，接着读就把 before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 {{define "history_cut"}}{{if .Page.Cut}}以「…」结尾的太长，没有显示完。{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
-{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{with .Number}}#{{.}} {{end}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" .}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}：{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
+{{$.Time .At $.Room.Page.Zone}} {{if eq .Kind "message"}}{{with .Number}}#{{.}} {{end}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（悄悄话）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}：{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
 {{else}}：{{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else if .Out}}传给{{template "other" .}}里的自己{{else}}从{{if .Other}}{{template "other" .}}{{else}}主对话{{end}}传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{.Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else if eq .Kind "program"}}（Space「{{plain .Space}}」里的一个程序告诉你的，别人看不到：{{.Text}}）{{else if eq .Kind "await"}}（你在聊天室「{{plain .Topic}}」等的事有了结果：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}这些是你不在的时候聊天室里说的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}这里是最近的，更早的用 room_history 读，before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
@@ -1018,7 +1020,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "save_file_path"}}存成什么路径，相对路径从{{template "begins" .}}算，缺的目录会一起建。写 null 是用它自己的名字，放在那里。{{end}}
 {{define "save_file_replace"}}那个路径上已经有文件时，写 true 把它盖掉；否则写 null。{{end}}
 {{define "save_file_space"}}{{template "run_command_space" .}}{{end}}
-{{define "file_saved"}}{{range .Files}}存好了：{{template "file" .}}{{end}}，在「{{.Space.Space}}」里的 {{.Space.File.Path}}。{{end}}
+{{define "file_saved"}}{{range .Files}}存好了：{{template "file" ($.Attached .)}}{{end}}，在「{{.Space.Space}}」里的 {{.Space.File.Path}}。{{end}}
 {{define "file_there"}}没有存：{{.Space.File.Path}} 已经有了。换一个路径；原来的不要了，就把 replace 写成 true 盖掉它。{{end}}
 {{define "file_storage"}}{{if .Space.File.Path}}{{.Space.File.Path}}：{{end}}现在连不上 Letterati 自己存文件的地方。过一会儿再试，可能要{{template "user" .}}去看一看。{{end}}
 {{define "file_too_big"}}{{.Space.File.Path}} 太大，最大 {{size .Space.File.Size}}。{{end}}
@@ -1058,7 +1060,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 [{{template "coding_file" .}}]{{end}}{{end}}
 {{define "coding_replied"}}{{with .ReplyTo}}
 [回复{{if $.ReplyBy}}{{$.ReplyBy}}说的{{else}}一条消息{{end}}{{template "replied_rest" $}}{{end}}{{end}}
-{{define "coding_file"}}{{if .Put}}{{if .Path}}随这条消息发来的文件，在这台机器上：{{.Path}}{{else}}随这条消息发来的文件：{{plain .Name}}，没能放到这台机器上{{with .Reason}}（{{plain .}}）{{end}}{{end}}{{else}}当时一起发的文件：{{plain .Name}}{{end}}，{{template "file_kind" .File}}{{end}}
+{{define "coding_file"}}{{if .Sticker}}聊天里发的一张贴纸{{with .Sticker.Emoji}}，代表 {{plain .}}{{end}}，不在这台机器上{{else}}{{if .Put}}{{if .Path}}随这条消息发来的文件，在这台机器上：{{.Path}}{{else}}随这条消息发来的文件：{{plain .Name}}，没能放到这台机器上{{with .Reason}}（{{plain .}}）{{end}}{{end}}{{else}}当时一起发的文件：{{plain .Name}}{{end}}，{{template "file_kind" .File}}{{end}}{{end}}
 {{define "coding_background"}}[{{if eq .Room.Say "came"}}你刚来到这个聊天室。下面是这里最后说过的话，按时间排列，更早的在 room_history 里{{else}}你以前在这个聊天室里工作过，但你自己的那份记录已经没有了。下面是这里最后说过的话，按时间排列{{end}}；太长的截短了，以 … 结尾]
 {{range .Lines}}
 [{{if .By}}用户{{else}}你{{end}}]{{template "coding_replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}{{range .Sent}}

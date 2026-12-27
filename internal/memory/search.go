@@ -170,9 +170,11 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByExternal: r.ByExternal, Whisper: r.Whisper, Called: r.Called,
 			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
 		}
-		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Named, &e.Named), json.Unmarshal(r.ForwardedFrom, &e.ForwardedFrom)); err != nil {
+		var emoji []events.File
+		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Emoji, &emoji), json.Unmarshal(r.Named, &e.Named), json.Unmarshal(r.ForwardedFrom, &e.ForwardedFrom)); err != nil {
 			return Result{}, fmt.Errorf("read what was found: %w", err)
 		}
+		e.Text = events.WithoutTags(e.Text, emoji)
 		if r.ConversationID == s.Here {
 			e.Number = r.Number
 		}

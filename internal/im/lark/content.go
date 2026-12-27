@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 )
 
@@ -51,7 +52,7 @@ type mention struct {
 	Type string `json:"-"`
 }
 
-// add makes a file of a message one to fetch. kind is image or file.
+// add makes a file of a message one to fetch. kind is image, file or sticker.
 type add func(kind, key, name string)
 
 // read returns what a message says, and has its files added. It reports false for
@@ -80,13 +81,15 @@ func (m message) read(add add) (im.Incoming, bool) {
 		with("image", c.Image, "")
 	case "file", "audio", "media":
 		with("file", c.File, c.Name)
+	case "sticker":
+		with(m.Type, c.File, "")
 	case "post":
 		text, whole = m.post(with)
 	}
 	if text = strings.TrimSpace(text); !whole || text == "" && !files {
 		return im.Incoming{Other: true}, true
 	}
-	return im.Incoming{Text: text}, true
+	return im.Incoming{Text: events.Untagged(text)}, true
 }
 
 // names puts back who is named: a text has "@_user_1" there, and Markdown a tag.

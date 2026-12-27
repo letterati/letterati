@@ -65,14 +65,14 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 		if remembered || slices.ContainsFunc(along, shared) {
 			var lines []rooms.Line
 			for _, e := range before {
-				l, err := rooms.LineOf(e, called)
+				l, err := heardLine(e, called)
 				if err != nil {
 					return nil, err
 				}
 				lines = append(lines, l)
 			}
 			for _, a := range along {
-				l, err := rooms.LineOf(events.FromRow(a.Event, a.Author), called)
+				l, err := heardLine(events.FromRow(a.Event, a.Author), called)
 				if err != nil {
 					return nil, err
 				}
@@ -140,9 +140,17 @@ func (w *worker) reminded(before []events.Event, called map[uuid.UUID]string, te
 	return prompt.CodingBackground(w.row.CodingAgent.Language, lines, text, w.recalls(before)), nil
 }
 
+// heardLine is what somebody said in a room, for the coding agent there. It is told no
+// more of a custom emoji than the one that it stands for.
+func heardLine(e events.Event, called map[uuid.UUID]string) (rooms.Line, error) {
+	l, err := rooms.LineOf(e, called)
+	l.Text = events.WithoutTags(l.Text, nil)
+	return l, err
+}
+
 // lineOf is a message where the coding agent is alone with the user, in their very words.
 func lineOf(m events.Message, called map[uuid.UUID]string) rooms.Line {
-	l := rooms.Line{Text: m.Text, Files: m.Files, Quote: m.Quote, ReplyTo: m.ReplyTo}
+	l := rooms.Line{Text: events.WithoutTags(m.Text, m.Emoji), Files: m.Files, Quote: m.Quote, ReplyTo: m.ReplyTo}
 	if m.ReplyTo != nil {
 		l.ReplyBy = called[m.ReplyTo.By]
 	}

@@ -122,6 +122,10 @@ type attached struct {
 // of is the file of a message, or nil. A photo comes in several sizes, of which
 // this is the biggest.
 func (t *Telegram) of(token string, has map[string]json.RawMessage) []im.Attachment {
+	var s sticker
+	if json.Unmarshal(has["sticker"], &s) == nil && s.ID != "" {
+		return []im.Attachment{t.sticker(token, s)}
+	}
 	var sizes []attached
 	if json.Unmarshal(has["photo"], &sizes) != nil || len(sizes) == 0 {
 		// One that moves is a document as well.
@@ -312,6 +316,8 @@ type entity struct {
 	Offset int    `json:"offset"`
 	Length int    `json:"length"`
 	User   user   `json:"user"`
+	// Emoji is the id of a custom emoji.
+	Emoji string `json:"custom_emoji_id"`
 }
 
 // named says whether a text names the bot: by its username, also behind a command that
@@ -385,7 +391,7 @@ func (t *Telegram) incoming(token string, me user, raw json.RawMessage) (im.Inco
 	}
 	// In a chat of two, its id is that of the other.
 	in := im.Incoming{
-		ID: fmt.Sprintf("%d:%d", m.Chat.ID, m.ID), At: time.Unix(m.Date, 0), Text: m.Text, Group: m.Group, In: group,
+		ID: fmt.Sprintf("%d:%d", m.Chat.ID, m.ID), At: time.Unix(m.Date, 0), Text: words(m.Text, m.Entities), Group: m.Group, In: group,
 		From: im.Person{ID: strconv.FormatInt(m.From.ID, 10), Name: m.From.name(), Handle: m.From.Username},
 	}
 	if group != nil {
@@ -435,7 +441,7 @@ func (t *Telegram) incoming(token string, me user, raw json.RawMessage) (im.Inco
 	}
 	if m.Text == "" {
 		if in.Files = t.of(token, has); in.Files != nil {
-			in.Text = m.Caption
+			in.Text = words(m.Caption, m.Captions)
 			return in, true
 		}
 	}

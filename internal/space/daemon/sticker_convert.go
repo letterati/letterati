@@ -252,8 +252,12 @@ func (r *readied) fromVideo(ctx context.Context, path string, of help.File) *pro
 		return bad
 	}
 	side := strconv.Itoa(stickerSide)
+	rate := v.rate
+	if !(rate > 0 && rate <= maxVideoRate) {
+		rate = maxVideoRate
+	}
 	args := append(v.decoder(), "-i", path, "-map", "0:v:0", "-an", "-sn", "-dn", "-map_metadata", "-1", "-vf",
-		"fps=fps='min(source_fps,"+strconv.Itoa(maxVideoRate)+")',scale=w='if(gte(iw,ih),"+side+",-2)':h='if(gte(iw,ih),-2,"+side+")'",
+		"fps="+strconv.FormatFloat(rate, 'f', -1, 64)+",scale=w='if(gte(iw,ih),"+side+",-2)':h='if(gte(iw,ih),-2,"+side+")'",
 		"-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-deadline", "good", "-cpu-used", "2", "-row-mt", "1")
 	// First as good as it is worth, and if that is too big with as many bits as there is
 	// room for in the seconds it plays.

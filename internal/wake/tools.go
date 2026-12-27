@@ -457,7 +457,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
 		}
-		return remembered(memory.Search{Agent: w.agent.ID, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone}.Past(w.ctx, tx))
+		return w.search(tx, memory.Search{Agent: w.agent.ID, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone})
 	}
 	return no("unknown_tool")
 }

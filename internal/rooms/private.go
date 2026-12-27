@@ -64,6 +64,9 @@ type Heard struct {
 	Named   []events.NamedFile
 	Voice   string
 	Unshown bool
+	// Stickers and Emoji are as in Said.
+	Stickers map[uuid.UUID]events.Sticker
+	Emoji    []events.File
 	// ForwardedFrom is where it was first, when they have forwarded it.
 	ForwardedFrom *events.Origin
 	// ReplyTo is the message that it is a reply to, if it is one.
@@ -118,16 +121,9 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	payload := events.Message{Text: m.Text, Via: &m.Via, ReplyTo: reply, Named: m.Named, Unshown: m.Unshown, ForwardedFrom: m.ForwardedFrom}
-	sent, ok, err := events.Take(ctx, tx, m.Files)
-	if err != nil {
+	payload := events.Message{Text: m.Text, Emoji: m.Emoji, Via: &m.Via, ReplyTo: reply, Named: m.Named, Unshown: m.Unshown, ForwardedFrom: m.ForwardedFrom}
+	if payload.Files, err = take(ctx, tx, m.Files, m.Stickers, m.Voice); err != nil {
 		return err
-	}
-	if !ok {
-		return ErrFiles
-	}
-	if payload.Files = sent; m.Voice != "" && len(sent) == 1 {
-		sent[0].Voice = m.Voice
 	}
 	n := events.New{RequestID: m.Request, Kind: events.KindMessage, Conversation: p.ID, Author: p.external(), Payload: payload, At: now}
 	if now.Sub(m.At) > late {

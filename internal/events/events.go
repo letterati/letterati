@@ -176,6 +176,10 @@ type Reply struct {
 	Text  string   `json:"text,omitempty"`
 	Part  bool     `json:"part,omitempty"`
 	Files []string `json:"files,omitempty"`
+	// Sticker is what is known of the sticker that it was: its Format, which is empty when
+	// nobody could see it, its Emoji, and the Name that an agent has it by. Nil for any
+	// other message.
+	Sticker *Sticker `json:"sticker,omitempty"`
 	// Whisper and ForwardedFrom are as the message has them.
 	Whisper       bool    `json:"whisper,omitempty"`
 	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
@@ -210,7 +214,7 @@ func (r *Reply) Clean() {
 	if r.Part = r.Part && strings.TrimSpace(r.Text) != ""; r.Part {
 		most = maxPart
 	}
-	r.Text = strings.Join(strings.Fields(oneLine(r.Text)), " ")
+	r.Text = strings.Join(strings.Fields(oneLine(WithoutTags(r.Text, nil))), " ")
 	if all := []rune(r.Text); len(all) > most {
 		r.Text = string(all[:most]) + "…"
 	}
@@ -229,12 +233,18 @@ func ReplyTo(e Event, by uuid.UUID) (*Reply, error) {
 	} else if err := e.Decode(&m); err != nil {
 		return nil, err
 	}
-	r := &Reply{Event: e.ID, By: by, Text: m.Text, Whisper: m.Whisper, ForwardedFrom: m.ForwardedFrom}
+	r := &Reply{Event: e.ID, By: by, Text: WithoutTags(m.Text, m.Emoji), Whisper: m.Whisper, ForwardedFrom: m.ForwardedFrom}
 	for _, f := range m.Files {
+		if f.Sticker != nil {
+			r.Sticker = &Sticker{Format: f.Sticker.Format, Emoji: f.Sticker.Emoji, Name: f.Sticker.Name}
+			continue
+		}
 		r.Files = append(r.Files, f.Name)
 	}
 	for _, f := range m.Named {
-		if f.Name != "" {
+		if f.Sticker {
+			r.Sticker = &Sticker{Emoji: f.Emoji}
+		} else if f.Name != "" {
 			r.Files = append(r.Files, f.Name)
 		}
 	}
@@ -273,6 +283,8 @@ type NamedFile struct {
 	Name    string `json:"name"`
 	Voice   bool   `json:"voice,omitempty"`
 	Sticker bool   `json:"sticker,omitempty"`
+	// Emoji is the one that a sticker stands for, where the platform tells.
+	Emoji string `json:"emoji,omitempty"`
 }
 
 // Quote is a line of a file where a coding agent works, as the user saw it. Path is
@@ -1016,11 +1028,15 @@ func Record(ctx context.Context, tx pgx.Tx, n New) (int64, bool, error) {
 	if err != nil {
 		return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
 	}
-	if m, ok := n.Payload.(Message); ok && len(m.Files) > 0 {
-		ids := make([]uuid.UUID, len(m.Files))
-		for i, f := range m.Files {
-			ids[i] = f.ID
+	var ids []uuid.UUID
+	if m, ok := n.Payload.(Message); ok {
+		for _, f := range m.Files {
+			if f.Sticker == nil || f.Sticker.Item == uuid.Nil { // that is the library's, and kept
+				ids = append(ids, f.ID)
+			}
 		}
+	}
+	if len(ids) > 0 {
 		kept, err := dbq.New(tx).KeepFiles(ctx, dbq.KeepFilesParams{EventID: &id, Ids: ids})
 		if err == nil && int(kept) != len(ids) {
 			err = fmt.Errorf("only %d of its %d files were there", kept, len(ids)) // whoever calls has taken them
