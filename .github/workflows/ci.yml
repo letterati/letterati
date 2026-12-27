@@ -79,11 +79,18 @@ jobs:
       # The race detector takes most of the time, so a pull request goes without it.
       - run: go test ${{ github.event_name != 'pull_request' && '-race' || '' }} -trimpath $(go list ./... | grep ${{ matrix.packages }})
 
-  # One core for all of them, each test after the other: it takes eight minutes,
-  # and longer on a slow machine.
+  # One core for all of them, each test after the other. Each project runs after those it
+  # depends on: up to the chat, these are the way from the first page to the first letter
+  # and its answer. The two that everything else leads up to share that way, and nothing
+  # else, so each has a machine of its own.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        upto: ${{ fromJSON(github.event_name == 'pull_request' && '["chat"]' || '["agents", "speech"]') }}
+    name: browser (up to ${{ matrix.upto }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,15 +99,13 @@ jobs:
         with:
           version: "2026.12.14"
       - run: pnpm --dir web install --frozen-lockfile && pnpm --dir web exec playwright install --with-deps --only-shell chromium
-      # Each project runs after those it depends on: up to the chat, these are the
-      # way from the first page to the first letter and its answer.
-      - run: mise run test-e2e ${{ github.event_name == 'pull_request' && '--project chat' || '' }}
+      - run: mise run test-e2e --project ${{ matrix.upto }}
       # What the page did in a test that failed. Nothing in it is anybody's: the
       # tests make up all of it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: browser-traces
+          name: browser-traces-${{ matrix.upto }}
           path: web/test-results/*/trace.zip
           if-no-files-found: ignore
           retention-days: 7

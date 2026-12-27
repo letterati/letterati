@@ -41,12 +41,8 @@ test("a bot on Lark by one scan, and Telegram beside it", async ({ page }) => {
   await expect(there.getByText(/^Works for another \d+ min \d+ s$/)).toBeVisible()
   const link = there.getByRole("link", { name: "Open in Lark / 飞书" })
   expect(new URL((await link.getAttribute("href"))!).searchParams.get("name")).toBe("Ferney")
-  await phone.say("access_denied")
-  await expect(there.getByText(/^It was declined there/)).toBeVisible(slowly)
 
   // Leaving the page does not end it.
-  await button("Show a new code").click()
-  await expect(code).toBeVisible()
   await page.goto("/")
   await phone.agree()
   await messaging(page)

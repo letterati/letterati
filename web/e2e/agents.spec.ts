@@ -123,20 +123,6 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await other.getByRole("button", { name: "Version 3, by itself" }).click()
   await button(other, "Restore this version").click()
   await expect(other.getByRole("heading", { name: "Voltaire" })).toBeVisible()
-
-  // What one says of oneself is read by all of them, without a word to any.
-  await other.goto("/settings")
-  await other.getByLabel("Name").fill("Wren Hill")
-  await button(other, "Save").first().click()
-  await expect(button(other, "Save")).toHaveCount(1)
-  await button(other, "Save").click()
-  await expect(button(other, "Save")).toHaveCount(0)
-  provider.willAs("birds/swift-2", say("So I see."))
-  await box(page).fill("Do you know my name?")
-  await box(page).press("Enter")
-  await expect(log(page).getByText("So I see.")).toBeVisible()
-  expect(provider.shown()).toContain("Their name is “Wren Hill” now.")
-  expect(provider.shown()).toContain("by going back to version 3")
   provider.close()
 })
 

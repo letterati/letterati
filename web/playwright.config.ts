@@ -11,29 +11,6 @@ import { port as telegram } from "./e2e/telegram"
 // up): any program on the machine could hold one there. So are the others.
 const port = 27880
 const keeper = "test-results/keeper.sock"
-const models = "models.spec.ts"
-const first = "first-letter.spec.ts"
-const chat = "chat.spec.ts"
-const several = "several.spec.ts"
-const memory = "memory.spec.ts"
-const skills = "skills.spec.ts"
-const reminders = "reminders.spec.ts"
-const im = "im.spec.ts"
-const groups = "groups.spec.ts"
-const onLark = "lark.spec.ts"
-const presence = "presence.spec.ts"
-const rooms = "rooms.spec.ts"
-const spaces = "spaces.spec.ts"
-const timeline = "timeline.spec.ts"
-const favorites = "favorites.spec.ts"
-const lists = "model-lists.spec.ts"
-const containers = "containers.spec.ts"
-const cloud = "kibotos.spec.ts"
-const coding = "coding.spec.ts"
-const files = "files.spec.ts"
-const forwards = "forwards.spec.ts"
-const speech = "speech.spec.ts"
-const agents = "agents.spec.ts"
 
 // Without a window Chromium draws on the processor, even where there is a graphics
 // card: one light then keeps eight cores busy. With one it takes hardly any.
@@ -46,12 +23,23 @@ const graphics = () => {
   }
 }
 
+/** One file after another, each with a project of its own, by which it can be asked for. */
+const inTurn = (after: string, files: string[]) =>
+  files.map((file, i) => ({
+    name: file,
+    testMatch: `${file}.spec.ts`,
+    dependencies: [i ? files[i - 1]! : after],
+    use: { ...devices["Desktop Chrome"], storageState: session },
+  }))
+
 // The real core with the built Web UI in it, so its security policy applies.
 export default defineConfig({
   testDir: "e2e",
   outputDir: "test-results",
   forbidOnly: !!process.env.CI,
   reporter: "list",
+  // One core for all of them, and one user, who is at one page at a time.
+  workers: 1,
   // An agent waits three seconds for more words before it begins. Of the usual
   // five that leaves two for all the rest, too few on a busy machine.
   expect: { timeout: 10_000 },
@@ -68,141 +56,41 @@ export default defineConfig({
     // Only one login code works at a time, so the tests that need one run
     // first and in turn. They leave a session for the others.
     { name: "login", testMatch: "login.setup.ts", use: devices["Desktop Chrome"] },
-    {
-      name: "models",
-      testMatch: models,
-      dependencies: ["login"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    // All that follow share one core and its agents, so each file begins where the one
-    // before it ended. An agent wakes only once in a core.
-    {
-      name: "first letter",
-      testMatch: first,
-      dependencies: ["models"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "chat",
-      testMatch: chat,
-      dependencies: ["first letter"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "several",
-      testMatch: several,
-      dependencies: ["chat"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "memory",
-      testMatch: memory,
-      dependencies: ["several"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "skills",
-      testMatch: skills,
-      dependencies: ["memory"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "reminders",
-      testMatch: reminders,
-      dependencies: ["skills"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "im",
-      testMatch: im,
-      dependencies: ["reminders"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "groups",
-      testMatch: groups,
-      dependencies: ["im"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "lark",
-      testMatch: onLark,
-      dependencies: ["groups"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "presence",
-      testMatch: presence,
-      dependencies: ["lark"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "rooms",
-      testMatch: rooms,
-      dependencies: ["presence"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "timeline",
-      testMatch: timeline,
-      dependencies: ["rooms"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "favorites",
-      testMatch: favorites,
-      dependencies: ["timeline"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "model-lists",
-      testMatch: lists,
-      dependencies: ["favorites"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    // It takes away the machine that came with the first letter.
-    {
-      name: "containers",
-      testMatch: containers,
-      dependencies: ["model-lists"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    // These two begin and end without a Space.
-    {
-      name: "kibotos",
-      testMatch: cloud,
-      dependencies: ["containers"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "coding",
-      testMatch: coding,
-      dependencies: ["kibotos"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "spaces",
-      testMatch: spaces,
-      dependencies: ["coding"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "files",
-      testMatch: files,
-      dependencies: ["spaces"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
-    {
-      name: "forwards",
-      testMatch: forwards,
-      dependencies: ["files"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
-    },
+    // All share one core and its agents, and each file leaves behind what the next one
+    // begins with. An agent wakes only once in a core.
+    ...inTurn("login", ["models", "first-letter", "chat", "several"]),
+    // From here on there are two ways, and neither needs the other: the CI goes them on
+    // two machines at once. This one is about talking. Nobody may be at a page as it
+    // begins, and the names the others know are gone after its last file.
+    ...inTurn("several", [
+      "presence",
+      "im",
+      "groups",
+      "lark",
+      "rooms",
+      "timeline",
+      "favorites",
+      "agents",
+    ]),
+    // And this one about what agents have and work with. The machine that came with the
+    // first letter goes in containers.spec.ts, and those behind it begin without a Space.
+    ...inTurn("several", [
+      "memory",
+      "reminders",
+      "skills",
+      "containers",
+      "kibotos",
+      "spaces",
+      "coding",
+      "files",
+      "forwards",
+      "model-lists",
+    ]),
     // The browser has a microphone in which it beeps, and lets the page use it.
     {
       name: "speech",
-      testMatch: speech,
-      dependencies: ["forwards"],
+      testMatch: "speech.spec.ts",
+      dependencies: ["model-lists"],
       use: {
         ...devices["Desktop Chrome"],
         storageState: session,
@@ -214,13 +102,6 @@ export default defineConfig({
           ],
         },
       },
-    },
-    // The names the others know are gone after it.
-    {
-      name: "agents",
-      testMatch: agents,
-      dependencies: ["speech"],
-      use: { ...devices["Desktop Chrome"], storageState: session },
     },
   ],
   webServer: [
