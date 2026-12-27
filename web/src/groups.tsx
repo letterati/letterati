@@ -139,11 +139,10 @@ function Row({
   leave(): void
 }) {
   const agents = useAgents()
-  const others = group.agents.flatMap((a) =>
-    a.agentId !== agentId && a.present
-      ? (agents?.find(({ id }) => id === a.agentId)?.name ?? [])
-      : [],
-  )
+  // In the order they have everywhere, whoever was brought in first.
+  const others = (agents ?? [])
+    .filter(({ id }) => id !== agentId && group.agents.some((a) => a.agentId === id && a.present))
+    .map(({ name }) => name)
   const how = {
     blocked: m.contact_blocked,
     left: m.group_left,

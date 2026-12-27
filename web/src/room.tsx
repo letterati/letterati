@@ -98,9 +98,9 @@ export function RoomTalk({
   archived: boolean
   agents: Agent[]
 }) {
-  const { id, topic, members } = room
+  const { id, topic } = room
   const { who, present, working, rests, stuck, status } = useMembers(room, agents, archived)
-  const people = members.map(({ agentId }) => here(who(agentId)))
+  const people = faces(room, agents)
   const several = people.length > 1
   const speaksTo = people.find((p) => p.id === room.recipient) ?? people[0]
   const nudging = nudges(room, archived, people)
@@ -178,7 +178,7 @@ export const here = (agent: Person & Partial<Pick<Agent, "dormantSince">>): Pers
   away: !!agent.dormantSince,
 })
 
-/** Everybody in a room but the user. */
+/** Everybody in a room but the user, the agents in the order they have everywhere. */
 export const faces = ({ members, codingAgent }: Room, agents: Agent[]): Person[] => [
   ...agents.filter((a) => members.some((p) => p.agentId === a.id)).map(here),
   ...(codingAgent ? [{ ...personOf(codingAgent), away: !codingAgent.spaceId }] : []),
