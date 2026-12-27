@@ -39,7 +39,8 @@ const maxModelPages = 50
 // provider's order, which mostly is newest first.
 //
 // It is also how a key is checked: every list but OpenRouter's needs a good
-// one, and none costs anything.
+// one, and none costs anything. A provider that only makes speech has none, and is asked
+// for its voices.
 func Models(ctx context.Context, provider string, access Access) ([]Model, error) {
 	l := lister{provider: provider, access: access, client: &http.Client{Timeout: listTimeout}, wants: forText}
 	var models []Model
@@ -55,6 +56,8 @@ func Models(ctx context.Context, provider string, access Access) ([]Model, error
 		models, err = l.gemini(ctx)
 	case ProviderOpenRouter:
 		models, err = l.openRouter(ctx)
+	case ProviderVocu:
+		_, err = l.vocu(ctx)
 	default:
 		if !IsCompatible(provider) {
 			return nil, &Error{Kind: KindBadRequest, Provider: provider}

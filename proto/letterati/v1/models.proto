@@ -110,7 +110,7 @@ message ModelOutage {
 }
 
 message Provider {
-  // "chatgpt", "anthropic", "openai", "gemini" or "openrouter", or the id that
+  // "chatgpt", "anthropic", "openai", "gemini", "openrouter" or "vocu", or the id that
   // the core gave a compatible one.
   string id = 1;
   bool connected = 2;
@@ -126,6 +126,10 @@ message Provider {
   // The efforts to offer for its models that are not in its list, or as long as that is
   // not to be had.
   repeated string efforts = 8;
+  // Whether it has voices for agents to say something aloud with (VoiceService), and whether
+  // that is all it has: then it has no models for any use.
+  bool speaks = 9;
+  bool only_speaks = 10;
 }
 
 // How many tokens a model takes; 0 where it is not known.

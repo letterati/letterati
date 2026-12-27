@@ -504,8 +504,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		default:
 			ok(map[string]any{"file_id": id, "file_size": len(content), "file_path": "documents/" + id})
 		}
-	case "sendMessage", "sendRichMessage", "sendPhoto", "sendAnimation", "sendDocument", "sendSticker":
-		field := map[string]string{"sendPhoto": "photo", "sendAnimation": "animation", "sendDocument": "document"}[method]
+	case "sendMessage", "sendRichMessage", "sendPhoto", "sendAnimation", "sendDocument", "sendSticker", "sendVoice":
+		field := map[string]string{"sendPhoto": "photo", "sendAnimation": "animation", "sendDocument": "document", "sendVoice": "voice"}[method]
 		if field != "" && (params[field] == nil || call.File == "") {
 			Refuse(http.StatusBadRequest, "Bad Request: file must be non-empty", 0)(w)
 			return

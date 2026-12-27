@@ -190,9 +190,11 @@ func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapte
 		return Answer{Outcome: NotNow}
 	}
 	file, before := events.FileOf(row), ""
-	if file.Sticker, err = stickerOf(ctx, q, o); err != nil {
+	is, _, err := fileOf(ctx, q, o)
+	if err != nil {
 		return Answer{Outcome: NotNow}
 	}
+	file.Sticker, file.Voice, file.Length = is.Sticker, is.Voice, is.Length
 	if file.Sticker != nil && o.AccountID != nil {
 		if before, err = q.StickerFile(ctx, dbq.StickerFileParams{AccountID: *o.AccountID, FileID: row.ID}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return Answer{Outcome: NotNow}

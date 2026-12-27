@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test"
 
 import { ask, ears } from "./ears"
 import { connected } from "./openrouter"
+import { voices } from "./voices"
 
 // Ferney and Voltaire are there. There is one list of what turns recordings into words.
 test.describe.configure({ mode: "serial" })
@@ -128,4 +129,40 @@ test("a recording can be dropped, fail, and be tried again", async ({ page }) =>
   await expect(box(page)).toHaveValue("Kept. It rains.")
   await box(page).fill("")
   await close()
+})
+
+test("an agent speaks aloud in the voice it was given", async ({ page }) => {
+  const provider = await connected(page)
+  const service = await voices({ id: "v-1", name: "Wren" })
+  await ask(page, "Connect", { provider: "vocu", key: "test", baseUrl: service.url })
+  await chat(page, "Ferney")
+  await page.goto(`${new URL(page.url()).pathname}/profile`)
+  const part = page.getByRole("region", { name: "Voices", exact: true })
+  const adder = part.getByRole("combobox", { name: "Add a voice" })
+  await adder.fill("market:7")
+  await page.getByRole("option", { name: "market:7", exact: true }).click()
+  await expect(part.getByRole("listitem")).toHaveText([/^market:7/])
+  await adder.fill("wr")
+  await page.getByRole("option", { name: "Wren" }).click()
+  await expect(part.getByRole("listitem")).toHaveText([/market:7/, /Wren/])
+  await button(page, "Move Wren up").click()
+  await expect(part.getByRole("listitem")).toHaveText([/Wren/, /market:7/])
+  expect(service.asked).toEqual([])
+  await button(page, "Try Wren").click()
+  await expect(button(page, "Try Wren")).toBeVisible()
+  expect(service.asked).toEqual([expect.stringMatching(/^v-1: Hello!/)])
+  await expect(part.getByRole("alert")).toHaveCount(0)
+
+  await chat(page, "Ferney")
+  provider.will({ calls: [["say", { text: "The rain has stopped.", voice: true }]] })
+  await box(page).fill("What is it like outside?")
+  await box(page).press("Enter")
+  const one = said(page, "The rain has stopped.")
+  await expect(one.getByRole("group", { name: "Voice message" })).toBeVisible({ timeout: 15_000 })
+  await expect(one).not.toContainText("transcribed")
+  await expect(button(page, "Play")).toBeEnabled()
+  expect(service.asked.slice(1)).toEqual(["v-1: The rain has stopped."])
+  await ask(page, "Disconnect", { provider: "vocu" })
+  service.close()
+  provider.close()
 })

@@ -191,19 +191,19 @@ func (s *Service) add(ctx context.Context, log *slog.Logger, from source, m *tak
 	return "", dbq.New(s.Pool).KnowStickerFile(ctx, dbq.KnowStickerFileParams{AccountID: from.r.ID, FileID: id, PlatformID: f.Sent})
 }
 
-// stickerOf is what a file that is sent is as a sticker, as the message has it; nil when it
-// is none.
-func stickerOf(ctx context.Context, q *dbq.Queries, o dbq.ImOutgoing) (*events.Sticker, error) {
+// fileOf is a file that is sent, as its message has it, with that message: what it is as a
+// sticker or a voice message is known nowhere else.
+func fileOf(ctx context.Context, q *dbq.Queries, o dbq.ImOutgoing) (events.File, events.Message, error) {
 	m, err := messageOf(ctx, q, o)
 	if err != nil || o.FileID == nil {
-		return nil, err
+		return events.File{}, m, err
 	}
 	for _, f := range m.Files {
 		if f.ID == *o.FileID {
-			return f.Sticker, nil
+			return f, m, nil
 		}
 	}
-	return nil, nil
+	return events.File{}, m, nil
 }
 
 // messageOf is the message of which something is sent.

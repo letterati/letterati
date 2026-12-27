@@ -274,7 +274,9 @@ var (
 	ErrNoFile = errors.New("the platform does not give out this file")
 )
 
-// Upload is a file to be sent.
+// Upload is a file to be sent. One whose Voice is events.VoiceSaid is a voice message, in
+// Opus and as long as Length says. When the platform does not take it as one the answer is
+// Refused, and it is sent as nothing else.
 type Upload struct {
 	events.File
 	// Sent is what the account called it when it last sent this file as a sticker, or was
@@ -368,6 +370,9 @@ const (
 	// ReasonUnallowed means that the account may not send files, or not put reactions on
 	// messages.
 	ReasonUnallowed = "unallowed"
+	// ReasonNoVoice means that whoever it was for lets nobody send them voice messages, or
+	// not this account.
+	ReasonNoVoice = "no_voice"
 	// ReasonGone means that the file is not in the storage any more.
 	ReasonGone = "gone"
 	// ReasonOriginal means that it was a reply, and that what it is a reply to is not

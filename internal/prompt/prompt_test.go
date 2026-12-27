@@ -219,7 +219,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		for i, v := range []Voice{
 			// These read all there is.
 			{Language: l, Name: "Ferney"},
-			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Others: many.People, Search: true, Draws: true},
+			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Others: many.People, Search: true, Draws: true, Speaks: true},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Private: &rooms.PrivateChat{PlatformName: "Carrier", Handle: "@mira"}},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Group: &rooms.GroupHere{Name: "Garden", PlatformName: "Carrier", Self: "Ferney (@ferney_bot)", Agents: many.People[1:2]}},
 			// And these only some of it: what is new with them is who speaks and where.

@@ -198,7 +198,7 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 	}
 	for i, t := range list {
 		switch {
-		case t.Provider == "" || t.Model == "":
+		case t.Provider == "" || t.Model == "" || llm.OnlySpeaks(t.Provider):
 			return ErrUnknown
 		case slices.ContainsFunc(list[:i], t.Same):
 			return ErrList
@@ -308,7 +308,7 @@ func PutFirst(ctx context.Context, db dbq.DBTX, agent uuid.UUID, first *llm.Targ
 	if first == nil {
 		return nil
 	}
-	if first.Model == "" || first.Effort != "" && !llm.IsEffort(first.Effort) {
+	if first.Model == "" || llm.OnlySpeaks(first.Provider) || first.Effort != "" && !llm.IsEffort(first.Effort) {
 		return ErrUnknown
 	}
 	if err := connected(ctx, db, first.Provider); err != nil {

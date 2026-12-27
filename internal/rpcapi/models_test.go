@@ -44,7 +44,7 @@ func TestAProviderThatRefusesSaysWhy(t *testing.T) {
 	}
 
 	res, err := api.GetModels(t.Context(), connect.NewRequest(&letterativ1.GetModelsRequest{}))
-	if err != nil || len(res.Msg.GetProviders()) != 5 || len(res.Msg.GetChat().GetModels()) != 0 {
+	if err != nil || len(res.Msg.GetProviders()) != 6 || len(res.Msg.GetChat().GetModels()) != 0 {
 		t.Errorf("afterwards %v %v", res, err)
 	}
 }
@@ -136,6 +136,7 @@ func TestAPageArrangesTheModels(t *testing.T) {
 		"cannot":       set(nil, "search", list("anthropic/m-1")),
 		"cannot draw":  set(nil, "draw", list("anthropic/m-1")),
 		"draws not":    set(nil, "draw", list("openai/m-1")),
+		"only speaks":  set(nil, "draw", list("vocu/m-1")),
 		"its own ears": set(&ada, "hearing", list()),
 	} {
 		if got != connect.CodeInvalidArgument {

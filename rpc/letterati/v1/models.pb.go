@@ -447,7 +447,7 @@ func (x *ModelOutage) GetEffort() string {
 
 type Provider struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// "chatgpt", "anthropic", "openai", "gemini" or "openrouter", or the id that
+	// "chatgpt", "anthropic", "openai", "gemini", "openrouter" or "vocu", or the id that
 	// the core gave a compatible one.
 	Id        string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Connected bool   `protobuf:"varint,2,opt,name=connected,proto3" json:"connected,omitempty"`
@@ -460,7 +460,11 @@ type Provider struct {
 	Name string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
 	// The efforts to offer for its models that are not in its list, or as long as that is
 	// not to be had.
-	Efforts       []string `protobuf:"bytes,8,rep,name=efforts,proto3" json:"efforts,omitempty"`
+	Efforts []string `protobuf:"bytes,8,rep,name=efforts,proto3" json:"efforts,omitempty"`
+	// Whether it has voices for agents to say something aloud with (VoiceService), and whether
+	// that is all it has: then it has no models for any use.
+	Speaks        bool `protobuf:"varint,9,opt,name=speaks,proto3" json:"speaks,omitempty"`
+	OnlySpeaks    bool `protobuf:"varint,10,opt,name=only_speaks,json=onlySpeaks,proto3" json:"only_speaks,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -542,6 +546,20 @@ func (x *Provider) GetEfforts() []string {
 		return x.Efforts
 	}
 	return nil
+}
+
+func (x *Provider) GetSpeaks() bool {
+	if x != nil {
+		return x.Speaks
+	}
+	return false
+}
+
+func (x *Provider) GetOnlySpeaks() bool {
+	if x != nil {
+		return x.OnlySpeaks
+	}
+	return false
 }
 
 // How many tokens a model takes; 0 where it is not known.
@@ -1617,7 +1635,7 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\aproblem\x18\x01 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x120\n" +
 	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x16\n" +
-	"\x06effort\x18\x04 \x01(\tR\x06effort\"\xd1\x01\n" +
+	"\x06effort\x18\x04 \x01(\tR\x06effort\"\x8a\x02\n" +
 	"\bProvider\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tconnected\x18\x02 \x01(\bR\tconnected\x12\x18\n" +
@@ -1627,7 +1645,11 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"compatible\x18\x05 \x01(\bR\n" +
 	"compatible\x12\x12\n" +
 	"\x04name\x18\x06 \x01(\tR\x04name\x12\x18\n" +
-	"\aefforts\x18\b \x03(\tR\aeffortsJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
+	"\aefforts\x18\b \x03(\tR\aefforts\x12\x16\n" +
+	"\x06speaks\x18\t \x01(\bR\x06speaks\x12\x1f\n" +
+	"\vonly_speaks\x18\n" +
+	" \x01(\bR\n" +
+	"onlySpeaksJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
 	"\vModelLength\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +

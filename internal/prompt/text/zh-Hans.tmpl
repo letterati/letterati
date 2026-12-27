@@ -115,7 +115,7 @@
 [{{template "named_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
-{{define "file"}}{{if .Sticker}}{{template "sticker_line" .}}{{else}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{with .Voice}}。{{template "voice" .}}{{end}}{{end}}{{end}}
+{{define "file"}}{{if .Sticker}}{{template "sticker_line" .}}{{else if eq .Voice "said"}}用语音说的{{else}}文件 {{.Number}}：{{plain .Name}}，{{template "file_kind" .}}{{with .Voice}}。{{template "voice" .}}{{end}}{{end}}{{end}}
 {{define "sticker_line"}}{{if .Own}}贴纸「{{.Own}}」，在你的贴纸库里{{else}}贴纸{{with .Sticker.Name}}，发的一方叫它「{{plain .}}」{{end}}{{end}}{{with .Sticker.Emoji}}，代表 {{plain .}}{{end}}{{if ne .Sticker.Format "static"}}，会动{{end}}，文件 {{.Number}}{{end}}
 {{define "voice"}}{{if eq . "heard"}}语音消息，由语音转成文字，可能有听错的字{{else if eq . "silent"}}语音消息，里面听不到有人说话{{else}}语音消息，没能转成文字：{{if eq . "long"}}太长了{{else if eq . "not_connected"}}没有连接或没有选用转写服务（管理后台 → 模型与用途）{{else if eq . "auth"}}转写服务不接受现在的密钥{{else if eq . "limit"}}转写服务额度用完了{{else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}转写服务没有及时回应{{else}}出了问题{{end}}{{end}}{{end}}
 {{define "file_kind"}}{{if .Width}}图片，{{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}，{{size .Size}}{{end}}
@@ -253,7 +253,8 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- else if and $.Group (eq .Reason "blocked")}}{{template "group_blocked"}}
 {{- else if ne .Reason "unknown"}}{{template "im_reason" .}}{{end}}网页上显示的是你原来在那条消息上的表情。{{end}}{{end}}
 
-{{define "im_reason"}}{{if eq .Reason "blocked"}}那边屏蔽了你的 bot，或者账号已经不在了。
+{{define "im_reason"}}{{if .Aloud}}你是用语音说的，也没有改发文字。{{end}}{{if eq .Reason "no_voice"}}那边不收你的语音消息，以后在那边写成文字。
+{{- else if eq .Reason "blocked"}}那边屏蔽了你的 bot，或者账号已经不在了。
 {{- else if eq .Reason "late"}}试了一整天都没能发出去。
 {{- else if eq .Reason "unpaired"}}那时已经没有人和你的 bot 配对。
 {{- else if eq .Reason "unallowed"}}你在那边的 bot 没有发文件的权限，网页上写着怎么改。
@@ -302,6 +303,19 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "say_text"}}要说的话，按顺序逐条发出；一条里可以换行。{{template "say_emoji"}}有{{if .Spaces}}文件或{{end}}贴纸要发时列表可以是空的{{if .Spaces}}；不空时，文件跟着最后一条{{end}}。{{end}}
 {{define "say_emoji"}}贴纸库里的自定义表情写成 <emoji>名字</emoji>，不能写在代码里。{{end}}
 {{define "say_sticker"}}贴纸库里一张贴纸的名字，作为单独一条在最后发出；不发就写 null。要发到的平台收不了贴纸或自定义表情时，什么都不会说，结果会告诉你。{{end}}
+{{define "say_voice"}}true：text 合成一条语音，用你的声音说；文件和贴纸跟在后面。只写适合念出来的话，不超过 {{maxAloud}} 字，不能有表格、代码和自定义表情，也不要写链接。何时用由你判断，{{template "user" .}}有要求的先照办。没说成就什么都不发，也不会改发文字。不用就写 null。{{end}}
+{{define "unspoken"}}什么都没有说，也没有改发文字：{{with .Unspoken}}
+{{- if eq . "none"}}你现在没有能用的声音。
+{{- else if eq . "emoji"}}语音里不能有自定义表情。
+{{- else if eq . "rich"}}表格和代码不能用语音说。
+{{- else if eq . "words"}}用语音一次最多说 {{maxAloud}} 字。
+{{- else if eq . "long"}}语音服务嫌这段话太长，要说得短一点。
+{{- else if or (eq . "auth") (eq . "not_connected")}}语音服务不接受现在的密钥，要在「管理后台 → 服务商」里重新填写。
+{{- else if eq . "limit"}}语音服务的额度用完了。
+{{- else if eq . "no_model"}}语音服务说你的这个声音不能用，要在你的资料页里换一个。
+{{- else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}语音服务没有及时回应。
+{{- else if eq . "bad_request"}}语音服务不肯说这段话。
+{{- else}}出了问题。{{end}}{{end}}还要说的话，可以写成文字。{{end}}
 {{define "say_unnamed"}}什么都没有说：
 {{- range .Stickers.Whys}}
 - {{.}}{{end}}{{end}}

@@ -27,6 +27,7 @@ import (
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
+	"github.com/letterati/letterati/internal/voices"
 )
 
 const (
@@ -68,6 +69,8 @@ type wake struct {
 	// reminded says that the agent was told once in this wake that somebody
 	// waits for its answer.
 	reminded bool
+	// speech is the recording for the call that is at work now, once it was made (aloud.go).
+	speech *voices.Speech
 	// lastBut says that after the call that is at work now the agent may only say
 	// something or put an emoji on a message once more by itself, and did whether the
 	// last call that was answered did what it was asked to.
@@ -109,6 +112,11 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			return err
 		}
 		w.voice.Search, w.voice.Searchers = len(list) > 0, searchers(list)
+	}
+	if r.Voices != nil {
+		if w.voice.Speaks, err = r.Voices.Speaks(ctx, a.ID); err != nil {
+			return err
+		}
 	}
 	if r.Painters != nil && a.Outside == "" {
 		list, err := r.Painters(ctx, a.ID)
@@ -445,7 +453,8 @@ func sameTools(a, b []llm.Tool) bool {
 // closeCalls answers the calls a core that stopped left without a result.
 // They did not run, since a call's work and its result are written at once; but
 // for those that work in a Space, of which spacetools says what is known, and for a
-// search, of which nothing is.
+// search, of which nothing is. Speech may have been made for one that was to say something
+// aloud, but nobody has heard it: it was not said.
 func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 	type call struct {
 		llm.ToolCall

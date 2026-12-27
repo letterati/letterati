@@ -4,6 +4,7 @@
 package larktest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -117,7 +118,11 @@ type Sent struct {
 }
 
 // Upload is a file that an app gave. Kind is image or file.
-type Upload struct{ Kind, Name, Content string }
+type Upload struct {
+	Kind, Name, Content string
+	// Length is that of something said aloud, in milliseconds.
+	Length string
+}
 
 // Text is the words of it.
 func (s Sent) Text() string {
@@ -292,7 +297,7 @@ func (a *App) Uploaded(m Sent) Upload {
 	_ = json.Unmarshal([]byte(m.Content), &c)
 	a.s.mu.Lock()
 	defer a.s.mu.Unlock()
-	return a.uploads[c[m.Type+"_key"]]
+	return a.uploads[cmp.Or(c["image_key"], c["file_key"])]
 }
 
 // Forget makes every token there is worth nothing.
@@ -775,13 +780,17 @@ func (a *App) take(yes func(map[string]any), no func(int, int, string), kind str
 	switch {
 	case a.bare:
 		no(400, 99991672, "Access denied. One of the following scopes is required: [im:resource:upload, im:resource].")
-	case file.Kind != kind, kind == "image" && body["image_type"] != "message", kind == "file" && (body["file_type"] != "stream" || body["file_name"] != file.Name):
+	case file.Kind != kind, kind == "image" && body["image_type"] != "message", kind == "file" && (body["file_type"] != "stream" && body["file_type"] != "opus" || body["file_name"] != file.Name):
 		no(400, 234001, "Invalid request param.")
 	case file.Content == "":
 		no(400, 234010, "File's size can't be 0.")
 	default:
 		a.s.number++
 		key := fmt.Sprintf("%s_%d", kind, a.s.number)
+		if body["file_type"] == "opus" {
+			// It can be sent as nothing else, and is as long as was said.
+			file.Kind, file.Length = "audio", body["duration"]
+		}
 		a.uploads[key] = file
 		yes(map[string]any{"data": map[string]any{kind + "_key": key}})
 	}
@@ -802,10 +811,10 @@ func (a *App) receive(yes func(map[string]any), no func(int, int, string), kind 
 		no(400, 230001, "Your request contains an invalid request parameter.")
 		return
 	}
-	if kind := body["msg_type"]; kind == "image" || kind == "file" {
+	if kind := body["msg_type"]; kind == "image" || kind == "file" || kind == "audio" {
 		var c map[string]string
 		_ = json.Unmarshal([]byte(body["content"]), &c)
-		if a.uploads[c[kind+"_key"]].Kind != kind {
+		if a.uploads[cmp.Or(c["image_key"], c["file_key"])].Kind != kind {
 			no(400, 230055, "The type of file upload does not match the type of message being sent.")
 			return
 		}

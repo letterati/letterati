@@ -204,8 +204,10 @@ message Undelivered {
   Reason reason = 2;
   // What the platform said.
   string detail = 3;
-  // The name of the file that this is about; empty for the words of the message.
+  // The name of the file that this is about; empty for the words of the message, and for a
+  // voice message, which aloud says that it is.
   string file = 4;
+  bool aloud = 5;
 
   enum Reason {
     // It is still to be sent.
@@ -232,5 +234,7 @@ message Undelivered {
     REASON_ORIGINAL = 10;
     // It was to follow a reply, which did not arrive.
     REASON_NEEDS = 11;
+    // Whoever it is for takes no voice messages, or none from this account.
+    REASON_NO_VOICE = 12;
   }
 }

@@ -34,7 +34,7 @@ var imReasons = map[string]letterativ1.Undelivered_Reason{
 	im.ReasonUnpaired: letterativ1.Undelivered_REASON_UNPAIRED, im.ReasonDisconnected: letterativ1.Undelivered_REASON_DISCONNECTED,
 	im.ReasonUnallowed: letterativ1.Undelivered_REASON_UNALLOWED, im.ReasonGone: letterativ1.Undelivered_REASON_GONE,
 	rooms.ReasonShut: letterativ1.Undelivered_REASON_SHUT, im.ReasonOriginal: letterativ1.Undelivered_REASON_ORIGINAL,
-	im.ReasonNeeds: letterativ1.Undelivered_REASON_NEEDS,
+	im.ReasonNeeds: letterativ1.Undelivered_REASON_NEEDS, im.ReasonNoVoice: letterativ1.Undelivered_REASON_NO_VOICE,
 }
 
 func (s *imService) ListIMPlatforms(ctx context.Context, req *connect.Request[letterativ1.ListIMPlatformsRequest]) (*connect.Response[letterativ1.ListIMPlatformsResponse], error) {
@@ -143,7 +143,7 @@ func (s *imService) ListUndelivered(ctx context.Context, req *connect.Request[le
 	}
 	res := &letterativ1.ListUndeliveredResponse{}
 	for _, u := range all {
-		res.Messages = append(res.Messages, &letterativ1.Undelivered{EventId: u.Event, File: u.File, Reason: imReasons[u.Reason], Detail: u.Detail})
+		res.Messages = append(res.Messages, &letterativ1.Undelivered{EventId: u.Event, File: u.File, Aloud: u.Aloud, Reason: imReasons[u.Reason], Detail: u.Detail})
 	}
 	return connect.NewResponse(res), nil
 }

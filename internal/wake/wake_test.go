@@ -37,6 +37,7 @@ import (
 	"github.com/letterati/letterati/internal/testpg"
 	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/vault"
+	"github.com/letterati/letterati/internal/voices"
 	"github.com/letterati/letterati/internal/wake"
 )
 
@@ -89,6 +90,8 @@ type world struct {
 	pages    *presence.Service
 	adapters map[string]im.Adapter
 	secrets  *vault.Vault
+	// speaks says that agents may have voices, which takes secrets.
+	speaks bool
 	// first is whom a letter is to that names nobody.
 	first uuid.UUID
 
@@ -178,7 +181,12 @@ func (w *world) run() {
 	if w.adapters != nil {
 		w.im = im.New(im.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Files: kept, Presence: w.pages, Adapters: w.adapters})
 	}
+	var aloud *voices.Service
+	if w.speaks {
+		aloud = voices.New(voices.Options{Pool: pool, Log: log, Models: models.New(pool, w.secrets, w.clock, log), Files: kept})
+	}
 	w.runner = wake.New(wake.Options{
+		Voices:  aloud,
 		Notices: notices.New(pool, w.clock, log, w.bell),
 		Pool:    pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Presence: w.pages, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
 		Outages: w.outages,
