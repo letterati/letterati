@@ -741,7 +741,11 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 			}
 			count, size = count+1, size+p.Size
 			if whole && count <= most && size <= maxPictureBytes {
-				p.Data, err = w.r.Files.Copy(w.ctx, id)
+				if p.OnWhite {
+					p.Data, p.Type, err = w.r.Files.CopyOnWhite(w.ctx, id, p.Type)
+				} else {
+					p.Data, err = w.r.Files.Copy(w.ctx, id)
+				}
 				if err == nil {
 					continue
 				}
@@ -765,7 +769,7 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, bool, 
 			i := 0
 			for _, m := range req.Messages {
 				for j := range m.Pictures {
-					m.Pictures[j].Data = pictures[i].Data
+					m.Pictures[j].Data, m.Pictures[j].Type = pictures[i].Data, pictures[i].Type
 					i++
 				}
 			}

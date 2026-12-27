@@ -433,9 +433,11 @@ func TestAnAvatarIsShown(t *testing.T) {
 func TestARequestHasFiles(t *testing.T) {
 	t.Parallel()
 	cat := events.File{ID: uuid.New(), Number: 8, Name: "cat.jpg", Type: "image/jpeg", Size: 4 << 20, Width: 4000, Height: 3000, Copy: "image/jpeg", CopySize: 90_000}
+	wave := cat // a sticker is shown as other pictures are
+	wave.Sticker = &events.Sticker{Format: "video"}
 	plan := events.File{ID: uuid.New(), Number: 7, Name: "plan.txt", Type: "text/plain; charset=utf-8", Size: 12}
 	items := []timeline.Entry{
-		heard(t, events.KindMessage, events.Message{Files: []events.File{plan, cat}}),
+		heard(t, events.KindMessage, events.Message{Files: []events.File{plan, wave}}),
 		entry(t, timeline.KindStep, timeline.Step{Calls: []llm.ToolCall{{ID: "c", Name: "view_picture"}}}),
 		entry(t, timeline.KindResult, timeline.Result{CallID: "c", Name: "view_picture", Text: "This.", Pictures: []events.File{cat}}),
 	}

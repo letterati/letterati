@@ -395,10 +395,11 @@ func (w *wake) collected(told *prompt.Stickers, n *stickers.New) (err error) {
 
 // cameUp is the sticker in a message of this conversation, or a custom emoji that came up in
 // one, with its picture. Whatever the agent may not find in it is not there. An error may be
-// refused.
+// refused. With an id the message says nothing more: models write the one that the emoji
+// stands in as well.
 func (w *wake) cameUp(message int64, emoji string) (events.File, error) {
 	none := events.File{}
-	if (message != 0) == (emoji != "") {
+	if message == 0 && emoji == "" {
 		return none, refused("sticker_which")
 	}
 	if emoji != "" && !events.IsEmojiID(emoji) {

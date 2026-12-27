@@ -132,6 +132,23 @@ func (s *Store) picture(ctx context.Context, id uuid.UUID, f dbq.FinishFileParam
 	}
 }
 
+// onWhite is a picture as a JPEG on white, or nothing when it lets nothing through, cannot
+// be opened or would become too big.
+func onWhite(raw []byte) []byte {
+	img, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	if o, ok := img.(interface{ Opaque() bool }); ok && o.Opaque() {
+		return nil
+	}
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, shrink(img, CopySide), &jpeg.Options{Quality: 85}); err != nil || out.Len() > maxCopy {
+		return nil
+	}
+	return out.Bytes()
+}
+
 // frame is the copy that a still picture of something that moves makes: the picture as it
 // is, or nothing where it is of another kind or too big, or does not come. The file is
 // worth having without it.

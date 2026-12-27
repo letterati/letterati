@@ -124,6 +124,9 @@ type Picture struct {
 	// Size is how many bytes Data has, or will have: it is filled in last.
 	Size int
 	Data []byte
+	// OnWhite asks whoever fills in Data to lay the picture on white where it lets
+	// something through, which some models take for black.
+	OnWhite bool
 }
 
 func (p Picture) base64() string { return base64.StdEncoding.EncodeToString(p.Data) }
