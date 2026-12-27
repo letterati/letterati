@@ -54,8 +54,8 @@ jobs:
       - run: "mise run lint ::: typecheck ::: test-web"
 
   # Each on a machine of its own, so that nobody waits for one after the other.
-  # The coding agents' tests take as long as all others in Go. Together with the
-  # job above, these are what `mise run ci` does.
+  # Those of Spaces and coding agents take about as long as all others in Go. Together
+  # with the job above, these are what `mise run ci` does.
   go:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -63,10 +63,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: coding agents
-            packages: "'/internal/codingagent$'"
+          - name: Spaces and coding agents
+            packages: "-E '/internal/(space|codingagent)$'"
           - name: the others
-            packages: "-v '/internal/codingagent$'"
+            packages: "-vE '/internal/(space|codingagent)$'"
     name: go (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
