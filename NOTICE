@@ -6,3 +6,4 @@ web/src/ui comes from shadcn/ui, under the MIT License (web/src/ui/LICENSE.md).
 The typefaces in web/vendor and web/packages/fonts-sc are licensed under the SIL Open Font License 1.1 (OFL.txt in each package).
 The Letterati name, logo, wordmark, app icon and title-page lockups are not licensed for use as the name or mark of another product.
 The logos of the coding agents in web/src/marks.tsx are their owners' marks, used only to name their programs. The drawings come from Lobe Icons, under the MIT License (https://github.com/lobehub/lobe-icons).
+internal/space/daemon/thorvg/thorvg.wasm is built from ThorVG, under the MIT License (internal/space/daemon/thorvg/LICENSE.md), with parts of wasi-libc and of LLVM, under the MIT License and the Apache License 2.0 with LLVM exceptions.
