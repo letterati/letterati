@@ -25,11 +25,11 @@ WHERE m.conversation_id = @conversation_id
 ORDER BY f.agent_id, f.first_entry;
 
 -- name: SaidAt :one
--- Where an agent said a message, on its own timeline. A message of anybody else has no such
--- place.
+-- Where a message of an agent's is on its own timeline. The one that it opened a room with
+-- it did not say there: it heard that of itself when it first woke in the room.
 SELECT t.agent_id, t.seq
 FROM events e JOIN members m ON m.id = e.author_id JOIN timeline t ON t.agent_id = m.person_id AND t.event_id = e.id
-WHERE e.id = @event_id AND e.conversation_id = @conversation_id::uuid AND e.kind = 'message' AND t.kind = 'said';
+WHERE e.id = @event_id AND e.conversation_id = @conversation_id::uuid AND e.kind = 'message';
 
 -- name: VendorsOf :many
 -- Which program each of some coding agents is.

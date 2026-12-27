@@ -260,6 +260,9 @@ func TestFavoritesBelongToOneAgent(t *testing.T) {
 			t.Errorf("keep what %s said: %v, want none", what, err)
 		}
 	}
+	// What an agent opened a room with it hears of itself, once somebody answers.
+	opened := w.hears("Bo", w.happens(events.KindMessage, "Bo"))
+	w.is(opened, true, asked, bo, opened)
 	if _, err := w.kept.Set(t.Context(), uuid.New(), ada, true); !errors.Is(err, favorites.ErrNone) {
 		t.Errorf("keep a message from elsewhere: %v, want none", err)
 	}
