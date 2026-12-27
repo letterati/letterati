@@ -9,27 +9,30 @@ import (
 )
 
 func TestSplit(t *testing.T) {
+	const emoji = `<emoji id="5368324170671202286">👍</emoji>`
 	runes := func(max int) im.Limits { return im.Limits{Text: max, Size: utf8.RuneCountInString} }
 	for name, c := range map[string]struct {
 		text string
 		l    im.Limits
 		want []string
 	}{
-		"short":                  {"one\n\ntwo", runes(20), []string{"one\n\ntwo"}},
-		"between paragraphs":     {"one\ntwo\n\nthree\nfour", runes(16), []string{"one\ntwo", "three\nfour"}},
-		"between lines":          {"one two\nthree four\nfive", runes(20), []string{"one two\nthree four", "five"}},
-		"between words":          {"one two three four", runes(10), []string{"one two", "three four"}},
-		"within a word":          {"abcdefghij", runes(4), []string{"abcd", "efgh", "ij"}},
-		"not within an accent":   {"abce\u0301fg", runes(4), []string{"abc", "e\u0301fg"}},
-		"not within an emoji":    {"ab👩\u200d🚀cd", runes(4), []string{"ab", "👩\u200d🚀c", "d"}},
-		"not within a flag":      {"a🇫🇷🇯🇵", runes(4), []string{"a🇫🇷", "🇯🇵"}},
-		"much space":             {"a" + strings.Repeat(" ", 20) + "b", runes(4), []string{"a", "  b"}},
-		"in bytes":               {"一二三四", im.Limits{Text: 7, Size: func(s string) int { return len(s) }}, []string{"一二", "三四"}},
-		"code stays in one":      {"text\n```go\na\nb\n```", runes(17), []string{"text", "```go\na\nb\n```"}},
-		"code is closed":         {"```go\naaaa\nbbbb\ncccc\n```\nend", runes(20), []string{"```go\naaaa\nbbbb\n```", "```go\ncccc\n```\nend"}},
-		"a blank line in code":   {"```\naaaa\n\nbbbb\ncccc\n```", runes(17), []string{"```\naaaa\n\n```", "```\nbbbb\ncccc\n```"}},
-		"a long line of code":    {"```\naaaaaaaaaa\n```", runes(14), []string{"```\naaaaaa\n```", "```\naaaa\n```"}},
-		"a fence longer than it": {"````\n```\naaaa\nbbbb\n````", runes(18), []string{"````\n```\naaaa\n````", "````\nbbbb\n````"}},
+		"short":                   {"one\n\ntwo", runes(20), []string{"one\n\ntwo"}},
+		"between paragraphs":      {"one\ntwo\n\nthree\nfour", runes(16), []string{"one\ntwo", "three\nfour"}},
+		"between lines":           {"one two\nthree four\nfive", runes(20), []string{"one two\nthree four", "five"}},
+		"between words":           {"one two three four", runes(10), []string{"one two", "three four"}},
+		"within a word":           {"abcdefghij", runes(4), []string{"abcd", "efgh", "ij"}},
+		"not within an accent":    {"abce\u0301fg", runes(4), []string{"abc", "e\u0301fg"}},
+		"not within an emoji":     {"ab👩\u200d🚀cd", runes(4), []string{"ab", "👩\u200d🚀c", "d"}},
+		"not within a flag":       {"a🇫🇷🇯🇵", runes(4), []string{"a🇫🇷", "🇯🇵"}},
+		"not within a custom one": {"ab " + emoji + " cd", runes(43), []string{"ab", emoji, "cd"}},
+		"nor at a blank in it":    {"ab" + emoji + "cdefgh", runes(43), []string{"ab" + emoji, "cdefgh"}},
+		"much space":              {"a" + strings.Repeat(" ", 20) + "b", runes(4), []string{"a", "  b"}},
+		"in bytes":                {"一二三四", im.Limits{Text: 7, Size: func(s string) int { return len(s) }}, []string{"一二", "三四"}},
+		"code stays in one":       {"text\n```go\na\nb\n```", runes(17), []string{"text", "```go\na\nb\n```"}},
+		"code is closed":          {"```go\naaaa\nbbbb\ncccc\n```\nend", runes(20), []string{"```go\naaaa\nbbbb\n```", "```go\ncccc\n```\nend"}},
+		"a blank line in code":    {"```\naaaa\n\nbbbb\ncccc\n```", runes(17), []string{"```\naaaa\n\n```", "```\nbbbb\ncccc\n```"}},
+		"a long line of code":     {"```\naaaaaaaaaa\n```", runes(14), []string{"```\naaaaaa\n```", "```\naaaa\n```"}},
+		"a fence longer than it":  {"````\n```\naaaa\nbbbb\n````", runes(18), []string{"````\n```\naaaa\n````", "````\nbbbb\n````"}},
 	} {
 		got := im.Split(c.text, c.l)
 		if strings.Join(got, "¶") != strings.Join(c.want, "¶") {

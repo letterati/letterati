@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/letterati/letterati/internal/events"
 )
 
 // Split cuts Markdown that is longer than a platform takes into several
@@ -35,6 +37,11 @@ func cut(text string, head int, l Limits) (piece, rest string, reopened int) {
 	end := sort.Search(len(text), func(i int) bool { return l.Size(text[:i+1]) > room })
 	for end > 0 && !utf8.RuneStart(text[end]) {
 		end--
+	}
+	// A custom emoji goes into the next one as a whole. Only the first that is there does not
+	// fit into any: it is longer than the platform takes.
+	if tag := around(text, end); tag > head {
+		end = tag
 	}
 
 	var paragraph, row, code int // the last places between these; 0 for none
@@ -72,7 +79,11 @@ func cut(text string, head int, l Limits) (piece, rest string, reopened int) {
 		at, open = code, inCode
 	case row == 0:
 		// Not a line is short enough. open is that of the last line.
-		if at = strings.LastIndexAny(text[:end], " \t"); at <= head || strings.TrimSpace(text[head:at]) == "" {
+		at = strings.LastIndexAny(text[:end], " \t")
+		for tag := around(text, at); tag >= 0; tag = around(text, at) {
+			at = strings.LastIndexAny(text[:tag], " \t")
+		}
+		if at <= head || strings.TrimSpace(text[head:at]) == "" {
 			at = max(whole(text, end), head+1)
 			for at < len(text) && !utf8.RuneStart(text[at]) {
 				at++
@@ -130,6 +141,16 @@ func whole(text string, at int) int {
 		i -= n
 	}
 	return at
+}
+
+// around is where the custom emoji begins that a place is within, or else -1.
+func around(text string, at int) int {
+	for _, tag := range events.EmojiAt(text) {
+		if tag[0] < at && at < tag[1] {
+			return tag[0]
+		}
+	}
+	return -1
 }
 
 const joiner = '\u200d'

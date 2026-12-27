@@ -35,8 +35,8 @@ var errStalled = errors.New("nothing of the file moved any more")
 // fetch takes in the files of a message, unless nobody wants it: nobody is paired, or
 // it was heard before. Of somebody who is not the user nothing is fetched unless they may
 // talk with the agent.
-func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, m Incoming) (out taken, wanted bool, err error) {
-	q := dbq.New(s.Pool)
+func (s *Service) fetch(ctx context.Context, log *slog.Logger, from source, m Incoming) (out taken, wanted bool, err error) {
+	q, r := dbq.New(s.Pool), from.r
 	now, err := q.IMAccount(ctx, r.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, false, errGone
@@ -46,18 +46,20 @@ func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, 
 	}
 	out.Incoming = m
 	if m.In != nil {
-		return s.fetchInGroup(ctx, log, q, now, out)
+		return s.fetchInGroup(ctx, log, q, source{from.adapter, from.c, now}, out)
 	}
 	if heard, err := q.HeardOnIM(ctx, keyOf(r, m.ID)); err != nil || heard {
 		return out, false, err
 	}
 	if *now.PeerID != m.From.ID {
-		return s.fetchExternal(ctx, log, q, r, out)
+		return s.fetchExternal(ctx, log, q, from, out)
 	}
 	if a, err := q.AgentOnIM(ctx, r.AgentID); err != nil {
 		return out, false, err
-	} else if a.GoodbyeAt != nil && len(m.Files) > 0 {
-		out.instead = sayLost // which is said only if they have met again by the time it is heard
+	} else if a.GoodbyeAt != nil {
+		if len(m.Files) > 0 {
+			out.instead = sayLost // which is said only if they have met again by the time it is heard
+		}
 		return out, true, nil
 	}
 	if len(m.Files) > events.MaxFiles {
@@ -65,17 +67,15 @@ func (s *Service) fetch(ctx context.Context, log *slog.Logger, r dbq.ImAccount, 
 		return out, true, nil
 	}
 	for _, f := range m.Files {
-		id, instead, err := s.fetchOne(ctx, log, f)
-		if err != nil {
+		// Those that are here already are cleared away when one is not, as any that nobody sent.
+		if out.instead, err = s.add(ctx, log, from, &out, f); err != nil {
 			return out, false, err
 		}
-		if instead != "" {
-			// Those that are here already are cleared away, as any that nobody sent.
-			out.instead = instead
-			break
+		if out.instead != "" {
+			return out, true, nil
 		}
-		out.files = append(out.files, id)
 	}
+	out.emoji = s.pictures(ctx, log, from, m.Text)
 	if len(m.Files) == 1 && m.Files[0].Voice && len(out.files) == 1 {
 		home, err := q.MainConversation(ctx, r.AgentID)
 		if err != nil {
@@ -161,7 +161,15 @@ func (s *Service) try(ctx context.Context, f Attachment) (got events.File, moved
 		}
 		name = plain[http.DetectContentType(head)]
 	}
-	got, err = s.Files.Take(ctx, name, size, from)
+	var still io.Reader
+	if f.Still != nil {
+		// Without it the file is still one that moves.
+		if picture, _, err := f.Still(ctx); err == nil {
+			defer func() { _ = picture.Close() }()
+			still = t.over(picture)
+		}
+	}
+	got, err = s.Files.TakeMoving(ctx, name, size, from, still)
 	return got, moved, err
 }
 
@@ -176,14 +184,24 @@ var plain = map[string]string{
 // gets another credential, one that is still on its way is broken off: it did not
 // arrive, and may take long.
 func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapter Adapter, c Connection, m Outgoing, o dbq.ImOutgoing) Answer {
-	row, err := dbq.New(s.Pool).GetFile(ctx, *o.FileID)
+	q := dbq.New(s.Pool)
+	row, err := q.GetFile(ctx, *o.FileID)
 	if err != nil {
 		return Answer{Outcome: NotNow}
+	}
+	file, before := events.FileOf(row), ""
+	if file.Sticker, err = stickerOf(ctx, q, o); err != nil {
+		return Answer{Outcome: NotNow}
+	}
+	if file.Sticker != nil && o.AccountID != nil {
+		if before, err = q.StickerFile(ctx, dbq.StickerFileParams{AccountID: *o.AccountID, FileID: row.ID}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Answer{Outcome: NotNow}
+		}
 	}
 	ctx, t := s.transfer(ctx, stopping)
 	defer t.end()
 	gone := false
-	m.File = &Upload{File: events.FileOf(row), Open: func(ctx context.Context) (io.ReadCloser, error) {
+	m.File = &Upload{File: file, Sent: before, Open: func(ctx context.Context) (io.ReadCloser, error) {
 		body, err := s.Files.Open(ctx, row.ID)
 		if err != nil {
 			gone = errors.Is(err, files.ErrNone)
@@ -196,6 +214,10 @@ func (s *Service) sendFile(ctx context.Context, stopping <-chan struct{}, adapte
 		}{t.over(body), body}, nil
 	}}
 	answer := adapter.Send(ctx, c, m)
+	if file.Sticker != nil && answer.Outcome == Sent && answer.Sent != "" && answer.Sent != before && o.AccountID != nil {
+		// Forgotten, it is uploaded again.
+		_ = q.KnowStickerFile(ctx, dbq.KnowStickerFileParams{AccountID: *o.AccountID, FileID: row.ID, PlatformID: answer.Sent})
+	}
 	if gone && answer.Outcome == NotNow {
 		return Answer{Outcome: Refused, Reason: ReasonGone}
 	}

@@ -186,6 +186,57 @@ func (q *Queries) ChooseIMPlatform(ctx context.Context, arg ChooseIMPlatformPara
 	return result.RowsAffected(), nil
 }
 
+const customEmoji = `-- name: CustomEmoji :many
+SELECT c.emoji_id, c.is_of, f.id, f.number, f.name, f.type, f.size, f.sha256, f.width, f.height, f.copy_type, f.copy_size, f.state, f.event_id, f.created_at FROM custom_emoji c JOIN files f ON f.id = c.file_id WHERE c.platform = $1 AND c.emoji_id = ANY($2::text[])
+`
+
+type CustomEmojiParams struct {
+	Platform string
+	Ids      []string
+}
+
+type CustomEmojiRow struct {
+	EmojiID string
+	IsOf    []byte
+	File    File
+}
+
+func (q *Queries) CustomEmoji(ctx context.Context, arg CustomEmojiParams) ([]CustomEmojiRow, error) {
+	rows, err := q.db.Query(ctx, customEmoji, arg.Platform, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CustomEmojiRow
+	for rows.Next() {
+		var i CustomEmojiRow
+		if err := rows.Scan(
+			&i.EmojiID,
+			&i.IsOf,
+			&i.File.ID,
+			&i.File.Number,
+			&i.File.Name,
+			&i.File.Type,
+			&i.File.Size,
+			&i.File.Sha256,
+			&i.File.Width,
+			&i.File.Height,
+			&i.File.CopyType,
+			&i.File.CopySize,
+			&i.File.State,
+			&i.File.EventID,
+			&i.File.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteIMAccount = `-- name: DeleteIMAccount :exec
 DELETE FROM im_accounts WHERE id = $1
 `
@@ -457,6 +508,48 @@ func (q *Queries) IMPlatformOf(ctx context.Context, agentID uuid.UUID) (string, 
 	return im_platform, err
 }
 
+const keepCustomEmoji = `-- name: KeepCustomEmoji :execrows
+INSERT INTO custom_emoji (platform, emoji_id, file_id, is_of) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
+`
+
+type KeepCustomEmojiParams struct {
+	Platform string
+	EmojiID  string
+	FileID   uuid.UUID
+	IsOf     []byte
+}
+
+func (q *Queries) KeepCustomEmoji(ctx context.Context, arg KeepCustomEmojiParams) (int64, error) {
+	result, err := q.db.Exec(ctx, keepCustomEmoji,
+		arg.Platform,
+		arg.EmojiID,
+		arg.FileID,
+		arg.IsOf,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const knowStickerFile = `-- name: KnowStickerFile :exec
+INSERT INTO im_sticker_files (account_id, sha256, platform_id)
+SELECT $1::uuid, f.sha256, $2 FROM files f WHERE f.id = $3 AND EXISTS (SELECT FROM im_accounts a WHERE a.id = $1)
+ON CONFLICT (account_id, sha256) DO UPDATE SET platform_id = excluded.platform_id
+`
+
+type KnowStickerFileParams struct {
+	AccountID  uuid.UUID
+	PlatformID string
+	FileID     uuid.UUID
+}
+
+// What an account calls a file from now on.
+func (q *Queries) KnowStickerFile(ctx context.Context, arg KnowStickerFileParams) error {
+	_, err := q.db.Exec(ctx, knowStickerFile, arg.AccountID, arg.PlatformID, arg.FileID)
+	return err
+}
+
 const leaveNeeding = `-- name: LeaveNeeding :execrows
 UPDATE im_outgoing SET state = 'failed', reason = $1 WHERE needs_id = $2::bigint AND state = 'waiting'
 `
@@ -673,6 +766,17 @@ func (q *Queries) PairIMAccount(ctx context.Context, arg PairIMAccountParams) er
 	return err
 }
 
+const payloadOf = `-- name: PayloadOf :one
+SELECT payload FROM events WHERE id = $1
+`
+
+func (q *Queries) PayloadOf(ctx context.Context, id int64) ([]byte, error) {
+	row := q.db.QueryRow(ctx, payloadOf, id)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
 const putOffOutgoing = `-- name: PutOffOutgoing :exec
 UPDATE im_outgoing SET state = 'waiting', due_at = $1, asked_at = CASE WHEN $2::boolean THEN asked_at END WHERE id = $3
 `
@@ -855,6 +959,22 @@ type SetIMSpokeParams struct {
 func (q *Queries) SetIMSpoke(ctx context.Context, arg SetIMSpokeParams) error {
 	_, err := q.db.Exec(ctx, setIMSpoke, arg.At, arg.ID)
 	return err
+}
+
+const stickerFile = `-- name: StickerFile :one
+SELECT k.platform_id FROM im_sticker_files k JOIN files f ON f.sha256 = k.sha256 WHERE k.account_id = $1 AND f.id = $2
+`
+
+type StickerFileParams struct {
+	AccountID uuid.UUID
+	FileID    uuid.UUID
+}
+
+func (q *Queries) StickerFile(ctx context.Context, arg StickerFileParams) (string, error) {
+	row := q.db.QueryRow(ctx, stickerFile, arg.AccountID, arg.FileID)
+	var platform_id string
+	err := row.Scan(&platform_id)
+	return platform_id, err
 }
 
 const unpairIMAccount = `-- name: UnpairIMAccount :exec

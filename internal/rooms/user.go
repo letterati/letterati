@@ -77,6 +77,8 @@ type Said struct {
 	// the custom emoji in the text.
 	Stickers map[uuid.UUID]events.Sticker
 	Emoji    []events.File
+	// Named are the stickers of which nothing more is known.
+	Named []events.NamedFile
 	// ForwardedFrom is where it was first, when the user has forwarded it.
 	ForwardedFrom *events.Origin
 }
@@ -86,7 +88,7 @@ func (m *Said) clean() error {
 	if m.Via == nil {
 		m.Text = events.Untagged(m.Text) // a page has no custom emoji to give
 	}
-	if m.Text == "" && len(m.Files) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText || m.Quote != nil && !m.Quote.Clean() {
+	if m.Text == "" && len(m.Files)+len(m.Named) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText || m.Quote != nil && !m.Quote.Clean() {
 		return ErrInvalid
 	}
 	return nil
@@ -181,7 +183,7 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Emoji: m.Emoji, Files: sent, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.outside()}
+	msg := events.Message{Text: m.Text, Emoji: m.Emoji, Files: sent, Named: m.Named, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.outside()}
 	// Whom it is for is a matter only where there are several. In a group others may come,
 	// and none of them is ever to find it.
 	if len(p.others()) > 1 || len(named) > 0 || p.group {
