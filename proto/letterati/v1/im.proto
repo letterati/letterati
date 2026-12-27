@@ -103,6 +103,9 @@ message IMAccount {
   // The same of the agent's avatar.
   bool avatar_behind = 9;
   string avatar_detail = 10;
+  // What the platform knows the account by. On Feishu and Lark that is the id of the
+  // app, which is in the address of its page for developers.
+  string account = 11;
 }
 
 message IMPerson {

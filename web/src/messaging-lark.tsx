@@ -124,7 +124,7 @@ function Connected({
       {leaving ? (
         <Disconnect agent={agent} platform={platform} close={() => setLeaving(false)}>
           <p className="ui text-pretty">{m.lark_disconnect_text()}</p>
-          <Consoles platform={platform.name} />
+          <Consoles platform={platform.name} app={account.account} />
         </Disconnect>
       ) : (
         <>
@@ -132,7 +132,7 @@ function Connected({
             <p className="ui text-pretty">{m.lark_until({ bot: name || agent.name })}</p>
           )}
           {children}
-          {scanning && <Consoles platform={platform.name} />}
+          {scanning && <Consoles platform={platform.name} app={account.account} />}
         </>
       )}
     </Entry>
@@ -141,13 +141,17 @@ function Connected({
 
 /** Where the user has the app that was made for them. Both, when nobody knows
  * which of the two it is. */
-const Consoles = ({ platform }: { platform: string }) => (
+const Consoles = ({ platform, app }: { platform: string; app: string }) => (
   <Actions>
     {platform !== "Lark" && (
-      <Outside href="https://open.feishu.cn/app">{m.lark_console_cn()}</Outside>
+      <Outside href={`https://open.feishu.cn/app/${encodeURIComponent(app)}/baseinfo`}>
+        {m.lark_console_cn()}
+      </Outside>
     )}
     {platform !== m.im_feishu() && (
-      <Outside href="https://open.larksuite.com/app">{m.lark_console()}</Outside>
+      <Outside href={`https://open.larksuite.com/app/${encodeURIComponent(app)}/baseinfo`}>
+        {m.lark_console()}
+      </Outside>
     )}
   </Actions>
 )
