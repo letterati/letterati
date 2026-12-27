@@ -271,7 +271,7 @@ func (w *wake) sayInGroup(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 	if whisper {
 		return w.voice.Whispered(res.Events, present), true, nil
 	}
-	return w.voice.Sent(route, res.Events, nil), true, nil
+	return w.voice.SentToGroup(route, res), true, nil
 }
 
 // watch looks whether the user has the conversation open. Coming and going wakes nobody:

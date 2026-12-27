@@ -271,8 +271,9 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	w.says("Ada", room, "Just so you know.")
 	w.want("nobody named", w.wakes(room), "")
 	w.want("the other gets it", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "1")
-	w.says("Ada", room, "What do you think?", "bea", "Kim", "@Bea")
+	res := w.says("Ada", room, "What do you think?", "bea", "Kim", "@Bea")
 	w.want("one named", w.wakes(room), "Bea 0s")
+	w.want("which the agent is told", strings.Join(res.Woken, ", "), "Bea")
 	w.want("once", fmt.Sprint(w.count("SELECT jsonb_array_length(payload->'to') FROM events ORDER BY id DESC LIMIT 1")), "2")
 
 	before := w.count("SELECT count(*) FROM events")
@@ -284,8 +285,14 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	}
 	w.want("said", fmt.Sprint(w.count("SELECT count(*) FROM events")), fmt.Sprint(before))
 	// In its main conversation it needs no names.
-	if res := w.says("Ada", w.main("Ada"), "Hello, Kim.", "Bea"); res.Refused {
+	if res := w.says("Ada", w.main("Ada"), "Hello, Kim.", "Bea"); res.Refused || len(res.Woken) != 0 {
 		t.Errorf("in the main conversation: %+v", res)
+	}
+	// It is not left to wait for one that sleeps.
+	w.rest()
+	w.must(w.people.Pause(t.Context(), w.ids["Bea"]))
+	if res := w.says("Ada", room, "And now?", "Bea"); len(res.Woken) != 0 {
+		t.Errorf("Bea is paused, and is told to wake: %v", res.Woken)
 	}
 }
 

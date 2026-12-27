@@ -62,6 +62,9 @@ type Result struct {
 	// to Name when that is so.
 	Dormant []string
 	Parted  []string
+	// Woken are the agents that a message wakes, of those it names: not the user, nor a
+	// coding agent, nor anybody while the room is archived.
+	Woken []string
 	// Room is the one that was opened or changed, or something was passed on to, and
 	// Link is where the user finds it.
 	Room Listed
@@ -314,6 +317,7 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 			named = append(named, one)
 		}
 		res.Dormant, res.Parted = p.dormant(there, named)
+		res.Woken = p.woken(there, named)
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
 			res.Name = CodingNames[coding.Vendor]
 		} else if coding != nil {
@@ -356,6 +360,17 @@ func (p place) dormant(there []Person, named []uuid.UUID) (paused, parted []stri
 		}))
 	}
 	return of(false), of(true)
+}
+
+// woken are those among some members, by name, who wake for what an agent says to them
+// (tell).
+func (p place) woken(there []Person, named []uuid.UUID) []string {
+	if p.ArchivedAt != nil {
+		return nil
+	}
+	return names(pick(there, func(one Person) bool {
+		return !one.User && !one.Coding && !one.Dormant && slices.Contains(named, p.of(one.ID))
+	}))
 }
 
 // cannotCome is what an agent is told that wants to bring one who is dormant.

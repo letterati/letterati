@@ -491,6 +491,11 @@ func (v Voice) Sent(r im.Route, said []int64, files []events.File) string {
 	return v.write("said_where", words{Route: r, Numbers: said, Files: files})
 }
 
+// SentToGroup tells the agent the same of a group, and whom it wakes there.
+func (v Voice) SentToGroup(r im.Route, said rooms.Result) string {
+	return v.write("said_where", words{Route: r, Numbers: said.Events, Room: said})
+}
+
 // Whispered tells the agent in a private chat or a group that only the user sees what it said, and
 // whether they have that open to do so.
 func (v Voice) Whispered(said []int64, present bool) string {
