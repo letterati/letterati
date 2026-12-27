@@ -39,8 +39,9 @@ const unnamed = { to: nobody, joins: nobody, all: false, bare: false }
 
 /** What was just tried cannot be: the words are too long, there are too many
  * files, or not all of them are there; or the core did not do it. Or nobody is there to
- * hear them, or those they name cannot all come in. */
-type Hitch = "long" | "many" | "wait" | "failed" | "lost" | "nobody" | "alone" | "apart"
+ * hear them, those they name cannot all come in, or it is a whisper and they name more
+ * than one. */
+type Hitch = "long" | "many" | "wait" | "failed" | "lost" | "nobody" | "alone" | "apart" | "one"
 
 /** Where one writes to an agent, or to a room. The words and the files that go
  * along stay in this browser until they are sent, whichever page they were
@@ -57,6 +58,7 @@ export function Composer({
   recipient,
   speakTo,
   nudge,
+  whispers = false,
   tall = false,
   placeholder,
   from,
@@ -89,6 +91,8 @@ export function Composer({
   /** Has one look at what it has not seen, which a name without words does. Left
    * out where that cannot be. */
   nudge?(id: string): Promise<unknown>
+  /** Whether nobody but one agent sees what is written. */
+  whispers?: boolean
   /** Whether there is room for some lines from the start. */
   tall?: boolean
   placeholder: string
@@ -130,12 +134,12 @@ export function Composer({
   const hitch = over ? undefined : tried
   const nameable = [
     ...(several || joins.length > 0 ? people : nobody),
-    ...(several ? [{ id: "all", name: m.room_everyone(), mark: <Users /> }] : nobody),
+    ...(several && !whispers ? [{ id: "all", name: m.room_everyone(), mark: <Users /> }] : nobody),
     // Whoever could not come together with those who are named is not offered.
     ...(comers?.who.filter((p) => joins.includes(p) || comers.together([...joins, p])) ?? nobody),
   ]
   // Who is only nudged, since nothing is said to them.
-  const only = bare && joins.length === 0 && uploads.length === 0 && !quote && !reply
+  const only = !whispers && bare && joins.length === 0 && uploads.length === 0 && !quote && !reply
   const nudged = (all ? people : to).filter((p) => !p.away)
 
   const list = useId()
@@ -217,6 +221,7 @@ export function Composer({
   /** Sends what is written, or nudges those it would be for if that is nothing. */
   function go(words: string) {
     if (failed || waits) return setTried(failed ? "failed" : "wait")
+    if (whispers && (all || whom.length > 1)) return setTried("one")
     if (comers && people.length === 0 && joins.length === 0) return setTried("alone")
     if (comers && !comers.together(joins)) return setTried("apart")
     const joining = joins.length > 0 ? comers!.take(joins) : undefined
@@ -411,7 +416,11 @@ export function Composer({
             above
           )
         }
-        placeholder={answered ? m.chat_say({ name: answered.name }) : placeholder}
+        placeholder={
+          answered
+            ? (whispers ? m.contact_whisper : m.chat_say)({ name: answered.name })
+            : placeholder
+        }
         tools={
           <>
             <Attach chosen={attach} />
@@ -479,4 +488,5 @@ const hitches: Record<Hitch, () => string> = {
   nobody: m.room_nobody_to_nudge,
   alone: m.room_alone,
   apart: m.room_apart,
+  one: m.group_whisper_one,
 }

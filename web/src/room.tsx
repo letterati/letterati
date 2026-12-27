@@ -173,7 +173,7 @@ export function RoomTalk({
 }
 
 /** An agent as one of those the user can speak to. */
-const here = (agent: Person & Partial<Pick<Agent, "dormantSince">>): Person => ({
+export const here = (agent: Person & Partial<Pick<Agent, "dormantSince">>): Person => ({
   ...agent,
   away: !!agent.dormantSince,
 })

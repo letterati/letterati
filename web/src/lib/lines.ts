@@ -88,7 +88,7 @@ export interface Line {
   to: string[]
   toAll: boolean
   toUser: boolean
-  /** Between the user and the agent alone, while somebody else is there. */
+  /** Between the user and an agent alone, while somebody else is there. */
   whisper: boolean
   /** What came along and is not here: files by their names, or something that is
    * neither words nor a file. */
@@ -107,6 +107,10 @@ export const turnOf = ({ event }: Pick<Line, "event">) =>
 /** The messaging platform it was written on, or sent to as well. */
 export const viaOf = ({ event }: Pick<Line, "event">) =>
   event?.body.case === "message" ? event.body.value.via : ""
+
+/** The topic of the group it was said in; empty where there is none. */
+export const topicOf = ({ event }: Pick<Line, "event">) =>
+  event?.body.case === "message" ? event.body.value.topic : ""
 
 /** Where it was first, if it was only passed on. */
 export const originOf = ({ event }: Pick<Line, "event">) =>
@@ -193,7 +197,8 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       line.toUser === before.toUser &&
       line.whisper === before.whisper &&
       // Where it went stands beside the time, once for all that follow.
-      viaOf(line) === viaOf(before)
+      viaOf(line) === viaOf(before) &&
+      topicOf(line) === topicOf(before)
     )
   })
   return all.map((line, i) => ({ ...line, follows: follows[i]!, last: !follows[i + 1] }))

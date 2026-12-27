@@ -60,6 +60,7 @@ type ear struct {
 	seen   []string
 	came   []string
 	people map[string]im.Person // by what they said
+	all    []im.Incoming
 	cursor string
 	fail   error
 	takes  int
@@ -96,7 +97,7 @@ func listen(t *testing.T, l *Lark, c im.Connection, fail error) *ear {
 				if slices.Contains(e.seen, m.ID) {
 					continue
 				}
-				e.seen = append(e.seen, m.ID)
+				e.seen, e.all = append(e.seen, m.ID), append(e.all, m)
 				e.came, e.people[m.Text] = append(e.came, m.Text), m.From
 			}
 			if cursor != "" {
@@ -145,8 +146,8 @@ func TestReceive(t *testing.T) {
 	}
 	// Those that are not for it are answered too, or they would come again. In the chat
 	// with the user only the user is heard.
-	group := a.Keep(larktest.Message{ID: "om_group", Type: "text", Content: `{"text":"To all."}`})
-	a.Push(group, "group", 1)
+	elsewhere := a.Keep(larktest.Message{ID: "om_elsewhere", Type: "text", Content: `{"text":"To all."}`})
+	a.Push(elsewhere, "something new", 1)
 	stranger := a.Keep(larktest.Message{ID: "om_stranger", Type: "text", Content: `{"text":"Who is this?"}`, From: "ou_other"})
 	a.Push(stranger, "p2p", 1)
 	a.Raw("e_1", []byte(`{"header":{"event_type":"im.message.reaction.created_v1"}}`), 1)
@@ -461,6 +462,7 @@ func TestContent(t *testing.T) {
 	kim, bo := larktest.Mention{Key: "@_user_1", ID: "ou_1", Name: "Kim"}, larktest.Mention{Key: "@_user_10", ID: "ou_10", Name: "Bo"}
 	for _, c := range []struct{ kind, content, want string }{
 		{"text", `{"text":"@_user_10 and @_user_1, hello"}`, "@Bo and @Kim, hello"},
+		{"text", `{"text":"@_all, @_user_1"}`, "@Everybody, @Kim"},
 		{"text", `{"text":"  "}`, "(other)"},
 		{"text", `broken`, "(other)"},
 		{"text", `{"text":"a","image_key":"x"}`, "a"},
@@ -487,7 +489,7 @@ func TestContent(t *testing.T) {
 		{"post", `{"content":[[{"tag":"img","image_key":"img_1"}],[{"tag":"something_new"}]]}`, "(other)"},
 		{"post", `{"content":[[]]}`, "(other)"},
 	} {
-		m := message{Type: c.kind, Content: c.content, Mentions: []mention{{kim.Key, kim.ID, kim.Name}, {bo.Key, bo.ID, bo.Name}}}
+		m := message{Type: c.kind, Content: c.content, Mentions: []mention{{Key: kim.Key, ID: kim.ID, Name: kim.Name}, {Key: bo.Key, ID: bo.ID, Name: bo.Name}, {Key: "@_all", Name: "Everybody"}}}
 		files := ""
 		in, ok := m.read(func(kind, key, name string) { files += "(" + strings.TrimSpace(kind+" "+key+" "+name) + ")" })
 		got := in.Text
@@ -707,7 +709,7 @@ func TestManyFromOutsideWrite(t *testing.T) {
 		return strings.Contains(e.heard(), "Still me.|") && strings.Contains(e.heard(), "|Still here.")
 	})
 	until(t, "each is asked for once", func() bool { return s.Asked(messages) == asked+maxExternal+2 }) // one of them twice, by this test
-	for _, bad := range []string{"no place", "oc_1", "oc_1 1,oc_2 2", "oc_1 1,oc_2 x ou_1 on_1", "oc_1 1 ou_1 on_1"} {
+	for _, bad := range []string{"no place", "oc_1", "oc_1 1,oc_2 2", "oc_1 1,oc_2 x ou_1 on_1", "oc_1 1 ou_1 on_1", "oc_1 1,group oc_2 1 2", "oc_1 1,group oc_2 1 x -", "group oc_2 1 2 -"} {
 		if _, err := readPlaces(bad); err == nil {
 			t.Errorf("%q is a place", bad)
 		}

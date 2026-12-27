@@ -135,6 +135,11 @@ type app struct {
 	// that key. Only Send uses them.
 	sending, uploaded string
 
+	// open and name are what the app is known by itself, and to groups the messages that
+	// it sent there last; mu guards them.
+	open, name string
+	toGroups   []string
+
 	// publishing is held while the settings of the app are changed.
 	publishing sync.Mutex
 }
@@ -143,6 +148,28 @@ func (a *app) know(chat string) {
 	if chat != "" {
 		a.knows.Do(func() { a.chat = chat; close(a.found) })
 	}
+}
+
+// self is the id that the app has for itself in chats, and what it is called.
+func (a *app) self() (open, name string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.open, a.name
+}
+
+// say remembers a message to a group, and said reports whether it was one of the latest.
+func (a *app) say(message string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.toGroups = append(a.toGroups, message); len(a.toGroups) > maxSaid {
+		a.toGroups = slices.Delete(a.toGroups, 0, len(a.toGroups)-maxSaid)
+	}
+}
+
+func (a *app) said(message string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Contains(a.toGroups, message)
 }
 
 func (l *Lark) app(c im.Connection) (*app, error) {
@@ -183,13 +210,13 @@ var (
 	stale = []int{99991661, 99991663, 99991664, 99991665, 99991668, 99991671, 99991677}
 	// passing says that it may be otherwise soon: too many calls, for a second or a
 	// whole month, or trouble of Lark's own.
-	passing = []int{1, 5000, 10012, 10013, 55001, 90217, 230020, 232096, 234044, 1000004, 1000005, 99991400, 99991403, socketTrouble}
+	passing = []int{1, 5000, 10012, 10013, 55001, 90217, 230020, 232019, 232096, 234044, 1000004, 1000005, 99991400, 99991403, socketTrouble}
 	// disabled says that the app was switched off, or taken out of the user's
 	// organisation.
 	disabled = []int{10014, 20009, 99991662, 99991673}
 	// unready says that the app is no bot. It was made as one, so what makes it one
 	// has not been allowed yet.
-	unready = []int{11205, 230006, 234007}
+	unready = []int{11205, 230006, 232025, 234007}
 	// credentials says that the app or its secret is not known, or still not after a
 	// new token.
 	credentials = append([]int{10003, 10015}, stale...)
@@ -387,12 +414,16 @@ func (l *Lark) stands(ctx context.Context, a *app) (name string, err error) {
 		Bot struct {
 			Status int    `json:"activate_status"`
 			Name   string `json:"app_name"`
+			Open   string `json:"open_id"`
 		} `json:"bot"`
 	}
 	got.Bot.Status = -1
 	if err := l.call(ctx, a, http.MethodGet, "/open-apis/bot/v3/info", nil, nil, &got); err != nil {
 		return "", trouble(err)
 	}
+	a.mu.Lock()
+	a.open, a.name = got.Bot.Open, got.Bot.Name
+	a.mu.Unlock()
 	switch got.Bot.Status {
 	case 0, 3: // nobody has installed it yet, or not switched it on after that
 		err = &im.Trouble{Problem: im.ProblemUnapproved}

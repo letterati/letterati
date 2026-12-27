@@ -15,7 +15,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 
 /** Those who are in a room, side by side, each with how much it has not seen. One
  * alone is not worth a portrait: the user speaks to nobody else. */
-export function Present({ room, people, nudge }: { room: Room; people: Person[]; nudge?: Nudges }) {
+export function Present({
+  room,
+  people,
+  nudge,
+}: {
+  /** Of a group it is not known what they have not seen. */
+  room: Pick<Room, "members" | "codingAgent"> & Partial<Pick<Room, "unseen">>
+  people: Person[]
+  nudge?: Nudges
+}) {
   const most = usePhone() ? 3 : 5
   if (people.length < 2) return null
   const shown = people.length > most ? people.slice(0, most - 1) : people
@@ -33,7 +42,7 @@ export function Present({ room, people, nudge }: { room: Room; people: Person[];
             !!coding.turn && coding.requests.length === 0 && !coding.away
           : members.some((p) => p.agentId === who.id && !!p.workingSince)
       }
-      unseen={unseen[who.id] ?? 0}
+      unseen={unseen && (unseen[who.id] ?? 0)}
       nudge={nudge?.near.includes(who.id) ? () => nudge.nudge(who.id) : undefined}
     />
   )
@@ -95,7 +104,7 @@ function Face({
   named: boolean
   coding: boolean
   works: boolean
-  unseen: number
+  unseen?: number
   /** Left out where it cannot be nudged. */
   nudge?(): Promise<unknown>
 }) {
@@ -108,10 +117,12 @@ function Face({
       : m.member_paused()
     : works
       ? m.member_working()
-      : unseen > 0
-        ? m.member_unseen({ count: unseen })
-        : m.member_saw_all()
-  const count = who.away || works ? 0 : unseen
+      : unseen === undefined
+        ? undefined
+        : unseen > 0
+          ? m.member_unseen({ count: unseen })
+          : m.member_saw_all()
+  const count = who.away || works ? 0 : (unseen ?? 0)
   const show = () => {
     setFailed(false)
     setOpen(true)
@@ -143,7 +154,11 @@ function Face({
         render={
           <button
             type="button"
-            aria-label={(nudge ? m.member_nudge : m.member_state)({ name: who.name, state })}
+            aria-label={
+              state
+                ? (nudge ? m.member_nudge : m.member_state)({ name: who.name, state })
+                : who.name
+            }
             // One goes on writing.
             onMouseDown={(e) => e.preventDefault()}
             onPointerDown={(e: PointerEvent) => {
@@ -181,7 +196,7 @@ function Face({
         ) : (
           <>
             <span className="ui-strong">{who.name}</span>
-            <span className="opacity-75">{state}</span>
+            {state && <span className="opacity-75">{state}</span>}
           </>
         )}
       </TooltipContent>
