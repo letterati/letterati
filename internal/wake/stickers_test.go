@@ -94,7 +94,7 @@ func TestStickersInAGroup(t *testing.T) {
 	}
 	m.mind("Bea", "chat: Take them.", collect("a", map[string]any{"message": number("secret"), "name": "psst"}),
 		collect("b", map[string]any{"message": number("cat"), "name": "kitten", "note": "For Mira."}), collect("c", map[string]any{"message": number("cat"), "name": "twice"}),
-		collect("d", map[string]any{"emoji_id": "7", "name": "hello"}), collect("e", map[string]any{"emoji_id": "8", "name": "world"}))
+		collect("d", map[string]any{"emoji_id": "7", "message": here, "name": "hello"}), collect("e", map[string]any{"emoji_id": "8", "name": "world"}))
 	m.talks(mira, "Take them.", "Bea")
 	m.settled()
 	all, err := stickers.All(t.Context(), m.pool, m.ids["Bea"])

@@ -344,6 +344,25 @@ func (s *Store) Copy(ctx context.Context, id uuid.UUID) ([]byte, error) {
 	return b, nil
 }
 
+// CopyOnWhite is the copy of a picture as Copy has it, and its type, on white where it lets
+// something through. What cannot be opened stays as it is.
+func (s *Store) CopyOnWhite(ctx context.Context, id uuid.UUID, kind string) ([]byte, string, error) {
+	b, err := s.Copy(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	select {
+	case s.open <- struct{}{}:
+		defer func() { <-s.open }()
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
+	if laid := onWhite(b); laid != nil {
+		return laid, "image/jpeg", nil
+	}
+	return b, kind, nil
+}
+
 // Run clears away what nobody sent, until ctx ends: files that were taken and
 // then not needed, those that did not arrive as a whole, and what a core that
 // was killed left of either.

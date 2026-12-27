@@ -233,7 +233,7 @@ func (v Voice) pictures(files []events.File) []llm.Picture {
 	var out []llm.Picture
 	for _, f := range files {
 		if v.Shows(f) {
-			out = append(out, llm.Picture{ID: f.ID.String(), Type: f.Copy, Size: int(f.CopySize)})
+			out = append(out, llm.Picture{ID: f.ID.String(), Type: f.Copy, Size: int(f.CopySize), OnWhite: f.Sticker != nil})
 		}
 	}
 	return out
@@ -248,12 +248,6 @@ type Attached struct {
 
 // Attached tells of a file.
 func (v Voice) Attached(f events.File) Attached { return Attached{f, v.Own[f.Key()]} }
-
-// unstuck are files without the stickers. The picture of one is shown to an agent only when
-// it looks at that: it knows what it stands for, and people send many.
-func unstuck(files []events.File) []events.File {
-	return slices.DeleteFunc(slices.Clone(files), func(f events.File) bool { return f.Sticker != nil })
-}
 
 // Who is what somebody is called.
 func (v Voice) Who(id uuid.UUID) string {
@@ -978,7 +972,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge || e.Kind == events.KindReaction {
 			name = e.Kind
 		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(unstuck(w.Files))}, nil
+		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil
 	}
 	switch e.Kind {
 	case events.KindLetter:
@@ -1009,7 +1003,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	default:
 		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
 	}
-	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(unstuck(w.Files))}, nil
+	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(w.Files)}, nil
 }
 
 // Fixed estimates how long the part of a request is that comes before the entries.
@@ -1111,7 +1105,7 @@ func shown(it timeline.Entry) []events.File {
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindMessage:
 		var m events.Message
 		_ = it.Event.Decode(&m)
-		return unstuck(m.Files)
+		return m.Files
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindAvatar:
 		var a events.Avatar
 		_ = it.Event.Decode(&a)
