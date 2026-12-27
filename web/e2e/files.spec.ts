@@ -97,9 +97,9 @@ test("a picture and a file go to the agent, which answers with one", async ({ pa
 
   const answer = said(page, "Ferney").last()
   await expect(answer).toContainText("Here is mine.")
-  // Of the message, for its agent may have a picture of its own beside it.
-  await drawn(answer.getByRole("button", { name: "View the plan.png" }))
+  // Its button, for the agent may have a picture of its own beside the message.
   const open = answer.getByRole("button", { name: "View the plan.png" })
+  await drawn(open)
   // The model saw the picture, and learned of the other one.
   expect(provider.shown()).toContain("data:image/")
   expect(provider.shown()).toContain("page.html")
