@@ -216,3 +216,11 @@ func failed(err error) im.Answer {
 	}
 	return im.Answer{Outcome: im.Refused, Reason: im.ReasonRejected, Detail: r.detail()}
 }
+
+// Leave is not done yet.
+func (l *Lark) Leave(context.Context, im.Connection, string) im.Answer {
+	return im.Answer{Outcome: im.NotNow}
+}
+
+// HearsGroups is not asked yet.
+func (l *Lark) HearsGroups(context.Context, im.Connection) (bool, error) { return false, nil }

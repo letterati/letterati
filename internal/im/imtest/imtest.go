@@ -326,3 +326,11 @@ func Two() (carrier, pigeon *Platform) {
 	return &Platform{Called: "Carrier", Limit: im.Limits{Text: 40, Size: func(s string) int { return len([]rune(s)) }, Takes: small}},
 		&Platform{Called: "Pigeon", Pushes: true, Limit: im.Limits{Text: 200, Size: func(s string) int { return len(s) }, Takes: small, Repeat: time.Hour}}
 }
+
+// Leave is not done yet.
+func (p *Platform) Leave(context.Context, im.Connection, string) im.Answer {
+	return im.Answer{Outcome: im.NotNow}
+}
+
+// HearsGroups is not asked yet.
+func (p *Platform) HearsGroups(context.Context, im.Connection) (bool, error) { return false, nil }

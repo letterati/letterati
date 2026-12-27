@@ -164,3 +164,11 @@ func failed(err error, method string) im.Answer {
 	}
 	return no
 }
+
+// Leave is not done yet.
+func (t *Telegram) Leave(context.Context, im.Connection, string) im.Answer {
+	return im.Answer{Outcome: im.NotNow}
+}
+
+// HearsGroups is not asked yet.
+func (t *Telegram) HearsGroups(context.Context, im.Connection) (bool, error) { return false, nil }

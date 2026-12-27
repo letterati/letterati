@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/memory.proto";
+import "letterati/v1/rooms.proto";
+
+// GroupService is about the groups on messaging platforms that agents were brought into
+// with their accounts: whether an agent takes part, and what it keeps about a group. A
+// group is one conversation, whichever and however many of the agents are in it. What is
+// said there is with ConversationService, as in any conversation, and what the user says
+// on the web is a whisper to one agent, which nobody else sees.
+//
+// SystemService.Watch does not tell of groups, but it answers whenever something about
+// them may have changed: a page that shows some asks again then.
+//
+// The calls fail with NotFound when there is no such agent or group, or the agent was
+// never in it.
+service GroupService {
+  // ListGroups returns the groups an agent was ever brought into.
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
+  rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
+  // SetGroupAccess decides on an agent in a group, from the next message on. Blocking
+  // has its account leave the group, and leave again whenever it is brought back.
+  // Undoing that does not bring it back.
+  rpc SetGroupAccess(SetGroupAccessRequest) returns (SetGroupAccessResponse);
+  // SetGroupRules fails with InvalidArgument for a number that cannot be one.
+  rpc SetGroupRules(SetGroupRulesRequest) returns (SetGroupRulesResponse);
+  // CheckGroupHearing asks the platforms again whether the agent's accounts are given
+  // all that is said in groups. It fails with Unavailable when one cannot be reached.
+  rpc CheckGroupHearing(CheckGroupHearingRequest) returns (CheckGroupHearingResponse);
+  // GetGroupMemory returns what an agent keeps about a group, with all there was before.
+  rpc GetGroupMemory(GetGroupMemoryRequest) returns (GetGroupMemoryResponse);
+  // SetGroupMemory writes another version, also to take an old one back. It fails with
+  // Aborted when the agent has changed it since based_on, and with InvalidArgument when
+  // it is too long.
+  rpc SetGroupMemory(SetGroupMemoryRequest) returns (SetGroupMemoryResponse);
+}
+
+enum GroupAccess {
+  // Nothing is decided: the agent is told nothing of what is said, and does not speak.
+  GROUP_ACCESS_UNSPECIFIED = 0;
+  GROUP_ACCESS_ALLOWED = 1;
+  // As before anything was decided, but the user has decided it.
+  GROUP_ACCESS_MUTED = 2;
+  GROUP_ACCESS_BLOCKED = 3;
+}
+
+// GroupAgent is an agent in a group.
+message GroupAgent {
+  string agent_id = 1;
+  GroupAccess access = 2;
+  // Whether its account is in the group now.
+  bool present = 3;
+  // Who brought it in: the user, or somebody by the name they have there, which is empty
+  // when the platform did not tell.
+  bool invited_by_user = 4;
+  string inviter = 5;
+  google.protobuf.Timestamp joined_at = 6;
+  // As in Room.
+  RoomMember member = 7;
+  google.protobuf.Timestamp next_at = 8;
+}
+
+message Group {
+  // The conversation's.
+  string id = 1;
+  string name = 2;
+  // The platform, by its name.
+  string platform = 3;
+  // All that were ever brought in, in the order they first came.
+  repeated GroupAgent agents = 4;
+  // As in Room. What no agent was told is not among the unread.
+  google.protobuf.Timestamp last_message_at = 5;
+  int32 unread = 6;
+  // The agent that the user whispers to when they name none; empty when none may take
+  // part. RoomService.SetRecipient changes it.
+  string recipient_id = 7;
+}
+
+// GroupPerson is somebody besides the user and the agents who said something in a group.
+// They chose both names.
+message GroupPerson {
+  // As in Event.agent_id.
+  string id = 1;
+  string name = 2;
+  string handle = 3;
+}
+
+message ListGroupsRequest {
+  string agent_id = 1;
+}
+
+message ListGroupsResponse {
+  // Those where something was said last come first.
+  repeated Group groups = 1;
+  // How often each group can wake the agent within 24 hours: 1 to 500.
+  int32 wakes = 2;
+  // The platforms, by their names, that give the agent's account only what is said to it
+  // in groups, or nothing at all.
+  repeated GroupDeafness deaf = 3;
+}
+
+// GroupDeafness is a platform that keeps from an account what is said in groups.
+message GroupDeafness {
+  // As in IMPlatform, and what it is called.
+  string platform = 1;
+  string name = 2;
+}
+
+message GetGroupRequest {
+  string id = 1;
+}
+
+message GetGroupResponse {
+  Group group = 1;
+  repeated GroupPerson people = 2;
+}
+
+message SetGroupAccessRequest {
+  string id = 1;
+  string agent_id = 2;
+  GroupAccess access = 3;
+}
+
+message SetGroupAccessResponse {}
+
+message SetGroupRulesRequest {
+  string agent_id = 1;
+  int32 wakes = 2;
+}
+
+message SetGroupRulesResponse {}
+
+message CheckGroupHearingRequest {
+  string agent_id = 1;
+}
+
+message CheckGroupHearingResponse {}
+
+message GetGroupMemoryRequest {
+  string id = 1;
+  string agent_id = 2;
+}
+
+message GetGroupMemoryResponse {
+  // The newest first, which is how it is now; none when there never was anything.
+  repeated Memory versions = 1;
+  // How many characters it may have.
+  int32 max = 2;
+}
+
+message SetGroupMemoryRequest {
+  string id = 1;
+  string agent_id = 2;
+  string text = 3;
+  // The version the user saw; 0 when there was none.
+  int32 based_on = 4;
+}
+
+message SetGroupMemoryResponse {}
