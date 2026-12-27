@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/letterati/letterati/internal/db/dbq"
@@ -45,7 +46,8 @@ const (
 	writtenAtOnce   = 8
 )
 
-// errNumber means that there is no sticker of this number where the program was started.
+// errNumber means that where the program was started there is no message of this number, or
+// none with a sticker, that the agent may find.
 var errNumber = errors.New("no such sticker in the conversation")
 
 // errEmoji means that what a sticker is to stand for is no emoji.
@@ -280,6 +282,25 @@ func (s Stickers) write(ctx context.Context, by Caller, f events.File, still boo
 	return err
 }
 
+// sent is the sticker in a message of the conversation that the program was started in.
+func (s Stickers) sent(ctx context.Context, by Caller, message int64) (events.File, error) {
+	raw, err := dbq.New(s.Pool).MessageFor(ctx, dbq.MessageForParams{ID: message, ConversationID: by.Conversation, AgentID: by.Agent})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return events.File{}, errNumber
+	}
+	var m events.Message
+	if err == nil {
+		err = json.Unmarshal(raw, &m)
+	}
+	if err != nil {
+		return events.File{}, fmt.Errorf("the message of a sticker: %w", err)
+	}
+	if i := slices.IndexFunc(m.Files, func(f events.File) bool { return f.Sticker != nil }); i >= 0 {
+		return m.Files[i], nil
+	}
+	return events.File{}, errNumber
+}
+
 func (s Stickers) show(ctx context.Context, by Caller, call daemon.StickerCall, told *prompt.Library) error {
 	if !path.IsAbs(call.Directory) {
 		return errUsage
@@ -294,20 +315,16 @@ func (s Stickers) show(ctx context.Context, by Caller, call daemon.StickerCall, 
 		if told.Number = number; !by.within {
 			return errNumber
 		}
-		var f events.File
-		if f, err = s.Files.In(ctx, s.Pool, by.Conversation, by.Agent, number); errors.Is(err, files.ErrNone) || err == nil && f.Sticker == nil {
-			return errNumber
-		} else if err != nil {
+		f, err := s.sent(ctx, by, number)
+		if err != nil {
 			return err
 		}
 		stem = "sticker-" + call.Name
-		one, err = stickers.Same(ctx, s.Pool, by.Agent, f)
-		if errors.Is(err, stickers.ErrNone) {
-			one, err = stickers.Item{}, nil
+		if one, err = stickers.Same(ctx, s.Pool, by.Agent, f); err != nil && !errors.Is(err, stickers.ErrNone) {
+			return err
 		}
 		one.File = f
-	}
-	if err != nil {
+	} else if err != nil {
 		return err
 	}
 	told.One = one

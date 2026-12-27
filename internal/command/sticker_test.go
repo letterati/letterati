@@ -1,13 +1,19 @@
 package command_test
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/command"
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/stickers"
 	"github.com/letterati/letterati/internal/tests3"
@@ -21,7 +27,8 @@ func TestSticker(t *testing.T) {
 	ada, eve := b.somebody("Ada", "ada"), b.somebody("Eve", "eve")
 	b.Attach()
 	b.Give(b.ID, ada.ID, space.Authorized)
-	_, there := b.room(false, ada, eve)
+	room, there := b.room(false, ada, eve)
+	elsewhere, _ := b.room(false, eve)
 	store, _ := tests3.Files(t, b.Pool, clock.Real{}, 1<<20)
 	b.commands.Handle("sticker", command.Sticker(command.Stickers{Pool: b.Pool, Library: &stickers.Library{Clock: clock.Real{}}, Files: store, Spaces: b.Manager}))
 	spin, err := os.ReadFile("../space/daemon/thorvg/testdata/spin.tgs")
@@ -34,6 +41,21 @@ func TestSticker(t *testing.T) {
 	b.runs(ada, there[0], put("cat.png", tests3.PNG(30, 20))+put("dog.png", tests3.PNG(20, 30))+put("spin.tgs", spin)+
 		`gzip -dc spin.tgs | sed 's/^{/{"tgs":1,/' | gzip > right.tgs; mkdir out; echo mine > out/cat.png`)
 	home := b.Machine.Home
+	sent, err := store.Take(t.Context(), "sent.png", -1, bytes.NewReader(tests3.PNG(40, 40)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent.Sticker = &events.Sticker{Format: events.StickerStatic, Emoji: "🙃"}
+	says := func(in uuid.UUID, m events.Message) (number int64) {
+		payload, _ := json.Marshal(m)
+		if err := b.Pool.QueryRow(t.Context(), `INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
+			SELECT gen_random_uuid()::text, 'message', $1, m.id, $2, now(), '' FROM members m JOIN persons p ON p.id = m.person_id WHERE m.conversation_id = $1 AND p.kind = 'user' RETURNING id`, in, payload).Scan(&number); err != nil {
+			t.Fatal(err)
+		}
+		return number
+	}
+	with, without := says(room, events.Message{Files: []events.File{sent}}), says(room, events.Message{Text: "Hello."})
+	other := says(elsewhere, events.Message{Files: []events.File{sent}})
 	for _, step := range []struct {
 		line string
 		code int
@@ -57,7 +79,10 @@ func TestSticker(t *testing.T) {
 		{"cat out/cat.png", 0, "mine"},
 		{"letterati sticker show spin --frames 2", 0, "\nFile: " + home + "/.letterati/stickers/spin.tgs\nStill picture: " + home + "/.letterati/stickers/spin-still.png\nFrame: " + home + "/.letterati/stickers/spin-frame-1.png\n"},
 		{"cmp right.tgs .letterati/stickers/spin.tgs && echo same", 0, "same"},
-		{"letterati sticker show 7", 1, "no sticker of that number"},
+		{fmt.Sprintf("letterati sticker show %d", with), 0, fmt.Sprintf("The sticker in message #%d of this conversation, which you do not have in your library; it stands for 🙃.\nFile: %s/.letterati/stickers/sticker-%[1]d.png", with, home)},
+		{fmt.Sprintf("letterati sticker show %d", without), 1, "no message of that number with a sticker"},
+		{fmt.Sprintf("letterati sticker show %d", other), 1, "no message of that number with a sticker"},
+		{fmt.Sprintf("LETTERATI_CONVERSATION= letterati sticker show %d", with), 1, "no message of that number with a sticker"},
 		{"letterati sticker rename spin cat", 1, "already"},
 		{"letterati sticker rename spin top", 0, "“spin” is called “top” now"},
 		{"letterati sticker fav top", 0, "a favorite now"},

@@ -17,7 +17,7 @@ type StickerCall struct {
 	// Action is one of the constants below.
 	Action string `json:"action"`
 	// Name is the one in the library that is meant, or what a new one is to be called. For
-	// StickerShow it may be the number of a sticker that was sent where this was called.
+	// StickerShow it may be the number of a message with a sticker, where this was called.
 	Name string `json:"name,omitempty"`
 	// Words are what StickerList looks for, as they were written, Recent wants only what
 	// was sent, and Favorite only favorites. For StickerAdd that makes it one.

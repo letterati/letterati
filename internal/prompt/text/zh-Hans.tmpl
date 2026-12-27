@@ -1012,7 +1012,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "library_list"}}{{with .Library}}{{if not .Total}}你的贴纸库是空的。别人发来的用 sticker 工具收藏，这台 Space 里的文件用 letterati sticker add 收。{{else}}你的贴纸库里有 {{.Total}} 个。{{if or .Words .Favorites .Recent}}你要找的是{{if .Recent}}发过的{{end}}{{if .Favorites}}特别收藏{{else}}贴纸和表情{{end}}{{if .Recent}}，最近的在前{{end}}{{with .Words}}，对得上其中一个词：{{plain (join . "、")}}{{end}}。{{if .Found}}找到 {{add (len .Found) .More}} 个。{{else}}一个也没有找到。{{end}}{{end}}{{if .Numbered}}{{if .Found}}编号就是拼图上的编号。{{end}}{{end}}{{range $i, $one := .Found}}
 {{if $.Library.Numbered}}{{add $i 1}}.{{else}}-{{end}} {{template "library_item" .}}{{if .Times}}；发过 {{.Times}} 次，上次是 {{.When}}{{end}}{{if .By}}；对上了 {{plain (join .By "、")}}{{end}}{{with .Note}}；备注：{{short .}}{{end}}{{end}}{{if .More}}
 还有 {{.More}} 个没有列出来。{{end}}{{end}}{{end}}{{end}}
-{{define "library_shown"}}{{with .Library}}{{if .Number}}这个对话里编号 {{.Number}} 的贴纸，{{if .One.Name}}你的库里有：{{template "library_item" .One}}{{else}}你的库里没有{{with .One.File.Sticker}}{{if ne .Format "static"}}；它会动{{end}}{{with .Emoji}}；代表 {{short .}}{{end}}{{with .Set}}；贴纸集 {{short .}}{{end}}{{end}}{{end}}{{else}}{{template "library_item" .One}}{{end}}。{{with .One.Note}}
+{{define "library_shown"}}{{with .Library}}{{if .Number}}这个对话里消息 #{{.Number}} 的贴纸，{{if .One.Name}}你的库里有：{{template "library_item" .One}}{{else}}你的库里没有{{with .One.File.Sticker}}{{if ne .Format "static"}}；它会动{{end}}{{with .Emoji}}；代表 {{short .}}{{end}}{{with .Set}}；贴纸集 {{short .}}{{end}}{{end}}{{end}}{{else}}{{template "library_item" .One}}{{end}}。{{with .One.Note}}
 备注：{{plain .}}{{end}}{{range $i, $path := .Paths}}
 {{if $i}}静态图{{else}}文件{{end}}：{{plain $path}}{{end}}{{end}}{{end}}
 {{define "library_added"}}收好了：{{template "library_item" .Library.One}}。可以用 say 发。{{with .Library.One.Note}}
@@ -1022,7 +1022,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "library_renamed"}}{{if .Library.Same}}没有改：它本来就叫「{{plain .Library.One.Name}}」。{{else}}「{{plain .Library.Was}}」现在叫「{{plain .Library.One.Name}}」。以前发过的照样显示。{{end}}{{end}}
 {{define "library_deleted"}}删除了：{{template "library_item" .Library.One}}。以前发过的照样显示。{{end}}
 {{define "library_none"}}什么都没有做：你的贴纸库里没有「{{short .Library.Name}}」。有哪些看 letterati sticker list{{end}}
-{{define "library_number"}}什么都没有做：你的贴纸库里没有「{{short .Library.Name}}」，调用这个命令的对话里也没有你看得到的、编号是它的贴纸。{{end}}
+{{define "library_number"}}什么都没有做：你的贴纸库里没有「{{short .Library.Name}}」，调用这个命令的对话里，也没有你看得到的、编号是它又带贴纸的消息。{{end}}
 {{define "library_taken"}}什么都没有做：你的贴纸库里已经有「{{short .Library.Name}}」了。请换一个名字。{{end}}
 {{define "library_has"}}没有收：同一个文件已经在库里了：{{template "library_item" .Library.One}}。{{end}}
 {{define "library_name_empty"}}什么都没有做：名字是空的。{{end}}
