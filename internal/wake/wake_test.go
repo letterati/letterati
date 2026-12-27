@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -507,8 +508,10 @@ func TestSayingSomething(t *testing.T) {
 	}
 }
 
-// Some models say the same again and again, or nothing, and each time costs money. After
-// the third in a row the wake is over; whatever else is done or comes counts anew.
+// Some models say the same again and again, or nothing, or put one emoji after the other on
+// a message, and each time costs money. After the third in a row the wake is over; whatever
+// else is done or comes counts anew. An emoji stays the only one of a wake on its message,
+// and none gets on an agent's own.
 func TestSayingAgainAndAgain(t *testing.T) {
 	w := newWorld(t, rests)
 	w.write(letter("Ferney", "Hello."))
@@ -529,8 +532,15 @@ func TestSayingAgainAndAgain(t *testing.T) {
 	if err := w.pool.QueryRow(t.Context(), "SELECT id FROM events WHERE kind = 'letter'").Scan(&first); err != nil {
 		t.Fatal(err)
 	}
-	put := func(emoji string) reply {
-		return calls(call("react", map[string]any{"message": first, "emoji": emoji}))
+	on := func(message int64, emoji string) llm.ToolCall {
+		c := call("react", map[string]any{"message": message, "emoji": emoji})
+		c.ID = fmt.Sprint(message, emoji)
+		return c
+	}
+	own := func(ctx context.Context, _ llm.Request) (llm.Result, error) {
+		var id int64
+		err := w.pool.QueryRow(ctx, "SELECT max(id) FROM events WHERE kind = 'message' AND payload->>'text' = 'b'").Scan(&id)
+		return llm.Result{ToolCalls: []llm.ToolCall{on(id, "👍")}}, err
 	}
 	for _, one := range []struct {
 		what   string
@@ -545,8 +555,8 @@ func TestSayingAgainAndAgain(t *testing.T) {
 		{"work between", []reply{calls(say("a")), calls(say("b")), calls(work("one")), calls(say("c")), calls(say("d")), calls(work("two")), calls(say("e")), rests}, "a|b|c|d|e", 8},
 		{"work beside", []reply{calls(say("a")), calls(say("b")), calls(say("c"), work("three")), calls(say("d")), rests}, "a|b|c|d", 5},
 		{"work alone", []reply{calls(work("4")), calls(work("5")), calls(work("6")), calls(work("7")), calls(say("a")), rests}, "a", 6},
-		{"an emoji between", []reply{calls(say("a")), calls(say("b")), put("👍"), calls(say("c")), calls(say("d"))}, "a|b|c", 4},
-		{"emoji alone", []reply{put("🎉"), put("👍"), put("🎉"), put("👍"), put("🎉"), calls(say("a"))}, "", 5},
+		{"an emoji between", []reply{calls(say("a")), calls(on(first, "👍")), calls(say("b")), calls(say("c"))}, "a|b", 3},
+		{"emoji alone", []reply{calls(on(first, "🎉"), on(first, "👍")), own, calls(say("a"))}, "", 2},
 		{"something new", []reply{calls(say("a")), late, calls(say("c")), calls(say("d")), calls(say("e")), calls(say("f"))}, "a|b|c|d|e", 5},
 	} {
 		w.mu.Lock()
@@ -559,6 +569,10 @@ func TestSayingAgainAndAgain(t *testing.T) {
 		if got := strings.TrimPrefix(strings.TrimPrefix(w.said(), before), "|"); got != one.said || asked()-so != one.asked {
 			t.Errorf("%s: said %q in %d steps, want %q in %d", one.what, got, asked()-so, one.said, one.asked)
 		}
+	}
+	// The second wake put another in the place of the first one's, and nothing after that.
+	if all, err := events.Reactions(t.Context(), w.pool, first); err != nil || len(all[first]) != 1 || !slices.Equal(all[first][0].Emoji, []string{"🎉"}) || w.count("SELECT count(*) FROM events WHERE kind = 'reaction'") != 2 {
+		t.Errorf("there is %+v, %v", all, err)
 	}
 }
 

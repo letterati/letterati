@@ -69,8 +69,9 @@ type wake struct {
 	// waits for its answer.
 	reminded bool
 	// lastBut says that after the call that is at work now the agent may only say
-	// something once more by itself.
-	lastBut bool
+	// something or put an emoji on a message once more by itself, and did whether the
+	// last call that was answered did what it was asked to.
+	lastBut, did bool
 	// looked says that the core has looked after the agent's Skills in this wake, or
 	// tried to on a machine that was there.
 	looked bool
@@ -153,12 +154,12 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		}
 		said := onlySaid(w.items)
 		for i, c := range s.Calls {
-			if c.Name == toolSay {
-				said++
-			}
-			w.lastBut = c.Name == toolSay && saysOnly(s) && said == mostSaid-1
+			w.lastBut, w.did = saysOnly(s) && said+1 == mostSaid-1, false
 			if err := w.act(step, i, c); err != nil {
 				return w.toolFailed(c.Name, err)
+			}
+			if c.Name == toolReact || c.Name == toolSay && w.did {
+				said++
 			}
 		}
 		if err := w.look(); err != nil {
@@ -491,19 +492,17 @@ func unanswered(items []timeline.Entry) bool {
 	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep && onlySaid(items) < mostSaid
 }
 
-// mostSaid is how often in a row an agent may call say and do nothing else, with nothing
-// new having come. Some models say the same over and over in other words, or call say
-// without a word, though they are told to end. The last call is carried out like any
-// other, and the wake is over then. What an agent does besides has no limit.
-//
-// To put an emoji on a message is neither: it does not count, and what was said before it
-// and after it is still in a row. The same one on the same message once more does, or an
-// agent could go on like that for ever.
+// mostSaid is how often in a row an agent may call say or react and do nothing else, with
+// nothing new having come. Some models say the same over and over in other words, or call
+// say without a word, or try one emoji after the other, though they are told to end. The
+// last call is carried out like any other, and the wake is over then. What an agent does
+// besides has no limit.
 const mostSaid = 3
 
 // onlySaid is how often in a row that was. One call is one, however many messages it
-// says. A call that was refused does not count, since it is to be made again, unless it
-// had no words or those of one before.
+// says. A call of say that was refused does not count, since it is to be made again, unless
+// it had no words or those of one before. One of react always does: nothing is lost when
+// no emoji gets there.
 func onlySaid(items []timeline.Entry) (n int) {
 	from := len(items)
 	for from > 0 {
@@ -531,11 +530,7 @@ func onlySaid(items []timeline.Entry) (n int) {
 			}
 			c := step.Calls[i]
 			if c.Name == toolReact {
-				if put := "\x01" + string(c.Args); slices.Contains(said, put) {
-					n++
-				} else {
-					said = append(said, put)
-				}
+				n++
 				continue
 			}
 			words := sayWords(c)
@@ -548,8 +543,60 @@ func onlySaid(items []timeline.Entry) (n int) {
 	return n
 }
 
-// onlySays reports whether a step did nothing but to call say, or react, which is nothing
-// to it.
+// thisWake are the entries of the wake that goes on: what follows the last step that called
+// no tool, or the last of mostSaid. One that the user stopped has no such end, and counts
+// as a part of the next.
+func thisWake(items []timeline.Entry) []timeline.Entry {
+	from := 0
+	for i, it := range items {
+		switch it.Kind {
+		case timeline.KindResult, timeline.KindSaid: // these only follow
+		case timeline.KindStep:
+			var s timeline.Step
+			if it.Decode(&s) == nil && len(s.Calls) == 0 && !s.Cut {
+				from = i + 1
+			}
+		default:
+			if onlySaid(items[from:i]) >= mostSaid {
+				from = i
+			}
+		}
+	}
+	return items[from:]
+}
+
+// reacted reports whether an agent has put an emoji on a message among these entries,
+// also when it has taken that back since.
+func reacted(items []timeline.Entry, message int64) bool {
+	var step timeline.Step
+	for _, it := range items {
+		switch it.Kind {
+		case timeline.KindStep:
+			step = timeline.Step{}
+			_ = it.Decode(&step) // then it has no calls
+		case timeline.KindResult:
+			var r timeline.Result
+			if it.Decode(&r) != nil || r.Error || r.Name != toolReact {
+				continue
+			}
+			for _, c := range step.Calls {
+				var args struct {
+					Message json.RawMessage `json:"message"`
+					Emoji   string          `json:"emoji"`
+				}
+				if c.ID != r.CallID || json.Unmarshal(c.Args, &args) != nil || strings.TrimSpace(args.Emoji) == "" {
+					continue
+				}
+				if n, ok := numberOf(args.Message); ok && n == message {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// onlySays reports whether a step did nothing but to call say or react.
 func onlySays(it timeline.Entry) bool {
 	var s timeline.Step
 	return it.Decode(&s) == nil && saysOnly(s)
