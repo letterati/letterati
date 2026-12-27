@@ -638,6 +638,14 @@ type Timeline struct {
 	Body      []byte
 }
 
+type UserWait struct {
+	ID             int64
+	ConversationID uuid.UUID
+	RequestID      *uuid.UUID
+	Body           []byte
+	Since          time.Time
+}
+
 type WakeRule struct {
 	AgentID        uuid.UUID
 	Event          string

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -202,11 +201,7 @@ func (s *contextService) rebuild(ctx context.Context, agent, id string, step int
 	if err != nil {
 		return nil, contexts.Request{}, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	address := ""
-	if s.Runner != nil {
-		address = s.Runner.Address
-	}
-	sent, err := contexts.Rebuild(ctx, s.Pool, r.agent, strings.TrimSuffix(address, "/")+"/rooms/", c, step)
+	sent, err := contexts.Rebuild(ctx, s.Pool, r.agent, roomsAt(s.Runner), c, step)
 	return r, sent, noContext(err)
 }
 

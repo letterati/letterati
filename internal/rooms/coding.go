@@ -131,11 +131,16 @@ type TurnEnd struct {
 	Now time.Time
 }
 
+// turnStopped is the state of a turn that somebody ended, who knows of it
+// (internal/codingagent/driver).
+const turnStopped = "stopped"
+
 // EndTurn tells the room of the end of a turn. That answers whoever's words went
 // into it: an agent among them is named, and wakes, and the user is named beside
 // it when they asked too. Without a last word it is told only where an agent is. An
 // agent that ended the turn by taking the coding agent out knows of it, and is not
-// woken.
+// woken. When only the user asked, and nobody waited for it, they may have to be told
+// (TellAway).
 func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
 	p, err := enter(ctx, tx, e.Conversation)
 	if err != nil {
@@ -151,15 +156,27 @@ func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
 			by, agent = p.members[i].ID, p.members[i].Who
 		}
 	}
-	if err := halted(ctx, tx, p.ID, agent, e.Turn.State, cmp.Or(e.Text, e.Turn.Detail), e.Now); err != nil {
+	told, err := halted(ctx, tx, p.ID, agent, e.Turn.State, cmp.Or(e.Text, e.Turn.Detail), e.Now)
+	if err != nil {
 		return err
 	}
 	there := p.agents()
 	to := slices.DeleteFunc(slices.Clone(there), func(one uuid.UUID) bool {
 		return one == by || !slices.Contains(e.For, one) || p.ArchivedAt != nil
 	})
-	if len(to) > 0 && slices.Contains(e.For, p.user()) {
-		to = append(to, p.user())
+	if slices.Contains(e.For, p.user()) {
+		if len(to) > 0 {
+			to = append(to, p.user())
+		} else if !told && e.Turn.State != turnStopped && p.ArchivedAt == nil {
+			w := events.Waits{Turn: &e.Turn}
+			w.Last, w.Cut = begins(e.Text)
+			if i := slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == e.Member }); i >= 0 {
+				w.By = CodingNames[p.members[i].Vendor]
+			}
+			if err := waitsForUser(ctx, tx, p.ID, nil, w, e.Now); err != nil {
+				return err
+			}
+		}
 	}
 	if e.Text != "" {
 		return p.said(ctx, tx, e.Member, e.Request, events.Message{Text: e.Text, To: to, Turn: &e.Turn}, e.Now)

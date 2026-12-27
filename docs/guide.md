@@ -223,6 +223,8 @@ An agent can bring one too, into a new room or the one you are talking in. If th
 
 Pi never asks by itself, so Letterati asks for it: before each command, each change to a file and every other tool, but not before it reads files. That is a question and no sandbox. What you allow can do whatever your account on the machine can. Extensions you have put into Pi run there too, and what they do by themselves nobody asks about.
 
+When a coding agent waits for your approval, or what you gave it to do is done or has failed, and you have been away from the web for two minutes, the agent in that room gets to know. It decides whether to tell you, and can do so on a messaging platform it is connected to. For a room without an agent, it is one that you let see such rooms. Only you can approve something, and only on the web. With `public_url` set, the agent can give you the link of the room.
+
 ## Pausing and saying goodbye
 
 To end only what an agent is doing just now, press Stop in the line over the box you write in. That stops it in this conversation alone, and a room with everybody in it. What you have said and nobody there has read yet is not taken back: it is taken up right after. Commands that run in the background go on, and whatever comes next wakes it as usual.

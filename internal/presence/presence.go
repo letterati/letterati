@@ -81,9 +81,10 @@ type Service struct {
 
 	mu    sync.Mutex
 	pages map[uuid.UUID]page
-	// elsewhere is when the user last spoke on a messaging platform.
-	elsewhere time.Time
-	sound     Sound
+	// elsewhere is when the user last spoke on a messaging platform, and seen when a page
+	// last reported that they are there.
+	elsewhere, seen time.Time
+	sound           Sound
 	// sounded is when the last sound of a message was made.
 	sounded time.Time
 	coding  codingSounds
@@ -119,6 +120,9 @@ func (s *Service) Report(r Report) {
 		}
 	}
 	s.pages[r.Page] = p
+	if len(s.present()) > 0 {
+		s.seen = now
+	}
 	s.came.Ring()
 }
 
@@ -139,6 +143,14 @@ func (s *Service) Present() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.present()) > 0
+}
+
+// PresentSince reports whether the user is at a page now, as Present does, or was at some
+// time after another.
+func (s *Service) PresentSince(at time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.present()) > 0 || s.seen.After(at)
 }
 
 func (s *Service) present() []page {

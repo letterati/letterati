@@ -19,6 +19,7 @@ const (
 	OnProgram      = "program"
 	OnPass         = "pass_on"
 	OnAwait        = "await"
+	OnAway         = "away"     // that something in a room waits for the user, who is at no page
 	OnReaction     = "reaction" // that somebody put an emoji on a message, or took it back
 )
 
@@ -60,5 +61,6 @@ var Defaults = []Default{
 	{OnProgram, Waking{How: WakeNow}},
 	{OnPass, Waking{How: WakeNow}},
 	{OnAwait, Waking{How: WakeNow}},
+	{OnAway, Waking{How: WakeNow}},
 	{OnReaction, Waking{How: WakeNever}},
 }
