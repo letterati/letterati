@@ -6,6 +6,7 @@ import { type Heard, play, setSound, useSound } from "@/lib/sound"
 import { languages, Options } from "@/options"
 import { Card, Line, Onward, Page } from "@/page"
 import { m } from "@/paraglide/messages"
+import { Passkeys } from "@/passkeys"
 import { Profile } from "@/profile"
 import { themeNames } from "@/side"
 import { Button } from "@/ui/button"
@@ -59,6 +60,7 @@ function Settings() {
           </Line>
           <Onward to="/admin" label={m.nav_admin()} />
         </Card>
+        <Passkeys />
       </div>
     </Page>
   )

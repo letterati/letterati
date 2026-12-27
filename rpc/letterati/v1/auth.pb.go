@@ -9,6 +9,7 @@ package letterativ1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -20,6 +21,65 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+// Whether passkeys work at the address the page was opened at, and if not, why.
+type ListPasskeysResponse_Standing int32
+
+const (
+	ListPasskeysResponse_STANDING_UNSPECIFIED ListPasskeysResponse_Standing = 0
+	ListPasskeysResponse_STANDING_READY       ListPasskeysResponse_Standing = 1
+	// server.public_url is not set.
+	ListPasskeysResponse_STANDING_NO_PUBLIC_URL ListPasskeysResponse_Standing = 2
+	// It has no HTTPS, or an IP address in the place of a name.
+	ListPasskeysResponse_STANDING_UNSUITABLE_PUBLIC_URL ListPasskeysResponse_Standing = 3
+	// The page was opened at another address than that.
+	ListPasskeysResponse_STANDING_ELSEWHERE ListPasskeysResponse_Standing = 4
+)
+
+// Enum value maps for ListPasskeysResponse_Standing.
+var (
+	ListPasskeysResponse_Standing_name = map[int32]string{
+		0: "STANDING_UNSPECIFIED",
+		1: "STANDING_READY",
+		2: "STANDING_NO_PUBLIC_URL",
+		3: "STANDING_UNSUITABLE_PUBLIC_URL",
+		4: "STANDING_ELSEWHERE",
+	}
+	ListPasskeysResponse_Standing_value = map[string]int32{
+		"STANDING_UNSPECIFIED":           0,
+		"STANDING_READY":                 1,
+		"STANDING_NO_PUBLIC_URL":         2,
+		"STANDING_UNSUITABLE_PUBLIC_URL": 3,
+		"STANDING_ELSEWHERE":             4,
+	}
+)
+
+func (x ListPasskeysResponse_Standing) Enum() *ListPasskeysResponse_Standing {
+	p := new(ListPasskeysResponse_Standing)
+	*p = x
+	return p
+}
+
+func (x ListPasskeysResponse_Standing) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ListPasskeysResponse_Standing) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_auth_proto_enumTypes[0].Descriptor()
+}
+
+func (ListPasskeysResponse_Standing) Type() protoreflect.EnumType {
+	return &file_letterati_v1_auth_proto_enumTypes[0]
+}
+
+func (x ListPasskeysResponse_Standing) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ListPasskeysResponse_Standing.Descriptor instead.
+func (ListPasskeysResponse_Standing) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{14, 0}
+}
 
 type LoginRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -173,19 +233,1204 @@ func (*LogoutResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{3}
 }
 
+type GetLoginOptionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetLoginOptionsRequest) Reset() {
+	*x = GetLoginOptionsRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLoginOptionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLoginOptionsRequest) ProtoMessage() {}
+
+func (x *GetLoginOptionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLoginOptionsRequest.ProtoReflect.Descriptor instead.
+func (*GetLoginOptionsRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{4}
+}
+
+type GetLoginOptionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Passkey       bool                   `protobuf:"varint,1,opt,name=passkey,proto3" json:"passkey,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetLoginOptionsResponse) Reset() {
+	*x = GetLoginOptionsResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLoginOptionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLoginOptionsResponse) ProtoMessage() {}
+
+func (x *GetLoginOptionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLoginOptionsResponse.ProtoReflect.Descriptor instead.
+func (*GetLoginOptionsResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GetLoginOptionsResponse) GetPasskey() bool {
+	if x != nil {
+		return x.Passkey
+	}
+	return false
+}
+
+// PasskeyChallenge is what a browser's call for passkeys takes.
+type PasskeyChallenge struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Good for one answer, within five minutes.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The options of navigator.credentials.create or get, as JSON, with what is bytes there
+	// in base64url.
+	OptionsJson   string `protobuf:"bytes,2,opt,name=options_json,json=optionsJson,proto3" json:"options_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PasskeyChallenge) Reset() {
+	*x = PasskeyChallenge{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PasskeyChallenge) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PasskeyChallenge) ProtoMessage() {}
+
+func (x *PasskeyChallenge) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PasskeyChallenge.ProtoReflect.Descriptor instead.
+func (*PasskeyChallenge) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *PasskeyChallenge) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PasskeyChallenge) GetOptionsJson() string {
+	if x != nil {
+		return x.OptionsJson
+	}
+	return ""
+}
+
+// PasskeyAnswer is what that call gave.
+type PasskeyAnswer struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ChallengeId string                 `protobuf:"bytes,1,opt,name=challenge_id,json=challengeId,proto3" json:"challenge_id,omitempty"`
+	// The credential, as the JSON that WebAuthn defines for it.
+	CredentialJson string `protobuf:"bytes,2,opt,name=credential_json,json=credentialJson,proto3" json:"credential_json,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PasskeyAnswer) Reset() {
+	*x = PasskeyAnswer{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PasskeyAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PasskeyAnswer) ProtoMessage() {}
+
+func (x *PasskeyAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PasskeyAnswer.ProtoReflect.Descriptor instead.
+func (*PasskeyAnswer) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *PasskeyAnswer) GetChallengeId() string {
+	if x != nil {
+		return x.ChallengeId
+	}
+	return ""
+}
+
+func (x *PasskeyAnswer) GetCredentialJson() string {
+	if x != nil {
+		return x.CredentialJson
+	}
+	return ""
+}
+
+type BeginPasskeyLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginPasskeyLoginRequest) Reset() {
+	*x = BeginPasskeyLoginRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginPasskeyLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginPasskeyLoginRequest) ProtoMessage() {}
+
+func (x *BeginPasskeyLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginPasskeyLoginRequest.ProtoReflect.Descriptor instead.
+func (*BeginPasskeyLoginRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{8}
+}
+
+type BeginPasskeyLoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Challenge     *PasskeyChallenge      `protobuf:"bytes,1,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginPasskeyLoginResponse) Reset() {
+	*x = BeginPasskeyLoginResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginPasskeyLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginPasskeyLoginResponse) ProtoMessage() {}
+
+func (x *BeginPasskeyLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginPasskeyLoginResponse.ProtoReflect.Descriptor instead.
+func (*BeginPasskeyLoginResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *BeginPasskeyLoginResponse) GetChallenge() *PasskeyChallenge {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+type FinishPasskeyLoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Answer        *PasskeyAnswer         `protobuf:"bytes,1,opt,name=answer,proto3" json:"answer,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishPasskeyLoginRequest) Reset() {
+	*x = FinishPasskeyLoginRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishPasskeyLoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishPasskeyLoginRequest) ProtoMessage() {}
+
+func (x *FinishPasskeyLoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishPasskeyLoginRequest.ProtoReflect.Descriptor instead.
+func (*FinishPasskeyLoginRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *FinishPasskeyLoginRequest) GetAnswer() *PasskeyAnswer {
+	if x != nil {
+		return x.Answer
+	}
+	return nil
+}
+
+type FinishPasskeyLoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishPasskeyLoginResponse) Reset() {
+	*x = FinishPasskeyLoginResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishPasskeyLoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishPasskeyLoginResponse) ProtoMessage() {}
+
+func (x *FinishPasskeyLoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishPasskeyLoginResponse.ProtoReflect.Descriptor instead.
+func (*FinishPasskeyLoginResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{11}
+}
+
+type Passkey struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// The host it was made for.
+	Host string `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
+	// Whether it can be used at the address the page was opened at.
+	Usable    bool                   `protobuf:"varint,4,opt,name=usable,proto3" json:"usable,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Unset until it was used.
+	LastUsedAt    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_used_at,json=lastUsedAt,proto3" json:"last_used_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Passkey) Reset() {
+	*x = Passkey{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Passkey) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Passkey) ProtoMessage() {}
+
+func (x *Passkey) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Passkey.ProtoReflect.Descriptor instead.
+func (*Passkey) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *Passkey) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Passkey) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Passkey) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *Passkey) GetUsable() bool {
+	if x != nil {
+		return x.Usable
+	}
+	return false
+}
+
+func (x *Passkey) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *Passkey) GetLastUsedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUsedAt
+	}
+	return nil
+}
+
+type ListPasskeysRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPasskeysRequest) Reset() {
+	*x = ListPasskeysRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPasskeysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPasskeysRequest) ProtoMessage() {}
+
+func (x *ListPasskeysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPasskeysRequest.ProtoReflect.Descriptor instead.
+func (*ListPasskeysRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{13}
+}
+
+type ListPasskeysResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Those for other hosts as well.
+	Passkeys []*Passkey                    `protobuf:"bytes,1,rep,name=passkeys,proto3" json:"passkeys,omitempty"`
+	Standing ListPasskeysResponse_Standing `protobuf:"varint,2,opt,name=standing,proto3,enum=letterati.v1.ListPasskeysResponse_Standing" json:"standing,omitempty"`
+	// The address at which they work, when the page was opened elsewhere.
+	PublicUrl     string `protobuf:"bytes,3,opt,name=public_url,json=publicUrl,proto3" json:"public_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPasskeysResponse) Reset() {
+	*x = ListPasskeysResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPasskeysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPasskeysResponse) ProtoMessage() {}
+
+func (x *ListPasskeysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPasskeysResponse.ProtoReflect.Descriptor instead.
+func (*ListPasskeysResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListPasskeysResponse) GetPasskeys() []*Passkey {
+	if x != nil {
+		return x.Passkeys
+	}
+	return nil
+}
+
+func (x *ListPasskeysResponse) GetStanding() ListPasskeysResponse_Standing {
+	if x != nil {
+		return x.Standing
+	}
+	return ListPasskeysResponse_STANDING_UNSPECIFIED
+}
+
+func (x *ListPasskeysResponse) GetPublicUrl() string {
+	if x != nil {
+		return x.PublicUrl
+	}
+	return ""
+}
+
+type BeginPasskeyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginPasskeyRequest) Reset() {
+	*x = BeginPasskeyRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginPasskeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginPasskeyRequest) ProtoMessage() {}
+
+func (x *BeginPasskeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginPasskeyRequest.ProtoReflect.Descriptor instead.
+func (*BeginPasskeyRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{15}
+}
+
+type BeginPasskeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Challenge     *PasskeyChallenge      `protobuf:"bytes,1,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginPasskeyResponse) Reset() {
+	*x = BeginPasskeyResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginPasskeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginPasskeyResponse) ProtoMessage() {}
+
+func (x *BeginPasskeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginPasskeyResponse.ProtoReflect.Descriptor instead.
+func (*BeginPasskeyResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *BeginPasskeyResponse) GetChallenge() *PasskeyChallenge {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+type FinishPasskeyRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Answer *PasskeyAnswer         `protobuf:"bytes,1,opt,name=answer,proto3" json:"answer,omitempty"`
+	// What it is called when nobody knows what keeps it: the browser it was made in.
+	FallbackName  string `protobuf:"bytes,2,opt,name=fallback_name,json=fallbackName,proto3" json:"fallback_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishPasskeyRequest) Reset() {
+	*x = FinishPasskeyRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishPasskeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishPasskeyRequest) ProtoMessage() {}
+
+func (x *FinishPasskeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishPasskeyRequest.ProtoReflect.Descriptor instead.
+func (*FinishPasskeyRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *FinishPasskeyRequest) GetAnswer() *PasskeyAnswer {
+	if x != nil {
+		return x.Answer
+	}
+	return nil
+}
+
+func (x *FinishPasskeyRequest) GetFallbackName() string {
+	if x != nil {
+		return x.FallbackName
+	}
+	return ""
+}
+
+type FinishPasskeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishPasskeyResponse) Reset() {
+	*x = FinishPasskeyResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishPasskeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishPasskeyResponse) ProtoMessage() {}
+
+func (x *FinishPasskeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishPasskeyResponse.ProtoReflect.Descriptor instead.
+func (*FinishPasskeyResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{18}
+}
+
+type RenamePasskeyRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// At most 64 characters.
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RenamePasskeyRequest) Reset() {
+	*x = RenamePasskeyRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RenamePasskeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RenamePasskeyRequest) ProtoMessage() {}
+
+func (x *RenamePasskeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RenamePasskeyRequest.ProtoReflect.Descriptor instead.
+func (*RenamePasskeyRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *RenamePasskeyRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *RenamePasskeyRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type RenamePasskeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RenamePasskeyResponse) Reset() {
+	*x = RenamePasskeyResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RenamePasskeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RenamePasskeyResponse) ProtoMessage() {}
+
+func (x *RenamePasskeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RenamePasskeyResponse.ProtoReflect.Descriptor instead.
+func (*RenamePasskeyResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{20}
+}
+
+type DeletePasskeyRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeletePasskeyRequest) Reset() {
+	*x = DeletePasskeyRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeletePasskeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeletePasskeyRequest) ProtoMessage() {}
+
+func (x *DeletePasskeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeletePasskeyRequest.ProtoReflect.Descriptor instead.
+func (*DeletePasskeyRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *DeletePasskeyRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeletePasskeyResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeletePasskeyResponse) Reset() {
+	*x = DeletePasskeyResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeletePasskeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeletePasskeyResponse) ProtoMessage() {}
+
+func (x *DeletePasskeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeletePasskeyResponse.ProtoReflect.Descriptor instead.
+func (*DeletePasskeyResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{22}
+}
+
+type ProveByCodeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProveByCodeRequest) Reset() {
+	*x = ProveByCodeRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProveByCodeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProveByCodeRequest) ProtoMessage() {}
+
+func (x *ProveByCodeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProveByCodeRequest.ProtoReflect.Descriptor instead.
+func (*ProveByCodeRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ProveByCodeRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+type ProveByCodeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProveByCodeResponse) Reset() {
+	*x = ProveByCodeResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProveByCodeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProveByCodeResponse) ProtoMessage() {}
+
+func (x *ProveByCodeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProveByCodeResponse.ProtoReflect.Descriptor instead.
+func (*ProveByCodeResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{24}
+}
+
+type BeginProofRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginProofRequest) Reset() {
+	*x = BeginProofRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginProofRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginProofRequest) ProtoMessage() {}
+
+func (x *BeginProofRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginProofRequest.ProtoReflect.Descriptor instead.
+func (*BeginProofRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{25}
+}
+
+type BeginProofResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Challenge     *PasskeyChallenge      `protobuf:"bytes,1,opt,name=challenge,proto3" json:"challenge,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginProofResponse) Reset() {
+	*x = BeginProofResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginProofResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginProofResponse) ProtoMessage() {}
+
+func (x *BeginProofResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginProofResponse.ProtoReflect.Descriptor instead.
+func (*BeginProofResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *BeginProofResponse) GetChallenge() *PasskeyChallenge {
+	if x != nil {
+		return x.Challenge
+	}
+	return nil
+}
+
+type FinishProofRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Answer        *PasskeyAnswer         `protobuf:"bytes,1,opt,name=answer,proto3" json:"answer,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishProofRequest) Reset() {
+	*x = FinishProofRequest{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishProofRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishProofRequest) ProtoMessage() {}
+
+func (x *FinishProofRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishProofRequest.ProtoReflect.Descriptor instead.
+func (*FinishProofRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *FinishProofRequest) GetAnswer() *PasskeyAnswer {
+	if x != nil {
+		return x.Answer
+	}
+	return nil
+}
+
+type FinishProofResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishProofResponse) Reset() {
+	*x = FinishProofResponse{}
+	mi := &file_letterati_v1_auth_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishProofResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishProofResponse) ProtoMessage() {}
+
+func (x *FinishProofResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_auth_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishProofResponse.ProtoReflect.Descriptor instead.
+func (*FinishProofResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_auth_proto_rawDescGZIP(), []int{28}
+}
+
 var File_letterati_v1_auth_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x17letterati/v1/auth.proto\x12\fletterati.v1\"\"\n" +
+	"\x17letterati/v1/auth.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\"\n" +
 	"\fLoginRequest\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\"\x0f\n" +
 	"\rLoginResponse\"\x0f\n" +
 	"\rLogoutRequest\"\x10\n" +
-	"\x0eLogoutResponse2\x94\x01\n" +
+	"\x0eLogoutResponse\"\x18\n" +
+	"\x16GetLoginOptionsRequest\"3\n" +
+	"\x17GetLoginOptionsResponse\x12\x18\n" +
+	"\apasskey\x18\x01 \x01(\bR\apasskey\"E\n" +
+	"\x10PasskeyChallenge\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
+	"\foptions_json\x18\x02 \x01(\tR\voptionsJson\"[\n" +
+	"\rPasskeyAnswer\x12!\n" +
+	"\fchallenge_id\x18\x01 \x01(\tR\vchallengeId\x12'\n" +
+	"\x0fcredential_json\x18\x02 \x01(\tR\x0ecredentialJson\"\x1a\n" +
+	"\x18BeginPasskeyLoginRequest\"Y\n" +
+	"\x19BeginPasskeyLoginResponse\x12<\n" +
+	"\tchallenge\x18\x01 \x01(\v2\x1e.letterati.v1.PasskeyChallengeR\tchallenge\"P\n" +
+	"\x19FinishPasskeyLoginRequest\x123\n" +
+	"\x06answer\x18\x01 \x01(\v2\x1b.letterati.v1.PasskeyAnswerR\x06answer\"\x1c\n" +
+	"\x1aFinishPasskeyLoginResponse\"\xd2\x01\n" +
+	"\aPasskey\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04host\x18\x03 \x01(\tR\x04host\x12\x16\n" +
+	"\x06usable\x18\x04 \x01(\bR\x06usable\x129\n" +
+	"\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12<\n" +
+	"\flast_used_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"lastUsedAt\"\x15\n" +
+	"\x13ListPasskeysRequest\"\xc4\x02\n" +
+	"\x14ListPasskeysResponse\x121\n" +
+	"\bpasskeys\x18\x01 \x03(\v2\x15.letterati.v1.PasskeyR\bpasskeys\x12G\n" +
+	"\bstanding\x18\x02 \x01(\x0e2+.letterati.v1.ListPasskeysResponse.StandingR\bstanding\x12\x1d\n" +
+	"\n" +
+	"public_url\x18\x03 \x01(\tR\tpublicUrl\"\x90\x01\n" +
+	"\bStanding\x12\x18\n" +
+	"\x14STANDING_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eSTANDING_READY\x10\x01\x12\x1a\n" +
+	"\x16STANDING_NO_PUBLIC_URL\x10\x02\x12\"\n" +
+	"\x1eSTANDING_UNSUITABLE_PUBLIC_URL\x10\x03\x12\x16\n" +
+	"\x12STANDING_ELSEWHERE\x10\x04\"\x15\n" +
+	"\x13BeginPasskeyRequest\"T\n" +
+	"\x14BeginPasskeyResponse\x12<\n" +
+	"\tchallenge\x18\x01 \x01(\v2\x1e.letterati.v1.PasskeyChallengeR\tchallenge\"p\n" +
+	"\x14FinishPasskeyRequest\x123\n" +
+	"\x06answer\x18\x01 \x01(\v2\x1b.letterati.v1.PasskeyAnswerR\x06answer\x12#\n" +
+	"\rfallback_name\x18\x02 \x01(\tR\ffallbackName\"\x17\n" +
+	"\x15FinishPasskeyResponse\":\n" +
+	"\x14RenamePasskeyRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x17\n" +
+	"\x15RenamePasskeyResponse\"&\n" +
+	"\x14DeletePasskeyRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x17\n" +
+	"\x15DeletePasskeyResponse\"(\n" +
+	"\x12ProveByCodeRequest\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\"\x15\n" +
+	"\x13ProveByCodeResponse\"\x13\n" +
+	"\x11BeginProofRequest\"R\n" +
+	"\x12BeginProofResponse\x12<\n" +
+	"\tchallenge\x18\x01 \x01(\v2\x1e.letterati.v1.PasskeyChallengeR\tchallenge\"I\n" +
+	"\x12FinishProofRequest\x123\n" +
+	"\x06answer\x18\x01 \x01(\v2\x1b.letterati.v1.PasskeyAnswerR\x06answer\"\x15\n" +
+	"\x13FinishProofResponse2\xc3\x03\n" +
 	"\vAuthService\x12@\n" +
-	"\x05Login\x12\x1a.letterati.v1.LoginRequest\x1a\x1b.letterati.v1.LoginResponse\x12C\n" +
-	"\x06Logout\x12\x1b.letterati.v1.LogoutRequest\x1a\x1c.letterati.v1.LogoutResponseB\xab\x01\n" +
+	"\x05Login\x12\x1a.letterati.v1.LoginRequest\x1a\x1b.letterati.v1.LoginResponse\x12^\n" +
+	"\x0fGetLoginOptions\x12$.letterati.v1.GetLoginOptionsRequest\x1a%.letterati.v1.GetLoginOptionsResponse\x12d\n" +
+	"\x11BeginPasskeyLogin\x12&.letterati.v1.BeginPasskeyLoginRequest\x1a'.letterati.v1.BeginPasskeyLoginResponse\x12g\n" +
+	"\x12FinishPasskeyLogin\x12'.letterati.v1.FinishPasskeyLoginRequest\x1a(.letterati.v1.FinishPasskeyLoginResponse\x12C\n" +
+	"\x06Logout\x12\x1b.letterati.v1.LogoutRequest\x1a\x1c.letterati.v1.LogoutResponse2\xc5\x05\n" +
+	"\x0ePasskeyService\x12U\n" +
+	"\fListPasskeys\x12!.letterati.v1.ListPasskeysRequest\x1a\".letterati.v1.ListPasskeysResponse\x12U\n" +
+	"\fBeginPasskey\x12!.letterati.v1.BeginPasskeyRequest\x1a\".letterati.v1.BeginPasskeyResponse\x12X\n" +
+	"\rFinishPasskey\x12\".letterati.v1.FinishPasskeyRequest\x1a#.letterati.v1.FinishPasskeyResponse\x12X\n" +
+	"\rRenamePasskey\x12\".letterati.v1.RenamePasskeyRequest\x1a#.letterati.v1.RenamePasskeyResponse\x12X\n" +
+	"\rDeletePasskey\x12\".letterati.v1.DeletePasskeyRequest\x1a#.letterati.v1.DeletePasskeyResponse\x12R\n" +
+	"\vProveByCode\x12 .letterati.v1.ProveByCodeRequest\x1a!.letterati.v1.ProveByCodeResponse\x12O\n" +
+	"\n" +
+	"BeginProof\x12\x1f.letterati.v1.BeginProofRequest\x1a .letterati.v1.BeginProofResponse\x12R\n" +
+	"\vFinishProof\x12 .letterati.v1.FinishProofRequest\x1a!.letterati.v1.FinishProofResponseB\xab\x01\n" +
 	"\x10com.letterati.v1B\tAuthProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
 var (
@@ -200,23 +1445,83 @@ func file_letterati_v1_auth_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_auth_proto_rawDescData
 }
 
-var file_letterati_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_letterati_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_letterati_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_letterati_v1_auth_proto_goTypes = []any{
-	(*LoginRequest)(nil),   // 0: letterati.v1.LoginRequest
-	(*LoginResponse)(nil),  // 1: letterati.v1.LoginResponse
-	(*LogoutRequest)(nil),  // 2: letterati.v1.LogoutRequest
-	(*LogoutResponse)(nil), // 3: letterati.v1.LogoutResponse
+	(ListPasskeysResponse_Standing)(0), // 0: letterati.v1.ListPasskeysResponse.Standing
+	(*LoginRequest)(nil),               // 1: letterati.v1.LoginRequest
+	(*LoginResponse)(nil),              // 2: letterati.v1.LoginResponse
+	(*LogoutRequest)(nil),              // 3: letterati.v1.LogoutRequest
+	(*LogoutResponse)(nil),             // 4: letterati.v1.LogoutResponse
+	(*GetLoginOptionsRequest)(nil),     // 5: letterati.v1.GetLoginOptionsRequest
+	(*GetLoginOptionsResponse)(nil),    // 6: letterati.v1.GetLoginOptionsResponse
+	(*PasskeyChallenge)(nil),           // 7: letterati.v1.PasskeyChallenge
+	(*PasskeyAnswer)(nil),              // 8: letterati.v1.PasskeyAnswer
+	(*BeginPasskeyLoginRequest)(nil),   // 9: letterati.v1.BeginPasskeyLoginRequest
+	(*BeginPasskeyLoginResponse)(nil),  // 10: letterati.v1.BeginPasskeyLoginResponse
+	(*FinishPasskeyLoginRequest)(nil),  // 11: letterati.v1.FinishPasskeyLoginRequest
+	(*FinishPasskeyLoginResponse)(nil), // 12: letterati.v1.FinishPasskeyLoginResponse
+	(*Passkey)(nil),                    // 13: letterati.v1.Passkey
+	(*ListPasskeysRequest)(nil),        // 14: letterati.v1.ListPasskeysRequest
+	(*ListPasskeysResponse)(nil),       // 15: letterati.v1.ListPasskeysResponse
+	(*BeginPasskeyRequest)(nil),        // 16: letterati.v1.BeginPasskeyRequest
+	(*BeginPasskeyResponse)(nil),       // 17: letterati.v1.BeginPasskeyResponse
+	(*FinishPasskeyRequest)(nil),       // 18: letterati.v1.FinishPasskeyRequest
+	(*FinishPasskeyResponse)(nil),      // 19: letterati.v1.FinishPasskeyResponse
+	(*RenamePasskeyRequest)(nil),       // 20: letterati.v1.RenamePasskeyRequest
+	(*RenamePasskeyResponse)(nil),      // 21: letterati.v1.RenamePasskeyResponse
+	(*DeletePasskeyRequest)(nil),       // 22: letterati.v1.DeletePasskeyRequest
+	(*DeletePasskeyResponse)(nil),      // 23: letterati.v1.DeletePasskeyResponse
+	(*ProveByCodeRequest)(nil),         // 24: letterati.v1.ProveByCodeRequest
+	(*ProveByCodeResponse)(nil),        // 25: letterati.v1.ProveByCodeResponse
+	(*BeginProofRequest)(nil),          // 26: letterati.v1.BeginProofRequest
+	(*BeginProofResponse)(nil),         // 27: letterati.v1.BeginProofResponse
+	(*FinishProofRequest)(nil),         // 28: letterati.v1.FinishProofRequest
+	(*FinishProofResponse)(nil),        // 29: letterati.v1.FinishProofResponse
+	(*timestamppb.Timestamp)(nil),      // 30: google.protobuf.Timestamp
 }
 var file_letterati_v1_auth_proto_depIdxs = []int32{
-	0, // 0: letterati.v1.AuthService.Login:input_type -> letterati.v1.LoginRequest
-	2, // 1: letterati.v1.AuthService.Logout:input_type -> letterati.v1.LogoutRequest
-	1, // 2: letterati.v1.AuthService.Login:output_type -> letterati.v1.LoginResponse
-	3, // 3: letterati.v1.AuthService.Logout:output_type -> letterati.v1.LogoutResponse
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	7,  // 0: letterati.v1.BeginPasskeyLoginResponse.challenge:type_name -> letterati.v1.PasskeyChallenge
+	8,  // 1: letterati.v1.FinishPasskeyLoginRequest.answer:type_name -> letterati.v1.PasskeyAnswer
+	30, // 2: letterati.v1.Passkey.created_at:type_name -> google.protobuf.Timestamp
+	30, // 3: letterati.v1.Passkey.last_used_at:type_name -> google.protobuf.Timestamp
+	13, // 4: letterati.v1.ListPasskeysResponse.passkeys:type_name -> letterati.v1.Passkey
+	0,  // 5: letterati.v1.ListPasskeysResponse.standing:type_name -> letterati.v1.ListPasskeysResponse.Standing
+	7,  // 6: letterati.v1.BeginPasskeyResponse.challenge:type_name -> letterati.v1.PasskeyChallenge
+	8,  // 7: letterati.v1.FinishPasskeyRequest.answer:type_name -> letterati.v1.PasskeyAnswer
+	7,  // 8: letterati.v1.BeginProofResponse.challenge:type_name -> letterati.v1.PasskeyChallenge
+	8,  // 9: letterati.v1.FinishProofRequest.answer:type_name -> letterati.v1.PasskeyAnswer
+	1,  // 10: letterati.v1.AuthService.Login:input_type -> letterati.v1.LoginRequest
+	5,  // 11: letterati.v1.AuthService.GetLoginOptions:input_type -> letterati.v1.GetLoginOptionsRequest
+	9,  // 12: letterati.v1.AuthService.BeginPasskeyLogin:input_type -> letterati.v1.BeginPasskeyLoginRequest
+	11, // 13: letterati.v1.AuthService.FinishPasskeyLogin:input_type -> letterati.v1.FinishPasskeyLoginRequest
+	3,  // 14: letterati.v1.AuthService.Logout:input_type -> letterati.v1.LogoutRequest
+	14, // 15: letterati.v1.PasskeyService.ListPasskeys:input_type -> letterati.v1.ListPasskeysRequest
+	16, // 16: letterati.v1.PasskeyService.BeginPasskey:input_type -> letterati.v1.BeginPasskeyRequest
+	18, // 17: letterati.v1.PasskeyService.FinishPasskey:input_type -> letterati.v1.FinishPasskeyRequest
+	20, // 18: letterati.v1.PasskeyService.RenamePasskey:input_type -> letterati.v1.RenamePasskeyRequest
+	22, // 19: letterati.v1.PasskeyService.DeletePasskey:input_type -> letterati.v1.DeletePasskeyRequest
+	24, // 20: letterati.v1.PasskeyService.ProveByCode:input_type -> letterati.v1.ProveByCodeRequest
+	26, // 21: letterati.v1.PasskeyService.BeginProof:input_type -> letterati.v1.BeginProofRequest
+	28, // 22: letterati.v1.PasskeyService.FinishProof:input_type -> letterati.v1.FinishProofRequest
+	2,  // 23: letterati.v1.AuthService.Login:output_type -> letterati.v1.LoginResponse
+	6,  // 24: letterati.v1.AuthService.GetLoginOptions:output_type -> letterati.v1.GetLoginOptionsResponse
+	10, // 25: letterati.v1.AuthService.BeginPasskeyLogin:output_type -> letterati.v1.BeginPasskeyLoginResponse
+	12, // 26: letterati.v1.AuthService.FinishPasskeyLogin:output_type -> letterati.v1.FinishPasskeyLoginResponse
+	4,  // 27: letterati.v1.AuthService.Logout:output_type -> letterati.v1.LogoutResponse
+	15, // 28: letterati.v1.PasskeyService.ListPasskeys:output_type -> letterati.v1.ListPasskeysResponse
+	17, // 29: letterati.v1.PasskeyService.BeginPasskey:output_type -> letterati.v1.BeginPasskeyResponse
+	19, // 30: letterati.v1.PasskeyService.FinishPasskey:output_type -> letterati.v1.FinishPasskeyResponse
+	21, // 31: letterati.v1.PasskeyService.RenamePasskey:output_type -> letterati.v1.RenamePasskeyResponse
+	23, // 32: letterati.v1.PasskeyService.DeletePasskey:output_type -> letterati.v1.DeletePasskeyResponse
+	25, // 33: letterati.v1.PasskeyService.ProveByCode:output_type -> letterati.v1.ProveByCodeResponse
+	27, // 34: letterati.v1.PasskeyService.BeginProof:output_type -> letterati.v1.BeginProofResponse
+	29, // 35: letterati.v1.PasskeyService.FinishProof:output_type -> letterati.v1.FinishProofResponse
+	23, // [23:36] is the sub-list for method output_type
+	10, // [10:23] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_auth_proto_init() }
@@ -229,13 +1534,14 @@ func file_letterati_v1_auth_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_auth_proto_rawDesc), len(file_letterati_v1_auth_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   4,
+			NumEnums:      1,
+			NumMessages:   29,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   2,
 		},
 		GoTypes:           file_letterati_v1_auth_proto_goTypes,
 		DependencyIndexes: file_letterati_v1_auth_proto_depIdxs,
+		EnumInfos:         file_letterati_v1_auth_proto_enumTypes,
 		MessageInfos:      file_letterati_v1_auth_proto_msgTypes,
 	}.Build()
 	File_letterati_v1_auth_proto = out.File

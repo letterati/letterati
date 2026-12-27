@@ -38,8 +38,8 @@ func (q *Queries) DeleteWebSession(ctx context.Context, tokenHash []byte) error 
 }
 
 const insertWebSession = `-- name: InsertWebSession :exec
-INSERT INTO web_sessions (token_hash, created_at, expires_at)
-VALUES ($1, $2, $3)
+INSERT INTO web_sessions (token_hash, created_at, expires_at, proved_at)
+VALUES ($1, $2, $3, $2)
 `
 
 type InsertWebSessionParams struct {
@@ -51,6 +51,24 @@ type InsertWebSessionParams struct {
 func (q *Queries) InsertWebSession(ctx context.Context, arg InsertWebSessionParams) error {
 	_, err := q.db.Exec(ctx, insertWebSession, arg.TokenHash, arg.CreatedAt, arg.ExpiresAt)
 	return err
+}
+
+const proveWebSession = `-- name: ProveWebSession :execrows
+UPDATE web_sessions SET proved_at = $1::timestamptz
+WHERE token_hash = $2 AND expires_at > $1
+`
+
+type ProveWebSessionParams struct {
+	Now       time.Time
+	TokenHash []byte
+}
+
+func (q *Queries) ProveWebSession(ctx context.Context, arg ProveWebSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, proveWebSession, arg.Now, arg.TokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const putLoginCode = `-- name: PutLoginCode :execrows
@@ -121,4 +139,22 @@ func (q *Queries) WebSessionExpiry(ctx context.Context, arg WebSessionExpiryPara
 	var expires_at time.Time
 	err := row.Scan(&expires_at)
 	return expires_at, err
+}
+
+const webSessionProved = `-- name: WebSessionProved :one
+SELECT proved_at FROM web_sessions
+WHERE token_hash = $1 AND expires_at > $2::timestamptz
+`
+
+type WebSessionProvedParams struct {
+	TokenHash []byte
+	Now       time.Time
+}
+
+// When it was proved last in a session that this is the user.
+func (q *Queries) WebSessionProved(ctx context.Context, arg WebSessionProvedParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, webSessionProved, arg.TokenHash, arg.Now)
+	var proved_at time.Time
+	err := row.Scan(&proved_at)
+	return proved_at, err
 }

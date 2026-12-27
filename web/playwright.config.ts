@@ -56,7 +56,8 @@ export default defineConfig({
   // five that leaves two for all the rest, too few on a busy machine.
   expect: { timeout: 10_000 },
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
+    // By this name, since a browser has no passkeys for an IP address.
+    baseURL: `http://localhost:${port}`,
     trace: "retain-on-failure",
     actionTimeout: 5_000,
     // The light is drawn on the graphics card. Where there is none, as in CI,
@@ -230,7 +231,7 @@ export default defineConfig({
       wait: { stderr: /starting the keeper/ },
     },
     {
-      command: `../bin/letterati serve -keeper ${keeper} -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark} -kibotos-api http://127.0.0.1:${kibotos} -public-url http://127.0.0.1:${port} -forward-url http://links.localhost:${port}`,
+      command: `../bin/letterati serve -keeper ${keeper} -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark} -kibotos-api http://127.0.0.1:${kibotos} -public-url http://localhost:${port} -forward-url http://links.localhost:${port}`,
       url: `http://127.0.0.1:${port}/healthz`,
     },
   ],
