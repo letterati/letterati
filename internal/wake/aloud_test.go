@@ -169,7 +169,9 @@ func TestAnAgentSpeaksAloud(t *testing.T) {
 	if got := hears("A table?", aloud("| a | b |\n|---|---|\n| 1 | 2 |")); !strings.Contains(got, "Nothing was said") || s.was() != "" {
 		t.Errorf("told %q", got)
 	}
-	// Without credit another voice of the same account is not asked.
+	// The first voice is left alone for a minute after it failed. Without credit another
+	// one of the same account is not asked.
+	m.clock.Advance(time.Minute)
 	s.refuse("lost", "BILLING_INSUFFICIENT_CREDIT")
 	if got := hears("And now?", aloud("The secret words.")); !strings.Contains(got, "Nothing was said, and it was not sent in writing either: the credit") || strings.Contains(got, "secret words") {
 		t.Errorf("told %q", got)
