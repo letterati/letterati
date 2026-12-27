@@ -43,6 +43,12 @@ Agent 会在那里重新得到容器，里面是空的；容器里的东西和�
 
 数据库和文件要用同一次备份的。只有数据库记着、存储里没有的文件，消息还在，但打不开了；只在存储里有的文件，除了占地方没有别的影响。
 
+## Passkey
+
+有了 Passkey，登录时不用每次去取登录码。浏览器只在 `server.public_url` 的地址上接受 Passkey，这个地址要用域名和 HTTPS：按[端口转发](#端口转发)里的说明，在 [`letterati.toml`](../letterati.toml) 的 `[server]` 下写好，再执行 `docker compose restart core`。在同一台电脑上用 `http://localhost` 打开时不需要 HTTPS。
+
+然后在“设置”里添加，每台设备都可以加一个。每次添加或删除，Letterati 都会告诉你：发到已配对的 IM，并记在“设置 → 管理后台 → 系统消息”里。Passkey 属于添加时的域名。换了域名以后，用登录码登录，再添加新的；旧的仍在列表里，换回去又能用。删除 Passkey 不会让已登录的浏览器退出。
+
 ## 模型
 
 写第一封信时就能连接服务商，也可以到“设置 → 管理后台 → 服务商”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 的服务，比如 Ollama、vLLM 或 DeepSeek。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。这一页还会写明每个服务商怎样计费、用在哪里。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。

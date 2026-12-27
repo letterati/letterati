@@ -43,6 +43,12 @@ Agents get their containers again there, empty. What lies in one is saved as fro
 
 Take the database and the files from the same backup. A file that only the database knows cannot be opened any more, though its message is still there; one that only the storage has takes up room and does no harm.
 
+## Passkeys
+
+With a passkey you log in without fetching a login code each time. The browser only takes one at the address in `server.public_url`, which has to have a domain name and HTTPS: set it under `[server]` in [`letterati.toml`](../letterati.toml), as [port forwards](#port-forwards) describe, and run `docker compose restart core`. At `http://localhost` on the same computer it works without HTTPS.
+
+Then add one under Settings, on as many devices as you like. Letterati tells you of every one that is added or deleted, on the messaging platforms where you are paired and under Settings → Administration → System messages. A passkey belongs to the domain it was made for. If you move Letterati to another one, log in with a code there and add a new passkey. The old one stays in the list and works again when you move back. Deleting a passkey logs no browser out.
+
 ## Models
 
 Connect a provider with the first letter, or under Settings → Administration → Providers: with a ChatGPT subscription, with an API key from Anthropic, OpenAI, Gemini or OpenRouter, or by the address of any server that speaks OpenAI's Chat Completions API, such as Ollama, vLLM or DeepSeek. For one on the same computer write `host.docker.internal` where you would write `localhost`, and have it listen on more than 127.0.0.1. Its models have to be able to call tools. That page also says how each is billed and what it is used for. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
