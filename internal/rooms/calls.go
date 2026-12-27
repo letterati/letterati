@@ -3,6 +3,7 @@ package rooms
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -381,13 +382,36 @@ func cannotCome(one Person) *Result {
 	return &Result{Say: "room_paused", Refused: true, Name: one.Name}
 }
 
-// Waiting are the agents in the room that have named the agent in what they
-// said there since it last spoke, and that will not hear an answer unless it
-// names them.
+// Waiting are the agents in the room that have asked the agent something since it last
+// spoke there, and that will not hear an answer unless it names them. Between two agents
+// whoever names the other asks, and when that one names it back the next time it speaks,
+// this is the answer, and nobody waits for one to that.
 func (c Call) Waiting(ctx context.Context, tx dbq.DBTX) (Result, error) {
-	asked, err := dbq.New(tx).Unanswered(ctx, dbq.UnansweredParams{ConversationID: &c.Conversation, MemberID: c.Member})
+	said, err := dbq.New(tx).AgentsSaid(ctx, &c.Conversation)
 	if err != nil {
 		return Result{}, fmt.Errorf("who waits for member %s: %w", c.Member, err)
+	}
+	waits, awaited := map[uuid.UUID]bool{}, map[uuid.UUID]bool{} // for the agent, and by it
+	for _, one := range slices.Backward(said) {
+		var named []uuid.UUID
+		if err := json.Unmarshal(one.Named, &named); err != nil {
+			return Result{}, fmt.Errorf("whom member %s named: %w", one.Member, err)
+		}
+		if one.Member == c.Member {
+			for _, m := range named {
+				awaited[m] = awaited[m] || !waits[m]
+			}
+			clear(waits)
+			continue
+		}
+		waits[one.Member] = waits[one.Member] || slices.Contains(named, c.Member) && !awaited[one.Member]
+		delete(awaited, one.Member)
+	}
+	var asked []uuid.UUID
+	for _, one := range said {
+		if waits[one.Member] {
+			asked = append(asked, one.PersonID)
+		}
 	}
 	all, err := People(ctx, tx, c.User, c.Self)
 	return Result{Say: "room_waiting", Refused: true, Names: names(pick(all, func(p Person) bool { return slices.Contains(asked, p.ID) }))}, err

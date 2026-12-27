@@ -296,6 +296,38 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	}
 }
 
+// Whoever was asked is held to name the one that did, or that never hears the answer. An
+// answer is no question, also when the one that asked has spoken since.
+func TestAnAnswerIsNoQuestion(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Hello.", "Ada", "Bea", "Cy")
+	waiting := func(name string) string {
+		return strings.Join(w.as(name, room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Waiting(ctx, tx) }).Names, ", ")
+	}
+	for _, one := range []struct{ who, says, to, ada, bea string }{
+		{"Ada", "How many?", "Bea", "", "Ada"},
+		{"Cy", "And how late?", "Bea", "", "Ada, Cy"},
+		{"Ada", "Bea will know.", "", "", "Ada, Cy"},
+		{"Bea", "Four.", "Ada", "", ""},
+		{"Bea", "Who cooks?", "Ada", "Bea", ""},
+		{"Ada", "Cy does.", "Bea", "", ""},
+		{"Bea", "What does he cook?", "Ada", "Bea", ""},
+		{"Ada", "Soup.", "", "", ""}, // she was reminded, and holds to it
+		{"Ada", "Do you like that?", "Bea", "", "Ada"},
+		{"Bea", "I do.", "", "", ""},
+		{"Bea", "Do you?", "Ada", "Bea", ""},
+	} {
+		if one.to == "" {
+			w.says(one.who, room, one.says)
+		} else {
+			w.says(one.who, room, one.says, one.to)
+		}
+		if ada, bea := waiting("Ada"), waiting("Bea"); ada != one.ada || bea != one.bea {
+			t.Errorf("after %q %q waits for Ada, and %q for Bea", one.says, ada, bea)
+		}
+	}
+}
+
 // Several messages at once are one time of speaking, however many they are.
 func TestWhatIsSaidAtOnceCountsOnce(t *testing.T) {
 	w := newWorld(t, "Ada", "Bea")
