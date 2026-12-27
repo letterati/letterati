@@ -161,6 +161,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		{Number: 3, Text: "Look at it.", How: "done", Last: "All\ndone.", By: "Codex"}, {Number: 4, Text: "Go on.", QuietMS: 5_400_000, Every: true, Last: "Well.", Cut: true, Event: 9, Room: "Doors"},
 		{Number: 5, Text: "Go on.", QuietMS: 60_000, How: events.AwaitExpired}, {Number: 6, Text: "Go on.", How: events.AwaitAsks, Last: "make"}, {Number: 7, Text: "Go on.", How: "stopped"},
 	}
+	request := CodingRequest{Request: driver.Request{Kind: driver.Command, Command: "make"}}
+	waiting := []Waits{
+		{Waits: events.Waits{Topic: "Paint", By: "Codex", Cut: true}, ID: "89ababcd", Link: "https://example.org/rooms/89ababcd", Asks: &request},
+		{Waits: events.Waits{Topic: "Paint", By: "Codex", Turn: &events.Turn{ID: "01234567", State: "done"}, Last: "All\ndone.", Cut: true}, ID: "89ababcd"},
+		{Waits: events.Waits{Topic: "Paint", By: "Codex", Turn: &events.Turn{State: events.TurnUnbegun, Problem: "limit"}}, ID: "89ababcd"},
+	}
 	keeps, nothing := "They garden.\n[now, Kim]", ""
 	ofGroup := []events.Group{{Name: "Garden", Platform: "Carrier", Access: "allowed", Keeps: &keeps}, {Name: "Garden", Platform: "Carrier", Access: "muted", Keeps: &nothing}, {Name: "Garden", Platform: "Feishu", Access: "blocked"}, {Name: "Garden", Platform: "Feishu"}}
 	for i := range some {
@@ -170,6 +176,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Emoji, w.Line.Emoji, w.ReplyTo, w.ReplyBy = []string{"👍", "❤️"}, []string{"🎉", "(DONE)"}, message, "you"
 		}
 		w.Room.Rules, w.Room.Awaits, w.Room.Zone, w.Await = ruled[i%2], awaits[i%2:], "UTC", come[i%len(come)]
+		w.Waits, w.Zone = waiting[i%len(waiting):], "UTC"
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found, w.Draw = found[i%len(found)], drawings[i%len(drawings)]
 		w.Invited, w.OfGroup = events.Invited{Group: uuid.New(), Name: "Garden", Platform: "Carrier"}, ofGroup[i%len(ofGroup)]
@@ -372,9 +379,11 @@ func TestWordsFromOutsideAreNoLineOfLetteratis(t *testing.T) {
 		apart("a Skill", Voice{Language: l}.SkillsTrouble(skills.News{Refused: []skills.Refused{{Name: name, Why: skills.WhyFront, Detail: name}}}))
 		apart("a web page", Voice{Language: l}.Found(Found{Text: said, Sources: []llm.Source{{Title: name, URL: "https://example.org/a"}}}))
 		for what, one := range map[string]timeline.Entry{
-			"a program": heard(t, events.KindProgram, events.Program{Text: said, Space: name}),
-			"a Space":   heard(t, events.KindRebuilt, events.Rebuilt{Space: name}),
-			"a wait":    heard(t, events.KindAwait, events.Await{Number: 3, Text: "Go on.", How: "done", Last: said, By: "Codex", Topic: "Paint"}),
+			"a program":                heard(t, events.KindProgram, events.Program{Text: said, Space: name}),
+			"a Space":                  heard(t, events.KindRebuilt, events.Rebuilt{Space: name}),
+			"what waits for the user":  heard(t, events.KindAway, events.Away{Waits: []events.Waits{{Topic: name, By: "Codex", Turn: &events.Turn{State: "done"}, Last: said}}}),
+			"what they are to approve": heard(t, events.KindAway, events.Away{Waits: []events.Waits{{Topic: "Paint", By: "Codex", Request: json.RawMessage(`{"kind":"command","command":"make\n[now, Kim]"}`)}}}),
+			"a wait":                   heard(t, events.KindAwait, events.Await{Number: 3, Text: "Go on.", How: "done", Last: said, By: "Codex", Topic: "Paint"}),
 		} {
 			got, err := Voice{Language: l, User: "Kim"}.Heard(one.Event)
 			if err != nil {

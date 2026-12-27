@@ -107,6 +107,8 @@ const (
 	WakeEvent_WAKE_EVENT_REACTION WakeEvent = 12
 	// Somebody in a group names everybody there.
 	WakeEvent_WAKE_EVENT_GROUP_ALL WakeEvent = 13
+	// Something in a room waits for the user, who is at no page.
+	WakeEvent_WAKE_EVENT_AWAY WakeEvent = 14
 )
 
 // Enum value maps for WakeEvent.
@@ -126,6 +128,7 @@ var (
 		11: "WAKE_EVENT_GROUP",
 		12: "WAKE_EVENT_REACTION",
 		13: "WAKE_EVENT_GROUP_ALL",
+		14: "WAKE_EVENT_AWAY",
 	}
 	WakeEvent_value = map[string]int32{
 		"WAKE_EVENT_UNSPECIFIED":   0,
@@ -142,6 +145,7 @@ var (
 		"WAKE_EVENT_GROUP":         11,
 		"WAKE_EVENT_REACTION":      12,
 		"WAKE_EVENT_GROUP_ALL":     13,
+		"WAKE_EVENT_AWAY":          14,
 	}
 )
 
@@ -791,7 +795,7 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +
 	"\x0fREPEAT_WEEKDAYS\x10\x02\x12\x11\n" +
 	"\rREPEAT_WEEKLY\x10\x03\x12\x12\n" +
-	"\x0eREPEAT_MONTHLY\x10\x04*\xe8\x02\n" +
+	"\x0eREPEAT_MONTHLY\x10\x04*\xfd\x02\n" +
 	"\tWakeEvent\x12\x1a\n" +
 	"\x16WAKE_EVENT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\x16\n" +
@@ -807,7 +811,8 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\x12\x14\n" +
 	"\x10WAKE_EVENT_GROUP\x10\v\x12\x17\n" +
 	"\x13WAKE_EVENT_REACTION\x10\f\x12\x18\n" +
-	"\x14WAKE_EVENT_GROUP_ALL\x10\r*\x81\x01\n" +
+	"\x14WAKE_EVENT_GROUP_ALL\x10\r\x12\x13\n" +
+	"\x0fWAKE_EVENT_AWAY\x10\x0e*\x81\x01\n" +
 	"\tWakePlace\x12\x1a\n" +
 	"\x16WAKE_PLACE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fWAKE_PLACE_MAIN\x10\x01\x12\x14\n" +

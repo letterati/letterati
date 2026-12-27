@@ -542,6 +542,8 @@ function why(what: Occasion, by: string) {
       return by ? m.timeline_why_reaction_of({ name: by }) : m.timeline_why_reaction()
     case Occasion.AWAIT:
       return m.timeline_why_await()
+    case Occasion.AWAY:
+      return m.timeline_why_away()
     case Occasion.SELF:
       return m.timeline_why_self()
     default:

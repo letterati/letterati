@@ -23,6 +23,7 @@ import (
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/timeline"
+	"github.com/letterati/letterati/internal/wake"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -185,12 +186,20 @@ func (r *timelineReader) page(ctx context.Context, p timeline.Page) (entries []*
 	return entries, wakes, nil
 }
 
+// roomsAt is what the address of a room begins with for the agents.
+func roomsAt(r *wake.Runner) string {
+	if r == nil {
+		return "/rooms/"
+	}
+	return r.RoomsAt()
+}
+
 func (r *timelineReader) voice(ctx context.Context, conversation uuid.UUID) (prompt.Voice, error) {
 	if v, ok := r.voices[conversation]; ok {
 		return v, nil
 	}
 	a := r.agent
-	v := prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), InRoom: conversation != a.Conversation}
+	v := prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), RoomsAt: roomsAt(r.Runner), InRoom: conversation != a.Conversation}
 	switch _, err := dbq.New(r.Pool).GroupChat(ctx, conversation); {
 	case err == nil:
 		v.Group = &rooms.GroupHere{}
@@ -401,6 +410,8 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_NUDGE
 	case events.KindAwait:
 		return letterativ1.Occasion_OCCASION_AWAIT
+	case events.KindAway:
+		return letterativ1.Occasion_OCCASION_AWAY
 	case events.KindReaction:
 		return letterativ1.Occasion_OCCASION_REACTION
 	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindProfile, events.KindAvatar, events.KindAccess, events.KindInvited, events.KindGroup, events.KindForward, events.KindTerminal:

@@ -71,6 +71,7 @@ var wakeEvents = map[string]letterativ1.WakeEvent{
 	events.OnCoding: letterativ1.WakeEvent_WAKE_EVENT_CODING_AGENT, events.OnNudge: letterativ1.WakeEvent_WAKE_EVENT_NUDGE, events.OnReaction: letterativ1.WakeEvent_WAKE_EVENT_REACTION,
 	events.OnReminder: letterativ1.WakeEvent_WAKE_EVENT_REMINDER, events.OnCommand: letterativ1.WakeEvent_WAKE_EVENT_COMMAND,
 	events.OnProgram: letterativ1.WakeEvent_WAKE_EVENT_PROGRAM, events.OnPass: letterativ1.WakeEvent_WAKE_EVENT_PASS_ON, events.OnAwait: letterativ1.WakeEvent_WAKE_EVENT_AWAIT,
+	events.OnAway: letterativ1.WakeEvent_WAKE_EVENT_AWAY,
 }
 
 var wakePlaces = map[string]letterativ1.WakePlace{

@@ -283,6 +283,7 @@ type words struct {
 	// how long ago that was. Met is what came to an end with a goodbye.
 	Due         events.Reminder
 	Await       events.Await // what it waited for has come
+	Waits       []Waits      // what waits for the user in rooms
 	Zone, There string
 	Away        time.Duration
 	Met         events.Met
@@ -871,6 +872,14 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		w.Zone = e.TZ
 		return llm.Message{Role: llm.RoleUser, Text: v.write("await_due", w)}, nil
 	}
+	if e.Kind == events.KindAway {
+		var err error
+		if w.Waits, err = v.waits(e); err != nil {
+			return llm.Message{}, err
+		}
+		w.Zone = e.TZ
+		return llm.Message{Role: llm.RoleUser, Text: v.write("away", w)}, nil
+	}
 	if e.Kind == events.KindProgram {
 		if err := e.Decode(&w.Program); err != nil {
 			return llm.Message{}, err
@@ -1007,6 +1016,35 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
 	}
 	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(w.Files)}, nil
+}
+
+// Waits is something that waits for the user in a room, as an agent is told of it. Link is
+// that of the room; empty when nobody has said where the user's browser finds the Web UI.
+type Waits struct {
+	events.Waits
+	ID, Link string
+	// Asks is what they are asked to approve; nil for the end of a turn.
+	Asks *CodingRequest
+}
+
+func (v Voice) waits(e *events.Event) ([]Waits, error) {
+	var a events.Away
+	if err := e.Decode(&a); err != nil {
+		return nil, err
+	}
+	out := make([]Waits, len(a.Waits))
+	for i, w := range a.Waits {
+		out[i] = Waits{Waits: w, ID: rooms.Short(w.Room)}
+		if strings.Contains(v.RoomsAt, "://") {
+			out[i].Link = v.RoomsAt + w.Room.String()
+		}
+		if len(w.Request) > 0 {
+			if err := json.Unmarshal(w.Request, &out[i].Asks); err != nil {
+				return nil, fmt.Errorf("event %d: what is to be approved: %w", e.ID, err)
+			}
+		}
+	}
+	return out, nil
 }
 
 // Fixed estimates how long the part of a request is that comes before the entries.

@@ -117,6 +117,8 @@ enum WakeEvent {
   WAKE_EVENT_REACTION = 12;
   // Somebody in a group names everybody there.
   WAKE_EVENT_GROUP_ALL = 13;
+  // Something in a room waits for the user, who is at no page.
+  WAKE_EVENT_AWAY = 14;
 }
 
 enum WakePlace {
