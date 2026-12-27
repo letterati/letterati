@@ -110,6 +110,11 @@ type Message struct {
 	// Files are in the order they were given. What is in them is with
 	// internal/files.
 	Files []File `json:"files,omitempty"`
+	// Emoji are the pictures of the custom emoji in the text, each once, as far as there are
+	// any. The text has each as <emoji id="…">😽</emoji>, by Sticker.EmojiID and with the
+	// emoji that it stands for, or, when an agent wrote it, as <emoji>name</emoji>, by
+	// Sticker.Name.
+	Emoji []File `json:"emoji,omitempty"`
 	// To are the members it is for, where it names any. Whom it wakes goes by
 	// that, and never by what the text says.
 	To []uuid.UUID `json:"to,omitempty"`
@@ -265,8 +270,9 @@ const (
 // NamedFile is a file of which nothing is known but its name, which is empty when it
 // has none.
 type NamedFile struct {
-	Name  string `json:"name"`
-	Voice bool   `json:"voice,omitempty"`
+	Name    string `json:"name"`
+	Voice   bool   `json:"voice,omitempty"`
+	Sticker bool   `json:"sticker,omitempty"`
 }
 
 // Quote is a line of a file where a coding agent works, as the user saw it. Path is
@@ -344,7 +350,36 @@ type File struct {
 	// VoiceSilent, VoiceLong, VoiceLate, VoiceFailed or an llm.ErrorKind. Empty for
 	// any other file.
 	Voice string `json:"voice,omitempty"`
+	// Sticker says what it is as a sticker or a custom emoji; nil for any other file. The
+	// copy of one that moves is a still picture of it.
+	Sticker *Sticker `json:"sticker,omitempty"`
 }
+
+// Sticker is what is known of a sticker, or of a custom emoji, besides its file.
+type Sticker struct {
+	// Format is one of the constants below, and Emoji the emoji that it stands for.
+	Format string `json:"format"`
+	Emoji  string `json:"emoji,omitempty"`
+	// Platform is the one that it is from, by its name in the database, and empty for one
+	// out of a Space. UniqueID is the id that its file has there for every account, EmojiID
+	// that of a custom emoji, which is empty for a sticker, and Set the set it belongs to.
+	Platform string `json:"platform,omitempty"`
+	UniqueID string `json:"unique_id,omitempty"`
+	EmojiID  string `json:"emoji_id,omitempty"`
+	Set      string `json:"set,omitempty"`
+	// Item is the one of the agent's library that an agent sent, and Name what it was
+	// called there then.
+	Item uuid.UUID `json:"item,omitzero"`
+	Name string    `json:"name,omitempty"`
+}
+
+const (
+	// StickerStatic is a picture, StickerAnimated a gzipped Lottie document, as Telegram
+	// has them, and StickerVideo a WebM without sound.
+	StickerStatic   = "static"
+	StickerAnimated = "animated"
+	StickerVideo    = "video"
+)
 
 // FileName makes what a file is called fit to be shown and to be one name in a
 // directory: without a path, control characters and marks that turn the writing

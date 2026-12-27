@@ -19,7 +19,7 @@ import type { Message as Message$1 } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/conversations.proto.
  */
 export const file_letterati_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIm0KElNldFJlYWN0aW9uUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEAoIZXZlbnRfaWQYAiABKAMSDQoFZW1vamkYAyABKAkSCgoCb24YBCABKAgSEQoJdGltZV96b25lGAUgASgJIlQKE1NldFJlYWN0aW9uUmVzcG9uc2USKQoJcmVhY3Rpb25zGAEgAygLMhYubGV0dGVyYXRpLnYxLlJlYWN0aW9uEhIKCmxhc3RfZXZlbnQYAiABKAMiKwoIUmVhY3Rpb24SEAoIYWdlbnRfaWQYASABKAkSDQoFZW1vamkYAiADKAkiRgoHUmVhY3RlZBIQCghldmVudF9pZBgBIAEoAxIpCglyZWFjdGlvbnMYAiADKAsyFi5sZXR0ZXJhdGkudjEuUmVhY3Rpb24iPAoRTGlzdEV2ZW50c1JlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEg4KBmJlZm9yZRgCIAEoAyJHChJMaXN0RXZlbnRzUmVzcG9uc2USIwoGZXZlbnRzGAEgAygLMhMubGV0dGVyYXRpLnYxLkV2ZW50EgwKBG1vcmUYAiABKAgilwIKClNheVJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEgoKAmlkGAIgASgJEgwKBHRleHQYAyABKAkSEQoJdGltZV96b25lGAQgASgJEgoKAnRvGAUgAygJEhAKCGZpbGVfaWRzGAYgAygJEg4KBnRvX2FsbBgHIAEoCBIiCgVxdW90ZRgIIAEoCzITLmxldHRlcmF0aS52MS5RdW90ZRIQCghyZXBseV90bxgJIAEoAxIZChFqb2luaW5nX2FnZW50X2lkcxgKIAMoCRJEChRqb2luaW5nX2NvZGluZ19hZ2VudBgLIAEoCzImLmxldHRlcmF0aS52MS5JbnZpdGVDb2RpbmdBZ2VudFJlcXVlc3QiDQoLU2F5UmVzcG9uc2UiPAoPTWFya1JlYWRSZXF1ZXN0EhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIQCghldmVudF9pZBgCIAEoAyISChBNYXJrUmVhZFJlc3BvbnNlIkIKBVF1b3RlEgwKBHBhdGgYASABKAkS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KAsyEi5sZXR0ZXJhdGkudjEuUGFzc0gAEhAKBm51ZGdlZBgVIAEoCUgAEigKB2ludml0ZWQYFyABKAsyFS5sZXR0ZXJhdGkudjEuSW52aXRlZEgAEigKB3JlYWN0ZWQYGCABKAsyFS5sZXR0ZXJhdGkudjEuUmVhY3RlZEgAEikKCXJlYWN0aW9ucxgZIAMoCzIWLmxldHRlcmF0aS52MS5SZWFjdGlvbhIPCgdzZW50X2lkGAcgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgIIAEoCUIGCgRib2R5MsECChNDb252ZXJzYXRpb25TZXJ2aWNlEk8KCkxpc3RFdmVudHMSHy5sZXR0ZXJhdGkudjEuTGlzdEV2ZW50c1JlcXVlc3QaIC5sZXR0ZXJhdGkudjEuTGlzdEV2ZW50c1Jlc3BvbnNlEjoKA1NheRIYLmxldHRlcmF0aS52MS5TYXlSZXF1ZXN0GhkubGV0dGVyYXRpLnYxLlNheVJlc3BvbnNlEkkKCE1hcmtSZWFkEh0ubGV0dGVyYXRpLnYxLk1hcmtSZWFkUmVxdWVzdBoeLmxldHRlcmF0aS52MS5NYXJrUmVhZFJlc3BvbnNlElIKC1NldFJlYWN0aW9uEiAubGV0dGVyYXRpLnYxLlNldFJlYWN0aW9uUmVxdWVzdBohLmxldHRlcmF0aS52MS5TZXRSZWFjdGlvblJlc3BvbnNlQrQBChBjb20ubGV0dGVyYXRpLnYxQhJDb252ZXJzYXRpb25zUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_coding_agents, file_letterati_v1_models]);
+  fileDesc("CiBsZXR0ZXJhdGkvdjEvY29udmVyc2F0aW9ucy5wcm90bxIMbGV0dGVyYXRpLnYxIm0KElNldFJlYWN0aW9uUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSEAoIZXZlbnRfaWQYAiABKAMSDQoFZW1vamkYAyABKAkSCgoCb24YBCABKAgSEQoJdGltZV96b25lGAUgASgJIlQKE1NldFJlYWN0aW9uUmVzcG9uc2USKQoJcmVhY3Rpb25zGAEgAygLMhYubGV0dGVyYXRpLnYxLlJlYWN0aW9uEhIKCmxhc3RfZXZlbnQYAiABKAMiTgoIUmVhY3Rpb24SEAoIYWdlbnRfaWQYASABKAkSDQoFZW1vamkYAiADKAkSIQoFZmlsZXMYAyADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZSJGCgdSZWFjdGVkEhAKCGV2ZW50X2lkGAEgASgDEikKCXJlYWN0aW9ucxgCIAMoCzIWLmxldHRlcmF0aS52MS5SZWFjdGlvbiI8ChFMaXN0RXZlbnRzUmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSDgoGYmVmb3JlGAIgASgDIkcKEkxpc3RFdmVudHNSZXNwb25zZRIjCgZldmVudHMYASADKAsyEy5sZXR0ZXJhdGkudjEuRXZlbnQSDAoEbW9yZRgCIAEoCCKXAgoKU2F5UmVxdWVzdBIXCg9jb252ZXJzYXRpb25faWQYASABKAkSCgoCaWQYAiABKAkSDAoEdGV4dBgDIAEoCRIRCgl0aW1lX3pvbmUYBCABKAkSCgoCdG8YBSADKAkSEAoIZmlsZV9pZHMYBiADKAkSDgoGdG9fYWxsGAcgASgIEiIKBXF1b3RlGAggASgLMhMubGV0dGVyYXRpLnYxLlF1b3RlEhAKCHJlcGx5X3RvGAkgASgDEhkKEWpvaW5pbmdfYWdlbnRfaWRzGAogAygJEkQKFGpvaW5pbmdfY29kaW5nX2FnZW50GAsgASgLMiYubGV0dGVyYXRpLnYxLkludml0ZUNvZGluZ0FnZW50UmVxdWVzdCINCgtTYXlSZXNwb25zZSI8Cg9NYXJrUmVhZFJlcXVlc3QSFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhAKCGV2ZW50X2lkGAIgASgDIhIKEE1hcmtSZWFkUmVzcG9uc2UiQgoFUXVvdGUSDAoEcGF0aBgBIAEoCRIMCgRsaW5lGAIgASgFEgwKBHRleHQYAyABKAkSDwoHcmVtb3ZlZBgEIAEoCCKhAQoERmlsZRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBHR5cGUYAyABKAkSDAoEc2l6ZRgEIAEoAxINCgV3aWR0aBgFIAEoBRIOCgZoZWlnaHQYBiABKAUSDQoFc21hbGwYByABKAgSDQoFdm9pY2UYCCABKAkSJgoHc3RpY2tlchgJIAEoCzIVLmxldHRlcmF0aS52MS5TdGlja2VyIsIBCgdTdGlja2VyEiwKBmZvcm1hdBgBIAEoDjIcLmxldHRlcmF0aS52MS5TdGlja2VyLkZvcm1hdBINCgVlbW9qaRgCIAEoCRIQCghlbW9qaV9pZBgDIAEoCRIMCgRuYW1lGAQgASgJIloKBkZvcm1hdBIWChJGT1JNQVRfVU5TUEVDSUZJRUQQABIRCg1GT1JNQVRfU1RBVElDEAESEwoPRk9STUFUX0FOSU1BVEVEEAISEAoMRk9STUFUX1ZJREVPEAMiFQoFSGVhcmQSDAoEdGV4dBgBIAEoCSL6AgoHTWVzc2FnZRIMCgR0ZXh0GAEgASgJEgoKAnRvGAIgAygJEg8KB3RvX3VzZXIYAyABKAgSDwoHdHVybl9pZBgEIAEoCRILCgN2aWEYBSABKAkSIQoFZmlsZXMYBiADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZRIPCgd3aGlzcGVyGAcgASgIEiYKBW5hbWVkGAggAygLMhcubGV0dGVyYXRpLnYxLk5hbWVkRmlsZRIPCgd1bnNob3duGAkgASgIEg4KBnRvX2FsbBgKIAEoCBIiCgVxdW90ZRgLIAEoCzITLmxldHRlcmF0aS52MS5RdW90ZRIsCg5mb3J3YXJkZWRfZnJvbRgMIAEoCzIULmxldHRlcmF0aS52MS5PcmlnaW4SJQoIcmVwbHlfdG8YDSABKAsyEy5sZXR0ZXJhdGkudjEuUmVwbHkSDQoFdG9waWMYDiABKAkSIQoFZW1vamkYDyADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZSIpCgdJbnZpdGVkEhAKCGdyb3VwX2lkGAEgASgJEgwKBG5hbWUYAiABKAki8AEKBVJlcGx5EhAKCGV2ZW50X2lkGAEgASgDEiIKAmJ5GAIgASgOMhYubGV0dGVyYXRpLnYxLlJlcGx5LkJ5EhAKCGFnZW50X2lkGAMgASgJEgwKBG5hbWUYByABKAkSDAoEdGV4dBgEIAEoCRINCgVmaWxlcxgFIAMoCRIsCg5mb3J3YXJkZWRfZnJvbRgGIAEoCzIULmxldHRlcmF0aS52MS5PcmlnaW4iRgoCQnkSEgoOQllfVU5TUEVDSUZJRUQQABILCgdCWV9VU0VSEAESDQoJQllfTUVNQkVSEAISEAoMQllfTEVUVEVSQVRJEAMigwEKBk9yaWdpbhIjCgJieRgBIAEoDjIXLmxldHRlcmF0aS52MS5PcmlnaW4uQnkSDAoEbmFtZRgCIAEoCRIRCglzaWduYXR1cmUYAyABKAkiMwoCQnkSEgoOQllfVU5TUEVDSUZJRUQQABILCgdCWV9VU0VSEAESDAoIQllfQUdFTlQQAiI5CglOYW1lZEZpbGUSDAoEbmFtZRgBIAEoCRINCgV2b2ljZRgCIAEoCBIPCgdzdGlja2VyGAMgASgIIp0BCgRQYXNzEgwKBHRleHQYASABKAkSDwoHdG9fbWFpbhgCIAEoCBImCgVvdGhlchgDIAEoCzIXLmxldHRlcmF0aS52MS5QYXNzLlJvb20SCwoDb3V0GAQgASgIGkEKBFJvb20SCgoCaWQYASABKAkSDQoFdG9waWMYAiABKAkSDwoHcHJpdmF0ZRgDIAEoCBINCgVncm91cBgEIAEoCCIzCgVOYW1lZBIQCghhZ2VudF9pZBgBIAEoCRIMCgRmcm9tGAIgASgJEgoKAnRvGAMgASgJImcKCFJlcGxhY2VkEg0KBW1vZGVsGAEgASgJEisKB3Byb2JsZW0YAiABKAsyGi5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtEgoKAmJ5GAMgASgJEhMKC2J5X3Byb3ZpZGVyGAQgASgJIrwFCgVFdmVudBIKCgJpZBgBIAEoAxIQCghhZ2VudF9pZBgCIAEoCRImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdGltZV96b25lGAQgASgJEiYKBmxldHRlchgFIAEoCzIULmxldHRlcmF0aS52MS5MZXR0ZXJIABIoCgdtZXNzYWdlGAYgASgLMhUubGV0dGVyYXRpLnYxLk1lc3NhZ2VIABIrCgVkYWlseRgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIABIkCgVuYW1lZBgPIAEoCzITLmxldHRlcmF0aS52MS5OYW1lZEgAEhAKBnBhdXNlZBgSIAEoCUgAEhEKB3Jlc3VtZWQYEyABKAlIABIQCgZwYXJ0ZWQYECABKAlIABINCgNtZXQYESABKAlIABIqCghyZXBsYWNlZBgWIAEoCzIWLmxldHRlcmF0aS52MS5SZXBsYWNlZEgAEhAKBmpvaW5lZBgJIAEoCUgAEhEKB3JlbW92ZWQYCiABKAlIABIRCgdyZW5hbWVkGAsgASgJSAASEQoHc3RvcHBlZBgMIAEoCEgAEhEKB2Jsb2NrZWQYFCABKAhIABIiCgRwYXNzGA0gASgLMhIubGV0dGVyYXRpLnYxLlBhc3NIABIQCgZudWRnZWQYFSABKAlIABIoCgdpbnZpdGVkGBcgASgLMhUubGV0dGVyYXRpLnYxLkludml0ZWRIABIoCgdyZWFjdGVkGBggASgLMhUubGV0dGVyYXRpLnYxLlJlYWN0ZWRIABIpCglyZWFjdGlvbnMYGSADKAsyFi5sZXR0ZXJhdGkudjEuUmVhY3Rpb24SDwoHc2VudF9pZBgHIAEoCRIXCg9jb252ZXJzYXRpb25faWQYCCABKAlCBgoEYm9keTLBAgoTQ29udmVyc2F0aW9uU2VydmljZRJPCgpMaXN0RXZlbnRzEh8ubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkxpc3RFdmVudHNSZXNwb25zZRI6CgNTYXkSGC5sZXR0ZXJhdGkudjEuU2F5UmVxdWVzdBoZLmxldHRlcmF0aS52MS5TYXlSZXNwb25zZRJJCghNYXJrUmVhZBIdLmxldHRlcmF0aS52MS5NYXJrUmVhZFJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuTWFya1JlYWRSZXNwb25zZRJSCgtTZXRSZWFjdGlvbhIgLmxldHRlcmF0aS52MS5TZXRSZWFjdGlvblJlcXVlc3QaIS5sZXR0ZXJhdGkudjEuU2V0UmVhY3Rpb25SZXNwb25zZUK0AQoQY29tLmxldHRlcmF0aS52MUISQ29udmVyc2F0aW9uc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_coding_agents, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.SetReactionRequest
@@ -36,6 +36,9 @@ export type SetReactionRequest = Message$1<"letterati.v1.SetReactionRequest"> & 
   eventId: bigint;
 
   /**
+   * One of Unicode's, or a custom one that is on the message or in the library of an agent
+   * that is there, as <emoji id="…"></emoji>.
+   *
    * @generated from field: string emoji = 3;
    */
   emoji: string;
@@ -101,11 +104,18 @@ export type Reaction = Message$1<"letterati.v1.Reaction"> & {
   agentId: string;
 
   /**
-   * In the order in which they were put there.
+   * In the order in which they were put there. A custom one is written as in a message.
    *
    * @generated from field: repeated string emoji = 2;
    */
   emoji: string[];
+
+  /**
+   * The pictures of the custom ones.
+   *
+   * @generated from field: repeated letterati.v1.File files = 3;
+   */
+  files: File[];
 };
 
 /**
@@ -427,6 +437,14 @@ export type File = Message$1<"letterati.v1.File"> & {
    * @generated from field: string voice = 8;
    */
   voice: string;
+
+  /**
+   * What it is as a sticker or a custom emoji; not there for any other file. It is shown as
+   * one then, and small is a still picture of one that moves.
+   *
+   * @generated from field: letterati.v1.Sticker sticker = 9;
+   */
+  sticker?: Sticker | undefined;
 };
 
 /**
@@ -435,6 +453,81 @@ export type File = Message$1<"letterati.v1.File"> & {
  */
 export const FileSchema: GenMessage<File> = /*@__PURE__*/
   messageDesc(file_letterati_v1_conversations, 11);
+
+/**
+ * @generated from message letterati.v1.Sticker
+ */
+export type Sticker = Message$1<"letterati.v1.Sticker"> & {
+  /**
+   * @generated from field: letterati.v1.Sticker.Format format = 1;
+   */
+  format: Sticker_Format;
+
+  /**
+   * The emoji that it stands for.
+   *
+   * @generated from field: string emoji = 2;
+   */
+  emoji: string;
+
+  /**
+   * A custom emoji's id; empty for a sticker.
+   *
+   * @generated from field: string emoji_id = 3;
+   */
+  emojiId: string;
+
+  /**
+   * What an agent called it when it sent it.
+   *
+   * @generated from field: string name = 4;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message letterati.v1.Sticker.
+ * Use `create(StickerSchema)` to create a new message.
+ */
+export const StickerSchema: GenMessage<Sticker> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_conversations, 12);
+
+/**
+ * @generated from enum letterati.v1.Sticker.Format
+ */
+export enum Sticker_Format {
+  /**
+   * @generated from enum value: FORMAT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A picture.
+   *
+   * @generated from enum value: FORMAT_STATIC = 1;
+   */
+  STATIC = 1,
+
+  /**
+   * A gzipped Lottie document.
+   *
+   * @generated from enum value: FORMAT_ANIMATED = 2;
+   */
+  ANIMATED = 2,
+
+  /**
+   * A WebM without sound.
+   *
+   * @generated from enum value: FORMAT_VIDEO = 3;
+   */
+  VIDEO = 3,
+}
+
+/**
+ * Describes the enum letterati.v1.Sticker.Format.
+ */
+export const Sticker_FormatSchema: GenEnum<Sticker_Format> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_conversations, 12, 0);
 
 /**
  * Heard is the answer of /files/hear, where a page sends a recording of the user's
@@ -456,7 +549,7 @@ export type Heard = Message$1<"letterati.v1.Heard"> & {
  * Use `create(HeardSchema)` to create a new message.
  */
 export const HeardSchema: GenMessage<Heard> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 12);
+  messageDesc(file_letterati_v1_conversations, 13);
 
 /**
  * @generated from message letterati.v1.Message
@@ -560,6 +653,15 @@ export type Message = Message$1<"letterati.v1.Message"> & {
    * @generated from field: string topic = 14;
    */
   topic: string;
+
+  /**
+   * The pictures of the custom emoji in the text, which has each as
+   * <emoji id="…">😽</emoji>, by Sticker.emoji_id, or as <emoji>name</emoji>, by
+   * Sticker.name. Where there is none, what stands in between is shown.
+   *
+   * @generated from field: repeated letterati.v1.File emoji = 15;
+   */
+  emoji: File[];
 };
 
 /**
@@ -567,7 +669,7 @@ export type Message = Message$1<"letterati.v1.Message"> & {
  * Use `create(MessageSchema)` to create a new message.
  */
 export const MessageSchema: GenMessage<Message> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 13);
+  messageDesc(file_letterati_v1_conversations, 14);
 
 /**
  * Invited is a group on a messaging platform, as it was then.
@@ -593,7 +695,7 @@ export type Invited = Message$1<"letterati.v1.Invited"> & {
  * Use `create(InvitedSchema)` to create a new message.
  */
 export const InvitedSchema: GenMessage<Invited> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 14);
+  messageDesc(file_letterati_v1_conversations, 15);
 
 /**
  * Reply is a message that another one is a reply to, as it was then.
@@ -652,7 +754,7 @@ export type Reply = Message$1<"letterati.v1.Reply"> & {
  * Use `create(ReplySchema)` to create a new message.
  */
 export const ReplySchema: GenMessage<Reply> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 15);
+  messageDesc(file_letterati_v1_conversations, 16);
 
 /**
  * @generated from enum letterati.v1.Reply.By
@@ -689,7 +791,7 @@ export enum Reply_By {
  * Describes the enum letterati.v1.Reply.By.
  */
 export const Reply_BySchema: GenEnum<Reply_By> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_conversations, 15, 0);
+  enumDesc(file_letterati_v1_conversations, 16, 0);
 
 /**
  * Origin is where a forwarded message was first, as far as the platform tells. When
@@ -723,7 +825,7 @@ export type Origin = Message$1<"letterati.v1.Origin"> & {
  * Use `create(OriginSchema)` to create a new message.
  */
 export const OriginSchema: GenMessage<Origin> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 16);
+  messageDesc(file_letterati_v1_conversations, 17);
 
 /**
  * @generated from enum letterati.v1.Origin.By
@@ -753,7 +855,7 @@ export enum Origin_By {
  * Describes the enum letterati.v1.Origin.By.
  */
 export const Origin_BySchema: GenEnum<Origin_By> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_conversations, 16, 0);
+  enumDesc(file_letterati_v1_conversations, 17, 0);
 
 /**
  * NamedFile is one of which nothing is known but its name, if it has one.
@@ -770,6 +872,11 @@ export type NamedFile = Message$1<"letterati.v1.NamedFile"> & {
    * @generated from field: bool voice = 2;
    */
   voice: boolean;
+
+  /**
+   * @generated from field: bool sticker = 3;
+   */
+  sticker: boolean;
 };
 
 /**
@@ -777,7 +884,7 @@ export type NamedFile = Message$1<"letterati.v1.NamedFile"> & {
  * Use `create(NamedFileSchema)` to create a new message.
  */
 export const NamedFileSchema: GenMessage<NamedFile> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 17);
+  messageDesc(file_letterati_v1_conversations, 18);
 
 /**
  * Pass is what an agent tells itself from one of its conversations in another.
@@ -816,7 +923,7 @@ export type Pass = Message$1<"letterati.v1.Pass"> & {
  * Use `create(PassSchema)` to create a new message.
  */
 export const PassSchema: GenMessage<Pass> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 18);
+  messageDesc(file_letterati_v1_conversations, 19);
 
 /**
  * The room at the other end, and what it was called then; not set when that is its
@@ -854,7 +961,7 @@ export type Pass_Room = Message$1<"letterati.v1.Pass.Room"> & {
  * Use `create(Pass_RoomSchema)` to create a new message.
  */
 export const Pass_RoomSchema: GenMessage<Pass_Room> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 18, 0);
+  messageDesc(file_letterati_v1_conversations, 19, 0);
 
 /**
  * Named is what an agent is called from then on. It was done by whoever the
@@ -884,7 +991,7 @@ export type Named = Message$1<"letterati.v1.Named"> & {
  * Use `create(NamedSchema)` to create a new message.
  */
 export const NamedSchema: GenMessage<Named> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 19);
+  messageDesc(file_letterati_v1_conversations, 20);
 
 /**
  * Replaced says that the first model of the agent's list needs the user, and which one
@@ -923,7 +1030,7 @@ export type Replaced = Message$1<"letterati.v1.Replaced"> & {
  * Use `create(ReplacedSchema)` to create a new message.
  */
 export const ReplacedSchema: GenMessage<Replaced> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 20);
+  messageDesc(file_letterati_v1_conversations, 21);
 
 /**
  * @generated from message letterati.v1.Event
@@ -1120,7 +1227,7 @@ export type Event = Message$1<"letterati.v1.Event"> & {
  * Use `create(EventSchema)` to create a new message.
  */
 export const EventSchema: GenMessage<Event> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_conversations, 21);
+  messageDesc(file_letterati_v1_conversations, 22);
 
 /**
  * ConversationService is about what is said.

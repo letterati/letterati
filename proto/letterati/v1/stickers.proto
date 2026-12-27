@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/conversations.proto";
+
+// StickerService shows what stickers and custom emoji the agents collected. Only they
+// change that, so there is no call that does.
+service StickerService {
+  // ListStickers returns an agent's, the newest first, and those it deleted.
+  rpc ListStickers(ListStickersRequest) returns (ListStickersResponse);
+  // ListStickerChanges returns all that was done to one of them, the latest first.
+  rpc ListStickerChanges(ListStickerChangesRequest) returns (ListStickerChangesResponse);
+  // ListEmojiFor returns the custom emoji that the user can react with in a conversation:
+  // those in the libraries of the agents that are there.
+  rpc ListEmojiFor(ListEmojiForRequest) returns (ListEmojiForResponse);
+}
+
+// CollectedSticker is one as it is now, or as it was when it was deleted.
+message CollectedSticker {
+  string id = 1;
+  // The file and what it is.
+  File file = 2;
+  // What the agent calls it, and when it means to use it.
+  string name = 3;
+  string note = 4;
+  bool favorite = 5;
+  // The set it belongs to on the platform it is from, and that platform, by its name;
+  // both are empty for one that the agent took from a Space.
+  string set = 6;
+  string platform = 7;
+  google.protobuf.Timestamp collected_at = 8;
+  google.protobuf.Timestamp deleted_at = 9;
+  // How often the agent sent it, and where and when last.
+  int32 sent = 10;
+  google.protobuf.Timestamp last_sent_at = 11;
+  string last_conversation_id = 12;
+  int64 last_event_id = 13;
+}
+
+message ListStickersRequest {
+  string agent_id = 1;
+}
+
+message ListStickersResponse {
+  repeated CollectedSticker stickers = 1;
+}
+
+message ListStickerChangesRequest {
+  string id = 1;
+}
+
+message ListStickerChangesResponse {
+  repeated StickerChange changes = 1;
+}
+
+// StickerChange is one change, with what was so after it.
+message StickerChange {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ADDED = 1;
+    KIND_RENAMED = 2;
+    KIND_NOTED = 3;
+    KIND_FAVORED = 4;
+    KIND_UNFAVORED = 5;
+    KIND_DELETED = 6;
+  }
+  Kind kind = 1;
+  string name = 2;
+  string note = 3;
+  bool favorite = 4;
+  google.protobuf.Timestamp at = 5;
+  // The step of the agent's timeline that did it; 0 when a program in a Space did.
+  int64 step = 6;
+}
+
+message ListEmojiForRequest {
+  string conversation_id = 1;
+}
+
+message ListEmojiForResponse {
+  repeated CollectedSticker emoji = 1;
+}
