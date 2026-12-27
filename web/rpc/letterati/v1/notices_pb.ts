@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/notices.proto.
  */
 export const file_letterati_v1_notices: GenFile = /*@__PURE__*/
-  fileDesc("ChpsZXR0ZXJhdGkvdjEvbm90aWNlcy5wcm90bxIMbGV0dGVyYXRpLnYxIhQKEkxpc3ROb3RpY2VzUmVxdWVzdCI8ChNMaXN0Tm90aWNlc1Jlc3BvbnNlEiUKB25vdGljZXMYASADKAsyFC5sZXR0ZXJhdGkudjEuTm90aWNlIicKEVNlZU5vdGljZXNSZXF1ZXN0EhIKCm5vdGljZV9pZHMYASADKAkiFAoSU2VlTm90aWNlc1Jlc3BvbnNlIt8DCgZOb3RpY2USCgoCaWQYASABKAkSLAoIZmlyc3RfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB2xhc3RfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWNvdW50GAQgASgFEhAKCGFnZW50X2lkGAUgASgJEjAKCnVuYW5zd2VyZWQYBiABKAsyGi5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtSAASJgoGZGVmZWN0GAcgASgLMhQubGV0dGVyYXRpLnYxLkRlZmVjdEgAEjEKDHVuc2F2ZWRfZmlsZRgIIAEoCzIZLmxldHRlcmF0aS52MS5VbnNhdmVkRmlsZUgAEjEKDGxlZnRfbWFjaGluZRgJIAEoCzIZLmxldHRlcmF0aS52MS5MZWZ0TWFjaGluZUgAEigKB3Bhc3NpbmcYCiABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2luZ0gAEiwKB2RldGFpbHMYCyABKAsyGy5sZXR0ZXJhdGkudjEuTm90aWNlRGV0YWlscxIsCgdzZW5kaW5nGAwgASgLMhsubGV0dGVyYXRpLnYxLk5vdGljZVNlbmRpbmdCBwoFYWJvdXQiewoGRGVmZWN0EicKBGtpbmQYASABKA4yGS5sZXR0ZXJhdGkudjEuRGVmZWN0LktpbmQiSAoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASDQoJS0lORF9XQUtFEAESDQoJS0lORF9UT09MEAISDAoIS0lORF9DVVQQAyKnAQoLVW5zYXZlZEZpbGUSKgoDd2h5GAEgASgOMh0ubGV0dGVyYXRpLnYxLlVuc2F2ZWRGaWxlLldoeRIQCghwbGF0Zm9ybRgCIAEoCSJaCgNXaHkSEwoPV0hZX1VOU1BFQ0lGSUVEEAASFgoSV0hZX1BMQVRGT1JNX0xJTUlUEAESEQoNV0hZX09XTl9MSU1JVBACEhMKD1dIWV9OT1RfRkVUQ0hFRBADIkUKC0xlZnRNYWNoaW5lEhAKCGRlbGV0aW5nGAEgASgIEhAKCHNwYWNlX2lkGAIgASgJEhIKCnNwYWNlX25hbWUYAyABKAkiawoHUGFzc2luZxIOCgZwYXNzZXMYASABKAUSJgoDb25lGAIgASgLMhkubGV0dGVyYXRpLnYxLk5vdGljZVBsYWNlEigKBW90aGVyGAMgASgLMhkubGV0dGVyYXRpLnYxLk5vdGljZVBsYWNlIk0KC05vdGljZVBsYWNlEg8KB3Jvb21faWQYASABKAkSDQoFdG9waWMYAiABKAkSDwoHcHJpdmF0ZRgDIAEoCBINCgVncm91cBgEIAEoCCKsAQoNTm90aWNlRGV0YWlscxINCgVlcnJvchgBIAEoCRIQCghwcm92aWRlchgCIAEoCRITCgtodHRwX3N0YXR1cxgDIAEoBRIMCgRjb2RlGAQgASgJEhIKCnJlcXVlc3RfaWQYBSABKAkSDAoEdG9vbBgGIAEoCRIUCgx3b3Jrc3BhY2VfaWQYByABKAkSDQoFdHJhY2UYCCADKAkSEAoIZXJyb3JfaWQYCSABKAkiqAEKDU5vdGljZVNlbmRpbmcSMAoFc3RhdGUYASABKA4yIS5sZXR0ZXJhdGkudjEuTm90aWNlU2VuZGluZy5TdGF0ZRIQCghwbGF0Zm9ybRgCIAEoCSJTCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhEKDVNUQVRFX1dBSVRJTkcQARIOCgpTVEFURV9TRU5UEAISEAoMU1RBVEVfRkFJTEVEEAMytAEKDU5vdGljZVNlcnZpY2USUgoLTGlzdE5vdGljZXMSIC5sZXR0ZXJhdGkudjEuTGlzdE5vdGljZXNSZXF1ZXN0GiEubGV0dGVyYXRpLnYxLkxpc3ROb3RpY2VzUmVzcG9uc2USTwoKU2VlTm90aWNlcxIfLmxldHRlcmF0aS52MS5TZWVOb3RpY2VzUmVxdWVzdBogLmxldHRlcmF0aS52MS5TZWVOb3RpY2VzUmVzcG9uc2VCrgEKEGNvbS5sZXR0ZXJhdGkudjFCDE5vdGljZXNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_models]);
+  fileDesc("ChpsZXR0ZXJhdGkvdjEvbm90aWNlcy5wcm90bxIMbGV0dGVyYXRpLnYxIhQKEkxpc3ROb3RpY2VzUmVxdWVzdCI8ChNMaXN0Tm90aWNlc1Jlc3BvbnNlEiUKB25vdGljZXMYASADKAsyFC5sZXR0ZXJhdGkudjEuTm90aWNlIicKEVNlZU5vdGljZXNSZXF1ZXN0EhIKCm5vdGljZV9pZHMYASADKAkiFAoSU2VlTm90aWNlc1Jlc3BvbnNlIpYECgZOb3RpY2USCgoCaWQYASABKAkSLAoIZmlyc3RfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEisKB2xhc3RfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWNvdW50GAQgASgFEhAKCGFnZW50X2lkGAUgASgJEjAKCnVuYW5zd2VyZWQYBiABKAsyGi5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtSAASJgoGZGVmZWN0GAcgASgLMhQubGV0dGVyYXRpLnYxLkRlZmVjdEgAEjEKDHVuc2F2ZWRfZmlsZRgIIAEoCzIZLmxldHRlcmF0aS52MS5VbnNhdmVkRmlsZUgAEjEKDGxlZnRfbWFjaGluZRgJIAEoCzIZLmxldHRlcmF0aS52MS5MZWZ0TWFjaGluZUgAEigKB3Bhc3NpbmcYCiABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2luZ0gAEjUKDnBhc3NrZXlfY2hhbmdlGA0gASgLMhsubGV0dGVyYXRpLnYxLlBhc3NrZXlDaGFuZ2VIABIsCgdkZXRhaWxzGAsgASgLMhsubGV0dGVyYXRpLnYxLk5vdGljZURldGFpbHMSLAoHc2VuZGluZxgMIAEoCzIbLmxldHRlcmF0aS52MS5Ob3RpY2VTZW5kaW5nQgcKBWFib3V0InsKBkRlZmVjdBInCgRraW5kGAEgASgOMhkubGV0dGVyYXRpLnYxLkRlZmVjdC5LaW5kIkgKBEtpbmQSFAoQS0lORF9VTlNQRUNJRklFRBAAEg0KCUtJTkRfV0FLRRABEg0KCUtJTkRfVE9PTBACEgwKCEtJTkRfQ1VUEAMipwEKC1Vuc2F2ZWRGaWxlEioKA3doeRgBIAEoDjIdLmxldHRlcmF0aS52MS5VbnNhdmVkRmlsZS5XaHkSEAoIcGxhdGZvcm0YAiABKAkiWgoDV2h5EhMKD1dIWV9VTlNQRUNJRklFRBAAEhYKEldIWV9QTEFURk9STV9MSU1JVBABEhEKDVdIWV9PV05fTElNSVQQAhITCg9XSFlfTk9UX0ZFVENIRUQQAyJFCgtMZWZ0TWFjaGluZRIQCghkZWxldGluZxgBIAEoCBIQCghzcGFjZV9pZBgCIAEoCRISCgpzcGFjZV9uYW1lGAMgASgJImsKB1Bhc3NpbmcSDgoGcGFzc2VzGAEgASgFEiYKA29uZRgCIAEoCzIZLmxldHRlcmF0aS52MS5Ob3RpY2VQbGFjZRIoCgVvdGhlchgDIAEoCzIZLmxldHRlcmF0aS52MS5Ob3RpY2VQbGFjZSIuCg1QYXNza2V5Q2hhbmdlEg8KB2RlbGV0ZWQYASABKAgSDAoEbmFtZRgCIAEoCSJNCgtOb3RpY2VQbGFjZRIPCgdyb29tX2lkGAEgASgJEg0KBXRvcGljGAIgASgJEg8KB3ByaXZhdGUYAyABKAgSDQoFZ3JvdXAYBCABKAgirAEKDU5vdGljZURldGFpbHMSDQoFZXJyb3IYASABKAkSEAoIcHJvdmlkZXIYAiABKAkSEwoLaHR0cF9zdGF0dXMYAyABKAUSDAoEY29kZRgEIAEoCRISCgpyZXF1ZXN0X2lkGAUgASgJEgwKBHRvb2wYBiABKAkSFAoMd29ya3NwYWNlX2lkGAcgASgJEg0KBXRyYWNlGAggAygJEhAKCGVycm9yX2lkGAkgASgJIqgBCg1Ob3RpY2VTZW5kaW5nEjAKBXN0YXRlGAEgASgOMiEubGV0dGVyYXRpLnYxLk5vdGljZVNlbmRpbmcuU3RhdGUSEAoIcGxhdGZvcm0YAiABKAkiUwoFU3RhdGUSFQoRU1RBVEVfVU5TUEVDSUZJRUQQABIRCg1TVEFURV9XQUlUSU5HEAESDgoKU1RBVEVfU0VOVBACEhAKDFNUQVRFX0ZBSUxFRBADMrQBCg1Ob3RpY2VTZXJ2aWNlElIKC0xpc3ROb3RpY2VzEiAubGV0dGVyYXRpLnYxLkxpc3ROb3RpY2VzUmVxdWVzdBohLmxldHRlcmF0aS52MS5MaXN0Tm90aWNlc1Jlc3BvbnNlEk8KClNlZU5vdGljZXMSHy5sZXR0ZXJhdGkudjEuU2VlTm90aWNlc1JlcXVlc3QaIC5sZXR0ZXJhdGkudjEuU2VlTm90aWNlc1Jlc3BvbnNlQq4BChBjb20ubGV0dGVyYXRpLnYxQgxOb3RpY2VzUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_models]);
 
 /**
  * @generated from message letterati.v1.ListNoticesRequest
@@ -148,6 +148,12 @@ export type Notice = Message<"letterati.v1.Notice"> & {
      */
     value: Passing;
     case: "passing";
+  } | {
+    /**
+     * @generated from field: letterati.v1.PasskeyChange passkey_change = 13;
+     */
+    value: PasskeyChange;
+    case: "passkeyChange";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -356,6 +362,32 @@ export const PassingSchema: GenMessage<Passing> = /*@__PURE__*/
   messageDesc(file_letterati_v1_notices, 8);
 
 /**
+ * PasskeyChange is that a passkey was added or deleted.
+ *
+ * @generated from message letterati.v1.PasskeyChange
+ */
+export type PasskeyChange = Message<"letterati.v1.PasskeyChange"> & {
+  /**
+   * @generated from field: bool deleted = 1;
+   */
+  deleted: boolean;
+
+  /**
+   * What it was called then.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message letterati.v1.PasskeyChange.
+ * Use `create(PasskeyChangeSchema)` to create a new message.
+ */
+export const PasskeyChangeSchema: GenMessage<PasskeyChange> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_notices, 9);
+
+/**
  * NoticePlace is a conversation of the agent's.
  *
  * @generated from message letterati.v1.NoticePlace
@@ -393,7 +425,7 @@ export type NoticePlace = Message<"letterati.v1.NoticePlace"> & {
  * Use `create(NoticePlaceSchema)` to create a new message.
  */
 export const NoticePlaceSchema: GenMessage<NoticePlace> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_notices, 9);
+  messageDesc(file_letterati_v1_notices, 10);
 
 /**
  * NoticeDetails is what helps to find out more. What is not known is empty. It never has
@@ -461,7 +493,7 @@ export type NoticeDetails = Message<"letterati.v1.NoticeDetails"> & {
  * Use `create(NoticeDetailsSchema)` to create a new message.
  */
 export const NoticeDetailsSchema: GenMessage<NoticeDetails> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_notices, 10);
+  messageDesc(file_letterati_v1_notices, 11);
 
 /**
  * @generated from message letterati.v1.NoticeSending
@@ -485,7 +517,7 @@ export type NoticeSending = Message<"letterati.v1.NoticeSending"> & {
  * Use `create(NoticeSendingSchema)` to create a new message.
  */
 export const NoticeSendingSchema: GenMessage<NoticeSending> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_notices, 11);
+  messageDesc(file_letterati_v1_notices, 12);
 
 /**
  * @generated from enum letterati.v1.NoticeSending.State
@@ -516,10 +548,10 @@ export enum NoticeSending_State {
  * Describes the enum letterati.v1.NoticeSending.State.
  */
 export const NoticeSending_StateSchema: GenEnum<NoticeSending_State> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_notices, 11, 0);
+  enumDesc(file_letterati_v1_notices, 12, 0);
 
 /**
- * NoticeService shows what went wrong and the user has to know of. No agent is told of
+ * NoticeService shows what went wrong and the user has to know of, and who may log in. No agent is told of
  * any of it. That there is a new one is told by WatchResponse.notices.
  *
  * @generated from service letterati.v1.NoticeService

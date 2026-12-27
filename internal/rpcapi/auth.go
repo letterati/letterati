@@ -3,6 +3,7 @@ package rpcapi
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"connectrpc.com/connect"
 
@@ -22,9 +23,14 @@ func (s *login) Login(ctx context.Context, req *connect.Request[letterativ1.Logi
 	case err != nil:
 		return nil, err
 	}
-	res := connect.NewResponse(&letterativ1.LoginResponse{})
-	res.Header().Set("Set-Cookie", s.cookie(req.Header(), token).String())
-	return res, nil
+	return opened(s.Options, req.Header(), token, &letterativ1.LoginResponse{}), nil
+}
+
+// opened gives the browser the session that it has opened.
+func opened[T any](o Options, request http.Header, token string, answer *T) *connect.Response[T] {
+	res := connect.NewResponse(answer)
+	res.Header().Set("Set-Cookie", o.cookie(request, token).String())
+	return res
 }
 
 func (s *login) Logout(ctx context.Context, req *connect.Request[letterativ1.LogoutRequest]) (*connect.Response[letterativ1.LogoutResponse], error) {

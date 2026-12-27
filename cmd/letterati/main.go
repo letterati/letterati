@@ -254,7 +254,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { links.Run(ctx) })
 	o := rpcapi.Options{
 		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Forwards: links, IM: messaging, Speech: ears, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Notices: troubles, Bell: ring, Pool: pool, Clock: clk, Log: log,
-		CookieName: "letterati_" + inst.InstallID.String()[:8], Port: portNumber,
+		CookieName: "letterati_" + inst.InstallID.String()[:8], PublicURL: cfg.Server.PublicURL, Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}
 	return server.Run(ctx, cfg.Server.Listen, links.Wrap(server.Handler(map[string]http.Handler{

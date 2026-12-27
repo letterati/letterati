@@ -178,6 +178,10 @@ function words({ about, details }: Notice): { title: string; text: string } {
         title: m.notice_passing(),
         text: m.notice_passing_text({ count: about.value.passes }),
       }
+    case "passkeyChange": {
+      const say = about.value.deleted ? m.notice_passkey_deleted : m.notice_passkey_added
+      return { title: m.notice_passkey(), text: say({ name: about.value.name }) }
+    }
     default:
       return { title: m.notice_defect(), text: "" }
   }

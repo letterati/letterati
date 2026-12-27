@@ -2,15 +2,47 @@ syntax = "proto3";
 
 package letterati.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // AuthService logs the owner in and out. The session is a cookie the page
-// cannot read. Every other service needs it.
+// cannot read. Everything but the ways to log in needs it.
 service AuthService {
   // Login exchanges a one-time login code for a session. It fails with
   // InvalidArgument for a code that is wrong, used or expired, and with
   // ResourceExhausted after too many of those.
   rpc Login(LoginRequest) returns (LoginResponse);
+  // GetLoginOptions says whether one can log in with a passkey at the address the page
+  // was opened at. Anybody may ask.
+  rpc GetLoginOptions(GetLoginOptionsRequest) returns (GetLoginOptionsResponse);
+  // BeginPasskeyLogin gives out a challenge for a passkey to sign. It fails with
+  // ResourceExhausted after too many of these, which are counted apart from the codes.
+  rpc BeginPasskeyLogin(BeginPasskeyLoginRequest) returns (BeginPasskeyLoginResponse);
+  // FinishPasskeyLogin exchanges the signed challenge for a session. It fails with
+  // InvalidArgument when it is not accepted.
+  rpc FinishPasskeyLogin(FinishPasskeyLoginRequest) returns (FinishPasskeyLoginResponse);
   // Logout ends the session. Streams opened with it end soon after.
   rpc Logout(LogoutRequest) returns (LogoutResponse);
+}
+
+// PasskeyService has the passkeys with which the owner logs in. No agent is told of them.
+//
+// Adding and deleting one needs a session in which it was proved in the last ten minutes
+// that this is the owner: by logging in, or by one of the Prove calls. Without that they
+// fail with FailedPrecondition, which nothing else here does.
+service PasskeyService {
+  rpc ListPasskeys(ListPasskeysRequest) returns (ListPasskeysResponse);
+  // BeginPasskey gives out a challenge to make a passkey with, and FinishPasskey keeps the
+  // one that was made. The latter fails with AlreadyExists for one that is there.
+  rpc BeginPasskey(BeginPasskeyRequest) returns (BeginPasskeyResponse);
+  rpc FinishPasskey(FinishPasskeyRequest) returns (FinishPasskeyResponse);
+  rpc RenamePasskey(RenamePasskeyRequest) returns (RenamePasskeyResponse);
+  // DeletePasskey leaves the sessions that were opened with it.
+  rpc DeletePasskey(DeletePasskeyRequest) returns (DeletePasskeyResponse);
+  // ProveByCode takes a new login code, and fails as Login does.
+  rpc ProveByCode(ProveByCodeRequest) returns (ProveByCodeResponse);
+  // BeginProof and FinishProof do it with a passkey.
+  rpc BeginProof(BeginProofRequest) returns (BeginProofResponse);
+  rpc FinishProof(FinishProofRequest) returns (FinishProofResponse);
 }
 
 message LoginRequest {
@@ -22,3 +54,116 @@ message LoginResponse {}
 message LogoutRequest {}
 
 message LogoutResponse {}
+
+message GetLoginOptionsRequest {}
+
+message GetLoginOptionsResponse {
+  bool passkey = 1;
+}
+
+// PasskeyChallenge is what a browser's call for passkeys takes.
+message PasskeyChallenge {
+  // Good for one answer, within five minutes.
+  string id = 1;
+  // The options of navigator.credentials.create or get, as JSON, with what is bytes there
+  // in base64url.
+  string options_json = 2;
+}
+
+// PasskeyAnswer is what that call gave.
+message PasskeyAnswer {
+  string challenge_id = 1;
+  // The credential, as the JSON that WebAuthn defines for it.
+  string credential_json = 2;
+}
+
+message BeginPasskeyLoginRequest {}
+
+message BeginPasskeyLoginResponse {
+  PasskeyChallenge challenge = 1;
+}
+
+message FinishPasskeyLoginRequest {
+  PasskeyAnswer answer = 1;
+}
+
+message FinishPasskeyLoginResponse {}
+
+message Passkey {
+  string id = 1;
+  string name = 2;
+  // The host it was made for.
+  string host = 3;
+  // Whether it can be used at the address the page was opened at.
+  bool usable = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // Unset until it was used.
+  google.protobuf.Timestamp last_used_at = 6;
+}
+
+message ListPasskeysRequest {}
+
+message ListPasskeysResponse {
+  // Whether passkeys work at the address the page was opened at, and if not, why.
+  enum Standing {
+    STANDING_UNSPECIFIED = 0;
+    STANDING_READY = 1;
+    // server.public_url is not set.
+    STANDING_NO_PUBLIC_URL = 2;
+    // It has no HTTPS, or an IP address in the place of a name.
+    STANDING_UNSUITABLE_PUBLIC_URL = 3;
+    // The page was opened at another address than that.
+    STANDING_ELSEWHERE = 4;
+  }
+  // Those for other hosts as well.
+  repeated Passkey passkeys = 1;
+  Standing standing = 2;
+  // The address at which they work, when the page was opened elsewhere.
+  string public_url = 3;
+}
+
+message BeginPasskeyRequest {}
+
+message BeginPasskeyResponse {
+  PasskeyChallenge challenge = 1;
+}
+
+message FinishPasskeyRequest {
+  PasskeyAnswer answer = 1;
+  // What it is called when nobody knows what keeps it: the browser it was made in.
+  string fallback_name = 2;
+}
+
+message FinishPasskeyResponse {}
+
+message RenamePasskeyRequest {
+  string id = 1;
+  // At most 64 characters.
+  string name = 2;
+}
+
+message RenamePasskeyResponse {}
+
+message DeletePasskeyRequest {
+  string id = 1;
+}
+
+message DeletePasskeyResponse {}
+
+message ProveByCodeRequest {
+  string code = 1;
+}
+
+message ProveByCodeResponse {}
+
+message BeginProofRequest {}
+
+message BeginProofResponse {
+  PasskeyChallenge challenge = 1;
+}
+
+message FinishProofRequest {
+  PasskeyAnswer answer = 1;
+}
+
+message FinishProofResponse {}

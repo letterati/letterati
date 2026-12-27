@@ -214,7 +214,13 @@ description = "Build and run the core on the host"
 depends = ["dev-db", "dev-s3", "spaced"]
 sources = ["go.mod", "go.sum", "cmd/**/*.go", "internal/**/*.go", "internal/**/*.sql", "rpc/**/*.go", "web/*.go", "deploy/letterati.dev.toml"]
 outputs = []
-run = "go build -tags spaced -o bin/letterati-dev ./cmd/letterati && exec bin/letterati-dev serve -config deploy/letterati.dev.toml"
+run = '''
+# Where a browser elsewhere finds the Web UI, if .dev/.env.local says so for Vite
+# (web/vite.config.ts): passkeys work at that address alone.
+host=$(sed -n 's/^LETTERATI_DEV_HOST=//p' .dev/.env.local 2>/dev/null || true)
+go build -tags spaced -o bin/letterati-dev ./cmd/letterati &&
+  exec bin/letterati-dev serve -config deploy/letterati.dev.toml -public-url "${host:+https://$host}"
+'''
 
 [tasks.dev-core-watch]
 description = "Run the core and restart it whenever its sources change"

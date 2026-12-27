@@ -1,6 +1,7 @@
 // Package auth logs the owner in. An installation has one owner, and there is
 // no password: whoever can read the core's log or run commands beside it gets
-// a one-time code, and the code opens a session.
+// a one-time code, and the code opens a session. So does a passkey that was
+// added in one; the code is what is left when that is lost.
 //
 // Codes and session tokens are only compared, never read back, so the
 // database holds nothing but their hashes.
@@ -60,14 +61,39 @@ type Service struct {
 	clock clock.Clock
 	log   *slog.Logger
 
-	mu           sync.Mutex
-	failures     int
-	failuresFrom time.Time
+	mu sync.Mutex
+	// failures are the codes that were wrong, and begun the logins with a
+	// passkey. Each has its own limit: whoever uses up the one leaves the other.
+	failures, begun window
+	// challenges are those that no browser has answered yet, by their ids. A
+	// core that starts anew knows none, and one tries again.
+	challenges map[string]challenge
 }
 
 // New returns the service.
 func New(pool *pgxpool.Pool, c clock.Clock, log *slog.Logger) *Service {
-	return &Service{pool: pool, clock: c, log: log}
+	return &Service{pool: pool, clock: c, log: log, challenges: map[string]challenge{}}
+}
+
+// window counts what happens within failureWindow, from the first of it on.
+type window struct {
+	count int
+	from  time.Time
+}
+
+func (w *window) so(now time.Time) int {
+	if !now.Before(w.from.Add(failureWindow)) {
+		w.count = 0
+	}
+	return w.count
+}
+
+func (w *window) add(now time.Time) int {
+	if w.so(now) == 0 {
+		w.from = now
+	}
+	w.count++
+	return w.count
 }
 
 // IssueCode returns a new login code, which takes the place of any other. A
@@ -93,59 +119,68 @@ func (s *Service) IssueCode(ctx context.Context, ttl time.Duration) (string, err
 }
 
 // Login uses up a code and opens a session. It returns the session's token.
-func (s *Service) Login(ctx context.Context, code string) (string, error) {
-	if s.closed() {
-		return "", ErrTooManyFailures
+func (s *Service) Login(ctx context.Context, code string) (token string, err error) {
+	err = s.useCode(ctx, code, func(q *dbq.Queries) error {
+		if err := q.ClaimInstallation(ctx, s.clock.Now()); err != nil {
+			return err
+		}
+		token, err = s.open(ctx, q)
+		return err
+	})
+	if err != nil {
+		return "", err
 	}
-	token := newToken()
+	s.log.Info("logged in to the Web UI")
+	return token, nil
+}
+
+// useCode uses up a code, and does then in the same transaction.
+func (s *Service) useCode(ctx context.Context, code string, then func(q *dbq.Queries) error) error {
+	if s.closed() {
+		return ErrTooManyFailures
+	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q, now := dbq.New(tx), s.clock.Now()
-		n, err := q.UseLoginCode(ctx, dbq.UseLoginCodeParams{CodeHash: hash(normalize(code)), Now: now})
+		q := dbq.New(tx)
+		n, err := q.UseLoginCode(ctx, dbq.UseLoginCodeParams{CodeHash: hash(normalize(code)), Now: s.clock.Now()})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return ErrInvalidCode
 		}
-		if err := q.ClaimInstallation(ctx, now); err != nil {
-			return err
-		}
-		if err := q.DeleteExpiredWebSessions(ctx, now); err != nil {
-			return err
-		}
-		return q.InsertWebSession(ctx, dbq.InsertWebSessionParams{
-			TokenHash: hash(token), CreatedAt: now, ExpiresAt: now.Add(SessionTTL),
-		})
+		return then(q)
 	})
-	if errors.Is(err, ErrInvalidCode) {
+	switch {
+	case errors.Is(err, ErrInvalidCode):
 		s.failed()
-		return "", err
+		return err
+	case err != nil:
+		return fmt.Errorf("use a login code: %w", err)
 	}
-	if err != nil {
-		return "", fmt.Errorf("log in: %w", err)
-	}
-	s.log.Info("logged in to the Web UI")
-	return token, nil
+	return nil
 }
 
-// closed reports whether too many logins failed in the current window.
+// open begins a session and returns its token.
+func (s *Service) open(ctx context.Context, q *dbq.Queries) (string, error) {
+	token, now := newToken(), s.clock.Now()
+	if err := q.DeleteExpiredWebSessions(ctx, now); err != nil {
+		return "", err
+	}
+	return token, q.InsertWebSession(ctx, dbq.InsertWebSessionParams{TokenHash: hash(token), CreatedAt: now, ExpiresAt: now.Add(SessionTTL)})
+}
+
+// closed reports whether too many codes were wrong in the current window.
 func (s *Service) closed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.clock.Now().Before(s.failuresFrom.Add(failureWindow)) {
-		s.failures = 0
-	}
-	return s.failures >= failureLimit
+	return s.failures.so(s.clock.Now()) >= failureLimit
 }
 
 func (s *Service) failed() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.failures == 0 {
-		s.failuresFrom = s.clock.Now()
-	}
-	if s.failures++; s.failures == failureLimit {
-		s.log.Warn("too many failed logins; refusing more for a while", "failures", s.failures, "window", failureWindow)
+	if s.failures.add(s.clock.Now()) == failureLimit {
+		s.log.Warn("too many failed logins; refusing more for a while", "failures", failureLimit, "window", failureWindow)
 	}
 }
 
