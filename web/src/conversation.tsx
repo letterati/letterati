@@ -40,7 +40,7 @@ import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
 import { begins, By, setReply, sought } from "@/lib/reply"
-import { discard, older, send, useOutbox, useTalk } from "@/lib/talk"
+import { discard, older, react, send, useOutbox, useReactions, useTalk } from "@/lib/talk"
 import { firstUnread, hasUnread, isNews } from "@/lib/unread"
 import { behind, type Turns, weave } from "@/lib/weave"
 import { clockIn, when } from "@/lib/when"
@@ -50,6 +50,7 @@ import { Nudge } from "@/nudge"
 import { m } from "@/paraglide/messages"
 import { PlaceLink } from "@/place"
 import { Quoted } from "@/quoted"
+import { ReactButton, Reactions } from "@/reactions"
 import { useSeen } from "@/read"
 import { Replied, saidBy } from "@/replied"
 import { Button, buttonVariants } from "@/ui/button"
@@ -371,6 +372,7 @@ function Said({
 }) {
   const talk = useTalk(id)
   const sent = useOutbox(id)
+  const reactions = useReactions()
   const known = lines(talk?.events ?? [], sent)
   // The words wait for the work that led to them, or they would move when it
   // comes.
@@ -425,6 +427,28 @@ function Said({
       />
     )
 
+  /** What is on a message, and what the user can do with it. Where others are than the
+   * user and agents, the user is not one of them, and only sees what they put on it. */
+  function partsOf(line: Line) {
+    const event = line.event!.id
+    const { sides, failed } = reactions(event)
+    const reacts =
+      answer && !between && !group
+        ? (emoji: string, on: boolean) => react(id, event, emoji, on)
+        : undefined
+    return {
+      actions: answer && (
+        <>
+          <Answer to={() => answer(line)} />
+          {reacts && <ReactButton sides={sides} react={reacts} />}
+        </>
+      ),
+      below: (sides.length > 0 || failed) && (
+        <Reactions sides={sides} failed={failed} who={who} react={reacts} />
+      ),
+    }
+  }
+
   function drawn({ line, turn }: (typeof rows)[number], at: number) {
     if (turn) {
       const running = turn.state === CodingState.RUNNING
@@ -458,6 +482,7 @@ function Said({
           />
         </div>
       )
+    const parts = line.event && partsOf(line)
     if (above && turnOf(line) === above.id)
       return (
         <article
@@ -475,14 +500,12 @@ function Said({
             marked === String(line.event!.id) && mark,
           )}
         >
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-auto">
             <Article>{line.text}</Article>
+            {parts?.below && <div className="lt-message-reactions">{parts.below}</div>}
           </div>
-          {answer && (
-            <div className="lt-message-actions">
-              <Answer to={() => answer(line)} />
-            </div>
-          )}
+          {/* The words have the whole width, so these always stand one over the other. */}
+          {parts?.actions && <div className="lt-message-actions w-6 md:-ml-1">{parts.actions}</div>}
         </article>
       )
     const follows = line.follows && !above && at !== cut
@@ -499,7 +522,7 @@ function Said({
         agent={agent}
         live={i === lit ? live : undefined}
         marked={!!line.event && marked === String(line.event.id)}
-        answer={answer}
+        {...parts}
         seek={(event) => sought.set({ conversation: id, event })}
         undelivered={line.event && undelivered?.get(line.event.id)}
       />
@@ -514,7 +537,7 @@ function Said({
           scrolled()
           moved()
         }}
-        className="h-full overflow-y-auto px-6 pt-7 pb-6 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pt-5"
+        className="h-full overflow-x-hidden overflow-y-auto px-6 pt-7 pb-6 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pt-5"
       >
         {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- it only hears of what the buttons within do, with keys too */}
         <div
@@ -751,7 +774,7 @@ const Answer = ({ to }: { to(): void }) => (
     aria-label={m.reply()}
     // What was said is read out as it comes, and this is no part of it.
     aria-live="off"
-    className="relative text-muted-foreground [&_svg]:size-3.5! pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5"
+    className="relative text-muted-foreground [&_svg]:size-3.5! pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:-z-1"
     onClick={to}
   >
     <Reply />
@@ -778,7 +801,8 @@ function Row({
   live,
   undelivered,
   marked,
-  answer,
+  actions,
+  below,
   seek,
 }: {
   line: Line
@@ -796,7 +820,10 @@ function Row({
   undelivered?: Undelivered[]
   /** One has just gone to it from a reply. */
   marked: boolean
-  answer?(line: Line): void
+  /** What the user can do with it. */
+  actions?: ReactNode
+  /** What was put on it. */
+  below?: ReactNode
   /** Goes to the message with an event. */
   seek(event: string): void
 }) {
@@ -832,7 +859,8 @@ function Row({
         // The page of a group says itself which platform it is on.
         via={among === "group" ? topicOf(line) : platformName(viaOf(line))}
         state={state}
-        actions={event && answer && <Answer to={() => answer(line)} />}
+        actions={actions}
+        reactions={below}
       >
         {origin && (
           <p className="caption wrap-anywhere text-muted-foreground">{forwarded(origin, agent)}</p>
@@ -1188,7 +1216,9 @@ function useScroll(
   }, [])
   /** What one opens stays under the pointer, and grows downwards. */
   function opened({ target }: { target: EventTarget }) {
-    if ((target as Element).closest("[aria-expanded=false], summary")) stick.current = false
+    // What opens over the page moves nothing in it.
+    const opens = "[aria-expanded=false]:not([aria-haspopup]), summary"
+    if ((target as Element).closest(opens)) stick.current = false
   }
   return { box, body, far, down, scrolled, opened, leave, state }
 }

@@ -66,6 +66,9 @@ type Adapter interface {
 	// long words may take is the adapter's to say; with a file ctx ends when
 	// nothing of that moves any more.
 	Send(ctx context.Context, c Connection, m Outgoing) Answer
+	// React puts a reaction on a message, or takes back the one the account has there. Done
+	// twice it is as done once, so what may have arrived is asked again.
+	React(ctx context.Context, c Connection, r Reaction) Answer
 	// Rename gives the account another name, unless it has that already. The answer is
 	// Sent once it was done, Refused when the platform does not want it, and otherwise
 	// it is asked again. With a Detail the user is told that it has not worked so far,
@@ -98,6 +101,9 @@ type Limits struct {
 	Repeat time.Duration
 	// Takes says whether the platform takes a file, by its size.
 	Takes func(events.File) bool
+	// Reacts says whether an account can put an emoji on a message there, however that is
+	// written (with U+FE0F behind it, or without).
+	Reacts func(emoji string) bool
 }
 
 // Connection is an account as its adapter uses it.
@@ -166,6 +172,34 @@ type Incoming struct {
 	// it is false there, has left it. From is then who did that. When only In.Was is set
 	// it is no message either.
 	Stands *bool
+	// Reacted says that this is no message either: From has put a reaction on one or taken it
+	// back. In may be nil also when that is in a group, where the platform does not tell it.
+	Reacted *Reacted
+}
+
+// Reacted is what somebody did about the reactions on a message.
+type Reacted struct {
+	// Message is the platform's id of it, as Incoming or Answer had it.
+	Message string
+	// All are those that they have on it now, where the platform tells all of them. Where it
+	// tells only what changed, Changed is set, and All is what they put on it, or, with
+	// Removed, took back.
+	All              []string
+	Changed, Removed bool
+}
+
+// Reaction is what an account has on a message from now on.
+type Reaction struct {
+	// To, Group and Message are as Outgoing has them, Message as its ReplyTo.
+	To      string
+	Group   bool
+	Message string
+	// Emoji is one that Limits.Reacts takes; empty to take back what is there.
+	Emoji string
+	// Had is Answer.ID of the reaction that the account put on it before, if that arrived.
+	Had string
+	// Again says that this was asked before, and that it may have arrived then.
+	Again bool
 }
 
 // Group is a group that an account is in, on a platform.
@@ -297,7 +331,8 @@ const (
 	// before it was sent.
 	ReasonUnpaired     = "unpaired"
 	ReasonDisconnected = "disconnected"
-	// ReasonUnallowed means that the account may not send files.
+	// ReasonUnallowed means that the account may not send files, or not put reactions on
+	// messages.
 	ReasonUnallowed = "unallowed"
 	// ReasonGone means that the file is not in the storage any more.
 	ReasonGone = "gone"
@@ -305,6 +340,11 @@ const (
 	// there any more. ReasonNeeds means that it was to follow a reply that was refused.
 	ReasonOriginal = "original"
 	ReasonNeeds    = "needs"
+	// ReasonEmoji means that the platform does not take this emoji on this message.
+	ReasonEmoji = "emoji"
+	// ReasonReplaced means that a reaction was not sent, since the agent has put another one
+	// in its place before that.
+	ReasonReplaced = "replaced"
 	// ReasonShut means that the user no longer lets somebody talk with the agent.
 	ReasonShut = rooms.ReasonShut
 )

@@ -321,6 +321,8 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 			Group string `json:"chat_id"`
 			Name  string `json:"name"`
 			By    ids    `json:"operator_id"`
+			// These are of a reaction.
+			reacted
 
 			Sender struct {
 				ID   ids    `json:"sender_id"`
@@ -356,6 +358,11 @@ func (r *receiver) event(ctx context.Context, raw []byte) error {
 		}
 		at, _ := strconv.ParseInt(e.Header.Created, 10, 64)
 		return r.stood(ctx, e.Header.ID, at, e.Event.Group, e.Event.Name, e.Event.By, e.Header.Type == broughtIn)
+	case reactionPut, reactionGone:
+		if e.Header.ID == "" {
+			return nil
+		}
+		return r.reacted(ctx, e.Header.ID, e.Event.reacted, e.Header.Type == reactionGone)
 	default:
 		return nil
 	}

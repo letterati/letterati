@@ -313,6 +313,7 @@ type ImOutgoing struct {
 	ReplyTo    *int64
 	NeedsID    *int64
 	Topic      string
+	Reaction   *string
 }
 
 type ImPairingLink struct {

@@ -99,10 +99,31 @@ func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) erro
 	return err
 }
 
+const eventByID = `-- name: EventByID :one
+SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz FROM events WHERE id = $1
+`
+
+func (q *Queries) EventByID(ctx context.Context, id int64) (Event, error) {
+	row := q.db.QueryRow(ctx, eventByID, id)
+	var i Event
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.Kind,
+		&i.ConversationID,
+		&i.AuthorID,
+		&i.Payload,
+		&i.OccurredAt,
+		&i.Tz,
+	)
+	return i, err
+}
+
 const eventsAfter = `-- name: EventsAfter :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.id > $1 AND (e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+  OR e.kind = 'im' AND e.payload->>'what' = 'not_reacted')
 ORDER BY e.id
 LIMIT $2
 `
@@ -123,6 +144,8 @@ type EventsAfterRow struct {
 // the user is shown: how an agent's command ended, and what it reminded itself
 // of, heard from a program or was told of its messaging accounts, its Spaces, its links, itself, a goodbye, who
 // may talk with it, its groups and what it waited for, is for that agent alone, and a coding agent's turn is shown by itself.
+// That a reaction did not get to a platform is the exception: it is not on the message then,
+// and whoever has that open has to see it go.
 func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]EventsAfterRow, error) {
 	rows, err := q.db.Query(ctx, eventsAfter, arg.After, arg.Most)
 	if err != nil {
@@ -158,7 +181,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 const eventsBefore = `-- name: EventsBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('reaction', 'command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -176,7 +199,8 @@ type EventsBeforeRow struct {
 	ByExternal bool
 }
 
-// The latest first; before is 0 for the end of the conversation.
+// The latest first; before is 0 for the end of the conversation. Reactions are not among
+// them: they belong to the message that they are on (ReactionsOn).
 func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]EventsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, eventsBefore, arg.ConversationID, arg.Before, arg.Most)
 	if err != nil {
@@ -397,10 +421,10 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced', 'reaction') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
-    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited') ORDER BY e.id DESC LIMIT 1
+    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited', 'reaction') ORDER BY e.id DESC LIMIT 1
 ) heard
 WHERE a.nap_minutes IS NOT NULL AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM pending_wakes w WHERE w.member_id = m.id)
@@ -415,7 +439,8 @@ type ListQuietRow struct {
 
 // The agents that rest and have not taken a nap since the user last said
 // something in their main conversation, with that and when they may, counted from the
-// last thing either of them said. That the user stopped one is nothing they said.
+// last thing either of them said. That the user stopped one is nothing they said, and
+// neither is a reaction.
 func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 	rows, err := q.db.Query(ctx, listQuiet)
 	if err != nil {
@@ -561,6 +586,106 @@ func (q *Queries) PutOff(ctx context.Context, arg PutOffParams) error {
 	return err
 }
 
+const reactionsBy = `-- name: ReactionsBy :many
+SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz FROM events e
+WHERE e.kind = 'reaction' AND (e.payload #>> '{of,event}')::bigint = $1::bigint AND e.author_id = $2::uuid
+  AND NOT EXISTS (SELECT 1 FROM im_outgoing o WHERE o.event_id = e.id AND o.state = 'failed')
+ORDER BY e.id DESC LIMIT 200
+`
+
+type ReactionsByParams struct {
+	Message  int64
+	AuthorID uuid.UUID
+}
+
+// What a member has done about its reactions on a message, the latest first, but for what
+// a platform did not take.
+func (q *Queries) ReactionsBy(ctx context.Context, arg ReactionsByParams) ([]Event, error) {
+	rows, err := q.db.Query(ctx, reactionsBy, arg.Message, arg.AuthorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.Kind,
+			&i.ConversationID,
+			&i.AuthorID,
+			&i.Payload,
+			&i.OccurredAt,
+			&i.Tz,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reactionsOn = `-- name: ReactionsOn :many
+SELECT id, author_id, message, author, by_user, emoji, first FROM (
+    SELECT DISTINCT ON (r.message, r.author_id) r.id, r.author_id, r.message, r.author, r.by_user, r.emoji, (min(r.id) OVER (PARTITION BY r.message, r.author_id))::bigint AS first
+    FROM (
+        SELECT e.id, e.author_id, (e.payload #>> '{of,event}')::bigint AS message, COALESCE(m.person_id, '00000000-0000-0000-0000-000000000000')::uuid AS author,
+            COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(e.payload->'emoji', '[]')::jsonb AS emoji
+        FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
+        WHERE e.kind = 'reaction' AND (e.payload #>> '{of,event}')::bigint = ANY($1::bigint[])
+          AND NOT EXISTS (SELECT 1 FROM im_outgoing o WHERE o.event_id = e.id AND o.state = 'failed')
+    ) r
+    ORDER BY r.message, r.author_id, r.id DESC
+) now
+WHERE now.emoji <> '[]'
+ORDER BY now.message, now.first
+`
+
+type ReactionsOnRow struct {
+	ID       int64
+	AuthorID *uuid.UUID
+	Message  int64
+	Author   uuid.UUID
+	ByUser   bool
+	Emoji    []byte
+	First    int64
+}
+
+// What everybody has on some messages now: the last reaction of each, but for those that a
+// platform did not take, before which what was there still is. Whoever was the first to
+// put something there comes first.
+func (q *Queries) ReactionsOn(ctx context.Context, messages []int64) ([]ReactionsOnRow, error) {
+	rows, err := q.db.Query(ctx, reactionsOn, messages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReactionsOnRow
+	for rows.Next() {
+		var i ReactionsOnRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthorID,
+			&i.Message,
+			&i.Author,
+			&i.ByUser,
+			&i.Emoji,
+			&i.First,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reasons = `-- name: Reasons :many
 SELECT e.id, e.kind, e.conversation_id, COALESCE(d.due_at, e.occurred_at)::timestamptz AS due_at, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM deliveries d
@@ -693,4 +818,16 @@ func (q *Queries) ShelveDeliveriesIn(ctx context.Context, arg ShelveDeliveriesIn
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const whereSaid = `-- name: WhereSaid :one
+SELECT conversation_id::uuid AS conversation_id FROM events WHERE id = $1 AND conversation_id IS NOT NULL AND kind IN ('letter', 'message')
+`
+
+// The conversation of a message, whichever that is.
+func (q *Queries) WhereSaid(ctx context.Context, id int64) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, whereSaid, id)
+	var conversation_id uuid.UUID
+	err := row.Scan(&conversation_id)
+	return conversation_id, err
 }

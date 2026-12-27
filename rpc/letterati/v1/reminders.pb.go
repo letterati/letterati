@@ -103,6 +103,8 @@ const (
 	WakeEvent_WAKE_EVENT_GROUP_MENTION WakeEvent = 10
 	// Anything else is said in a group.
 	WakeEvent_WAKE_EVENT_GROUP WakeEvent = 11
+	// Somebody puts an emoji on a message or takes it back.
+	WakeEvent_WAKE_EVENT_REACTION WakeEvent = 12
 )
 
 // Enum value maps for WakeEvent.
@@ -120,6 +122,7 @@ var (
 		9:  "WAKE_EVENT_PROGRAM",
 		10: "WAKE_EVENT_GROUP_MENTION",
 		11: "WAKE_EVENT_GROUP",
+		12: "WAKE_EVENT_REACTION",
 	}
 	WakeEvent_value = map[string]int32{
 		"WAKE_EVENT_UNSPECIFIED":   0,
@@ -134,6 +137,7 @@ var (
 		"WAKE_EVENT_PROGRAM":       9,
 		"WAKE_EVENT_GROUP_MENTION": 10,
 		"WAKE_EVENT_GROUP":         11,
+		"WAKE_EVENT_REACTION":      12,
 	}
 )
 
@@ -783,7 +787,7 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +
 	"\x0fREPEAT_WEEKDAYS\x10\x02\x12\x11\n" +
 	"\rREPEAT_WEEKLY\x10\x03\x12\x12\n" +
-	"\x0eREPEAT_MONTHLY\x10\x04*\xb5\x02\n" +
+	"\x0eREPEAT_MONTHLY\x10\x04*\xce\x02\n" +
 	"\tWakeEvent\x12\x1a\n" +
 	"\x16WAKE_EVENT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\x16\n" +
@@ -797,7 +801,8 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\x12WAKE_EVENT_PROGRAM\x10\t\x12\x1c\n" +
 	"\x18WAKE_EVENT_GROUP_MENTION\x10\n" +
 	"\x12\x14\n" +
-	"\x10WAKE_EVENT_GROUP\x10\v*\x81\x01\n" +
+	"\x10WAKE_EVENT_GROUP\x10\v\x12\x17\n" +
+	"\x13WAKE_EVENT_REACTION\x10\f*\x81\x01\n" +
 	"\tWakePlace\x12\x1a\n" +
 	"\x16WAKE_PLACE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fWAKE_PLACE_MAIN\x10\x01\x12\x14\n" +

@@ -41,6 +41,9 @@ const (
 	// ConversationServiceMarkReadProcedure is the fully-qualified name of the ConversationService's
 	// MarkRead RPC.
 	ConversationServiceMarkReadProcedure = "/letterati.v1.ConversationService/MarkRead"
+	// ConversationServiceSetReactionProcedure is the fully-qualified name of the ConversationService's
+	// SetReaction RPC.
+	ConversationServiceSetReactionProcedure = "/letterati.v1.ConversationService/SetReaction"
 )
 
 // ConversationServiceClient is a client for the letterati.v1.ConversationService service.
@@ -56,6 +59,12 @@ type ConversationServiceClient interface {
 	// MarkRead says that the user has read a conversation up to an event of
 	// it. It only goes forward. To say something is to have read all before it.
 	MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error)
+	// SetReaction puts an emoji of the user's on a message, or takes it back. The user may
+	// have several on one. Nothing happens when it is so already. It fails with
+	// InvalidArgument for what is no emoji, and with NotFound when there is no such message
+	// or the user cannot react to it: that is only for what was said in an agent's main
+	// conversation or in a room.
+	SetReaction(context.Context, *connect.Request[v1.SetReactionRequest]) (*connect.Response[v1.SetReactionResponse], error)
 }
 
 // NewConversationServiceClient constructs a client for the letterati.v1.ConversationService
@@ -87,14 +96,21 @@ func NewConversationServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(conversationServiceMethods.ByName("MarkRead")),
 			connect.WithClientOptions(opts...),
 		),
+		setReaction: connect.NewClient[v1.SetReactionRequest, v1.SetReactionResponse](
+			httpClient,
+			baseURL+ConversationServiceSetReactionProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("SetReaction")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // conversationServiceClient implements ConversationServiceClient.
 type conversationServiceClient struct {
-	listEvents *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
-	say        *connect.Client[v1.SayRequest, v1.SayResponse]
-	markRead   *connect.Client[v1.MarkReadRequest, v1.MarkReadResponse]
+	listEvents  *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
+	say         *connect.Client[v1.SayRequest, v1.SayResponse]
+	markRead    *connect.Client[v1.MarkReadRequest, v1.MarkReadResponse]
+	setReaction *connect.Client[v1.SetReactionRequest, v1.SetReactionResponse]
 }
 
 // ListEvents calls letterati.v1.ConversationService.ListEvents.
@@ -112,6 +128,11 @@ func (c *conversationServiceClient) MarkRead(ctx context.Context, req *connect.R
 	return c.markRead.CallUnary(ctx, req)
 }
 
+// SetReaction calls letterati.v1.ConversationService.SetReaction.
+func (c *conversationServiceClient) SetReaction(ctx context.Context, req *connect.Request[v1.SetReactionRequest]) (*connect.Response[v1.SetReactionResponse], error) {
+	return c.setReaction.CallUnary(ctx, req)
+}
+
 // ConversationServiceHandler is an implementation of the letterati.v1.ConversationService service.
 type ConversationServiceHandler interface {
 	// ListEvents returns the latest events, or those right before one of them.
@@ -125,6 +146,12 @@ type ConversationServiceHandler interface {
 	// MarkRead says that the user has read a conversation up to an event of
 	// it. It only goes forward. To say something is to have read all before it.
 	MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error)
+	// SetReaction puts an emoji of the user's on a message, or takes it back. The user may
+	// have several on one. Nothing happens when it is so already. It fails with
+	// InvalidArgument for what is no emoji, and with NotFound when there is no such message
+	// or the user cannot react to it: that is only for what was said in an agent's main
+	// conversation or in a room.
+	SetReaction(context.Context, *connect.Request[v1.SetReactionRequest]) (*connect.Response[v1.SetReactionResponse], error)
 }
 
 // NewConversationServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -152,6 +179,12 @@ func NewConversationServiceHandler(svc ConversationServiceHandler, opts ...conne
 		connect.WithSchema(conversationServiceMethods.ByName("MarkRead")),
 		connect.WithHandlerOptions(opts...),
 	)
+	conversationServiceSetReactionHandler := connect.NewUnaryHandler(
+		ConversationServiceSetReactionProcedure,
+		svc.SetReaction,
+		connect.WithSchema(conversationServiceMethods.ByName("SetReaction")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/letterati.v1.ConversationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ConversationServiceListEventsProcedure:
@@ -160,6 +193,8 @@ func NewConversationServiceHandler(svc ConversationServiceHandler, opts ...conne
 			conversationServiceSayHandler.ServeHTTP(w, r)
 		case ConversationServiceMarkReadProcedure:
 			conversationServiceMarkReadHandler.ServeHTTP(w, r)
+		case ConversationServiceSetReactionProcedure:
+			conversationServiceSetReactionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -179,4 +214,8 @@ func (UnimplementedConversationServiceHandler) Say(context.Context, *connect.Req
 
 func (UnimplementedConversationServiceHandler) MarkRead(context.Context, *connect.Request[v1.MarkReadRequest]) (*connect.Response[v1.MarkReadResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ConversationService.MarkRead is not implemented"))
+}
+
+func (UnimplementedConversationServiceHandler) SetReaction(context.Context, *connect.Request[v1.SetReactionRequest]) (*connect.Response[v1.SetReactionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ConversationService.SetReaction is not implemented"))
 }

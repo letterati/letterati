@@ -18,6 +18,7 @@ const (
 	OnProgram      = "program"
 	OnPass         = "pass_on"
 	OnAwait        = "await"
+	OnReaction     = "reaction" // that somebody put an emoji on a message, or took it back
 )
 
 // How something wakes an agent: at once, when nothing more has come for Quiet, or not
@@ -57,4 +58,5 @@ var Defaults = []Default{
 	{OnProgram, Waking{How: WakeNow}},
 	{OnPass, Waking{How: WakeNow}},
 	{OnAwait, Waking{How: WakeNow}},
+	{OnReaction, Waking{How: WakeNever}},
 }

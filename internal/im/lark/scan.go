@@ -54,7 +54,9 @@ const (
 // hear what is written to it alone, and read that again, with its files, and it may
 // change its own name (rename.go). In groups it may hear what names it and all that people
 // say, know what a group and the people in it are called, hear that it was brought in or
-// taken out, and leave. Nothing of what Lark gives such an app otherwise.
+// taken out, and leave. It may put reactions on messages, and hears of those that people
+// put there, for which it has what it reads messages with. Nothing of what Lark gives such
+// an app otherwise.
 //
 // To hear all that is said is one of the permissions that an organisation may want to
 // review. To hear what names the app is asked for besides, so that it has at least that
@@ -68,8 +70,8 @@ const (
 var wants = map[string]any{
 	"preset": false,
 	"scopes": map[string]any{"tenant": []string{"im:message:send_as_bot", "im:resource", "im:message.p2p_msg:readonly", "im:message:readonly", "application:application:patch",
-		"im:message.group_at_msg:readonly", hearsAll, "im:chat:readonly", "im:chat.members:write_only"}},
-	"events": map[string]any{"items": map[string]any{"tenant": []string{received, broughtIn, takenOut, disbanded}}},
+		"im:message.group_at_msg:readonly", hearsAll, "im:chat:readonly", "im:chat.members:write_only", "im:message.reactions:write_only"}},
+	"events": map[string]any{"items": map[string]any{"tenant": []string{received, broughtIn, takenOut, disbanded, reactionPut, reactionGone}}},
 }
 
 // Scan is one attempt to give an agent an account: a code that the user scans

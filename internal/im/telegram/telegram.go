@@ -65,7 +65,7 @@ func (t *Telegram) Name([]byte) string { return "Telegram" }
 
 // Limits of a message. Telegram has no key for one that is sent again.
 func (t *Telegram) Limits() im.Limits {
-	return im.Limits{Text: maxText, Size: units, Takes: func(f events.File) bool { return f.Size > 0 && f.Size <= maxFile }}
+	return im.Limits{Text: maxText, Size: units, Takes: func(f events.File) bool { return f.Size > 0 && f.Size <= maxFile }, Reacts: reacts}
 }
 
 // units is how long Telegram takes a text to be.

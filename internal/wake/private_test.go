@@ -178,7 +178,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
 	}
-	if got := toolNames(first); got != "say read_memory edit_memory search_past reminder view_picture room_history pass_on" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past reminder view_picture room_history pass_on" {
 		t.Errorf("her tools: %s", got)
 	}
 	if got := unnumbered(all(first)); !strings.Contains(got, "[2026-12-23 Wed 17:00, Mira]\nHello, Ada.\n") || strings.Contains(got, "Is anybody there?") {
@@ -321,10 +321,23 @@ func TestSomebodyIsBlockedWhileItIsAwake(t *testing.T) {
 func TestTurnsInAPrivateChat(t *testing.T) {
 	m := visited(t, "Ada")
 	m.rules("Ada", true, 48)
-	m.writes(mira, "Ada", "The first.")
+	// An emoji that she puts on it while Ada is awake is seen, and does not count.
+	m.mind("Ada", "chat: The first.", say("Good."))
+	m.before = func(context.Context, string, llm.Request) error {
+		if m.count("SELECT count(*) FROM events WHERE kind = 'reaction'") == 0 {
+			m.carrier.Write("Ada", im.Incoming{From: mira, At: m.clock.Now(), Reacted: &im.Reacted{Message: "first", All: []string{"👍"}}})
+			m.until("it is written down", func() bool { return m.count("SELECT count(*) FROM events WHERE kind = 'reaction'") > 0 })
+		}
+		return nil
+	}
+	m.carrier.Write("Ada", im.Incoming{ID: "first", From: mira, Text: "The first.", At: m.clock.Now()})
+	m.until("it is written down", func() bool { return m.count("SELECT count(*) FROM events WHERE kind = 'message'") > 0 })
 	m.settled()
 	c := m.chat("Ada", mira)
 	taken := func() int { return m.count("SELECT count(*) FROM private_wakes") }
+	if got := m.insight("Ada"); !strings.Contains(got, "reacted with 👍 to message #") || !strings.Contains(got, "\n> The first.") {
+		t.Errorf("she reads %s", got)
+	}
 	if taken() != 1 || strings.Contains(m.insight("Ada"), "this was the last") {
 		t.Fatalf("%d wakes, and she reads %s", taken(), m.insight("Ada"))
 	}
@@ -501,6 +514,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "about": "Noor", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
 			"command": "cat harbour.txt", "path": "harbour.txt", "number": picture.Number, "question": "harbour", "action": "list", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "time_zone": nil, "whisper": true, "files": nil, "hue": 200, "space": nil, "old_text": "nothing like it", "new_text": "x",
+			"message": 1, "emoji": "👍",
 		}
 		for k, v := range more {
 			a[k] = v
@@ -543,7 +557,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "read_memory", "edit_memory", "search_past", "reminder", "view_picture", "room_history"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "reminder", "view_picture", "room_history"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "there is no such tool") == own {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}

@@ -83,6 +83,9 @@ const (
 	KindInvited = "invited"
 	// KindGroup is a Group, of the agent. Only that agent is told.
 	KindGroup = "group"
+	// KindReaction is a Reaction, by whoever put it on a message or took it back. It is
+	// told to the agents that are there and may find the message, and to no coding agent.
+	KindReaction = "reaction"
 )
 
 // What a conversation is in which people from outside speak, as the database tells it
@@ -171,6 +174,25 @@ type Reply struct {
 	// Whisper and ForwardedFrom are as the message has them.
 	Whisper       bool    `json:"whisper,omitempty"`
 	ForwardedFrom *Origin `json:"forwarded_from,omitempty"`
+}
+
+// Reaction is what whoever it is by has on a message from then on: all of it, and not only
+// what changed. What a platform did not take does not count.
+type Reaction struct {
+	// Emoji are in the order in which they were put there; none when all were taken back.
+	Emoji []string `json:"emoji,omitempty"`
+	// Of is the message. Its Event is always there.
+	Of Reply `json:"of"`
+	// Via is where it was put on it; nil for the web.
+	Via *Via `json:"via,omitempty"`
+	// At is when it was put there by the platform's own clock, which tells what came first
+	// where several accounts are told of the same. It is zero for the web.
+	At time.Time `json:"at,omitzero"`
+	// Whisper is that of the message, and To are then all whom that is between: whoever may
+	// not find it may not learn of this either, which the database asks of both in the same
+	// way (the function may_find).
+	Whisper bool        `json:"whisper,omitempty"`
+	To      []uuid.UUID `json:"to,omitempty"`
 }
 
 const (
@@ -633,6 +655,10 @@ type IM struct {
 	// Rest says that it was a reply, and that what the agent said at once with it was
 	// not sent either.
 	Rest bool `json:"rest,omitempty"`
+	// Of is the message that the agent put Emoji on, or, where that is empty, wanted to
+	// take its own back from; nil when this is about something else.
+	Emoji string `json:"emoji,omitempty"`
+	Of    *Reply `json:"of,omitempty"`
 }
 
 const (
@@ -641,6 +667,9 @@ const (
 	IMUnpaired     = "unpaired"
 	IMDisconnected = "disconnected"
 	IMNotArrived   = "not_arrived"
+	// IMNotReacted means that a reaction did not arrive. What the message had from the
+	// agent before is still there. The queries ask for it by its name.
+	IMNotReacted = "not_reacted"
 )
 
 // Rebuilt tells an agent that a Space it has is a new container: only the home
@@ -920,6 +949,13 @@ func (e Event) Members() ([]uuid.UUID, error) {
 			return append(slices.Clone(m.To), m.ReplyTo.By), err
 		}
 		return m.To, err
+	case KindReaction:
+		var r Reaction
+		err := e.Decode(&r)
+		if r.Of.By != uuid.Nil {
+			return append(slices.Clone(r.To), r.Of.By), err
+		}
+		return r.To, err
 	case KindJoined, KindRemoved, KindNudge:
 		var m Member
 		err := e.Decode(&m)
