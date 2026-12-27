@@ -174,8 +174,8 @@ func (s *fileServer) give(w http.ResponseWriter, r *http.Request) {
 func small(kind, copied string) bool { return copied != "" && kind != "image/gif" }
 
 func file(f events.File) *letterativ1.File {
-	out := &letterativ1.File{Id: f.ID.String(), Name: f.Name, Type: f.Type, Size: f.Size, Small: small(f.Type, f.Copy), Voice: f.Voice}
-	if files.Picture(f.Type) {
+	out := &letterativ1.File{Id: f.ID.String(), Name: f.Name, Type: f.Type, Size: f.Size, Small: small(f.Type, f.Copy), Voice: f.Voice, Sticker: sticker(f.Sticker)}
+	if files.Picture(f.Type) || f.Sticker != nil {
 		out.Width, out.Height = f.Width, f.Height
 	}
 	return out

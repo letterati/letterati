@@ -58,3 +58,10 @@ CROSS JOIN LATERAL (
 ) i
 WHERE m.person_id = @agent_id::uuid AND e.kind = 'message' AND (e.payload ? 'emoji' OR e.payload->'files'->0 ? 'sticker')
 GROUP BY i.item;
+
+-- name: EmojiIn :many
+-- The custom emoji that the agents have who are in a conversation, the favorites first, and
+-- of each agent the latest first. Several may have the same.
+SELECT sqlc.embed(s), sqlc.embed(f) FROM members m JOIN stickers s ON s.agent_id = m.person_id JOIN files f ON f.id = s.file_id
+WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND s.kind = 'custom_emoji' AND s.deleted_at IS NULL
+ORDER BY s.favorite DESC, m.joined_at, s.agent_id, s.created_at DESC, s.id;

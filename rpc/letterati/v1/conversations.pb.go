@@ -1362,6 +1362,9 @@ type Reply struct {
 	// What the files are called that it came with.
 	Files         []string `protobuf:"bytes,5,rep,name=files,proto3" json:"files,omitempty"`
 	ForwardedFrom *Origin  `protobuf:"bytes,6,opt,name=forwarded_from,json=forwardedFrom,proto3" json:"forwarded_from,omitempty"`
+	// The sticker that it was; not there for any other message. Without a format nobody could
+	// see it.
+	Sticker       *Sticker `protobuf:"bytes,8,opt,name=sticker,proto3" json:"sticker,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1445,6 +1448,13 @@ func (x *Reply) GetForwardedFrom() *Origin {
 	return nil
 }
 
+func (x *Reply) GetSticker() *Sticker {
+	if x != nil {
+		return x.Sticker
+	}
+	return nil
+}
+
 // Origin is where a forwarded message was first, as far as the platform tells. When
 // all of it is empty nobody knows.
 type Origin struct {
@@ -1511,10 +1521,12 @@ func (x *Origin) GetSignature() string {
 
 // NamedFile is one of which nothing is known but its name, if it has one.
 type NamedFile struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Voice         bool                   `protobuf:"varint,2,opt,name=voice,proto3" json:"voice,omitempty"`
-	Sticker       bool                   `protobuf:"varint,3,opt,name=sticker,proto3" json:"sticker,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Voice   bool                   `protobuf:"varint,2,opt,name=voice,proto3" json:"voice,omitempty"`
+	Sticker bool                   `protobuf:"varint,3,opt,name=sticker,proto3" json:"sticker,omitempty"`
+	// The emoji that a sticker stands for, where that is known.
+	Emoji         string `protobuf:"bytes,4,opt,name=emoji,proto3" json:"emoji,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1568,6 +1580,13 @@ func (x *NamedFile) GetSticker() bool {
 		return x.Sticker
 	}
 	return false
+}
+
+func (x *NamedFile) GetEmoji() string {
+	if x != nil {
+		return x.Emoji
+	}
+	return ""
 }
 
 // Pass is what an agent tells itself from one of its conversations in another.
@@ -2357,7 +2376,7 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x05emoji\x18\x0f \x03(\v2\x12.letterati.v1.FileR\x05emoji\"8\n" +
 	"\aInvited\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"\xa8\x02\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\xd9\x02\n" +
 	"\x05Reply\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\x03R\aeventId\x12&\n" +
 	"\x02by\x18\x02 \x01(\x0e2\x16.letterati.v1.Reply.ByR\x02by\x12\x19\n" +
@@ -2365,7 +2384,8 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x04name\x18\a \x01(\tR\x04name\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x14\n" +
 	"\x05files\x18\x05 \x03(\tR\x05files\x12;\n" +
-	"\x0eforwarded_from\x18\x06 \x01(\v2\x14.letterati.v1.OriginR\rforwardedFrom\"F\n" +
+	"\x0eforwarded_from\x18\x06 \x01(\v2\x14.letterati.v1.OriginR\rforwardedFrom\x12/\n" +
+	"\asticker\x18\b \x01(\v2\x15.letterati.v1.StickerR\asticker\"F\n" +
 	"\x02By\x12\x12\n" +
 	"\x0eBY_UNSPECIFIED\x10\x00\x12\v\n" +
 	"\aBY_USER\x10\x01\x12\r\n" +
@@ -2378,11 +2398,12 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x02By\x12\x12\n" +
 	"\x0eBY_UNSPECIFIED\x10\x00\x12\v\n" +
 	"\aBY_USER\x10\x01\x12\f\n" +
-	"\bBY_AGENT\x10\x02\"O\n" +
+	"\bBY_AGENT\x10\x02\"e\n" +
 	"\tNamedFile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05voice\x18\x02 \x01(\bR\x05voice\x12\x18\n" +
-	"\asticker\x18\x03 \x01(\bR\asticker\"\xd2\x01\n" +
+	"\asticker\x18\x03 \x01(\bR\asticker\x12\x14\n" +
+	"\x05emoji\x18\x04 \x01(\tR\x05emoji\"\xd2\x01\n" +
 	"\x04Pass\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x17\n" +
 	"\ato_main\x18\x02 \x01(\bR\x06toMain\x12-\n" +
@@ -2503,32 +2524,33 @@ var file_letterati_v1_conversations_proto_depIdxs = []int32{
 	14, // 13: letterati.v1.Message.emoji:type_name -> letterati.v1.File
 	1,  // 14: letterati.v1.Reply.by:type_name -> letterati.v1.Reply.By
 	20, // 15: letterati.v1.Reply.forwarded_from:type_name -> letterati.v1.Origin
-	2,  // 16: letterati.v1.Origin.by:type_name -> letterati.v1.Origin.By
-	26, // 17: letterati.v1.Pass.other:type_name -> letterati.v1.Pass.Room
-	28, // 18: letterati.v1.Replaced.problem:type_name -> letterati.v1.ModelProblem
-	29, // 19: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
-	30, // 20: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
-	17, // 21: letterati.v1.Event.message:type_name -> letterati.v1.Message
-	29, // 22: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
-	23, // 23: letterati.v1.Event.named:type_name -> letterati.v1.Named
-	24, // 24: letterati.v1.Event.replaced:type_name -> letterati.v1.Replaced
-	22, // 25: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
-	18, // 26: letterati.v1.Event.invited:type_name -> letterati.v1.Invited
-	6,  // 27: letterati.v1.Event.reacted:type_name -> letterati.v1.Reacted
-	5,  // 28: letterati.v1.Event.reactions:type_name -> letterati.v1.Reaction
-	7,  // 29: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
-	9,  // 30: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
-	11, // 31: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
-	3,  // 32: letterati.v1.ConversationService.SetReaction:input_type -> letterati.v1.SetReactionRequest
-	8,  // 33: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
-	10, // 34: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
-	12, // 35: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
-	4,  // 36: letterati.v1.ConversationService.SetReaction:output_type -> letterati.v1.SetReactionResponse
-	33, // [33:37] is the sub-list for method output_type
-	29, // [29:33] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	15, // 16: letterati.v1.Reply.sticker:type_name -> letterati.v1.Sticker
+	2,  // 17: letterati.v1.Origin.by:type_name -> letterati.v1.Origin.By
+	26, // 18: letterati.v1.Pass.other:type_name -> letterati.v1.Pass.Room
+	28, // 19: letterati.v1.Replaced.problem:type_name -> letterati.v1.ModelProblem
+	29, // 20: letterati.v1.Event.at:type_name -> google.protobuf.Timestamp
+	30, // 21: letterati.v1.Event.letter:type_name -> letterati.v1.Letter
+	17, // 22: letterati.v1.Event.message:type_name -> letterati.v1.Message
+	29, // 23: letterati.v1.Event.daily:type_name -> google.protobuf.Timestamp
+	23, // 24: letterati.v1.Event.named:type_name -> letterati.v1.Named
+	24, // 25: letterati.v1.Event.replaced:type_name -> letterati.v1.Replaced
+	22, // 26: letterati.v1.Event.pass:type_name -> letterati.v1.Pass
+	18, // 27: letterati.v1.Event.invited:type_name -> letterati.v1.Invited
+	6,  // 28: letterati.v1.Event.reacted:type_name -> letterati.v1.Reacted
+	5,  // 29: letterati.v1.Event.reactions:type_name -> letterati.v1.Reaction
+	7,  // 30: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
+	9,  // 31: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
+	11, // 32: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
+	3,  // 33: letterati.v1.ConversationService.SetReaction:input_type -> letterati.v1.SetReactionRequest
+	8,  // 34: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
+	10, // 35: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
+	12, // 36: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
+	4,  // 37: letterati.v1.ConversationService.SetReaction:output_type -> letterati.v1.SetReactionResponse
+	34, // [34:38] is the sub-list for method output_type
+	30, // [30:34] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_conversations_proto_init() }

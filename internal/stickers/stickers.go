@@ -330,6 +330,22 @@ func Same(ctx context.Context, db dbq.DBTX, agent uuid.UUID, f events.File) (Ite
 	return item(r.Sticker, r.File), nil
 }
 
+// EmojiIn are the custom emoji of the agents who are in a conversation, each once.
+func EmojiIn(ctx context.Context, db dbq.DBTX, conversation uuid.UUID) ([]Item, error) {
+	rows, err := dbq.New(db).EmojiIn(ctx, conversation)
+	if err != nil {
+		return nil, fmt.Errorf("the custom emoji in conversation %s: %w", conversation, err)
+	}
+	var out []Item
+	seen := map[[2]string]bool{}
+	for _, r := range rows {
+		if key := [2]string{r.Sticker.Platform, r.Sticker.EmojiID}; !seen[key] {
+			seen[key], out = true, append(out, item(r.Sticker, r.File))
+		}
+	}
+	return out, nil
+}
+
 // Own are the names by which an agent has some of what is given, by events.File.Key.
 func Own(ctx context.Context, db dbq.DBTX, agent uuid.UUID, some []events.File) (map[string]string, error) {
 	var out map[string]string
