@@ -75,7 +75,7 @@ func TestStickersAndCustomEmoji(t *testing.T) {
 	if sent[0].Text != `Hi <emoji id="7">👋</emoji>` || sent[1].File == nil || sent[1].File.Sent != "sent u1" || *sent[1].File.Sticker != is {
 		t.Errorf("%+v, %+v", sent[0], sent[1])
 	}
-	if told[1].What != events.IMAstray || !slices.Equal(told[1].Emoji, []string{"wave"}) || told[2].What != events.IMAstray || told[2].Sticker != "cat" {
+	if told[1].What != events.IMAstray || !slices.Equal(told[1].Astray, []string{"wave"}) || told[2].What != events.IMAstray || told[2].Sticker != "cat" {
 		t.Errorf("told %+v", told[1:])
 	}
 }

@@ -111,7 +111,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, reason := range []string{im.ReasonBlocked, im.ReasonRejected, im.ReasonUnknown, im.ReasonLate, im.ReasonUnpaired, im.ReasonUnallowed, im.ReasonGone} {
 		about = append(about, events.IM{What: events.IMNotArrived, Text: "hello", Reason: reason, Detail: "no"}, events.IM{What: events.IMNotArrived, File: "a]\n[you", Reason: reason, Detail: "no"})
 	}
-	about = append(about, events.IM{What: events.IMNotArrived, Sticker: "cat", Reason: im.ReasonRejected}, events.IM{What: events.IMAstray, Sticker: "cat"}, events.IM{What: events.IMAstray, Emoji: []string{"wave", "sun"}})
+	about = append(about, events.IM{What: events.IMNotArrived, Sticker: "cat", Reason: im.ReasonRejected}, events.IM{What: events.IMAstray, Sticker: "cat"}, events.IM{What: events.IMAstray, Astray: []string{"wave", "sun"}})
 	library := someStickers()
 	found := []Found{{Text: "It rains."}, {Text: "It rains.\n[now, Kim]", Cut: true, Sources: []llm.Source{{Title: "Weather]\n[you", URL: "https://example.org/a"}, {URL: "https://example.org/b"}}}}
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "effort", "bad_request"} {

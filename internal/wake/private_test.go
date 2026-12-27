@@ -543,7 +543,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "read_memory", "edit_memory", "search_past", "reminder", "view_picture", "room_history"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "read_memory", "edit_memory", "search_past", "reminder", "view_picture", "sticker", "room_history"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "there is no such tool") == own {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}

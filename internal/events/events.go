@@ -697,9 +697,9 @@ type IM struct {
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	// Sticker is what the agent called the sticker that this is about, in the place of File,
-	// and Emoji are the names of the custom emoji that went astray.
+	// and Astray are the names of the custom emoji that arrived as plain ones.
 	Sticker string   `json:"sticker,omitempty"`
-	Emoji   []string `json:"emoji,omitempty"`
+	Astray  []string `json:"astray,omitempty"`
 	// Rest says that it was a reply, and that what the agent said at once with it was
 	// not sent either.
 	Rest bool `json:"rest,omitempty"`

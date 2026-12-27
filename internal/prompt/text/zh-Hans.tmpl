@@ -249,7 +249,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- else}}发出去以后没有收到答复。不会再发一次，免得那边出现两条。{{end}}{{end}}
 
 {{define "astray"}}{{if .Sticker}}你的贴纸「{{plain .Sticker}}」发到了 {{template "platform" .Via.Name}}，但在那边是一个文件，不是贴纸：平台不认它的内容。
-{{- else}}你说的话发到了 {{template "platform" .Via.Name}}，但{{range .Emoji}}「{{plain .}}」{{end}}在那边是普通 emoji，不是自定义表情。{{if eq .Via.Platform "telegram"}}bot 的所有者有 Telegram Premium，它才发得了自定义表情。{{end}}{{end}}已经发出的就这样留着，不要再说一遍。{{end}}
+{{- else}}你说的话发到了 {{template "platform" .Via.Name}}，但{{range .Astray}}「{{plain .}}」{{end}}在那边是普通 emoji，不是自定义表情。{{if eq .Via.Platform "telegram"}}bot 的所有者有 Telegram Premium，它才发得了自定义表情。{{end}}{{end}}已经发出的就这样留着，不要再说一遍。{{end}}
 
 {{define "first"}}这是你和{{template "user" .}}初次相遇。先给自己选一个颜色（choose_color），这是你替自己决定的第一件事；不想选也可以。信里有以后都要照办的，用 edit_memory 记进清单。然后一定用 say 说一句话：这是{{template "user" .}}第一次听到你说话。说什么由你决定，一两句就好。{{end}}
 

@@ -238,7 +238,7 @@ func (s *Service) wentAstray(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r d
 		case a.Sticker && o.FileID != nil && f.ID == *o.FileID:
 			about.Sticker = f.Sticker.Name
 		case slices.Contains(a.Emoji, f.Sticker.EmojiID):
-			about.Emoji = append(about.Emoji, f.Sticker.Name)
+			about.Astray = append(about.Astray, f.Sticker.Name)
 		}
 	}
 	key := "im:" + events.IMAstray + ":" + o.Key

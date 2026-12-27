@@ -249,7 +249,7 @@ This time you speak first, with say. What you say is up to you.{{end}}
 {{- else}}It was sent, but no answer came. It is not sent again, since it might then be there twice.{{end}}{{end}}
 
 {{define "astray"}}{{if .Sticker}}Your sticker “{{plain .Sticker}}” got to {{template "platform" .Via.Name}}, but as a file and not as a sticker: the platform does not take what is in it for one.
-{{- else}}What you said got to {{template "platform" .Via.Name}}, but {{range $i, $n := .Emoji}}{{if $i}}, {{end}}“{{plain $n}}”{{end}} {{if eq (len .Emoji) 1}}is an ordinary emoji there and no custom one{{else}}are ordinary emoji there and no custom ones{{end}}.{{if eq .Via.Platform "telegram"}} A bot can send custom emoji only while its owner has Telegram Premium.{{end}}{{end}} It stays as it is; do not say it again.{{end}}
+{{- else}}What you said got to {{template "platform" .Via.Name}}, but {{range $i, $n := .Astray}}{{if $i}}, {{end}}“{{plain $n}}”{{end}} {{if eq (len .Astray) 1}}is an ordinary emoji there and no custom one{{else}}are ordinary emoji there and no custom ones{{end}}.{{if eq .Via.Platform "telegram"}} A bot can send custom emoji only while its owner has Telegram Premium.{{end}}{{end}} It stays as it is; do not say it again.{{end}}
 
 {{define "first"}}This is the first time you and {{template "user" .}} meet. Begin by choosing a colour for yourself (choose_color): it is the first thing you decide for yourself. You may also leave it. If the letter asks for something that holds from now on, put it on your list with edit_memory. Then do say something, with say: it is the first time {{template "user" .}} hears you. What you say is up to you; a sentence or two will do.{{end}}
 
