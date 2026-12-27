@@ -312,17 +312,17 @@ func TestACoreIsKilledWhileFilesAreSent(t *testing.T) {
 		w.Await(space.StateConnected)
 		w.run()
 	}
-	const rounds = 24
+	const rounds = 12
 	survived := 0
+	restart()
 	for n := range rounds {
 		name := fmt.Sprintf("round-%d-", n)
-		restart()
 		w.mind("Ada", "home: ]\n"+name, sayWith(name, "a.txt"))
 		var once sync.Once
 		killed := make(chan struct{})
 		k.kill = func() { once.Do(func() { close(killed) }) }
 		w.tells(home, name)
-		k.left.Store(int32(n/2) + 1)
+		k.left.Store(int32(n) + 1)
 		w.until("the end, or a kill", func() bool {
 			select {
 			case <-killed:

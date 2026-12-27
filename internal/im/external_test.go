@@ -70,6 +70,7 @@ func (w *world) wakesDue() int { return w.count("pending_wakes") }
 // Nobody is answered, listened to or fetched a file from whom the user does not let
 // talk with the agent, and the agent sleeps. What they say is kept.
 func TestSomebodyElseWrites(t *testing.T) {
+	t.Parallel()
 	for _, platform := range []string{"carrier", "pigeon"} {
 		t.Run(platform, func(t *testing.T) {
 			w := newWorld(t)

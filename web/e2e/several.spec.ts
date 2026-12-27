@@ -84,5 +84,7 @@ test("a second letter is written, comes back, is taken back, and wakes one agent
   await expect(page.getByText("Nothing at this address")).toBeVisible()
   await page.getByRole("link", { name: "Go home" }).click()
   await expect(page.getByText("It is I.")).toBeVisible()
+  // Whoever is there is at no page where agents speak: presence.spec.ts begins so.
+  await page.goto("/admin")
   provider.close()
 })

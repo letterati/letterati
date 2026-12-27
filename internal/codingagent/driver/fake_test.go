@@ -81,6 +81,7 @@ func steps(what []driver.Happening) []driver.Step {
 }
 
 func TestTurn(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		file := filepath.Join(h.open.Directory, "a.txt")
@@ -192,6 +193,7 @@ func roomServer() {
 // The tools of the room are there from the start and need no approval, in a
 // conversation that is gone on with too.
 func TestRoomTools(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		if e, _ := h.turn("tools", driver.Settings{}); e.Say != "no tools" {
@@ -224,6 +226,7 @@ func TestRoomTools(t *testing.T) {
 }
 
 func TestApprovals(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		var answer driver.Result
@@ -309,6 +312,7 @@ func TestApprovals(t *testing.T) {
 }
 
 func TestStop(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		from := len(h.what)
@@ -354,6 +358,7 @@ func TestStop(t *testing.T) {
 
 // One of the things that go on is ended, once and alone, whether a turn runs or not.
 func TestEndOne(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		h.turn("background sleep 71\nbackground sleep 72\nsay Off they go.", driver.Settings{Free: true})
@@ -437,6 +442,7 @@ func TestTold(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.stands(map[string]any{"model": "fake-small", "effort": "high"})
 		h.start(h.open)
@@ -462,6 +468,7 @@ func TestSettings(t *testing.T) {
 }
 
 func TestMeanwhile(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		from := len(h.what)
@@ -490,6 +497,7 @@ func TestMeanwhile(t *testing.T) {
 }
 
 func TestAlone(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		if h.name == "pi" {
 			return // it leaves nothing behind that could wake it: see TestPiAlone
@@ -517,6 +525,7 @@ func TestAlone(t *testing.T) {
 
 // A core that was killed gives again what it has no sign of.
 func TestNothingTwice(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		h.turn("say hello", driver.Settings{})
@@ -584,6 +593,7 @@ func (nothing) Write(b []byte) (int, error) { return len(b), nil }
 func (nothing) Close() error                { return nil }
 
 func TestEnds(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		h.start(h.open)
 		for why, want := range map[string]string{"limit": driver.ProblemLimit, "busy": driver.ProblemBusy, "it is broken": driver.ProblemOther} {
@@ -649,6 +659,7 @@ func TestNotFree(t *testing.T) {
 }
 
 func TestLook(t *testing.T) {
+	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		look := func(env []string) driver.Standing {
 			t.Helper()

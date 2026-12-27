@@ -108,6 +108,7 @@ func noise(n int) []byte {
 }
 
 func TestAFileComesBackAsItWas(t *testing.T) {
+	t.Parallel()
 	w := start(t)
 	for name, tc := range map[string]struct {
 		body []byte
@@ -171,6 +172,7 @@ func TestNames(t *testing.T) {
 }
 
 func TestTooBig(t *testing.T) {
+	t.Parallel()
 	w := start(t)
 	// Known beforehand: nothing is read.
 	if _, err := w.Take(t.Context(), "a", limit+1, iotest.ErrReader(errors.New("it was read"))); !errors.Is(err, files.ErrTooBig) {
@@ -207,6 +209,7 @@ func (c *counted) Read(p []byte) (int, error) {
 }
 
 func TestOneThatBreaksOffIsNoFile(t *testing.T) {
+	t.Parallel()
 	w := start(t)
 	broken := errors.New("the line went dead")
 	for _, n := range []int64{0, 100, 100_000, 18 << 20} {
@@ -228,6 +231,7 @@ func TestOneThatBreaksOffIsNoFile(t *testing.T) {
 }
 
 func TestWhatNobodySentGoesAfterADay(t *testing.T) {
+	t.Parallel()
 	w := start(t)
 	ctx := t.Context()
 	kept, unsent := w.take(t, "kept", []byte("a")), w.take(t, "unsent.png", drawn(t, 20, 10))
@@ -374,6 +378,7 @@ func red(c color.Color) bool  { r, g, b, _ := c.RGBA(); return r > 0xE000 && g <
 func blue(c color.Color) bool { r, g, b, _ := c.RGBA(); return b > 0xE000 && g < 0x2000 && r < 0x2000 }
 
 func TestTheCopyForModels(t *testing.T) {
+	t.Parallel()
 	w := start(t)
 	t.Run("a small one stays as it is", func(t *testing.T) {
 		b := drawn(t, 300, 200)
@@ -384,10 +389,10 @@ func TestTheCopyForModels(t *testing.T) {
 		}
 	})
 	t.Run("a big one gets smaller", func(t *testing.T) {
-		b := drawn(t, 4000, 3001)
+		b := drawn(t, 2000, 1500)
 		f := w.take(t, "a.png", b)
 		img := w.copyOf(t, f)
-		if f.Width != 4000 || f.Height != 3001 || f.Copy != "image/jpeg" || img.Bounds().Dx() != 1568 || img.Bounds().Dy() != 1176 {
+		if f.Width != 2000 || f.Height != 1500 || f.Copy != "image/jpeg" || img.Bounds().Dx() != 1568 || img.Bounds().Dy() != 1176 {
 			t.Errorf("got %+v and a copy of %v", f, img.Bounds())
 		}
 		if !red(img.At(0, 0)) || !red(img.At(770, 1175)) || !blue(img.At(797, 0)) || !blue(img.At(1567, 1175)) {

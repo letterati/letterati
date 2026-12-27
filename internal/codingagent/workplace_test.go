@@ -239,6 +239,7 @@ func terminals(d *desk) error {
 // In an agent's own Space the user sees where the coding agent works and nothing
 // beside it, for as long as that one may work there.
 func TestWhereItWorksInAnOwnSpace(t *testing.T) {
+	t.Parallel()
 	for name, shut := range map[string]func(*desk) error{
 		"removed": func(d *desk) error { return d.rooms.Remove(d.T.Context(), d.room, d.Agent) },
 		// What the user does there goes on without the coding agent, and ends with her.

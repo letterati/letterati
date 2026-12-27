@@ -442,6 +442,7 @@ func (m *messaging) dies() {
 // once. It is sent once where the platform can tell; where it cannot, it is sent
 // once at most, and what may be lost is marked.
 func TestACoreIsKilledWhileItReceivesAndSends(t *testing.T) {
+	t.Parallel()
 	const kills = 40
 	var survived, lost atomic.Int32
 	// Which transaction is the first, the second and so on differs from run to run.
