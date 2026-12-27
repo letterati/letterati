@@ -14,6 +14,7 @@ import (
 var (
 	emojiByName = regexp.MustCompile(`<emoji>([^<>]*)</emoji>`)
 	emojiByID   = regexp.MustCompile(`<emoji id="([0-9A-Za-z_-]{1,64})">([^<>]*)</emoji>`)
+	ticks       = regexp.MustCompile("`+")
 	emojiID     = regexp.MustCompile(`^[0-9A-Za-z_-]{1,64}$`)
 )
 
@@ -46,6 +47,56 @@ func EmojiIDs(text string) []string { return each(emojiByID, text) }
 func EmojiNames(text string) (names []string, ok bool) {
 	rest := emojiByName.ReplaceAllString(text, "")
 	return each(emojiByName, text), !strings.Contains(rest, "<emoji") && !strings.Contains(rest, "</emoji>")
+}
+
+// EmojiInCode reports whether an agent has written a custom emoji in a block of code or
+// between backticks, where every character is shown as it is written.
+func EmojiInCode(text string) bool {
+	if !emojiByName.MatchString(text) {
+		return false
+	}
+	fence := ""
+	var prose []string
+	for l := range strings.SplitSeq(text, "\n") {
+		mark := strings.TrimSpace(l)
+		n := len(mark) - len(strings.TrimLeft(mark, "`"))
+		if n == 0 {
+			n = len(mark) - len(strings.TrimLeft(mark, "~"))
+		}
+		switch {
+		case fence != "":
+			if strings.HasPrefix(mark, fence) && strings.Trim(mark, fence[:1]) == "" {
+				fence = ""
+			} else if emojiByName.MatchString(l) {
+				return true
+			}
+		case n >= 3 && !strings.Contains(mark[n:], "`"):
+			fence = mark[:n]
+			prose = append(prose, "") // which no backticks reach across
+		default:
+			prose = append(prose, l)
+		}
+	}
+	return slices.ContainsFunc(strings.Split(strings.Join(prose, "\n"), "\n\n"), inTicks)
+}
+
+// inTicks reports whether a custom emoji stands between backticks in a paragraph: between
+// some and as many again.
+func inTicks(paragraph string) bool {
+	runs := ticks.FindAllStringIndex(paragraph, -1)
+	for i := 0; i < len(runs); i++ {
+		for j := i + 1; j < len(runs); j++ {
+			if runs[i][1]-runs[i][0] != runs[j][1]-runs[j][0] {
+				continue
+			}
+			if emojiByName.MatchString(paragraph[runs[i][1]:runs[j][0]]) {
+				return true
+			}
+			i = j
+			break
+		}
+	}
+	return false
 }
 
 func each(tag *regexp.Regexp, text string) []string {
@@ -107,9 +158,16 @@ func EachEmoji(text string, with func(id, emoji string) string) string {
 	})
 }
 
-// EmojiAt are where custom emoji stand in a text by their ids, each from and to: whatever
-// divides the text must not do so within one.
-func EmojiAt(text string) [][]int { return emojiByID.FindAllStringIndex(text, -1) }
+// WithinEmoji is where the custom emoji begins that a place in a text is within, or else -1:
+// whatever divides the text must not do so within one.
+func WithinEmoji(text string, at int) int {
+	for _, tag := range slices.Concat(emojiByID.FindAllStringIndex(text, -1), emojiByName.FindAllStringIndex(text, -1)) {
+		if tag[0] < at && at < tag[1] {
+			return tag[0]
+		}
+	}
+	return -1
+}
 
 // Stuck are the stickers among the files of a message and the custom emoji in its text, each
 // once. One without a picture is there as well, as one of the platform.

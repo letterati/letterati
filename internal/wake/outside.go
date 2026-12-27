@@ -31,7 +31,7 @@ import (
 func (w *wake) outside() bool { return w.agent.Outside != "" }
 
 func (w *wake) outsideTools() []llm.Tool {
-	say := []param{{"text", typeTexts}, {"reply_to", typeNumberOrNull}}
+	say := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeNumberOrNull}}
 	if w.voice.Group != nil && len(w.voice.Group.Agents) > 0 {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
@@ -42,6 +42,7 @@ func (w *wake) outsideTools() []llm.Tool {
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
 		w.tool(toolReminder, reminderParams...),
 		w.tool(toolViewPicture, param{"number", typeNumber}),
+		w.stickerTool(),
 		w.tool(toolRoomHistory, param{"before", typeNumberOrNull}),
 		w.tool(toolPassOn, param{"text", typeText}),
 	}
@@ -50,8 +51,12 @@ func (w *wake) outsideTools() []llm.Tool {
 // actOutside is act there. Whatever the model calls, also by what an earlier context
 // had, only these are run.
 func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
+	if c.Name == toolSticker && w.offered(c.Name) && c.Raw == "" {
+		return w.useStickers(step, c)
+	}
 	var args struct {
 		Text    texts           `json:"text"`
+		Sticker string          `json:"sticker"`
 		Whisper bool            `json:"whisper"`
 		ReplyTo json.RawMessage `json:"reply_to"`
 		Old     string          `json:"old_text"`
@@ -104,7 +109,14 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		call := w.call(step, i)
 		switch c.Name {
 		case toolSay:
-			all, ok := sayings(args.Text, nil)
+			chosen, whys, err := w.pick(tx, args.Text, args.Sticker)
+			if err != nil {
+				return "", false, err
+			}
+			if len(whys) > 0 {
+				return w.unnamed(whys)
+			}
+			all, ok := sayings(args.Text, nil, chosen)
 			if !ok {
 				return no(unsaid(args.Text))
 			}
@@ -199,6 +211,9 @@ func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 		if there, err := w.canReply(tx, route, all); err != nil || !there {
 			return w.notThere(route, all, err)
 		}
+		if whys := w.carried(route, all); len(whys) > 0 {
+			return w.unnamed(whys)
+		}
 	}
 	res, err := call.SayPrivate(w.ctx, tx, all, whisper)
 	if err != nil || res.Refused {
@@ -263,6 +278,9 @@ func (w *wake) sayInGroup(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 		call.Via = route.Via
 		if there, err := w.canReply(tx, route, all); err != nil || !there {
 			return w.notThere(route, all, err)
+		}
+		if whys := w.carried(route, all); len(whys) > 0 {
+			return w.unnamed(whys)
 		}
 		members = named
 	}

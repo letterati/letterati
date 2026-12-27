@@ -416,7 +416,7 @@ func isAgent(list []agents.Agent, person uuid.UUID) bool {
 func namedFiles(of []events.NamedFile) []*letterativ1.NamedFile {
 	var out []*letterativ1.NamedFile
 	for _, f := range of {
-		out = append(out, &letterativ1.NamedFile{Name: f.Name, Voice: f.Voice})
+		out = append(out, &letterativ1.NamedFile{Name: f.Name, Voice: f.Voice, Sticker: f.Sticker, Emoji: f.Emoji})
 	}
 	return out
 }
@@ -434,7 +434,7 @@ func replyOf(r *events.Reply, who map[uuid.UUID]dbq.WhoMembersAreRow) *letterati
 	if r == nil {
 		return nil
 	}
-	out := &letterativ1.Reply{EventId: r.Event, Text: r.Text, Files: r.Files, ForwardedFrom: originOf(r.ForwardedFrom)}
+	out := &letterativ1.Reply{EventId: r.Event, Text: r.Text, Files: r.Files, Sticker: sticker(r.Sticker), ForwardedFrom: originOf(r.ForwardedFrom)}
 	switch by, known := who[r.By]; {
 	case r.System:
 		out.By = letterativ1.Reply_BY_LETTERATI
@@ -466,6 +466,9 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 		said := &letterativ1.Message{Text: m.Text, ToAll: m.All, Quote: quote(m.Quote), Whisper: m.Whisper, Named: namedFiles(m.Named), Unshown: m.Unshown, ForwardedFrom: originOf(m.ForwardedFrom), ReplyTo: replyOf(m.ReplyTo, who)}
 		for _, f := range m.Files {
 			said.Files = append(said.Files, file(f))
+		}
+		for _, f := range m.Emoji {
+			said.Emoji = append(said.Emoji, file(f))
 		}
 		if m.Via != nil {
 			said.Via = m.Via.Name

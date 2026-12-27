@@ -106,6 +106,9 @@ func (s *Service) name(platform string, credential []byte) string {
 	return platform
 }
 
+// PlatformName is what one is called by its value in the database, for no account of it.
+func (s *Service) PlatformName(platform string) string { return s.name(platform, nil) }
+
 // via is where an account is, by the name that the platform has there.
 func (s *Service) via(r dbq.ImAccount) events.Via {
 	// Without the key it is called what it is in general.

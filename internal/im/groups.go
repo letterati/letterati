@@ -71,7 +71,7 @@ func accountOf(ctx context.Context, q *dbq.Queries, platform string, p Person) (
 func (s *Service) inGroup(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m taken, by rooms.Speaker) (rooms.HeardInGroup, error) {
 	out := rooms.HeardInGroup{
 		Agent: r.AgentID, Account: r.ID, Via: s.via(r), Group: rooms.Group{ID: m.In.ID, Name: m.In.Name, Apart: m.In.Apart}, By: by, Meant: m.Meant,
-		Text: m.Text, Written: m.Text, Files: m.files, Named: m.named, Voice: m.voice, Unshown: m.Other, ForwardedFrom: originOf(r, m.Forwarded),
+		Text: m.Text, Written: m.Text, Files: m.files, Named: m.named, Stickers: m.stickers, Emoji: m.emoji, Voice: m.voice, Unshown: m.Other, ForwardedFrom: originOf(r, m.Forwarded),
 		ID: m.ID, Request: groupKey(r, m.In.ID, m.In.Apart) + m.ID, At: m.At,
 	}
 	if m.voice != "" {
@@ -106,7 +106,8 @@ func (s *Service) inGroup(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, 
 // agent takes part there: of those that nobody is given nothing but the names is taken in.
 // Nobody is told when one does not get here, and the user's own are no exception, for the
 // others would read that.
-func (s *Service) fetchInGroup(ctx context.Context, log *slog.Logger, q *dbq.Queries, r dbq.ImAccount, m taken) (taken, bool, error) {
+func (s *Service) fetchInGroup(ctx context.Context, log *slog.Logger, q *dbq.Queries, from source, m taken) (taken, bool, error) {
+	r := from.r
 	a, err := q.AgentOnIM(ctx, r.AgentID)
 	if err != nil || a.GoodbyeAt != nil {
 		return m, false, err
@@ -130,7 +131,7 @@ func (s *Service) fetchInGroup(ctx context.Context, log *slog.Logger, q *dbq.Que
 		}
 		open = !known && by.Agent == uuid.Nil
 	}
-	return s.fetchFor(ctx, log, m, open, group)
+	return s.fetchFor(ctx, log, from, m, open, group)
 }
 
 // hearInGroup is hear for what comes from a group.

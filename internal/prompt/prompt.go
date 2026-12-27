@@ -336,6 +336,32 @@ type words struct {
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
+	// Stickers is what a call was about that had to do with the agent's library.
+	Stickers Stickers
+}
+
+// Stickers is what the tool sticker speaks of, and say where something in its library is not
+// as the agent thought: stickers and custom emoji, or what was wanted of one.
+type Stickers struct {
+	// Items are some of those in the library, of which it has Total. Searched says that they
+	// were looked for by words; then Found is how many had one, and More how many of those
+	// are not among Items.
+	Items              []stickers.Item
+	Total, Found, More int
+	Searched           bool
+	// One is what a call is about, and Item the same as the library has it. That has no Name
+	// when it is not there.
+	One  events.File
+	Item stickers.Item
+	// Name, Number and ID are what the call named: something in the library, a message, and a
+	// custom emoji.
+	Name   string
+	Number int64
+	ID     string
+	// Wrong is why a file cannot be one of a sticker (stickers.FileError), and Whys are all
+	// the reasons for which nothing was said.
+	Wrong string
+	Whys  []string
 }
 
 // Version is what an agent was from some time on, for it to look back at.
@@ -549,6 +575,17 @@ func (v Voice) Library(name string, l Library) string { return v.write(name, wor
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
 	return v.write(name, words{Files: []events.File{f}})
+}
+
+// Stickers tells of the agent's library, by the text of that name.
+func (v Voice) Stickers(name string, s Stickers) string {
+	return v.write(name, words{Stickers: s})
+}
+
+// NotCarried tells why something in the agent's library cannot be sent where a route leads,
+// by one of the reasons that im.Service.Carries gives.
+func (v Voice) NotCarried(why string, r im.Route, name string) string {
+	return v.write("why_not_"+why, words{Route: r, Stickers: Stickers{Name: name}})
 }
 
 // Reminder tells what became of a call about the agent's reminders.

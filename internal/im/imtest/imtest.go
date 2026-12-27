@@ -393,10 +393,11 @@ func (p *Platform) Asked() int {
 	return p.asked
 }
 
-// Sticker is one that somebody sends, or a custom emoji, with what is in it.
+// Sticker is one that somebody sends, or a custom emoji, with what is in it. The platform
+// calls it "sent" and its unique id.
 func Sticker(content string, is events.Sticker) im.Attachment {
 	out := File("sticker.webp", content)
-	out.Sticker, out.Sent = &is, "sent "+content
+	out.Sticker, out.Sent = &is, "sent "+is.UniqueID
 	return out
 }
 

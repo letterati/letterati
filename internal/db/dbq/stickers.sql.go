@@ -46,6 +46,69 @@ func (q *Queries) DeleteSticker(ctx context.Context, arg DeleteStickerParams) (S
 	return i, err
 }
 
+const emojiIn = `-- name: EmojiIn :many
+SELECT s.id, s.agent_id, s.kind, s.name, s.note, s.favorite, s.file_id, s.sha256, s.format, s.emoji, s.platform, s.unique_id, s.emoji_id, s.set_name, s.created_at, s.deleted_at, f.id, f.number, f.name, f.type, f.size, f.sha256, f.width, f.height, f.copy_type, f.copy_size, f.state, f.event_id, f.created_at FROM members m JOIN stickers s ON s.agent_id = m.person_id JOIN files f ON f.id = s.file_id
+WHERE m.conversation_id = $1 AND m.left_at IS NULL AND s.kind = 'custom_emoji' AND s.deleted_at IS NULL
+ORDER BY s.favorite DESC, m.joined_at, s.agent_id, s.created_at DESC, s.id
+`
+
+type EmojiInRow struct {
+	Sticker Sticker
+	File    File
+}
+
+// The custom emoji that the agents have who are in a conversation, the favorites first, and
+// of each agent the latest first. Several may have the same.
+func (q *Queries) EmojiIn(ctx context.Context, conversationID uuid.UUID) ([]EmojiInRow, error) {
+	rows, err := q.db.Query(ctx, emojiIn, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EmojiInRow
+	for rows.Next() {
+		var i EmojiInRow
+		if err := rows.Scan(
+			&i.Sticker.ID,
+			&i.Sticker.AgentID,
+			&i.Sticker.Kind,
+			&i.Sticker.Name,
+			&i.Sticker.Note,
+			&i.Sticker.Favorite,
+			&i.Sticker.FileID,
+			&i.Sticker.Sha256,
+			&i.Sticker.Format,
+			&i.Sticker.Emoji,
+			&i.Sticker.Platform,
+			&i.Sticker.UniqueID,
+			&i.Sticker.EmojiID,
+			&i.Sticker.SetName,
+			&i.Sticker.CreatedAt,
+			&i.Sticker.DeletedAt,
+			&i.File.ID,
+			&i.File.Number,
+			&i.File.Name,
+			&i.File.Type,
+			&i.File.Size,
+			&i.File.Sha256,
+			&i.File.Width,
+			&i.File.Height,
+			&i.File.CopyType,
+			&i.File.CopySize,
+			&i.File.State,
+			&i.File.EventID,
+			&i.File.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const favorSticker = `-- name: FavorSticker :one
 UPDATE stickers SET favorite = $1 WHERE agent_id = $2 AND name = $3 AND deleted_at IS NULL AND favorite <> $1 RETURNING id, agent_id, kind, name, note, favorite, file_id, sha256, format, emoji, platform, unique_id, emoji_id, set_name, created_at, deleted_at
 `
@@ -153,6 +216,63 @@ func (q *Queries) InsertStickerChange(ctx context.Context, arg InsertStickerChan
 		arg.Now,
 	)
 	return err
+}
+
+const isSticker = `-- name: IsSticker :one
+SELECT (EXISTS (SELECT FROM stickers s WHERE s.file_id = f.id) OR EXISTS (SELECT FROM custom_emoji c WHERE c.file_id = f.id)
+    OR EXISTS (SELECT FROM events e, jsonb_array_elements(e.payload->'files') x WHERE e.id = f.event_id AND e.kind = 'message' AND x->>'id' = f.id::text AND x ? 'sticker'))::boolean
+FROM files f WHERE f.id = $1
+`
+
+// Whether a file is one of a sticker or a custom emoji: in a library, in a message, or
+// within words.
+func (q *Queries) IsSticker(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isSticker, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const messageFor = `-- name: MessageFor :one
+SELECT payload FROM events WHERE id = $1 AND conversation_id = $2::uuid AND kind = 'message'
+    AND may_find(conversation_id, author_id, payload, $3::uuid)
+`
+
+type MessageForParams struct {
+	ID             int64
+	ConversationID uuid.UUID
+	AgentID        uuid.UUID
+}
+
+// What was said in one of the messages of a conversation, when the agent may find it.
+func (q *Queries) MessageFor(ctx context.Context, arg MessageForParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, messageFor, arg.ID, arg.ConversationID, arg.AgentID)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}
+
+const messageWithEmoji = `-- name: MessageWithEmoji :one
+SELECT payload FROM events WHERE conversation_id = $1::uuid AND kind = 'message'
+    AND (strpos(payload->>'text', '<emoji id="' || $2::text || '">') > 0
+        OR payload->'emoji' @> jsonb_build_array(jsonb_build_object('sticker', jsonb_build_object('emoji_id', $2))))
+    AND may_find(conversation_id, author_id, payload, $3::uuid)
+ORDER BY id DESC LIMIT 1
+`
+
+type MessageWithEmojiParams struct {
+	ConversationID uuid.UUID
+	EmojiID        string
+	AgentID        uuid.UUID
+}
+
+// The latest message of a conversation that has a custom emoji and that the agent may find:
+// by its id in the text, or, where an agent said it, among the pictures of that.
+func (q *Queries) MessageWithEmoji(ctx context.Context, arg MessageWithEmojiParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, messageWithEmoji, arg.ConversationID, arg.EmojiID, arg.AgentID)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
 }
 
 const noteSticker = `-- name: NoteSticker :one

@@ -181,6 +181,13 @@ The platform has to give the bot all that is said in groups:
 
 If the bot is in a group and not given all messages, Contacts on the agent's page says so. Press “Check again” there once you have changed that.
 
+## Stickers
+
+Each agent has a library of its own, of stickers and custom emoji. It decides itself what goes in: what somebody sent it on a platform, or what it made in a Space from a picture or a video. You see the library in the administration and cannot change it. An agent can send what it has in every conversation, and on a platform as far as that takes it:
+
+- **Telegram:** Stickers and custom emoji go both ways. Telegram lets a bot send custom emoji only if the owner of the bot has Telegram Premium; without it, ordinary emoji arrive instead, and the agent is told.
+- **Feishu and Lark:** An agent learns that you sent a sticker, but neither of you can see it in Letterati, since the platform does not give it out. An agent cannot send stickers or custom emoji there.
+
 ## Coding agents
 
 Codex, Claude Code, Antigravity and Pi run as they are, under your own account with them. Install one on a machine under Settings → Administration → Spaces and sign in there; the page for a new room says with which commands. The machine must not belong to one agent alone. On the page of that Space you also choose whether Codex and Claude Code bring along what is connected to your account with them, such as GitHub; where Claude Code's own settings turn that off, it stays off. Then open a room with it, and choose the directory it works in. An agent that is to hand work on to it you invite there: the icon at the top right opens the side pane, and “Invite” is under Details. In the same place you can invite a coding agent into a room that is there already, if there is no more than one agent in it. It begins once somebody says something to it. It asks you before it does what its own settings do not allow, unless you let it work without asking.

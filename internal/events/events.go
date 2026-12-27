@@ -696,6 +696,10 @@ type IM struct {
 	File   string `json:"file,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Sticker is what the agent called the sticker that this is about, in the place of File,
+	// and Astray are the names of the custom emoji that arrived as plain ones.
+	Sticker string   `json:"sticker,omitempty"`
+	Astray  []string `json:"astray,omitempty"`
 	// Rest says that it was a reply, and that what the agent said at once with it was
 	// not sent either.
 	Rest bool `json:"rest,omitempty"`
@@ -707,6 +711,9 @@ const (
 	IMUnpaired     = "unpaired"
 	IMDisconnected = "disconnected"
 	IMNotArrived   = "not_arrived"
+	// IMAstray means that something arrived, but not as it was meant: a sticker as a file, or
+	// custom emoji as the emoji that they stand for.
+	IMAstray = "astray"
 )
 
 // Rebuilt tells an agent that a Space it has is a new container: only the home

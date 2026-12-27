@@ -58,3 +58,31 @@ CROSS JOIN LATERAL (
 ) i
 WHERE m.person_id = @agent_id::uuid AND e.kind = 'message' AND (e.payload ? 'emoji' OR e.payload->'files'->0 ? 'sticker')
 GROUP BY i.item;
+
+-- name: EmojiIn :many
+-- The custom emoji that the agents have who are in a conversation, the favorites first, and
+-- of each agent the latest first. Several may have the same.
+SELECT sqlc.embed(s), sqlc.embed(f) FROM members m JOIN stickers s ON s.agent_id = m.person_id JOIN files f ON f.id = s.file_id
+WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND s.kind = 'custom_emoji' AND s.deleted_at IS NULL
+ORDER BY s.favorite DESC, m.joined_at, s.agent_id, s.created_at DESC, s.id;
+
+-- name: IsSticker :one
+-- Whether a file is one of a sticker or a custom emoji: in a library, in a message, or
+-- within words.
+SELECT (EXISTS (SELECT FROM stickers s WHERE s.file_id = f.id) OR EXISTS (SELECT FROM custom_emoji c WHERE c.file_id = f.id)
+    OR EXISTS (SELECT FROM events e, jsonb_array_elements(e.payload->'files') x WHERE e.id = f.event_id AND e.kind = 'message' AND x->>'id' = f.id::text AND x ? 'sticker'))::boolean
+FROM files f WHERE f.id = @id;
+
+-- name: MessageFor :one
+-- What was said in one of the messages of a conversation, when the agent may find it.
+SELECT payload FROM events WHERE id = @id AND conversation_id = @conversation_id::uuid AND kind = 'message'
+    AND may_find(conversation_id, author_id, payload, @agent_id::uuid);
+
+-- name: MessageWithEmoji :one
+-- The latest message of a conversation that has a custom emoji and that the agent may find:
+-- by its id in the text, or, where an agent said it, among the pictures of that.
+SELECT payload FROM events WHERE conversation_id = @conversation_id::uuid AND kind = 'message'
+    AND (strpos(payload->>'text', '<emoji id="' || @emoji_id::text || '">') > 0
+        OR payload->'emoji' @> jsonb_build_array(jsonb_build_object('sticker', jsonb_build_object('emoji_id', @emoji_id))))
+    AND may_find(conversation_id, author_id, payload, @agent_id::uuid)
+ORDER BY id DESC LIMIT 1;
