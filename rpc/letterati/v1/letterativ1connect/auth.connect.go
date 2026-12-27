@@ -23,6 +23,8 @@ const _ = connect.IsAtLeastVersion1_13_0
 const (
 	// AuthServiceName is the fully-qualified name of the AuthService service.
 	AuthServiceName = "letterati.v1.AuthService"
+	// PasskeyServiceName is the fully-qualified name of the PasskeyService service.
+	PasskeyServiceName = "letterati.v1.PasskeyService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -35,8 +37,41 @@ const (
 const (
 	// AuthServiceLoginProcedure is the fully-qualified name of the AuthService's Login RPC.
 	AuthServiceLoginProcedure = "/letterati.v1.AuthService/Login"
+	// AuthServiceGetLoginOptionsProcedure is the fully-qualified name of the AuthService's
+	// GetLoginOptions RPC.
+	AuthServiceGetLoginOptionsProcedure = "/letterati.v1.AuthService/GetLoginOptions"
+	// AuthServiceBeginPasskeyLoginProcedure is the fully-qualified name of the AuthService's
+	// BeginPasskeyLogin RPC.
+	AuthServiceBeginPasskeyLoginProcedure = "/letterati.v1.AuthService/BeginPasskeyLogin"
+	// AuthServiceFinishPasskeyLoginProcedure is the fully-qualified name of the AuthService's
+	// FinishPasskeyLogin RPC.
+	AuthServiceFinishPasskeyLoginProcedure = "/letterati.v1.AuthService/FinishPasskeyLogin"
 	// AuthServiceLogoutProcedure is the fully-qualified name of the AuthService's Logout RPC.
 	AuthServiceLogoutProcedure = "/letterati.v1.AuthService/Logout"
+	// PasskeyServiceListPasskeysProcedure is the fully-qualified name of the PasskeyService's
+	// ListPasskeys RPC.
+	PasskeyServiceListPasskeysProcedure = "/letterati.v1.PasskeyService/ListPasskeys"
+	// PasskeyServiceBeginPasskeyProcedure is the fully-qualified name of the PasskeyService's
+	// BeginPasskey RPC.
+	PasskeyServiceBeginPasskeyProcedure = "/letterati.v1.PasskeyService/BeginPasskey"
+	// PasskeyServiceFinishPasskeyProcedure is the fully-qualified name of the PasskeyService's
+	// FinishPasskey RPC.
+	PasskeyServiceFinishPasskeyProcedure = "/letterati.v1.PasskeyService/FinishPasskey"
+	// PasskeyServiceRenamePasskeyProcedure is the fully-qualified name of the PasskeyService's
+	// RenamePasskey RPC.
+	PasskeyServiceRenamePasskeyProcedure = "/letterati.v1.PasskeyService/RenamePasskey"
+	// PasskeyServiceDeletePasskeyProcedure is the fully-qualified name of the PasskeyService's
+	// DeletePasskey RPC.
+	PasskeyServiceDeletePasskeyProcedure = "/letterati.v1.PasskeyService/DeletePasskey"
+	// PasskeyServiceProveByCodeProcedure is the fully-qualified name of the PasskeyService's
+	// ProveByCode RPC.
+	PasskeyServiceProveByCodeProcedure = "/letterati.v1.PasskeyService/ProveByCode"
+	// PasskeyServiceBeginProofProcedure is the fully-qualified name of the PasskeyService's BeginProof
+	// RPC.
+	PasskeyServiceBeginProofProcedure = "/letterati.v1.PasskeyService/BeginProof"
+	// PasskeyServiceFinishProofProcedure is the fully-qualified name of the PasskeyService's
+	// FinishProof RPC.
+	PasskeyServiceFinishProofProcedure = "/letterati.v1.PasskeyService/FinishProof"
 )
 
 // AuthServiceClient is a client for the letterati.v1.AuthService service.
@@ -45,6 +80,15 @@ type AuthServiceClient interface {
 	// InvalidArgument for a code that is wrong, used or expired, and with
 	// ResourceExhausted after too many of those.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
+	// GetLoginOptions says whether one can log in with a passkey at the address the page
+	// was opened at. Anybody may ask.
+	GetLoginOptions(context.Context, *connect.Request[v1.GetLoginOptionsRequest]) (*connect.Response[v1.GetLoginOptionsResponse], error)
+	// BeginPasskeyLogin gives out a challenge for a passkey to sign. It fails with
+	// ResourceExhausted after too many of these, which are counted apart from the codes.
+	BeginPasskeyLogin(context.Context, *connect.Request[v1.BeginPasskeyLoginRequest]) (*connect.Response[v1.BeginPasskeyLoginResponse], error)
+	// FinishPasskeyLogin exchanges the signed challenge for a session. It fails with
+	// InvalidArgument when it is not accepted.
+	FinishPasskeyLogin(context.Context, *connect.Request[v1.FinishPasskeyLoginRequest]) (*connect.Response[v1.FinishPasskeyLoginResponse], error)
 	// Logout ends the session. Streams opened with it end soon after.
 	Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error)
 }
@@ -66,6 +110,24 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("Login")),
 			connect.WithClientOptions(opts...),
 		),
+		getLoginOptions: connect.NewClient[v1.GetLoginOptionsRequest, v1.GetLoginOptionsResponse](
+			httpClient,
+			baseURL+AuthServiceGetLoginOptionsProcedure,
+			connect.WithSchema(authServiceMethods.ByName("GetLoginOptions")),
+			connect.WithClientOptions(opts...),
+		),
+		beginPasskeyLogin: connect.NewClient[v1.BeginPasskeyLoginRequest, v1.BeginPasskeyLoginResponse](
+			httpClient,
+			baseURL+AuthServiceBeginPasskeyLoginProcedure,
+			connect.WithSchema(authServiceMethods.ByName("BeginPasskeyLogin")),
+			connect.WithClientOptions(opts...),
+		),
+		finishPasskeyLogin: connect.NewClient[v1.FinishPasskeyLoginRequest, v1.FinishPasskeyLoginResponse](
+			httpClient,
+			baseURL+AuthServiceFinishPasskeyLoginProcedure,
+			connect.WithSchema(authServiceMethods.ByName("FinishPasskeyLogin")),
+			connect.WithClientOptions(opts...),
+		),
 		logout: connect.NewClient[v1.LogoutRequest, v1.LogoutResponse](
 			httpClient,
 			baseURL+AuthServiceLogoutProcedure,
@@ -77,13 +139,31 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
-	login  *connect.Client[v1.LoginRequest, v1.LoginResponse]
-	logout *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
+	login              *connect.Client[v1.LoginRequest, v1.LoginResponse]
+	getLoginOptions    *connect.Client[v1.GetLoginOptionsRequest, v1.GetLoginOptionsResponse]
+	beginPasskeyLogin  *connect.Client[v1.BeginPasskeyLoginRequest, v1.BeginPasskeyLoginResponse]
+	finishPasskeyLogin *connect.Client[v1.FinishPasskeyLoginRequest, v1.FinishPasskeyLoginResponse]
+	logout             *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
 }
 
 // Login calls letterati.v1.AuthService.Login.
 func (c *authServiceClient) Login(ctx context.Context, req *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error) {
 	return c.login.CallUnary(ctx, req)
+}
+
+// GetLoginOptions calls letterati.v1.AuthService.GetLoginOptions.
+func (c *authServiceClient) GetLoginOptions(ctx context.Context, req *connect.Request[v1.GetLoginOptionsRequest]) (*connect.Response[v1.GetLoginOptionsResponse], error) {
+	return c.getLoginOptions.CallUnary(ctx, req)
+}
+
+// BeginPasskeyLogin calls letterati.v1.AuthService.BeginPasskeyLogin.
+func (c *authServiceClient) BeginPasskeyLogin(ctx context.Context, req *connect.Request[v1.BeginPasskeyLoginRequest]) (*connect.Response[v1.BeginPasskeyLoginResponse], error) {
+	return c.beginPasskeyLogin.CallUnary(ctx, req)
+}
+
+// FinishPasskeyLogin calls letterati.v1.AuthService.FinishPasskeyLogin.
+func (c *authServiceClient) FinishPasskeyLogin(ctx context.Context, req *connect.Request[v1.FinishPasskeyLoginRequest]) (*connect.Response[v1.FinishPasskeyLoginResponse], error) {
+	return c.finishPasskeyLogin.CallUnary(ctx, req)
 }
 
 // Logout calls letterati.v1.AuthService.Logout.
@@ -97,6 +177,15 @@ type AuthServiceHandler interface {
 	// InvalidArgument for a code that is wrong, used or expired, and with
 	// ResourceExhausted after too many of those.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
+	// GetLoginOptions says whether one can log in with a passkey at the address the page
+	// was opened at. Anybody may ask.
+	GetLoginOptions(context.Context, *connect.Request[v1.GetLoginOptionsRequest]) (*connect.Response[v1.GetLoginOptionsResponse], error)
+	// BeginPasskeyLogin gives out a challenge for a passkey to sign. It fails with
+	// ResourceExhausted after too many of these, which are counted apart from the codes.
+	BeginPasskeyLogin(context.Context, *connect.Request[v1.BeginPasskeyLoginRequest]) (*connect.Response[v1.BeginPasskeyLoginResponse], error)
+	// FinishPasskeyLogin exchanges the signed challenge for a session. It fails with
+	// InvalidArgument when it is not accepted.
+	FinishPasskeyLogin(context.Context, *connect.Request[v1.FinishPasskeyLoginRequest]) (*connect.Response[v1.FinishPasskeyLoginResponse], error)
 	// Logout ends the session. Streams opened with it end soon after.
 	Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error)
 }
@@ -114,6 +203,24 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("Login")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceGetLoginOptionsHandler := connect.NewUnaryHandler(
+		AuthServiceGetLoginOptionsProcedure,
+		svc.GetLoginOptions,
+		connect.WithSchema(authServiceMethods.ByName("GetLoginOptions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceBeginPasskeyLoginHandler := connect.NewUnaryHandler(
+		AuthServiceBeginPasskeyLoginProcedure,
+		svc.BeginPasskeyLogin,
+		connect.WithSchema(authServiceMethods.ByName("BeginPasskeyLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceFinishPasskeyLoginHandler := connect.NewUnaryHandler(
+		AuthServiceFinishPasskeyLoginProcedure,
+		svc.FinishPasskeyLogin,
+		connect.WithSchema(authServiceMethods.ByName("FinishPasskeyLogin")),
+		connect.WithHandlerOptions(opts...),
+	)
 	authServiceLogoutHandler := connect.NewUnaryHandler(
 		AuthServiceLogoutProcedure,
 		svc.Logout,
@@ -124,6 +231,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		switch r.URL.Path {
 		case AuthServiceLoginProcedure:
 			authServiceLoginHandler.ServeHTTP(w, r)
+		case AuthServiceGetLoginOptionsProcedure:
+			authServiceGetLoginOptionsHandler.ServeHTTP(w, r)
+		case AuthServiceBeginPasskeyLoginProcedure:
+			authServiceBeginPasskeyLoginHandler.ServeHTTP(w, r)
+		case AuthServiceFinishPasskeyLoginProcedure:
+			authServiceFinishPasskeyLoginHandler.ServeHTTP(w, r)
 		case AuthServiceLogoutProcedure:
 			authServiceLogoutHandler.ServeHTTP(w, r)
 		default:
@@ -139,6 +252,280 @@ func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[v
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AuthService.Login is not implemented"))
 }
 
+func (UnimplementedAuthServiceHandler) GetLoginOptions(context.Context, *connect.Request[v1.GetLoginOptionsRequest]) (*connect.Response[v1.GetLoginOptionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AuthService.GetLoginOptions is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) BeginPasskeyLogin(context.Context, *connect.Request[v1.BeginPasskeyLoginRequest]) (*connect.Response[v1.BeginPasskeyLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AuthService.BeginPasskeyLogin is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) FinishPasskeyLogin(context.Context, *connect.Request[v1.FinishPasskeyLoginRequest]) (*connect.Response[v1.FinishPasskeyLoginResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AuthService.FinishPasskeyLogin is not implemented"))
+}
+
 func (UnimplementedAuthServiceHandler) Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.AuthService.Logout is not implemented"))
+}
+
+// PasskeyServiceClient is a client for the letterati.v1.PasskeyService service.
+type PasskeyServiceClient interface {
+	ListPasskeys(context.Context, *connect.Request[v1.ListPasskeysRequest]) (*connect.Response[v1.ListPasskeysResponse], error)
+	// BeginPasskey gives out a challenge to make a passkey with, and FinishPasskey keeps the
+	// one that was made. The latter fails with AlreadyExists for one that is there.
+	BeginPasskey(context.Context, *connect.Request[v1.BeginPasskeyRequest]) (*connect.Response[v1.BeginPasskeyResponse], error)
+	FinishPasskey(context.Context, *connect.Request[v1.FinishPasskeyRequest]) (*connect.Response[v1.FinishPasskeyResponse], error)
+	RenamePasskey(context.Context, *connect.Request[v1.RenamePasskeyRequest]) (*connect.Response[v1.RenamePasskeyResponse], error)
+	// DeletePasskey leaves the sessions that were opened with it.
+	DeletePasskey(context.Context, *connect.Request[v1.DeletePasskeyRequest]) (*connect.Response[v1.DeletePasskeyResponse], error)
+	// ProveByCode takes a new login code, and fails as Login does.
+	ProveByCode(context.Context, *connect.Request[v1.ProveByCodeRequest]) (*connect.Response[v1.ProveByCodeResponse], error)
+	// BeginProof and FinishProof do it with a passkey.
+	BeginProof(context.Context, *connect.Request[v1.BeginProofRequest]) (*connect.Response[v1.BeginProofResponse], error)
+	FinishProof(context.Context, *connect.Request[v1.FinishProofRequest]) (*connect.Response[v1.FinishProofResponse], error)
+}
+
+// NewPasskeyServiceClient constructs a client for the letterati.v1.PasskeyService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewPasskeyServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) PasskeyServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	passkeyServiceMethods := v1.File_letterati_v1_auth_proto.Services().ByName("PasskeyService").Methods()
+	return &passkeyServiceClient{
+		listPasskeys: connect.NewClient[v1.ListPasskeysRequest, v1.ListPasskeysResponse](
+			httpClient,
+			baseURL+PasskeyServiceListPasskeysProcedure,
+			connect.WithSchema(passkeyServiceMethods.ByName("ListPasskeys")),
+			connect.WithClientOptions(opts...),
+		),
+		beginPasskey: connect.NewClient[v1.BeginPasskeyRequest, v1.BeginPasskeyResponse](
+			httpClient,
+			baseURL+PasskeyServiceBeginPasskeyProcedure,
+			connect.WithSchema(passkeyServiceMethods.ByName("BeginPasskey")),
+			connect.WithClientOptions(opts...),
+		),
+		finishPasskey: connect.NewClient[v1.FinishPasskeyRequest, v1.FinishPasskeyResponse](
+			httpClient,
+			baseURL+PasskeyServiceFinishPasskeyProcedure,
+			connect.WithSchema(passkeyServiceMethods.ByName("FinishPasskey")),
+			connect.WithClientOptions(opts...),
+		),
+		renamePasskey: connect.NewClient[v1.RenamePasskeyRequest, v1.RenamePasskeyResponse](
+			httpClient,
+			baseURL+PasskeyServiceRenamePasskeyProcedure,
+			connect.WithSchema(passkeyServiceMethods.ByName("RenamePasskey")),
+			connect.WithClientOptions(opts...),
+		),
+		deletePasskey: connect.NewClient[v1.DeletePasskeyRequest, v1.DeletePasskeyResponse](
+			httpClient,
+			baseURL+PasskeyServiceDeletePasskeyProcedure,
+			connect.WithSchema(passkeyServiceMethods.ByName("DeletePasskey")),
+			connect.WithClientOptions(opts...),
+		),
+		proveByCode: connect.NewClient[v1.ProveByCodeRequest, v1.ProveByCodeResponse](
+			httpClient,
+			baseURL+PasskeyServiceProveByCodeProcedure,
+			connect.WithSchema(passkeyServiceMethods.ByName("ProveByCode")),
+			connect.WithClientOptions(opts...),
+		),
+		beginProof: connect.NewClient[v1.BeginProofRequest, v1.BeginProofResponse](
+			httpClient,
+			baseURL+PasskeyServiceBeginProofProcedure,
+			connect.WithSchema(passkeyServiceMethods.ByName("BeginProof")),
+			connect.WithClientOptions(opts...),
+		),
+		finishProof: connect.NewClient[v1.FinishProofRequest, v1.FinishProofResponse](
+			httpClient,
+			baseURL+PasskeyServiceFinishProofProcedure,
+			connect.WithSchema(passkeyServiceMethods.ByName("FinishProof")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// passkeyServiceClient implements PasskeyServiceClient.
+type passkeyServiceClient struct {
+	listPasskeys  *connect.Client[v1.ListPasskeysRequest, v1.ListPasskeysResponse]
+	beginPasskey  *connect.Client[v1.BeginPasskeyRequest, v1.BeginPasskeyResponse]
+	finishPasskey *connect.Client[v1.FinishPasskeyRequest, v1.FinishPasskeyResponse]
+	renamePasskey *connect.Client[v1.RenamePasskeyRequest, v1.RenamePasskeyResponse]
+	deletePasskey *connect.Client[v1.DeletePasskeyRequest, v1.DeletePasskeyResponse]
+	proveByCode   *connect.Client[v1.ProveByCodeRequest, v1.ProveByCodeResponse]
+	beginProof    *connect.Client[v1.BeginProofRequest, v1.BeginProofResponse]
+	finishProof   *connect.Client[v1.FinishProofRequest, v1.FinishProofResponse]
+}
+
+// ListPasskeys calls letterati.v1.PasskeyService.ListPasskeys.
+func (c *passkeyServiceClient) ListPasskeys(ctx context.Context, req *connect.Request[v1.ListPasskeysRequest]) (*connect.Response[v1.ListPasskeysResponse], error) {
+	return c.listPasskeys.CallUnary(ctx, req)
+}
+
+// BeginPasskey calls letterati.v1.PasskeyService.BeginPasskey.
+func (c *passkeyServiceClient) BeginPasskey(ctx context.Context, req *connect.Request[v1.BeginPasskeyRequest]) (*connect.Response[v1.BeginPasskeyResponse], error) {
+	return c.beginPasskey.CallUnary(ctx, req)
+}
+
+// FinishPasskey calls letterati.v1.PasskeyService.FinishPasskey.
+func (c *passkeyServiceClient) FinishPasskey(ctx context.Context, req *connect.Request[v1.FinishPasskeyRequest]) (*connect.Response[v1.FinishPasskeyResponse], error) {
+	return c.finishPasskey.CallUnary(ctx, req)
+}
+
+// RenamePasskey calls letterati.v1.PasskeyService.RenamePasskey.
+func (c *passkeyServiceClient) RenamePasskey(ctx context.Context, req *connect.Request[v1.RenamePasskeyRequest]) (*connect.Response[v1.RenamePasskeyResponse], error) {
+	return c.renamePasskey.CallUnary(ctx, req)
+}
+
+// DeletePasskey calls letterati.v1.PasskeyService.DeletePasskey.
+func (c *passkeyServiceClient) DeletePasskey(ctx context.Context, req *connect.Request[v1.DeletePasskeyRequest]) (*connect.Response[v1.DeletePasskeyResponse], error) {
+	return c.deletePasskey.CallUnary(ctx, req)
+}
+
+// ProveByCode calls letterati.v1.PasskeyService.ProveByCode.
+func (c *passkeyServiceClient) ProveByCode(ctx context.Context, req *connect.Request[v1.ProveByCodeRequest]) (*connect.Response[v1.ProveByCodeResponse], error) {
+	return c.proveByCode.CallUnary(ctx, req)
+}
+
+// BeginProof calls letterati.v1.PasskeyService.BeginProof.
+func (c *passkeyServiceClient) BeginProof(ctx context.Context, req *connect.Request[v1.BeginProofRequest]) (*connect.Response[v1.BeginProofResponse], error) {
+	return c.beginProof.CallUnary(ctx, req)
+}
+
+// FinishProof calls letterati.v1.PasskeyService.FinishProof.
+func (c *passkeyServiceClient) FinishProof(ctx context.Context, req *connect.Request[v1.FinishProofRequest]) (*connect.Response[v1.FinishProofResponse], error) {
+	return c.finishProof.CallUnary(ctx, req)
+}
+
+// PasskeyServiceHandler is an implementation of the letterati.v1.PasskeyService service.
+type PasskeyServiceHandler interface {
+	ListPasskeys(context.Context, *connect.Request[v1.ListPasskeysRequest]) (*connect.Response[v1.ListPasskeysResponse], error)
+	// BeginPasskey gives out a challenge to make a passkey with, and FinishPasskey keeps the
+	// one that was made. The latter fails with AlreadyExists for one that is there.
+	BeginPasskey(context.Context, *connect.Request[v1.BeginPasskeyRequest]) (*connect.Response[v1.BeginPasskeyResponse], error)
+	FinishPasskey(context.Context, *connect.Request[v1.FinishPasskeyRequest]) (*connect.Response[v1.FinishPasskeyResponse], error)
+	RenamePasskey(context.Context, *connect.Request[v1.RenamePasskeyRequest]) (*connect.Response[v1.RenamePasskeyResponse], error)
+	// DeletePasskey leaves the sessions that were opened with it.
+	DeletePasskey(context.Context, *connect.Request[v1.DeletePasskeyRequest]) (*connect.Response[v1.DeletePasskeyResponse], error)
+	// ProveByCode takes a new login code, and fails as Login does.
+	ProveByCode(context.Context, *connect.Request[v1.ProveByCodeRequest]) (*connect.Response[v1.ProveByCodeResponse], error)
+	// BeginProof and FinishProof do it with a passkey.
+	BeginProof(context.Context, *connect.Request[v1.BeginProofRequest]) (*connect.Response[v1.BeginProofResponse], error)
+	FinishProof(context.Context, *connect.Request[v1.FinishProofRequest]) (*connect.Response[v1.FinishProofResponse], error)
+}
+
+// NewPasskeyServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewPasskeyServiceHandler(svc PasskeyServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	passkeyServiceMethods := v1.File_letterati_v1_auth_proto.Services().ByName("PasskeyService").Methods()
+	passkeyServiceListPasskeysHandler := connect.NewUnaryHandler(
+		PasskeyServiceListPasskeysProcedure,
+		svc.ListPasskeys,
+		connect.WithSchema(passkeyServiceMethods.ByName("ListPasskeys")),
+		connect.WithHandlerOptions(opts...),
+	)
+	passkeyServiceBeginPasskeyHandler := connect.NewUnaryHandler(
+		PasskeyServiceBeginPasskeyProcedure,
+		svc.BeginPasskey,
+		connect.WithSchema(passkeyServiceMethods.ByName("BeginPasskey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	passkeyServiceFinishPasskeyHandler := connect.NewUnaryHandler(
+		PasskeyServiceFinishPasskeyProcedure,
+		svc.FinishPasskey,
+		connect.WithSchema(passkeyServiceMethods.ByName("FinishPasskey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	passkeyServiceRenamePasskeyHandler := connect.NewUnaryHandler(
+		PasskeyServiceRenamePasskeyProcedure,
+		svc.RenamePasskey,
+		connect.WithSchema(passkeyServiceMethods.ByName("RenamePasskey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	passkeyServiceDeletePasskeyHandler := connect.NewUnaryHandler(
+		PasskeyServiceDeletePasskeyProcedure,
+		svc.DeletePasskey,
+		connect.WithSchema(passkeyServiceMethods.ByName("DeletePasskey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	passkeyServiceProveByCodeHandler := connect.NewUnaryHandler(
+		PasskeyServiceProveByCodeProcedure,
+		svc.ProveByCode,
+		connect.WithSchema(passkeyServiceMethods.ByName("ProveByCode")),
+		connect.WithHandlerOptions(opts...),
+	)
+	passkeyServiceBeginProofHandler := connect.NewUnaryHandler(
+		PasskeyServiceBeginProofProcedure,
+		svc.BeginProof,
+		connect.WithSchema(passkeyServiceMethods.ByName("BeginProof")),
+		connect.WithHandlerOptions(opts...),
+	)
+	passkeyServiceFinishProofHandler := connect.NewUnaryHandler(
+		PasskeyServiceFinishProofProcedure,
+		svc.FinishProof,
+		connect.WithSchema(passkeyServiceMethods.ByName("FinishProof")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/letterati.v1.PasskeyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case PasskeyServiceListPasskeysProcedure:
+			passkeyServiceListPasskeysHandler.ServeHTTP(w, r)
+		case PasskeyServiceBeginPasskeyProcedure:
+			passkeyServiceBeginPasskeyHandler.ServeHTTP(w, r)
+		case PasskeyServiceFinishPasskeyProcedure:
+			passkeyServiceFinishPasskeyHandler.ServeHTTP(w, r)
+		case PasskeyServiceRenamePasskeyProcedure:
+			passkeyServiceRenamePasskeyHandler.ServeHTTP(w, r)
+		case PasskeyServiceDeletePasskeyProcedure:
+			passkeyServiceDeletePasskeyHandler.ServeHTTP(w, r)
+		case PasskeyServiceProveByCodeProcedure:
+			passkeyServiceProveByCodeHandler.ServeHTTP(w, r)
+		case PasskeyServiceBeginProofProcedure:
+			passkeyServiceBeginProofHandler.ServeHTTP(w, r)
+		case PasskeyServiceFinishProofProcedure:
+			passkeyServiceFinishProofHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedPasskeyServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedPasskeyServiceHandler struct{}
+
+func (UnimplementedPasskeyServiceHandler) ListPasskeys(context.Context, *connect.Request[v1.ListPasskeysRequest]) (*connect.Response[v1.ListPasskeysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.PasskeyService.ListPasskeys is not implemented"))
+}
+
+func (UnimplementedPasskeyServiceHandler) BeginPasskey(context.Context, *connect.Request[v1.BeginPasskeyRequest]) (*connect.Response[v1.BeginPasskeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.PasskeyService.BeginPasskey is not implemented"))
+}
+
+func (UnimplementedPasskeyServiceHandler) FinishPasskey(context.Context, *connect.Request[v1.FinishPasskeyRequest]) (*connect.Response[v1.FinishPasskeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.PasskeyService.FinishPasskey is not implemented"))
+}
+
+func (UnimplementedPasskeyServiceHandler) RenamePasskey(context.Context, *connect.Request[v1.RenamePasskeyRequest]) (*connect.Response[v1.RenamePasskeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.PasskeyService.RenamePasskey is not implemented"))
+}
+
+func (UnimplementedPasskeyServiceHandler) DeletePasskey(context.Context, *connect.Request[v1.DeletePasskeyRequest]) (*connect.Response[v1.DeletePasskeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.PasskeyService.DeletePasskey is not implemented"))
+}
+
+func (UnimplementedPasskeyServiceHandler) ProveByCode(context.Context, *connect.Request[v1.ProveByCodeRequest]) (*connect.Response[v1.ProveByCodeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.PasskeyService.ProveByCode is not implemented"))
+}
+
+func (UnimplementedPasskeyServiceHandler) BeginProof(context.Context, *connect.Request[v1.BeginProofRequest]) (*connect.Response[v1.BeginProofResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.PasskeyService.BeginProof is not implemented"))
+}
+
+func (UnimplementedPasskeyServiceHandler) FinishProof(context.Context, *connect.Request[v1.FinishProofRequest]) (*connect.Response[v1.FinishProofResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.PasskeyService.FinishProof is not implemented"))
 }

@@ -5,7 +5,7 @@ package letterati.v1;
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/models.proto";
 
-// NoticeService shows what went wrong and the user has to know of. No agent is told of
+// NoticeService shows what went wrong and the user has to know of, and who may log in. No agent is told of
 // any of it. That there is a new one is told by WatchResponse.notices.
 service NoticeService {
   // The latest hundred, the last one first.
@@ -44,6 +44,7 @@ message Notice {
     UnsavedFile unsaved_file = 8;
     LeftMachine left_machine = 9;
     Passing passing = 10;
+    PasskeyChange passkey_change = 13;
   }
   NoticeDetails details = 11;
   // What was sent of it to the user on a messaging platform; none when it stands here
@@ -97,6 +98,13 @@ message Passing {
   int32 passes = 1;
   NoticePlace one = 2;
   NoticePlace other = 3;
+}
+
+// PasskeyChange is that a passkey was added or deleted.
+message PasskeyChange {
+  bool deleted = 1;
+  // What it was called then.
+  string name = 2;
 }
 
 // NoticePlace is a conversation of the agent's.

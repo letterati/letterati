@@ -1,5 +1,5 @@
-// Package notices keeps what went wrong and the user has to know of, for the
-// administration to show. No agent is told of any of it. What is said of it on a
+// Package notices keeps what went wrong and the user has to know of, and who may log in,
+// for the administration to show. No agent is told of any of it. What is said of it on a
 // messaging platform is for internal/im to decide and to say: here it is only written
 // down that something was sent.
 //
@@ -43,6 +43,7 @@ const (
 	File       = "file"
 	Machine    = "machine"
 	Passing    = "passing"
+	Passkey    = "passkey"
 )
 
 // What Details.What says, by the kind.
@@ -60,6 +61,9 @@ const (
 	// Of a machine: what did not work.
 	Stopping = "stopping"
 	Deleting = "deleting"
+	// Of a passkey, which Details.Name names.
+	Added   = "added"
+	Deleted = "deleted"
 )
 
 // Notice is one to be written down. What does not apply is empty.
@@ -68,6 +72,9 @@ type Notice struct {
 	Agent, Space uuid.UUID
 	// Between are the two conversations of Passing.
 	Between [2]uuid.UUID
+	// Passkey is that of the kind of the same name. Each is something else: that a second
+	// one was added must not look as the first again.
+	Passkey uuid.UUID
 	Details Details
 	Sent    Sent
 	// Remind sends the user a word of Passing that does not stop. It is asked again each
@@ -77,6 +84,9 @@ type Notice struct {
 
 // subject is the same for what counts as the same thing.
 func (n Notice) subject() string {
+	if n.Kind == Passkey {
+		return fmt.Sprint(n.Kind, n.Passkey, n.Details.What)
+	}
 	return fmt.Sprint(n.Kind, n.Agent, n.Space, n.Between, n.Details.What, n.Details.Tool, n.Details.Platform)
 }
 
@@ -98,7 +108,7 @@ type Details struct {
 	Error string `json:"error,omitempty"`
 	// ErrorID is what the log has all of it by.
 	ErrorID string `json:"error_id,omitempty"`
-	// Provider is that of a model, and Name what the user calls it.
+	// Provider is that of a model, and Name what the user calls it, or a passkey.
 	Provider  string   `json:"provider,omitempty"`
 	Name      string   `json:"name,omitempty"`
 	Status    int      `json:"status,omitempty"`

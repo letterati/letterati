@@ -9,7 +9,7 @@ listen = "0.0.0.0:7880"
 # forwards: where your browser finds Letterati, and a domain whose subdomains lead
 # here as well. Both need a reverse proxy with HTTPS in front; see "Port forwards" in
 # the guide. public_url alone is worth setting, too: on messaging platforms an agent
-# then links the rooms it opens.
+# then links the rooms it opens, and you can log in there with a passkey.
 # public_url = "https://letterati.example.com"
 # forward_url = "https://links.example.net"
 

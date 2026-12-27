@@ -14,6 +14,14 @@ import (
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
 
+// open are the calls that need no session: the ways to get one.
+var open = map[string]bool{
+	letterativ1connect.AuthServiceLoginProcedure:              true,
+	letterativ1connect.AuthServiceGetLoginOptionsProcedure:    true,
+	letterativ1connect.AuthServiceBeginPasskeyLoginProcedure:  true,
+	letterativ1connect.AuthServiceFinishPasskeyLoginProcedure: true,
+}
+
 // guard stands before every service, so a new one is closed until it is
 // opened here.
 type guard struct {
@@ -33,7 +41,7 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Proxies such as nginx hold a response back until it ends, which a
 	// stream does not.
 	w.Header().Set("X-Accel-Buffering", "no")
-	if r.URL.Path == letterativ1connect.AuthServiceLoginProcedure {
+	if open[r.URL.Path] {
 		g.next.ServeHTTP(w, r)
 		return
 	}
