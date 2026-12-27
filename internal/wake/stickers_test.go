@@ -61,6 +61,27 @@ func TestStickersInAGroup(t *testing.T) {
 		t.Errorf("sent %+v", got)
 	}
 
+	// On a message there she can put it only where somebody has, and on one of the web at once.
+	home := m.home("Ada").Conversation
+	m.mind("Ada", "chat: On this.", call("react", map[string]any{"message": m.event("Aloud."), "emoji": "<emoji>wave</emoji>"}))
+	m.talks(mira, "On this.", "Ada")
+	m.settled()
+	if got := m.insight("Ada"); !strings.Contains(got, "only where somebody has put the same one there already") {
+		t.Errorf("Ada reads %s", got)
+	}
+	m.tells(home, "Here.")
+	m.settled()
+	here := m.event("Here.")
+	m.mind("Ada", "home: Your turn.", call("react", map[string]any{"message": here, "emoji": "<emoji>wave</emoji>"}))
+	m.tells(home, "Your turn.")
+	m.settled()
+	if on, err := events.Reactions(t.Context(), m.pool, here); err != nil || len(on[here]) != 1 || !slices.Equal(on[here][0].Emoji, []string{`<emoji id="7">👋</emoji>`}) || len(on[here][0].Pictures) != 1 {
+		t.Errorf("there is %+v, %v", on, err)
+	}
+	if got := m.sees("Ada", ""); !strings.Contains(got, fmt.Sprintf("Done: <emoji>wave</emoji> is on message #%d", here)) {
+		t.Errorf("Ada reads %s", got)
+	}
+
 	number := func(name string) (id int64) {
 		m.must(m.pool.QueryRow(t.Context(), "SELECT id FROM events WHERE payload->'files'->0->'sticker'->>'name' = $1", name).Scan(&id))
 		return id

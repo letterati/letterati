@@ -630,11 +630,12 @@ func (q *Queries) ReactionsBy(ctx context.Context, arg ReactionsByParams) ([]Eve
 }
 
 const reactionsOn = `-- name: ReactionsOn :many
-SELECT id, author_id, message, author, by_user, emoji, first FROM (
-    SELECT DISTINCT ON (r.message, r.author_id) r.id, r.author_id, r.message, r.author, r.by_user, r.emoji, (min(r.id) OVER (PARTITION BY r.message, r.author_id))::bigint AS first
+SELECT id, author_id, message, author, by_user, emoji, pictures, elsewhere, first FROM (
+    SELECT DISTINCT ON (r.message, r.author_id) r.id, r.author_id, r.message, r.author, r.by_user, r.emoji, r.pictures, r.elsewhere, (min(r.id) OVER (PARTITION BY r.message, r.author_id))::bigint AS first
     FROM (
         SELECT e.id, e.author_id, (e.payload #>> '{of,event}')::bigint AS message, COALESCE(m.person_id, '00000000-0000-0000-0000-000000000000')::uuid AS author,
-            COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(e.payload->'emoji', '[]')::jsonb AS emoji
+            COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(e.payload->'emoji', '[]')::jsonb AS emoji,
+            COALESCE(e.payload->'pictures', '[]')::jsonb AS pictures, (e.payload ? 'via')::boolean AS elsewhere
         FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
         WHERE e.kind = 'reaction' AND (e.payload #>> '{of,event}')::bigint = ANY($1::bigint[])
           AND NOT EXISTS (SELECT 1 FROM im_outgoing o WHERE o.event_id = e.id AND o.state = 'failed')
@@ -646,13 +647,15 @@ ORDER BY now.message, now.first
 `
 
 type ReactionsOnRow struct {
-	ID       int64
-	AuthorID *uuid.UUID
-	Message  int64
-	Author   uuid.UUID
-	ByUser   bool
-	Emoji    []byte
-	First    int64
+	ID        int64
+	AuthorID  *uuid.UUID
+	Message   int64
+	Author    uuid.UUID
+	ByUser    bool
+	Emoji     []byte
+	Pictures  []byte
+	Elsewhere bool
+	First     int64
 }
 
 // What everybody has on some messages now: the last reaction of each, but for those that a
@@ -674,6 +677,8 @@ func (q *Queries) ReactionsOn(ctx context.Context, messages []int64) ([]Reaction
 			&i.Author,
 			&i.ByUser,
 			&i.Emoji,
+			&i.Pictures,
+			&i.Elsewhere,
 			&i.First,
 		); err != nil {
 			return nil, err

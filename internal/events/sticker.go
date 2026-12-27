@@ -32,6 +32,27 @@ func EmojiTag(id, emoji string) string {
 	return fmt.Sprintf(`<emoji id="%s">%s</emoji>`, id, emoji)
 }
 
+// CustomEmoji is the id of a custom emoji and the emoji that it stands for, when a text is one
+// and nothing else.
+func CustomEmoji(text string) (id, emoji string, ok bool) {
+	text = strings.TrimSpace(text)
+	m := emojiByID.FindStringSubmatch(text)
+	if m == nil || m[0] != text {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
+
+// NamedEmoji is the name of a custom emoji, when an agent has written one and nothing else.
+func NamedEmoji(text string) (name string, ok bool) {
+	text = strings.TrimSpace(text)
+	m := emojiByName.FindStringSubmatch(text)
+	if m == nil || m[0] != text {
+		return "", false
+	}
+	return strings.TrimSpace(m[1]), true
+}
+
 // Untagged breaks up what somebody wrote that looks like a custom emoji. It is still to be
 // read, and is none any more.
 func Untagged(text string) string {

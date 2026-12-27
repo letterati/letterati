@@ -188,8 +188,11 @@ type Reply struct {
 // Reaction is what whoever it is by has on a message from then on: all of it, and not only
 // what changed. What a platform did not take does not count.
 type Reaction struct {
-	// Emoji are in the order in which they were put there; none when all were taken back.
-	Emoji []string `json:"emoji,omitempty"`
+	// Emoji are in the order in which they were put there; none when all were taken back. A
+	// custom one is written by its id, whoever put it there, and Pictures has the picture of
+	// each of those, as far as there is one.
+	Emoji    []string `json:"emoji,omitempty"`
+	Pictures []File   `json:"pictures,omitempty"`
 	// Of is the message. Its Event is always there.
 	Of Reply `json:"of"`
 	// Via is where it was put on it; nil for the web.

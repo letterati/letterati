@@ -460,10 +460,19 @@ func (v Voice) Room(r rooms.Result) string {
 	if len(v.Own) > 0 {
 		r.Page.Lines = slices.Clone(r.Page.Lines)
 		for i, l := range r.Page.Lines {
-			r.Page.Lines[i].Text = events.EmojiByName(l.Text, v.Own)
+			r.Page.Lines[i] = v.own(l)
 		}
 	}
 	return v.write(r.Say, words{Room: r, Numbers: r.Events})
+}
+
+// own writes the custom emoji that the agent has by the names it gave them.
+func (v Voice) own(l rooms.Line) rooms.Line {
+	l.Text, l.Emoji = events.EmojiByName(l.Text, v.Own), slices.Clone(l.Emoji)
+	for i, e := range l.Emoji {
+		l.Emoji[i] = events.EmojiByName(e, v.Own)
+	}
+	return l
 }
 
 // NotThere tells the agent that it cannot reply to a message where what it says would go.
@@ -487,6 +496,12 @@ func (v Voice) NoReaction(name string, number int64) string {
 // some that it does.
 func (v Voice) NotTaken(r im.Route, emoji string, others []string) string {
 	return v.write("react_not_taken", words{Route: r, Text: emoji, Emoji: others})
+}
+
+// CustomNotTaken tells the agent that the platform a message is on takes no custom emoji that
+// is not on it already, and some emoji that it does take.
+func (v Voice) CustomNotTaken(r im.Route, others []string) string {
+	return v.write("react_custom_not_taken", words{Route: r, Emoji: others})
 }
 
 // Space tells what became of a call that works in a Space.
@@ -826,6 +841,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			return llm.Message{}, err
 		}
 		if w.IM.Of != nil {
+			w.IM.Emoji = events.EmojiByName(w.IM.Emoji, v.Own)
 			return llm.Message{Role: llm.RoleUser, Text: v.write("not_reacted", w)}, nil
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("im", w)}, nil
@@ -901,7 +917,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		if err != nil {
 			return llm.Message{}, err
 		}
-		line.Text = events.EmojiByName(line.Text, v.Own)
+		line = v.own(line)
 		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
 		w.ReplyTo, w.ReplyBy = line.ReplyTo, line.ReplyBy
 		if e.Kind == events.KindPass {

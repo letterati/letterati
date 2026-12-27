@@ -33,7 +33,8 @@ SELECT * FROM (
     SELECT DISTINCT ON (r.message, r.author_id) r.*, (min(r.id) OVER (PARTITION BY r.message, r.author_id))::bigint AS first
     FROM (
         SELECT e.id, e.author_id, (e.payload #>> '{of,event}')::bigint AS message, COALESCE(m.person_id, '00000000-0000-0000-0000-000000000000')::uuid AS author,
-            COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(e.payload->'emoji', '[]')::jsonb AS emoji
+            COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(e.payload->'emoji', '[]')::jsonb AS emoji,
+            COALESCE(e.payload->'pictures', '[]')::jsonb AS pictures, (e.payload ? 'via')::boolean AS elsewhere
         FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
         WHERE e.kind = 'reaction' AND (e.payload #>> '{of,event}')::bigint = ANY(@messages::bigint[])
           AND NOT EXISTS (SELECT 1 FROM im_outgoing o WHERE o.event_id = e.id AND o.state = 'failed')

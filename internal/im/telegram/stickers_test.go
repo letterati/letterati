@@ -3,9 +3,11 @@ package telegram
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,6 +91,18 @@ func TestStickersAndCustomEmoji(t *testing.T) {
 		}
 	}
 
+	// Of a reaction Telegram tells the id alone.
+	s.React(token, map[string]any{"id": 7, "type": "private"}, 90, 7, "❤", "77")
+	done := errors.New("enough")
+	if err := tg.Receive(t.Context(), c, func(_ context.Context, came []im.Incoming, _ string) error {
+		if len(came) != 1 || came[0].Reacted == nil || came[0].Reacted.Message != "7:90" || !slices.Equal(came[0].Reacted.All, []string{"❤", `<emoji id="77"></emoji>`}) {
+			t.Errorf("%+v", came)
+		}
+		return done
+	}); !errors.Is(err, done) {
+		t.Error(err)
+	}
+
 	s.Next("getCustomEmojiStickers", telegramtest.Answer([]any{still, video}))
 	if all, err := tg.CustomEmoji(t.Context(), c, []string{"77", "88"}); err != nil || len(all) != 1 || all[0].Sticker.EmojiID != "77" {
 		t.Errorf("%+v, %v", all, err)
@@ -122,6 +136,10 @@ func TestSendStickersAndCustomEmoji(t *testing.T) {
 	s.Next("sendSticker", telegramtest.Answer(message))
 	if a := tg.Send(t.Context(), c, im.Outgoing{To: "7", File: sticker("")}); a.Outcome != im.Sent || !a.Astray.Sticker {
 		t.Errorf("%+v", a)
+	}
+
+	if a := tg.React(t.Context(), c, im.Reaction{To: "7", Message: "7:90", Emoji: `<emoji id="77">👋</emoji>`}); a.Outcome != im.Sent || fmt.Sprint(last().Params["reaction"]) != "[map[custom_emoji_id:77 type:custom_emoji]]" {
+		t.Errorf("%+v, %+v", a, last())
 	}
 
 	text := im.Outgoing{To: "7", Text: `**Hi** <emoji id="77">👋</emoji>|<emoji id="88">🌵</emoji>`}

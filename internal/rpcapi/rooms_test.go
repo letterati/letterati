@@ -8,7 +8,11 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
+	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rpcapi"
+	"github.com/letterati/letterati/internal/stickers"
+	"github.com/letterati/letterati/internal/tests3"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
 )
@@ -148,6 +152,24 @@ func TestAPageHasRooms(t *testing.T) {
 	})
 	if now := list(); len(now) != len(before) || !slices.ContainsFunc(now, func(e *letterativ1.Event) bool { return e.GetId() == first && liked(e.GetReactions()) }) {
 		t.Errorf("listed %v", now)
+	}
+	// A custom one is of the library of an agent that is there, and says nothing of whose.
+	file := uuid.MustParse(c.send(t, h, "wave.png", tests3.PNG(6, 4)).GetId())
+	if _, err := (&stickers.Library{Clock: clock.Real{}}).Add(ctx, c.pool, uuid.MustParse(ada), stickers.New{
+		Name: "wave", File: file, Is: events.Sticker{Format: events.StickerStatic, Emoji: "👋", Platform: "telegram", EmojiID: "7"},
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := put(id, `<emoji id="7"></emoji>`, first), put(id, `<emoji id="8"></emoji>`, first); a != 0 || b != connect.CodeInvalidArgument {
+		t.Errorf("reacting with custom emoji: %v %v", a, b)
+	}
+	for _, e := range list() {
+		if e.GetId() != first {
+			continue
+		}
+		if on := e.GetReactions(); len(on) != 1 || !slices.Equal(on[0].GetEmoji(), []string{"👍", `<emoji id="7">👋</emoji>`}) || len(on[0].GetFiles()) != 1 || on[0].GetFiles()[0].GetSticker().GetEmojiId() != "7" || on[0].GetFiles()[0].GetSticker().GetName() != "" {
+			t.Errorf("there is %v", on)
+		}
 	}
 	if _, err := places.Rename(ctx, connect.NewRequest(&letterativ1.RenameRequest{RoomId: id, Topic: "Paint"})); err != nil {
 		t.Fatal(err)

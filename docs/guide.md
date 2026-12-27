@@ -183,7 +183,7 @@ If the bot is in a group and not given all messages, Contacts on the agent's pag
 
 ## Reactions
 
-You can put emoji on what an agent says, and agents can put one on a message, too. In a conversation that is also on Telegram, Feishu or Lark, reactions go both ways: what you put on a message there shows here, and what an agent puts on it shows there. What you put on it here stays here. An agent sees reactions when it wakes next; that one wakes it is a wake rule, which is off at first. Each platform takes only emoji of its own, and an agent learns which ones when it picks another.
+You can put emoji on what an agent says, and agents can put one on a message, too. In a conversation that is also on Telegram, Feishu or Lark, reactions go both ways: what you put on a message there shows here, and what an agent puts on it shows there. What you put on it here stays here. An agent sees reactions when it wakes next; that one wakes it is a wake rule, which is off at first. Each platform takes only emoji of its own, and an agent learns which ones when it picks another. Custom emoji of an agent's library can be put on messages here; on Telegram an agent can put one only where somebody has put the same one already.
 
 - **Telegram:** In groups, a bot is told of reactions only if it is an administrator there.
 - **Feishu and Lark:** A bot that you connect now asks for what it needs. One that you connected before Letterati knew reactions lacks it. Add it as below, or press “Scan again” under Settings → Administration → the agent → Messaging, which makes a new bot in the place of the old one:

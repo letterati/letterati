@@ -170,7 +170,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "stickers_use"}}
 - 你的贴纸库里是你收藏的贴纸和自定义表情，可以像平常聊天那样用：贴纸是单独一条消息，自定义表情写在话里。用 sticker 查找、看图和收藏，用 say 发。多数消息用不着。{{if .Beside}}{{.Beside}} 会知道你发了，但看不到图。{{end}}{{end}}
 {{define "stickers_read"}}
-- 别人发来贴纸，会告诉你它代表什么；自定义表情写在正文里，是 <emoji id="…">，里面是它代表的 emoji，你库里有的写成 <emoji>名字</emoji>。两样都要用 sticker 看才看得到图。{{end}}
+- 别人发来贴纸，会告诉你它代表什么；自定义表情写在正文里，或者出现在表情回应里，是 <emoji id="…">，里面是它代表的 emoji，你库里有的写成 <emoji>名字</emoji>。两样都要用 sticker 看才看得到图。{{end}}
 {{define "honest"}}
 - 对{{template "user" .}}要诚实，不管你是谁、你们是什么关系：不说假话，也不误导。可以不说，但不能装作没有。{{end}}
 {{define "profile_kept"}}{{if or .UserFullName .HomeZone}}
@@ -338,11 +338,15 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 {{define "react"}}用一个表情回应某条消息，或者收回你的表情。想表示看到了、或者有什么感受，又没有话要说时用。多数消息不需要；该说话的用 say，已经要回答的那条就不用再加表情。{{end}}
 {{define "react_message"}}消息的编号，在那条消息开头的 # 后面。这个对话里谁说的都可以，包括你自己的。{{if or .Private .Group}}回应悄悄话的表情，只有{{template "user" .}}看得到。{{end}}{{end}}
-{{define "react_emoji"}}一个表情（emoji），你在那条消息上原来的表情会换成它；null 是收回。{{if or (not .InRoom) .Private .Group}}那条消息在某个平台上时，只能用平台允许的；不允许的话，会告诉你有哪些可以用。{{end}}{{end}}
+{{define "react_emoji"}}一个表情（emoji），也可以是自定义表情：你库里的写成 <emoji>名字</emoji>，别人已经用在那条消息上的，照你看到的样子写。你在那条消息上原来的表情会换成它；null 是收回。{{if or (not .InRoom) .Private .Group}}那条消息在某个平台上时，只能用平台允许的，自定义表情还要有人已经用在那条消息上才行；不行的话，会告诉你有哪些可以用。{{end}}{{end}}
 {{define "reacted"}}{{with .Room}}{{if .Emoji}}好了，#{{.Number}} 上有你的 {{.Emoji}}。{{else}}好了，#{{.Number}} 上没有你的表情了。{{end}}{{end}}{{if .Unreached}}只有{{template "user" .}}在网页上看得到，现在发不到平台上。{{end}}没有别的事就直接结束，什么也不写。{{end}}
 {{define "react_invalid"}}什么都没有做：message 要写一条消息的编号，比如 4821。{{end}}
 {{define "react_unknown"}}什么都没有做：这个对话里没有编号是 #{{.Number}} 的消息。{{end}}
-{{define "react_no_emoji"}}什么都没有做：emoji 只能是一个表情，或者 null，收回你的表情。{{end}}
+{{define "react_no_emoji"}}什么都没有做：emoji 只能是一个表情或者一个自定义表情，或者 null，收回你的表情。{{end}}
+{{define "react_custom_none"}}什么都没有做：你的贴纸库里没有叫「{{short .Stickers.Name}}」的自定义表情，用 sticker 的 find 查一下。{{end}}
+{{define "react_sticker"}}什么都没有做：「{{.Stickers.Name}}」是贴纸，回应消息只能用表情。{{end}}
+{{define "react_custom_unknown"}}什么都没有做：那条消息上没有人用这个自定义表情。你库里的要写成 <emoji>名字</emoji>。{{end}}
+{{define "react_custom_not_taken"}}什么都没有做：在 {{template "platform" .Route.Platform}} 上，Letterati 只能用已经有人用在那条消息上的自定义表情来回应。{{with .Emoji}}别的可以用的有：{{join . " "}}{{end}}{{end}}
 {{define "react_not_taken"}}什么都没有做：{{template "platform" .Route.Platform}} 不允许用 {{.Text}} 回应消息，这是平台的限制。{{with .Emoji}}可以用的有：{{join . " "}}{{end}}{{end}}
 
 {{define "view_picture"}}你在的对话里发过的图片，不在眼前了，用它再看一次。编号用 search_past 或 room_history 找。{{end}}

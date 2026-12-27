@@ -312,6 +312,13 @@ func (r *timelineReader) heard(ctx context.Context, t timeline.Trace) (*letterat
 		text = own.Text
 	default:
 		var v prompt.Voice
+		if e.Kind == events.KindReaction {
+			var put events.Reaction
+			if err := e.Decode(&put); err != nil {
+				return nil, err
+			}
+			out.Emoji = filesOf(put.Pictures)
+		}
 		if v, err = r.voice(ctx, t.Conversation); err == nil {
 			text, err = v.Heard(e)
 		}

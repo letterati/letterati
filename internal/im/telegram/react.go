@@ -32,7 +32,11 @@ func (t *Telegram) React(ctx context.Context, c im.Connection, r im.Reaction) im
 	}
 	is := []map[string]string{}
 	if r.Emoji != "" {
-		is = append(is, map[string]string{"type": "emoji", "emoji": events.BareEmoji(r.Emoji)})
+		one := map[string]string{"type": "emoji", "emoji": events.BareEmoji(r.Emoji)}
+		if id, _, ok := events.CustomEmoji(r.Emoji); ok {
+			one = map[string]string{"type": "custom_emoji", "custom_emoji_id": id}
+		}
+		is = append(is, one)
 	}
 	var done bool
 	err = t.call(ctx, string(c.Credential), "setMessageReaction", map[string]any{"chat_id": r.To, "message_id": n, "reaction": is}, &done)
@@ -51,8 +55,8 @@ func (t *Telegram) React(ctx context.Context, c im.Connection, r im.Reaction) im
 }
 
 // reacted reads that somebody changed what they have on a message. Telegram tells all that
-// they have there then, in no order. It reports false when none of it is an emoji: an emoji
-// of somebody's own is only told by its number.
+// they have there then, in no order. It reports false when none of it is an emoji, such as a
+// star that somebody has paid for. Of a custom emoji it tells the id alone.
 func reacted(update int64, raw json.RawMessage) (im.Incoming, bool) {
 	var m struct {
 		Chat chat  `json:"chat"`
@@ -63,6 +67,7 @@ func reacted(update int64, raw json.RawMessage) (im.Incoming, bool) {
 		New  []struct {
 			Type  string `json:"type"`
 			Emoji string `json:"emoji"`
+			ID    string `json:"custom_emoji_id"`
 		} `json:"new_reaction"`
 	}
 	if json.Unmarshal(raw, &m) != nil || m.User.ID == 0 && m.As == nil {
@@ -76,8 +81,11 @@ func reacted(update int64, raw json.RawMessage) (im.Incoming, bool) {
 		return im.Incoming{}, false
 	}
 	for _, one := range m.New {
-		if one.Type == "emoji" {
+		switch {
+		case one.Type == "emoji":
 			in.Reacted.All = append(in.Reacted.All, one.Emoji)
+		case one.Type == "custom_emoji" && events.IsEmojiID(one.ID):
+			in.Reacted.All = append(in.Reacted.All, events.EmojiTag(one.ID, ""))
 		}
 	}
 	return in, len(in.Reacted.All) > 0 || len(m.New) == 0

@@ -14,6 +14,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/tests3"
 )
 
 // on is what is on a message now, by the user, the agents or anybody else.
@@ -42,7 +43,11 @@ func (w *world) puts(agent, member, conversation uuid.UUID, message int64, emoji
 		if err != nil {
 			return err
 		}
-		if ok, _ := w.Reacts(route, emoji); !ok {
+		found, err := events.Reactions(w.t.Context(), tx, message)
+		if err != nil {
+			return err
+		}
+		if ok, _ := w.Reacts(route, emoji, found[message]); !ok {
 			return fmt.Errorf("%s is not taken", emoji)
 		}
 		call := rooms.Call{Agent: agent, Member: member, Conversation: conversation, ID: uuid.NewString(), Now: w.clock.Now(), Via: route.Via}
@@ -91,7 +96,25 @@ func TestReactionsOfTheUser(t *testing.T) {
 	late.Reacted.Changed = true
 	taken("one of them is gone", "Kim ❤️", change, late)
 	taken("none", "", reacts(kim, "0", 30*time.Second))
-	if n := w.count("deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction' AND NOT d.wakes"); n != 4 || w.count("events WHERE kind = 'reaction'") != 4 {
+
+	// Of a custom emoji a platform tells the id alone. An agent can put the same one there, and
+	// no other.
+	wave := events.EmojiTag("7", "👋")
+	w.carrier.Emoji = map[string]im.Attachment{"7": imtest.Sticker(string(tests3.PNG(6, 4)), events.Sticker{Format: events.StickerStatic, Emoji: "👋", Platform: "carrier", EmojiID: "7"})}
+	if ok, some := w.Reacts(im.Route{Via: &events.Via{Platform: "carrier"}}, wave, nil); ok || len(some) == 0 {
+		t.Errorf("one that nobody has there: %v, others are %v", ok, some)
+	}
+	taken("a custom one", "Kim "+wave, reacts(kim, "0", 40*time.Second, events.EmojiTag("7", "")))
+	message := w.message(w.ada, "Blue.")
+	if all, err := events.Reactions(t.Context(), w.pool, message); err != nil || len(all[message][0].Pictures) != 1 || all[message][0].Pictures[0].Copy == "" {
+		t.Errorf("%+v, %v", all, err)
+	}
+	w.puts(w.ada, w.member[w.ada], w.home[w.ada], message, wave)
+	w.until("it is sent", func() bool { return len(w.carrier.Reactions("c1")) == 1 })
+	if got := w.carrier.Reactions("c1")[0]; got.Emoji != wave || w.on(message) != "Kim "+wave+"|Ada "+wave {
+		t.Errorf("%+v, and there is %s", got, w.on(message))
+	}
+	if n := w.count("deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction' AND NOT d.wakes"); n != 5 || w.count("events WHERE kind = 'reaction'") != 6 {
 		t.Errorf("Ada is told of %d", n)
 	}
 }

@@ -629,23 +629,34 @@ func (w *wake) react(tx pgx.Tx, call rooms.Call, message json.RawMessage, emoji 
 	if none != nil {
 		return w.voice.NoReaction("react_unknown", n), false, nil
 	}
-	if strings.TrimSpace(emoji) == "" {
-		emoji = ""
-	} else if emoji, ok = events.OneEmoji(emoji); !ok {
-		return w.voice.Say("react_no_emoji"), false, nil
+	found, err := events.Reactions(w.ctx, tx, n)
+	if err != nil {
+		return "", false, err
 	}
+	on, written := found[n], strings.TrimSpace(emoji)
+	var pictures []events.File
+	if emoji = ""; written != "" {
+		var no string
+		if emoji, pictures, no, err = w.reacting(tx, written, on); err != nil || no != "" {
+			return no, false, err
+		}
+	}
+	_, _, custom := events.CustomEmoji(emoji)
 	var route im.Route
 	aloud := !to.Whisper && (!w.agent.Room || w.outside()) // nobody on a platform sees anything else
 	if w.r.IM != nil && aloud {
 		if route, err = w.r.IM.RouteReaction(w.ctx, tx, w.agent.ID, w.agent.Conversation, n); err != nil {
 			return "", false, err
 		}
-		if takes, others := w.r.IM.Reacts(route, emoji); !takes {
+		if takes, others := w.r.IM.Reacts(route, emoji, on); !takes {
+			if custom {
+				return w.voice.CustomNotTaken(route, others), false, nil
+			}
 			return w.voice.NotTaken(route, emoji, others), false, nil
 		}
 	}
 	call.Via = route.Via
-	res, err := call.React(w.ctx, tx, to, emoji)
+	res, err := call.React(w.ctx, tx, to, emoji, pictures...)
 	if err != nil {
 		return "", false, err
 	}
@@ -656,6 +667,9 @@ func (w *wake) react(tx pgx.Tx, call rooms.Call, message json.RawMessage, emoji 
 		if err := w.r.IM.QueueReaction(w.ctx, tx, route, id, n, emoji); err != nil {
 			return "", false, err
 		}
+	}
+	if _, named := events.NamedEmoji(written); named {
+		res.Emoji = written // the agent knows it by that, and not by its id
 	}
 	return w.voice.Reacted(res, w.outside() && aloud && route.Via == nil), true, nil
 }

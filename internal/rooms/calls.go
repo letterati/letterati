@@ -208,8 +208,8 @@ type Line struct {
 	Command events.Command
 	// Files are what was sent along with a message.
 	Files []events.File
-	// Pictures are those of the custom emoji in the text, which has all of them by their
-	// ids, whoever wrote it.
+	// Pictures are those of the custom emoji in the text or the reaction, which has all of
+	// them by their ids, whoever wrote it.
 	Pictures []events.File
 	// Quote is the line of a file that a message is about.
 	Quote *events.Quote
@@ -1254,11 +1254,13 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		err = e.Decode(&r)
 		l.ReplyTo, l.ReplyBy, l.Number, l.Whisper = &r.Of, called[r.Of.By], r.Of.Event, r.Whisper
 		for _, one := range r.Emoji {
-			if _, ok := events.OneEmoji(one); !ok {
+			_, _, custom := events.CustomEmoji(one)
+			if _, ok := events.OneEmoji(one); !ok && !custom {
 				one = Plain(one, maxReaction)
 			}
 			l.Emoji = append(l.Emoji, one)
 		}
+		l.Pictures = r.Pictures
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)

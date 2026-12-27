@@ -134,5 +134,15 @@ func TestAPagePlaysAVoiceMessage(t *testing.T) {
 		if res, got := c.fetch(t, h, http.MethodGet, f.GetId(), nil, nil); !bytes.Equal([]byte(got), []byte(what)) || res.Header.Get("Content-Type") != "application/octet-stream" {
 			t.Errorf("%q unasked: %v", what, res.Header)
 		}
+		if kind != "audio/webm" {
+			continue
+		}
+		// The same as a sticker is a picture that moves.
+		if _, err := c.pool.Exec(t.Context(), "INSERT INTO custom_emoji (platform, emoji_id, file_id, is_of) VALUES ('telegram', '7', $1, '{}')", f.GetId()); err != nil {
+			t.Fatal(err)
+		}
+		if res, _ := c.fetch(t, h, http.MethodGet, f.GetId()+"?play", nil, nil); res.Header.Get("Content-Type") != "video/webm" {
+			t.Errorf("a sticker: %v", res.Header)
+		}
 	}
 }

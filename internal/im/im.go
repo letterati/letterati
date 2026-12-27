@@ -191,7 +191,8 @@ type Reacted struct {
 	Message string
 	// All are those that they have on it now, where the platform tells all of them. Where it
 	// tells only what changed, Changed is set, and All is what they put on it, or, with
-	// Removed, took back.
+	// Removed, took back. A custom one is written as in a text, by its id; the emoji that it
+	// stands for may be left out.
 	All              []string
 	Changed, Removed bool
 }
@@ -202,7 +203,8 @@ type Reaction struct {
 	To      string
 	Group   bool
 	Message string
-	// Emoji is one that Limits.Reacts takes; empty to take back what is there.
+	// Emoji is one that Limits.Reacts takes, or a custom one that is on the message already,
+	// by its id as in a text; empty to take back what is there.
 	Emoji string
 	// Had is Answer.ID of the reaction that the account put on it before, if that arrived.
 	Had string

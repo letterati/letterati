@@ -561,7 +561,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	case "setMessageReaction":
 		all, _ := params["reaction"].([]any)
 		for _, one := range all {
-			if e, _ := one.(map[string]any); e["type"] != "emoji" || strings.ContainsAny(fmt.Sprint(e["emoji"]), "🏻🏼🏽🏾🏿") {
+			if e, _ := one.(map[string]any); e["type"] == "custom_emoji" && e["custom_emoji_id"] != "" {
+				continue
+			} else if e["type"] != "emoji" || strings.ContainsAny(fmt.Sprint(e["emoji"]), "🏻🏼🏽🏾🏿") {
 				Refuse(http.StatusBadRequest, "Bad Request: REACTION_INVALID", 0)(w)
 				return
 			}

@@ -170,7 +170,7 @@ The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine n
 {{define "stickers_use"}}
 - Your library has stickers and custom emoji that you collected, and you may use them as people do in a chat: a sticker is a message of its own, and a custom emoji stands within words. sticker finds, shows and collects them, and say sends them. Most messages need none.{{if .Beside}} {{.Beside}} is told of them, but sees none.{{end}}{{end}}
 {{define "stickers_read"}}
-- Of a sticker that somebody sent you are told what it stands for, and a custom emoji stands in the text as <emoji id="…"> with the emoji it stands for, or as <emoji>name</emoji> when you have it in your library. You see neither unless you look at it with sticker.{{end}}
+- Of a sticker that somebody sent you are told what it stands for, and a custom emoji stands in the text, or in what somebody reacted with, as <emoji id="…"> with the emoji it stands for, or as <emoji>name</emoji> when you have it in your library. You see neither unless you look at it with sticker.{{end}}
 {{define "honest"}}
 - Be honest with {{template "user" .}}, whoever you are and whatever the two of you are to each other: say nothing false, and do not mislead. You may keep something to yourself, but do not act as if it were not there.{{end}}
 {{define "profile_kept"}}{{if or .UserFullName .HomeZone}}
@@ -338,11 +338,15 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 
 {{define "react"}}Put an emoji on a message, or take yours back. It is for when you want to show that you saw something, or how it strikes you, and have nothing to say about it. Most messages need none; where words are needed, use say, and do not put one on what you answer anyway.{{end}}
 {{define "react_message"}}The number of the message, which stands after # at the head of it. It can be anybody's in this conversation, your own too.{{if or .Private .Group}} What you put on a whisper only {{template "user" .}} sees.{{end}}{{end}}
-{{define "react_emoji"}}A single emoji, which takes the place of the one you had there; null to take that back.{{if or (not .InRoom) .Private .Group}} On a message that is on a platform only what the platform allows can be put; when it does not allow yours, you are told some that it does.{{end}}{{end}}
+{{define "react_emoji"}}A single emoji, or a custom one: from your library as <emoji>its name</emoji>, or as you see it on the message when somebody has put it there. It takes the place of the one you had there; null to take that back.{{if or (not .InRoom) .Private .Group}} On a message that is on a platform only what the platform allows can be put, and a custom emoji only where somebody has put the same one there already; when yours cannot be, you are told some that can.{{end}}{{end}}
 {{define "reacted"}}{{with .Room}}{{if .Emoji}}Done: {{.Emoji}} is on message #{{.Number}}.{{else}}Done: nothing of yours is on message #{{.Number}}.{{end}}{{end}}{{if .Unreached}} Only {{template "user" .}} can see that, on the web: it cannot get to the platform now.{{end}} When there is nothing else to do, just end, without a word.{{end}}
 {{define "react_invalid"}}Nothing done: message is the number of a message, such as 4821.{{end}}
 {{define "react_unknown"}}Nothing done: there is no message #{{.Number}} in this conversation.{{end}}
-{{define "react_no_emoji"}}Nothing done: emoji is one emoji and nothing else, or null to take yours back.{{end}}
+{{define "react_no_emoji"}}Nothing done: emoji is one emoji or one custom emoji and nothing else, or null to take yours back.{{end}}
+{{define "react_custom_none"}}Nothing done: your library has no custom emoji called “{{short .Stickers.Name}}”. Look for it with find of sticker.{{end}}
+{{define "react_sticker"}}Nothing done: “{{.Stickers.Name}}” is a sticker, and only an emoji can be put on a message.{{end}}
+{{define "react_custom_unknown"}}Nothing done: nobody has this custom emoji on that message. One from your library is written as <emoji>its name</emoji>.{{end}}
+{{define "react_custom_not_taken"}}Nothing done: on {{template "platform" .Route.Platform}} Letterati can put a custom emoji on a message only where somebody has put the same one there already.{{with .Emoji}} Some others that can be: {{join . " "}}{{end}}{{end}}
 {{define "react_not_taken"}}Nothing done: {{template "platform" .Route.Platform}} does not allow {{.Text}} on a message, which Letterati cannot change.{{with .Emoji}} Some that it allows: {{join . " "}}{{end}}{{end}}
 
 {{define "view_picture"}}Look again at a picture that was sent in a conversation you are in, once it has gone out of your sight. You find its number with search_past or room_history.{{end}}

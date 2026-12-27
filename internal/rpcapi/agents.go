@@ -465,7 +465,7 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 func reactions(all []events.Standing) []*letterativ1.Reaction {
 	var out []*letterativ1.Reaction
 	for _, one := range all {
-		r := &letterativ1.Reaction{Emoji: one.Emoji}
+		r := &letterativ1.Reaction{Emoji: one.Emoji, Files: filesOf(one.Pictures)}
 		if !one.ByUser {
 			r.AgentId = one.Author.String()
 		}

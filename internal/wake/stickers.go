@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -25,18 +23,36 @@ import (
 
 // heardAs is what the agent is told of an event besides what is in it; nil for nothing.
 func (w *wake) heardAs(tx pgx.Tx, e events.Event) (any, error) {
-	var m events.Message
-	if e.Kind != events.KindMessage {
+	var text string
+	var some, emoji []events.File
+	var via *events.Via
+	switch e.Kind {
+	case events.KindMessage:
+		var m events.Message
+		if err := e.Decode(&m); err != nil {
+			return nil, err
+		}
+		text, some, emoji, via = m.Text, m.Files, m.Emoji, m.Via
+	case events.KindReaction:
+		var r events.Reaction
+		if err := e.Decode(&r); err != nil {
+			return nil, err
+		}
+		text, emoji, via = strings.Join(r.Emoji, ""), r.Pictures, r.Via
+	case events.KindIM:
+		var n events.IM
+		if err := e.Decode(&n); err != nil {
+			return nil, err
+		}
+		text, via = n.Emoji, &n.Via
+	default:
 		return nil, nil
 	}
-	if err := e.Decode(&m); err != nil {
-		return nil, err
-	}
 	platform := ""
-	if m.Via != nil {
-		platform = m.Via.Platform
+	if via != nil {
+		platform = via.Platform
 	}
-	own, err := stickers.Own(w.ctx, tx, w.agent.ID, events.Stuck(m.Text, m.Files, m.Emoji, platform))
+	own, err := stickers.Own(w.ctx, tx, w.agent.ID, events.Stuck(text, some, emoji, platform))
 	if err != nil || len(own) == 0 {
 		return nil, err
 	}
@@ -48,7 +64,7 @@ func (w *wake) heardAs(tx pgx.Tx, e events.Event) (any, error) {
 func (w *wake) lines(tx pgx.Tx, r rooms.Result) (string, error) {
 	var all []events.File
 	for _, l := range r.Page.Lines {
-		all = append(all, events.Stuck(l.Text, l.Files, l.Pictures, "")...)
+		all = append(all, events.Stuck(l.Text+strings.Join(l.Emoji, ""), l.Files, l.Pictures, "")...)
 	}
 	voice := w.voice
 	var err error
@@ -147,6 +163,40 @@ func (w *wake) carried(to im.Route, all []rooms.Saying) (whys []string) {
 // unnamed is what a call of say is answered with that cannot be said for these reasons.
 func (w *wake) unnamed(whys []string) (string, bool, error) {
 	return w.voice.Stickers("say_unnamed", prompt.Stickers{Whys: whys}), false, nil
+}
+
+// reacting is the emoji that the agent wants to put on a message as it is to be written, with
+// its picture when it is a custom one: one in its library, by the name it has there, or one
+// that is on the message already, by its id too. no is what the agent is told when it is none
+// of these.
+func (w *wake) reacting(tx pgx.Tx, written string, on []events.Standing) (emoji string, picture []events.File, no string, err error) {
+	if e, ok := events.OneEmoji(written); ok {
+		return e, nil, "", nil
+	}
+	if name, ok := events.NamedEmoji(written); ok {
+		i, err := stickers.Named(w.ctx, tx, w.agent.ID, name)
+		switch {
+		case errors.Is(err, stickers.ErrNone):
+			return "", nil, w.voice.Stickers("react_custom_none", prompt.Stickers{Name: name}), nil
+		case err != nil:
+			return "", nil, "", err
+		case i.Kind != stickers.CustomEmoji:
+			return "", nil, w.voice.Stickers("react_sticker", prompt.Stickers{Name: name}), nil
+		}
+		return events.EmojiTag(i.File.Sticker.EmojiID, i.File.Sticker.Emoji), []events.File{i.File}, "", nil
+	}
+	id, _, ok := events.CustomEmoji(written)
+	if !ok {
+		return "", nil, w.voice.Say("react_no_emoji"), nil
+	}
+	for _, one := range on {
+		for _, e := range one.Emoji {
+			if is, _, ok := events.CustomEmoji(e); ok && is == id {
+				return e, events.PicturesOf([]string{e}, one.Pictures), "", nil
+			}
+		}
+	}
+	return "", nil, w.voice.Say("react_custom_unknown"), nil
 }
 
 const (
@@ -311,8 +361,11 @@ func (w *wake) collected(told *prompt.Stickers, n *stickers.New) (err error) {
 		}
 	}
 	emoji := strings.TrimSpace(n.Is.Emoji)
-	if emoji != "" && !oneEmoji(emoji) {
-		return refused("sticker_emoji_invalid")
+	if emoji != "" {
+		var ok bool
+		if emoji, ok = events.OneEmoji(emoji); !ok {
+			return refused("sticker_emoji_invalid")
+		}
 	}
 	if told.One, err = w.cameUp(told.Number, told.ID); err != nil {
 		return err
@@ -352,18 +405,12 @@ func (w *wake) cameUp(message int64, emoji string) (events.File, error) {
 		return none, refused("sticker_id_invalid")
 	}
 	q := dbq.New(w.r.Pool)
-	var raw []byte
-	var err error
-	if emoji == "" {
-		raw, err = q.MessageFor(w.ctx, dbq.MessageForParams{ID: message, ConversationID: w.agent.Conversation, AgentID: w.agent.ID})
-	} else {
-		raw, err = q.MessageWithEmoji(w.ctx, dbq.MessageWithEmojiParams{ConversationID: w.agent.Conversation, EmojiID: emoji, AgentID: w.agent.ID})
+	if emoji != "" {
+		return w.emojiCameUp(q, emoji)
 	}
+	raw, err := q.MessageFor(w.ctx, dbq.MessageForParams{ID: message, ConversationID: w.agent.Conversation, AgentID: w.agent.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		if emoji == "" {
-			return none, refused("sticker_message_unknown")
-		}
-		return none, refused("sticker_id_unknown")
+		return none, refused("sticker_message_unknown")
 	}
 	var m events.Message
 	if err == nil {
@@ -371,19 +418,6 @@ func (w *wake) cameUp(message int64, emoji string) (events.File, error) {
 	}
 	if err != nil {
 		return none, fmt.Errorf("the message of a sticker: %w", err)
-	}
-	if emoji != "" {
-		if i := slices.IndexFunc(m.Emoji, func(f events.File) bool { return f.Sticker != nil && f.Sticker.EmojiID == emoji }); i >= 0 {
-			return m.Emoji[i], nil
-		}
-		if m.Via == nil || w.r.IM == nil {
-			return none, refused("sticker_id_unseen")
-		}
-		f, err := w.r.IM.CustomEmoji(w.ctx, w.agent.ID, m.Via.Platform, emoji)
-		if errors.Is(err, im.ErrNoEmoji) {
-			return none, refused("sticker_id_unseen")
-		}
-		return f, err
 	}
 	if i := slices.IndexFunc(m.Files, func(f events.File) bool { return f.Sticker != nil }); i >= 0 {
 		return m.Files[i], nil
@@ -397,10 +431,29 @@ func (w *wake) cameUp(message int64, emoji string) (events.File, error) {
 	return none, refused("sticker_message_none")
 }
 
-// oneEmoji reports whether a text may be a single emoji. Which there are is known to nobody
-// for long: this only keeps out words, blanks and marks.
-func oneEmoji(s string) bool {
-	return utf8.RuneCountInString(s) <= 10 && strings.ContainsFunc(s, func(r rune) bool { return r >= 0x80 }) && !strings.ContainsFunc(s, func(r rune) bool {
-		return r < 0x80 && !strings.ContainsRune("0123456789#*", r) || unicode.IsSpace(r) || unicode.IsLetter(r) || unicode.IsControl(r) || r == utf8.RuneError
-	})
+// emojiCameUp is a custom emoji that came up in a message of this conversation, or in what was
+// put on one.
+func (w *wake) emojiCameUp(q *dbq.Queries, id string) (events.File, error) {
+	found, err := q.MessageWithEmoji(w.ctx, dbq.MessageWithEmojiParams{ConversationID: w.agent.Conversation, EmojiID: id, AgentID: w.agent.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return events.File{}, refused("sticker_id_unknown")
+	}
+	var pictures []events.File
+	if err == nil {
+		err = json.Unmarshal(found.Pictures, &pictures)
+	}
+	if err != nil {
+		return events.File{}, fmt.Errorf("where a custom emoji came up: %w", err)
+	}
+	if of := events.PicturesOf([]string{events.EmojiTag(id, "")}, pictures); len(of) > 0 {
+		return of[0], nil
+	}
+	if found.Platform == "" || w.r.IM == nil {
+		return events.File{}, refused("sticker_id_unseen")
+	}
+	f, err := w.r.IM.CustomEmoji(w.ctx, w.agent.ID, found.Platform, id)
+	if errors.Is(err, im.ErrNoEmoji) {
+		return events.File{}, refused("sticker_id_unseen")
+	}
+	return f, err
 }

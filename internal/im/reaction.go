@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,7 +26,7 @@ const maxUsual = 10
 // reacted takes in what somebody did about their reactions on a message. Which message that
 // is says in which conversation it was, since not every platform tells more. Nobody is
 // answered, whatever becomes of it: what cannot be taken in is dropped.
-func (s *Service) reacted(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m Incoming) error {
+func (s *Service) reacted(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
 	if r.PeerID == nil {
 		return nil
 	}
@@ -32,19 +34,9 @@ func (s *Service) reacted(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.
 	if err != nil || a.GoodbyeAt != nil {
 		return err
 	}
-	var message int64
-	if m.In != nil {
-		message, err = q.FromGroupPlatform(ctx, dbq.FromGroupPlatformParams{
-			Key: groupKey(r, m.In.ID, m.In.Apart), ID: m.Reacted.Message, AccountID: r.ID, Apart: m.In.Apart, Platform: r.Platform, ChatID: m.In.ID,
-		})
-	} else {
-		message, err = q.KnownOnPlatform(ctx, dbq.KnownOnPlatformParams{Key: keyOf(r, ""), ID: m.Reacted.Message, AccountID: r.ID})
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil // Letterati said it itself, or it is from before the account was here
-	}
-	if err != nil {
-		return fmt.Errorf("on what message somebody reacted: %w", err)
+	message, err := reactedOn(ctx, q, r, m.Incoming)
+	if err != nil || message == 0 {
+		return err // Letterati said it itself, or it is from before the account was here
 	}
 	by, err := s.speaker(ctx, q, r, m.From)
 	if err != nil {
@@ -61,9 +53,41 @@ func (s *Service) reacted(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.
 		s.Presence.Elsewhere(at)
 	}
 	return rooms.ReactedThere(ctx, tx, rooms.Reacted{
-		Agent: r.AgentID, Via: s.via(r), Message: message, By: by, All: m.Reacted.All, Changed: m.Reacted.Changed, Removed: m.Reacted.Removed,
+		Agent: r.AgentID, Via: s.via(r), Message: message, By: by, All: m.Reacted.All, Changed: m.Reacted.Changed, Removed: m.Reacted.Removed, Pictures: m.emoji,
 		Request: keyOf(r, m.ID), Account: keyOf(r, ""), At: m.At,
 	}, now)
+}
+
+// reactedOn is the message that somebody reacted to, or 0 when it is not known.
+func reactedOn(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m Incoming) (message int64, err error) {
+	if m.In != nil {
+		message, err = q.FromGroupPlatform(ctx, dbq.FromGroupPlatformParams{
+			Key: groupKey(r, m.In.ID, m.In.Apart), ID: m.Reacted.Message, AccountID: r.ID, Apart: m.In.Apart, Platform: r.Platform, ChatID: m.In.ID,
+		})
+	} else {
+		message, err = q.KnownOnPlatform(ctx, dbq.KnownOnPlatformParams{Key: keyOf(r, ""), ID: m.Reacted.Message, AccountID: r.ID})
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("on what message somebody reacted: %w", err)
+	}
+	return message, nil
+}
+
+// reactedWith has the custom emoji of a reaction with their pictures, which are fetched when
+// they are new and the message is known.
+func (s *Service) reactedWith(ctx context.Context, log *slog.Logger, from source, m Incoming) (taken, error) {
+	out, all := taken{Incoming: m}, strings.Join(m.Reacted.All, "")
+	if len(events.EmojiIDs(all)) == 0 || from.r.PeerID == nil {
+		return out, nil
+	}
+	on, err := reactedOn(ctx, dbq.New(s.Pool), from.r, m)
+	if err == nil && on != 0 {
+		out.emoji = s.pictures(ctx, log, from, all)
+	}
+	return out, err
 }
 
 // RouteReaction is where a reaction of an agent's on a message goes besides the web: to the
@@ -112,13 +136,20 @@ func (s *Service) RouteReaction(ctx context.Context, tx pgx.Tx, agent, conversat
 }
 
 // Reacts reports whether an emoji can be put on a message where it goes, and returns some
-// that can be when it cannot. On the web any can.
-func (s *Service) Reacts(to Route, emoji string) (bool, []string) {
+// that can be when it cannot. On the web any can. on is what is on the message now: a
+// platform with custom emoji takes one of those from an account where somebody has put it on
+// the message there.
+func (s *Service) Reacts(to Route, emoji string, on []events.Standing) (bool, []string) {
 	if to.Via == nil || emoji == "" {
 		return true, nil
 	}
-	takes := s.Adapters[to.Via.Platform].Limits().Reacts
-	if takes(emoji) {
+	limits := s.Adapters[to.Via.Platform].Limits()
+	takes := limits.Reacts
+	if _, _, ok := events.CustomEmoji(emoji); ok && limits.Emoji {
+		if slices.ContainsFunc(on, func(one events.Standing) bool { return one.Elsewhere && events.HasEmoji(one.Emoji, emoji) }) {
+			return true, nil
+		}
+	} else if takes(emoji) {
 		return true, nil
 	}
 	some := slices.DeleteFunc(slices.Clone(usual), func(e string) bool { return !takes(e) })

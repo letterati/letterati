@@ -218,13 +218,14 @@ type taken struct {
 }
 
 // take takes in what came to an account, and how far the adapter is. Files, and the
-// pictures of custom emoji that are new, are fetched before the message that has them is written down. What came before
-// that does not wait for them: were it given again, it would count once.
+// pictures of custom emoji that are new, are fetched before the message or the reaction that
+// has them is written down. What came before that does not wait for them: were it given
+// again, it would count once.
 func (s *Service) take(ctx context.Context, log *slog.Logger, from source, came []Incoming, cursor string) error {
 	var ready []taken
 	r := from.r
 	for _, m := range came {
-		if len(m.Files) == 0 && len(events.EmojiIDs(m.Text)) == 0 {
+		if m.Reacted == nil && len(m.Files) == 0 && len(events.EmojiIDs(m.Text)) == 0 {
 			ready = append(ready, taken{Incoming: m})
 			continue
 		}
@@ -232,6 +233,14 @@ func (s *Service) take(ctx context.Context, log *slog.Logger, from source, came 
 			return err
 		}
 		ready = nil
+		if m.Reacted != nil {
+			one, err := s.reactedWith(ctx, log, from, m)
+			if err != nil {
+				return err
+			}
+			ready = append(ready, one)
+			continue
+		}
 		one, wanted, err := s.fetch(ctx, log, from, m)
 		if err != nil {
 			return err
@@ -296,7 +305,7 @@ func keyOf(r dbq.ImAccount, id string) string { return "im:" + r.Platform + ":" 
 // whoever opens a link that was made here: anybody can write to a bot.
 func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
 	if m.Reacted != nil {
-		return s.reacted(ctx, tx, q, r, m.Incoming)
+		return s.reacted(ctx, tx, q, r, m)
 	}
 	if m.In != nil {
 		return s.hearInGroup(ctx, tx, q, r, m)
