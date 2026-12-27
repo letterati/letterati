@@ -189,6 +189,8 @@ message TimelineHeard {
   Origin forwarded_from = 10;
   // The message that it is a reply to; not there when it is none.
   Reply reply_to = 11;
+  // The pictures of the custom emoji in the text, as in Message.
+  repeated File emoji = 12;
 }
 
 // ModelCall is what a call to a model cost. What the provider did not report is
@@ -259,6 +261,8 @@ message TimelineSaid {
   // As in Message.
   bool whisper = 4;
   Reply reply_to = 5;
+  // The pictures of the custom emoji in the text, as in Message.
+  repeated File emoji = 6;
 }
 
 message TimelineSummary {
