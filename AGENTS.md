@@ -36,6 +36,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/skills` | The ways of doing things that an agent wrote down in `~/skills/` of its main Space: takes them in as versions, puts them back on another machine, and says what was not taken |
 | `internal/space` | The Spaces: machines, containers and machines of Kibotos Cloud in which agents run programs, the connection to each, and which agent has which |
 | `internal/space/daemon` | What `letterati-spaced` does there; `daemonbin` holds it built, `spacetest` gives a test a connected Space, and `kibotostest` is a Kibotos Cloud for tests, whose machines are containers |
+| `internal/space/daemon/thorvg` | Draws animated stickers, in a sandbox: ThorVG as WebAssembly, which `build/build.sh` there makes anew with Docker |
 | `internal/spacetools` | What an agent works with in its Spaces, the watch over its commands, and the log of what was done there |
 | `internal/speech` | Turns what the user says aloud into words, with the first of the models they chose that can, and keeps nothing of it |
 | `internal/stickers` | The library of stickers and custom emoji that each agent has, with every change to it, and what a file has to be to be a sticker |

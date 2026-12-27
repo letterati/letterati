@@ -45,6 +45,9 @@ type Call struct {
 type Answer struct {
 	Text   string
 	Failed bool
+	// Paths are the files that were written for `letterati`, as it and whoever deals with
+	// the subcommand have settled. Nobody else is told of them.
+	Paths []string
 }
 
 // Asked is what an agent or a program of its asks for with the command
@@ -146,7 +149,9 @@ func (m *Manager) listen(ctx context.Context, id uuid.UUID, c *connection) {
 func (m *Manager) answer(ctx context.Context, id uuid.UUID, c *connection, call *spacev1.TakeCallsResponse) {
 	asked := call.GetCommand() != ""
 	wait := CallWait
-	if !asked && len(call.GetArguments()) <= daemon.MaxArguments && daemon.SendsFiles(call.GetArguments()) {
+	if asked {
+		wait = daemon.AskWait(call.GetCommand())
+	} else if len(call.GetArguments()) <= daemon.MaxArguments && daemon.SendsFiles(call.GetArguments()) {
 		wait = FilesCallWait
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
@@ -173,7 +178,7 @@ func (m *Manager) answer(ctx context.Context, id uuid.UUID, c *connection, call 
 		}
 		return onCall(ctx, Call{Space: id, Credential: call.GetCredential(), ID: call.GetId(), Tool: call.GetTool(), Arguments: call.GetArguments()})
 	}()
-	answer := &spacev1.AnswerCallRequest{Ref: call.GetRef(), Text: a.Text, Failed: a.Failed}
+	answer := &spacev1.AnswerCallRequest{Ref: call.GetRef(), Text: a.Text, Failed: a.Failed, Paths: a.Paths}
 	if err != nil {
 		if ctx.Err() == nil {
 			m.o.Log.Warn("a call from a space was not answered", "space", id, "err", err)
@@ -181,7 +186,7 @@ func (m *Manager) answer(ctx context.Context, id uuid.UUID, c *connection, call 
 		if !asked {
 			return
 		}
-		answer.Text, answer.Failed, answer.Unknown = "", false, true
+		answer.Text, answer.Failed, answer.Paths, answer.Unknown = "", false, nil, true
 	}
 	if _, err := c.client.AnswerCall(ctx, connect.NewRequest(answer)); err != nil && ctx.Err() == nil {
 		m.o.Log.Warn("a call from a space was not answered", "space", id, "err", err)

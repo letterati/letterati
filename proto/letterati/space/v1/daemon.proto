@@ -351,6 +351,8 @@ message AnswerCallRequest {
   // Nobody can say whether it was done. Only what `letterati` asked for is
   // answered so.
   bool unknown = 4;
+  // As in AskResponse.
+  repeated string paths = 5;
 }
 
 message AnswerCallResponse {}

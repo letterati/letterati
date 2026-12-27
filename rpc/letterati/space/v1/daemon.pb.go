@@ -2008,7 +2008,9 @@ type AnswerCallRequest struct {
 	Failed bool                   `protobuf:"varint,3,opt,name=failed,proto3" json:"failed,omitempty"`
 	// Nobody can say whether it was done. Only what `letterati` asked for is
 	// answered so.
-	Unknown       bool `protobuf:"varint,4,opt,name=unknown,proto3" json:"unknown,omitempty"`
+	Unknown bool `protobuf:"varint,4,opt,name=unknown,proto3" json:"unknown,omitempty"`
+	// As in AskResponse.
+	Paths         []string `protobuf:"bytes,5,rep,name=paths,proto3" json:"paths,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2069,6 +2071,13 @@ func (x *AnswerCallRequest) GetUnknown() bool {
 		return x.Unknown
 	}
 	return false
+}
+
+func (x *AnswerCallRequest) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
 }
 
 type AnswerCallResponse struct {
@@ -4345,12 +4354,13 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\targuments\x18\x05 \x01(\fR\targuments\x12\x18\n" +
 	"\acommand\x18\x06 \x01(\tR\acommand\x12\x14\n" +
 	"\x05agent\x18\a \x01(\tR\x05agent\x12\"\n" +
-	"\fconversation\x18\b \x01(\tR\fconversation\"k\n" +
+	"\fconversation\x18\b \x01(\tR\fconversation\"\x81\x01\n" +
 	"\x11AnswerCallRequest\x12\x10\n" +
 	"\x03ref\x18\x01 \x01(\tR\x03ref\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
 	"\x06failed\x18\x03 \x01(\bR\x06failed\x12\x18\n" +
-	"\aunknown\x18\x04 \x01(\bR\aunknown\"\x14\n" +
+	"\aunknown\x18\x04 \x01(\bR\aunknown\x12\x14\n" +
+	"\x05paths\x18\x05 \x03(\tR\x05paths\"\x14\n" +
 	"\x12AnswerCallResponse\"\x15\n" +
 	"\x13FollowEventsRequest\"N\n" +
 	"\x14FollowEventsResponse\x126\n" +

@@ -56,6 +56,7 @@ import (
 	"github.com/letterati/letterati/internal/space/daemonbin"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/speech"
+	"github.com/letterati/letterati/internal/stickers"
 	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/internal/wake"
 	"github.com/letterati/letterati/web"
@@ -230,6 +231,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
 	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
 	commands.Handle("self", command.Self(command.Selves{Agents: people, Spaces: spaces, Files: attached, IM: messaging}))
+	commands.Handle("sticker", command.Sticker(command.Stickers{Pool: pool, Library: &stickers.Library{Clock: clk}, Files: attached, Spaces: spaces}))
 	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),

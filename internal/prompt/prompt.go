@@ -322,6 +322,8 @@ type words struct {
 	// it asked for itself.
 	Avatar  events.Avatar
 	Avatars Avatars
+	// Library is what became of its call of `letterati sticker`.
+	Library Library
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
 	// Terminal is the Space at whose terminal the user is.
@@ -564,6 +566,48 @@ type AvatarBot struct {
 
 // Avatar tells whoever called `letterati self avatar` what became of it.
 func (v Voice) Avatar(name string, a Avatars) string { return v.write(name, words{Avatars: a}) }
+
+// Library is what `letterati sticker` speaks of: one that is in the agent's library, or
+// was to be, or those that it looked for.
+type Library struct {
+	// One is what is there, as it is now or was until it was deleted, and Name what was
+	// said for it.
+	One  stickers.Item
+	Name string
+	// Was is what it was called before, and Same that nothing had to be changed.
+	Was  string
+	Same bool
+	// Total is how many there are in the library. Found are those that were looked for, of
+	// which More are not in the list, by the Words, and with Recent and Favorites as they
+	// were asked for. Numbered says that they have the numbers of a sheet.
+	Total, More                 int
+	Found                       []LibraryItem
+	Words                       []string
+	Recent, Favorites, Numbered bool
+	// Paths are those of the files in the Space: that of a sticker, and of a still picture
+	// of it. Number is that of a sticker out of a conversation, which One is only if the
+	// library has it too, and File what it is.
+	Paths  []string
+	Number int64
+	File   events.File
+	// Path is that of a file that is wanted there, Reason why it cannot be had, and Wrong
+	// what is wrong with one as a sticker.
+	Path, Reason string
+	Wrong        stickers.FileError
+}
+
+// LibraryItem is one that was found, by some of the words. Times is how often it was sent,
+// if that was asked for, and When and Last are when it last was.
+type LibraryItem struct {
+	stickers.Item
+	By    []string
+	Times int64
+	When  string
+	Last  time.Time
+}
+
+// Library tells whoever called `letterati sticker` what became of it.
+func (v Voice) Library(name string, l Library) string { return v.write(name, words{Library: l}) }
 
 // File tells of a file, by the text of that name.
 func (v Voice) File(name string, f events.File) string {
