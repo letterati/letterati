@@ -69,6 +69,7 @@ func (d *desk) atWork() bool {
 // It works in the agent's own Space for as long as that agent has it to itself and
 // is in the room, and goes on when that is so again.
 func TestInAnAgentsOwnSpace(t *testing.T) {
+	t.Parallel()
 	pause := func(since string) func(*desk) error {
 		return func(d *desk) error {
 			d.exec("UPDATE agents SET awake_at = now(), dormant_since = " + since)
@@ -275,6 +276,7 @@ func TestOnlyTheOneInTheRoomWorksThere(t *testing.T) {
 
 // Whether it asks is settled by where it works, and by nobody else.
 func TestWhoLoosensWhat(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		own  bool
 		not  string

@@ -164,6 +164,7 @@ func TestFilesThatDoNotGetHere(t *testing.T) {
 // A core that is killed when it has a file and has not said so fetches it again,
 // and says it once.
 func TestKilledBetweenFetchingAndSaying(t *testing.T) {
+	t.Parallel()
 	for _, platform := range []string{"carrier", "pigeon"} {
 		t.Run(platform, func(t *testing.T) {
 			w := newWorld(t)

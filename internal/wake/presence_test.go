@@ -25,6 +25,7 @@ func (m *messaging) tx(fn func(tx pgx.Tx) error) {
 
 // Whatever an agent wakes for, what it says goes where the user is.
 func TestWhereItGoesForEachReasonToWake(t *testing.T) {
+	t.Parallel()
 	const words = "Here I am."
 	due := func(preset bool) func(m *messaging) {
 		return func(m *messaging) {
@@ -112,6 +113,7 @@ func TestTheUserLeavesBeforeTheAnswer(t *testing.T) {
 // Right after a start nobody has reported yet, and the core does not take that
 // for an empty house.
 func TestACoreThatJustStartedWaitsForThePages(t *testing.T) {
+	t.Parallel()
 	for _, present := range []bool{true, false} {
 		t.Run(fmt.Sprint(present), func(t *testing.T) {
 			m := newMessaging(t, "Ada", "Bea")

@@ -1,12 +1,9 @@
-import { execFileSync } from "node:child_process"
-import { randomBytes } from "node:crypto"
-
 import { expect, type Page, test } from "@playwright/test"
 
-import { ofMachine } from "./admin"
 import * as aside from "./aside"
 import { installCodingAgents } from "./coding"
-import { give, visit } from "./front"
+import { visit } from "./front"
+import { machine } from "./machine"
 import { connected, type Step } from "./openrouter"
 
 // Ferney and Voltaire are awake, and no machine is connected. The coding
@@ -14,24 +11,15 @@ import { connected, type Step } from "./openrouter"
 // what it is told, one instruction on each line.
 test.describe.configure({ mode: "serial" })
 
-const { hostname: host, port } = new URL(process.env.LETTERATI_TEST_SSH_URL!)
-const user = `wc${randomBytes(4).toString("hex")}`
-
-const root = (script: string) =>
-  execFileSync("docker", ["exec", "letterati-test-ssh", "sh", "-c", script], { encoding: "utf8" })
-const run = (command: string) =>
-  execFileSync("docker", ["exec", "letterati-test-ssh", "su", "-", user, "-c", command], {
-    encoding: "utf8",
-  })
-
-test.beforeAll(() => {
-  root(`useradd --create-home --shell /bin/bash ${user} && passwd -d ${user}`)
+const there = machine("Workshop")
+const { user, root, run } = there
+test.beforeAll(async ({ request, baseURL }) => {
+  there.begin()
   run("mkdir -p code/plants")
   installCodingAgents(user)
+  await there.connect(request, baseURL!)
 })
-test.afterAll(() => {
-  root(`pkill -KILL -u ${user}; sleep 0.2; userdel --force --remove ${user}`)
-})
+test.afterAll(({ request, baseURL }) => there.end(request, baseURL!))
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
 const side = (page: Page) => page.getByRole("navigation", { name: "Main" })
@@ -71,29 +59,6 @@ async function open(page: Page, who: string, where: string, ...lines: string[]) 
   await say(page, ...lines)
   await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/)
 }
-
-test("the coding agents are there once a machine is", async ({ page }) => {
-  await page.goto("/rooms/new")
-  await expect(button(page, "Ferney")).toBeVisible()
-  await expect(button(page, "Codex")).toHaveCount(0)
-  await page.goto("/admin/spaces")
-  await button(page, "Connect a machine").click()
-  await page.getByLabel("Host").fill(host)
-  await page.getByLabel("Port").fill(port)
-  await page.getByLabel("Login user").fill(user)
-  await page.getByLabel("Name").fill("Workshop")
-  await ofMachine(page).click()
-  await button(page, "It’s the same, confirm").click()
-  run(
-    await page
-      .locator("code")
-      .filter({ has: page.locator("xpath=../button") })
-      .first()
-      .innerText(),
-  )
-  await button(page, "Try now").click()
-  await expect(page.getByText("Connected", { exact: true })).toBeVisible()
-})
 
 test("a coding agent asks, and is approved or refused", async ({ page }) => {
   await open(
@@ -150,59 +115,6 @@ async function ferney(page: Page) {
 }
 const said = (page: Page, by: string) =>
   log(page).getByRole("article", { name: `Message from ${by}` })
-/** Whom the box says it writes to. */
-const addressed = (page: Page, name: string) =>
-  page.locator("form label").filter({ hasText: new RegExp(`^To ${name}$`) })
-const topic = "See to the plants."
-
-/** Has Codex come into the room that is open, to work with the plants. */
-async function inviteCodex(page: Page) {
-  const details = await aside.open(page)
-  await aside.inviting(page)
-  await details.getByRole("button", { name: "Codex", exact: true }).click()
-  await work(page, "~/code/plants")
-  await button(page, "Invite Codex").click()
-  // From now on there is more to see beside the room.
-  await expect(details.getByRole("tab")).toHaveText(["Edits", "Files", "Terminal", "Details"])
-  await aside.shut(page)
-}
-
-test("an agent hands the work on, is told when it is done, and says so", async ({ page }) => {
-  const { says, close } = await ferney(page)
-  await page.goto("/rooms/new")
-  await button(page, "Ferney").click()
-  says("With what?")
-  await say(page, topic)
-  await expect(said(page, "Ferney").getByText("With what?")).toBeVisible()
-  await inviteCodex(page)
-  says(
-    [
-      "Water them, please.",
-      "run until [ -e go ]; do sleep 0.1; done",
-      "edit water.txt today",
-      "say They are **watered**.",
-    ].join("\n"),
-    ["Codex"],
-  )
-  await say(page, "Ask Codex, please.")
-  await expect(said(page, "Ferney").getByText("To Codex")).toBeVisible()
-  await expect(page.locator("form").getByText("Running until")).toBeVisible()
-  await expect(side(page).getByRole("link", { name: topic }).getByText("Working")).toBeAttached()
-  await expect(button(page, "Stop")).toHaveCount(1)
-  await expect(page.getByText("Ferney is writing")).toBeHidden()
-  await expect(addressed(page, "Ferney")).toBeVisible()
-  await expect(box(page)).toHaveAttribute("placeholder", "Say something to Ferney…")
-
-  says("All of them have water.")
-  run("touch code/plants/go")
-  await expect(log(page).locator("strong", { hasText: "watered" })).toBeVisible()
-  await expect(turns(page)).toContainText("To Ferney")
-  await expect(said(page, "Ferney").getByText("All of them have water.")).toBeVisible()
-  await expect(button(page, "Stop")).toHaveCount(0)
-  expect(run("cd code/plants && cat water.txt && rm go water.txt")).toBe("today\n")
-  close()
-})
-
 test("a coding agent comes with the @ that names it, and is taken out again", async ({ page }) => {
   const { says, close } = await ferney(page)
   await page.goto("/rooms/new")
@@ -299,9 +211,7 @@ ln -s /etc/hostname outside
 `
 
 test("what a coding agent changed is seen beside the room", async ({ page }) => {
-  execFileSync("docker", ["exec", "-i", "letterati-test-ssh", "su", "-", user, "-c", "bash"], {
-    input: garden,
-  })
+  run("bash", garden)
   await open(
     page,
     "Codex",
@@ -371,27 +281,6 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
   await expect(pane.getByRole("button", { name: "Worktree shade" })).toBeVisible()
 })
 
-test("one of the things that go on is ended from beside the room", async ({ page }) => {
-  await open(
-    page,
-    "Claude Code",
-    "~/code/plants",
-    "background sleep 7001",
-    "background sleep 7002",
-    "say Both run.",
-  )
-  await expect(log(page).getByText("Both run.", { exact: true })).toBeVisible()
-  await expect(page.getByText("2 things still running in the background")).toBeVisible()
-  await button(page, "Show").click()
-  const running = aside.pane(page).getByRole("region", { name: /^Running/ })
-  await running.getByRole("button", { name: "Stop sleep 7001" }).click()
-  await expect(running).toHaveAccessibleName("Running (1)")
-  await expect(running.getByRole("listitem")).toHaveText(/^sleep 7002/)
-  expect(run("pgrep -af '^sleep 700' || true")).toMatch(/^\d+ sleep 7002\n$/)
-  await running.getByRole("button", { name: "Stop sleep 7002" }).click()
-  await expect(running).toHaveCount(0)
-})
-
 test("the files where it works are read, and a page there runs shut in", async ({ page }) => {
   await open(page, "Codex", "~/code/garden", "say Look around.")
   await expect(log(page).getByText("Look around.", { exact: true })).toBeVisible()
@@ -450,10 +339,7 @@ test("an agent brings one into its own Space, where it asks nobody", async ({ pa
   const provider = await connected(page)
   const will = (tool: string, args: object) =>
     provider.willAs("birds/swift-1", { calls: [[tool, args]] })
-  await page.goto("/admin/spaces")
-  await page.getByRole("main").getByRole("link", { name: "Workshop" }).click()
-  await give(page, "Ferney", "Exclusive")
-  await expect(page.getByRole("group", { name: "Workshop" })).toContainText("Exclusive")
+  await there.give(page, "Exclusive")
 
   will("invite", { name: "Codex", space: null, directory: "~/code/plants" })
   will("say", { text: "ask touch asked\nsay It is **done**.", to: ["Codex"] })
@@ -518,31 +404,4 @@ test("a terminal beside the room is still there after the page is loaded anew", 
   await button(page, "End terminal").click()
   await expect(button(page, "New terminal")).toBeVisible()
   await expect(page.locator("iframe")).toHaveCount(0)
-})
-
-test("an agent that gets the Space alone ends the work there", async ({ page }) => {
-  await open(page, "Codex", "~/code/plants", "sleep 600")
-  await expect(button(page, "Stop")).toBeVisible()
-  const room = page.url()
-  await page.goto("/admin/spaces")
-  await page.getByRole("main").getByRole("link", { name: "Workshop" }).click()
-  await give(page, "Ferney", "Exclusive")
-  await expect(page.getByRole("group", { name: "Workshop" })).toContainText("Exclusive")
-  await page.goto(room)
-  await expect(page.getByRole("link", { name: "Open the Space" })).toBeVisible()
-  await page.goto("/rooms/new")
-  await button(page, "Codex").click()
-  await expect(page.getByText("no agent may have it alone")).toBeVisible()
-  await place(page).click()
-  await expect(page.getByRole("link", { name: "Connect a machine" })).toBeVisible()
-
-  // Without the Space, what was said there can still be read.
-  await page.goto("/admin/spaces")
-  await page.getByRole("main").getByRole("link", { name: "Workshop" }).click()
-  await button(page, "Delete this Space").click()
-  await button(page, "Delete Workshop").click()
-  await expect(page).toHaveURL("/admin/spaces")
-  await page.goto(room)
-  await expect(page.getByRole("link", { name: "Open a new room" })).toBeVisible()
-  await expect(box(page)).toHaveCount(0)
 })

@@ -144,6 +144,7 @@ func (l *line) replaced() (told string) {
 }
 
 func TestWhichFailuresTheNextOneHelpsWith(t *testing.T) {
+	t.Parallel()
 	for kind, c := range map[llm.ErrorKind]struct {
 		times      int
 		goesOn     bool
@@ -322,6 +323,7 @@ func TestNoneOfThemCanBeAsked(t *testing.T) {
 // A goodbye ends when nothing is to be hoped for from any of the models, and goes on
 // as long as one of them may answer in a while.
 func TestAGoodbyeWithSeveralModels(t *testing.T) {
+	t.Parallel()
 	farewell := []reply{calls(say("Farewell.")), rests}
 	for name, c := range map[string]struct {
 		first, next []reply
@@ -459,6 +461,7 @@ func TestANapInAnOutage(t *testing.T) {
 // Without a model chosen for it, a search is done by the one that answers now, if that
 // can, and by nobody else.
 func TestASearchInAnOutage(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		by   llm.Target
 		told string

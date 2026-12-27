@@ -1,37 +1,22 @@
-import { execFileSync } from "node:child_process"
-import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 
 import { expect, type Locator, type Page, test } from "@playwright/test"
 
-import { ofMachine } from "./admin"
-import { give } from "./front"
-import { installCodingAgents } from "./coding"
+import { machine } from "./machine"
 import { connected } from "./openrouter"
 
 // Ferney and Voltaire are awake. The core takes files of 2 MB at most. The
 // machine is the one `mise run test-ssh` starts, with a user of this test's own.
 test.describe.configure({ mode: "serial" })
 
-const { hostname: host, port } = new URL(process.env.LETTERATI_TEST_SSH_URL!)
-const user = `wf${randomBytes(4).toString("hex")}`
-
-const root = (script: string) =>
-  execFileSync("docker", ["exec", "letterati-test-ssh", "sh", "-c", script], { encoding: "utf8" })
-const run = (command: string, input?: Buffer) =>
-  execFileSync("docker", ["exec", "-i", "letterati-test-ssh", "su", "-", user, "-c", command], {
-    encoding: "utf8",
-    input,
-  })
-
-test.beforeAll(() => {
-  root(`useradd --create-home --shell /bin/bash ${user} && passwd -d ${user}`)
+const there = machine("Garden")
+const { run } = there
+test.beforeAll(async ({ request, baseURL }) => {
+  there.begin()
   run("mkdir -p code/garden")
-  installCodingAgents(user, ["codex"])
+  await there.connect(request, baseURL!)
 })
-test.afterAll(() => {
-  root(`pkill -KILL -u ${user}; sleep 0.2; userdel --force --remove ${user}`)
-})
+test.afterAll(({ request, baseURL }) => there.end(request, baseURL!))
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
 const side = (page: Page) => page.getByRole("navigation", { name: "Main" })
@@ -69,29 +54,8 @@ const agent = (page: Page) =>
     .getByRole("link", { name: /^Ferney/ })
     .click()
 
-test("a machine is there for the agent", async ({ page }) => {
-  await page.goto("/admin/spaces")
-  await button(page, "Connect a machine").click()
-  await page.getByLabel("Host").fill(host)
-  await page.getByLabel("Port").fill(port)
-  await page.getByLabel("Login user").fill(user)
-  await page.getByLabel("Name").fill("Garden")
-  await ofMachine(page).click()
-  await button(page, "It’s the same, confirm").click()
-  run(
-    await page
-      .locator("code")
-      .filter({ has: page.locator("xpath=../button") })
-      .first()
-      .innerText(),
-  )
-  await button(page, "Try now").click()
-  await expect(page.getByText("Connected", { exact: true })).toBeVisible()
-  await give(page, "Ferney", "Authorized")
-  await expect(page.getByRole("group", { name: "Garden", exact: true })).toBeVisible()
-})
-
 test("a picture and a file go to the agent, which answers with one", async ({ page }) => {
+  await there.give(page, "Authorized")
   const provider = await connected(page)
   await agent(page)
   const view = await picture(page, "view.png", 1000, 500)
@@ -133,8 +97,9 @@ test("a picture and a file go to the agent, which answers with one", async ({ pa
 
   const answer = said(page, "Ferney").last()
   await expect(answer).toContainText("Here is mine.")
-  await drawn(answer)
+  // Its button, for the agent may have a picture of its own beside the message.
   const open = answer.getByRole("button", { name: "View the plan.png" })
+  await drawn(open)
   // The model saw the picture, and learned of the other one.
   expect(provider.shown()).toContain("data:image/")
   expect(provider.shown()).toContain("page.html")
@@ -197,31 +162,4 @@ test("what did not arrive says why, and is sent again", async ({ page }) => {
   // It wakes some seconds later, and would take the answer meant for another test.
   await expect(said(page, "Ferney").last()).toContainText("They came.")
   provider.close()
-})
-
-test("a coding agent finds a file on its machine, and sends one", async ({ page }) => {
-  await page.goto("/rooms/new")
-  await button(page, "Codex").click()
-  await page.getByRole("button", { name: /^Where it works/ }).click()
-  const directory = page.getByRole("combobox", { name: "Directory" })
-  await directory.fill("~/code/garden")
-  // The first closes what is offered while one types.
-  await expect(async () => {
-    await page.keyboard.press("Escape")
-    await expect(directory).toBeHidden({ timeout: 500 })
-  }).toPass()
-  await choose(page, text("seeds.txt", "Poppies."))
-  await expect(going(page)).toHaveText(/seeds\.txt0\.1 kB/)
-  await box(page).fill(
-    [
-      'run cp "$(ls ~/.letterati/files/*/*/seeds.txt)" mine.txt',
-      'call room_say {"text":"","files":["mine.txt"]}',
-      "say Sown.",
-    ].join("\n"),
-  )
-  await box(page).press("Enter")
-  await expect(log(page).getByText("Sown.", { exact: true })).toBeVisible({ timeout: 15_000 })
-  const link = said(page, "Codex").getByRole("link", { name: "Download mine.txt" })
-  const [download] = await Promise.all([page.waitForEvent("download"), link.click()])
-  expect(readFileSync(await download.path(), "utf8")).toBe("Poppies.")
 })

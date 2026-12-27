@@ -6,6 +6,7 @@
 package kibotostest
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -107,20 +109,21 @@ type Service struct {
 	mu   sync.Mutex
 	keys map[string]*Key
 	// longest is how long the machines of an organisation may run.
-	longest  map[string]time.Duration
-	machines map[string]*Machine
-	asked    map[string]int
-	made     int
-	requests map[string]request // by organisation and idempotency key
-	faults   []*Fault
-	down     bool
-	held     map[kibotos.WorkspaceStatus]chan struct{}
-	sessions map[string]session // by credential
-	programs map[string]*program
-	kept     int
-	lines    map[int]context.CancelFunc
-	line     int
-	drops    int // as DropOutput has it
+	longest   map[string]time.Duration
+	machines  map[string]*Machine
+	asked     map[string]int
+	made      int
+	requests  map[string]request // by organisation and idempotency key
+	faults    []*Fault
+	down      bool
+	held      map[kibotos.WorkspaceStatus]chan struct{}
+	sessions  map[string]session // by credential
+	programs  map[string]*program
+	kept      int
+	lines     map[int]context.CancelFunc
+	line      int
+	drops     int               // as DropOutput has it
+	furnished map[string][]byte // as Furnish has it, by path
 }
 
 type request struct{ body, id string }
@@ -136,7 +139,7 @@ func New(ctx context.Context, machines *keeper.Client, mine func(uuid.UUID), clk
 	s := &Service{
 		Machines: machines, Mine: mine, Clock: clk, Log: log, mux: http.NewServeMux(),
 		keys: map[string]*Key{}, longest: map[string]time.Duration{}, machines: map[string]*Machine{}, asked: map[string]int{},
-		requests: map[string]request{}, held: map[kibotos.WorkspaceStatus]chan struct{}{}, sessions: map[string]session{}, programs: map[string]*program{},
+		requests: map[string]request{}, held: map[kibotos.WorkspaceStatus]chan struct{}{}, sessions: map[string]session{}, programs: map[string]*program{}, furnished: map[string][]byte{},
 		kept: 1 << 20, lines: map[int]context.CancelFunc{},
 	}
 	for pattern, one := range map[string]struct {
@@ -245,6 +248,14 @@ func (s *Service) DropOutput(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.drops = n
+}
+
+// Furnish has every machine that is made from now on come with a program, at a path
+// under the home directory.
+func (s *Service) Furnish(path string, program []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.furnished[path] = program
 }
 
 // Hold keeps machines in a status, which is one on the way to another, until letGo.
@@ -505,8 +516,21 @@ func (s *Service) run(m *Machine) func(context.Context) error {
 	return func(ctx context.Context) error {
 		now, err := s.Machines.Start(ctx, m.id)
 		s.mu.Lock()
-		defer s.mu.Unlock()
 		m.Container = now.Name
+		var programs map[string][]byte
+		if m.Runs == 1 {
+			programs = maps.Clone(s.furnished)
+		}
+		s.mu.Unlock()
+		for path, program := range programs {
+			if err != nil {
+				break
+			}
+			put := exec.CommandContext(ctx, "docker", "exec", "-i", "-u", "agent", now.Name, "sh", "-c",
+				`cd && umask 077 && mkdir -p "$(dirname "$1")" && cat > "$1" && chmod 700 "$1"`, "sh", path)
+			put.Stdin = bytes.NewReader(program)
+			err = put.Run()
+		}
 		return err
 	}
 }

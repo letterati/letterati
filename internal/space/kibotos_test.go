@@ -561,6 +561,7 @@ func TestKilledWhileItIsMade(t *testing.T) {
 func TestTwoCoresMakeOne(t *testing.T) {
 	t.Parallel()
 	f := inCloud(t)
+	f.Furnish()
 	one := f.StopCore
 	f.StopCore = nil
 	f.Core(0)
@@ -821,6 +822,7 @@ func TestWhyThereIsNoMachine(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := inCloud(t)
+			f.Furnish()
 			c.fault.On, c.fault.Times = kibotostest.Create, -1
 			f.Cloud.Break(c.fault)
 			id, err := f.CreateWorkspace(t.Context(), "Cloud", "", space.Size{})
