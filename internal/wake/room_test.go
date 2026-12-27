@@ -101,9 +101,11 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 		if m.Role != llm.RoleUser {
 			continue
 		}
+		latest := -1 // what a message quotes comes before what it says
 		for heard, calls := range h.minds[name] {
-			if about, ok := strings.CutPrefix(heard, place); ok && strings.Contains(m.Text, about) {
-				plan, done = calls, map[string]bool{}
+			about, ok := strings.CutPrefix(heard, place)
+			if at := strings.LastIndex(m.Text, about); ok && at > latest {
+				plan, done, latest = calls, map[string]bool{}, at
 			}
 		}
 	}
