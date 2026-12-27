@@ -182,9 +182,12 @@ func (f *Fake) wake(wt *waiter) {
 	}
 }
 
-// Advance moves the clock forward and fires every waiter that came due.
+// Advance moves the clock forward and fires every waiter that came due. What
+// several goroutines advance at once adds up.
 func (f *Fake) Advance(d time.Duration) {
-	f.Set(f.Now().Add(d))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.set(f.now.Add(d))
 }
 
 // Set moves the clock to t and fires every waiter that came due. Moving it
