@@ -1527,7 +1527,7 @@
   "sticker_was_changed": "Changed",
   "sticker_step": "View in the timeline",
   "sticker_by_program": "By a program in a Space",
-  "timeline_from_step": "From the chosen step",
+  "timeline_from_step": "From this step",
   "im_lost_original": "Not delivered on {platform}: the message it replies to is not there any more.",
   "im_lost_needs": "Not delivered on {platform}: the reply it followed was not delivered.",
   "nav_pinned": "Pinned",
