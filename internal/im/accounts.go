@@ -37,6 +37,8 @@ type Platform struct {
 
 // Account is an agent's on a platform.
 type Account struct {
+	// ID is what the platform knows the account by.
+	ID           string
 	Name, Handle string
 	// Peer is the user there; nil until they are paired.
 	Peer     *Person
@@ -80,7 +82,7 @@ func (a Account) User() string {
 }
 
 func account(r dbq.ImAccount) *Account {
-	a := &Account{Name: r.Name, Handle: r.Handle, Problem: r.Problem, Detail: r.ProblemDetail}
+	a := &Account{ID: r.Account, Name: r.Name, Handle: r.Handle, Problem: r.Problem, Detail: r.ProblemDetail}
 	if r.NameProblem != nil {
 		a.Misnamed, a.NameDetail = true, *r.NameProblem
 	}

@@ -544,8 +544,11 @@ type IMAccount struct {
 	Misnamed   bool   `protobuf:"varint,7,opt,name=misnamed,proto3" json:"misnamed,omitempty"`
 	NameDetail string `protobuf:"bytes,8,opt,name=name_detail,json=nameDetail,proto3" json:"name_detail,omitempty"`
 	// The same of the agent's avatar.
-	AvatarBehind  bool   `protobuf:"varint,9,opt,name=avatar_behind,json=avatarBehind,proto3" json:"avatar_behind,omitempty"`
-	AvatarDetail  string `protobuf:"bytes,10,opt,name=avatar_detail,json=avatarDetail,proto3" json:"avatar_detail,omitempty"`
+	AvatarBehind bool   `protobuf:"varint,9,opt,name=avatar_behind,json=avatarBehind,proto3" json:"avatar_behind,omitempty"`
+	AvatarDetail string `protobuf:"bytes,10,opt,name=avatar_detail,json=avatarDetail,proto3" json:"avatar_detail,omitempty"`
+	// What the platform knows the account by. On Feishu and Lark that is the id of the
+	// app, which is in the address of its page for developers.
+	Account       string `protobuf:"bytes,11,opt,name=account,proto3" json:"account,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -646,6 +649,13 @@ func (x *IMAccount) GetAvatarBehind() bool {
 func (x *IMAccount) GetAvatarDetail() string {
 	if x != nil {
 		return x.AvatarDetail
+	}
+	return ""
+}
+
+func (x *IMAccount) GetAccount() string {
+	if x != nil {
+		return x.Account
 	}
 	return ""
 }
@@ -1477,7 +1487,7 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"\rSTATE_WAITING\x10\x01\x12\x11\n" +
 	"\rSTATE_EXPIRED\x10\x02\x12\x12\n" +
 	"\x0eSTATE_DECLINED\x10\x03\x12\x10\n" +
-	"\fSTATE_FAILED\x10\x04\"\xee\x02\n" +
+	"\fSTATE_FAILED\x10\x04\"\x88\x03\n" +
 	"\tIMAccount\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\x12*\n" +
@@ -1490,7 +1500,8 @@ const file_letterati_v1_im_proto_rawDesc = "" +
 	"nameDetail\x12#\n" +
 	"\ravatar_behind\x18\t \x01(\bR\favatarBehind\x12#\n" +
 	"\ravatar_detail\x18\n" +
-	" \x01(\tR\favatarDetail\"6\n" +
+	" \x01(\tR\favatarDetail\x12\x18\n" +
+	"\aaccount\x18\v \x01(\tR\aaccount\"6\n" +
 	"\bIMPerson\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06handle\x18\x02 \x01(\tR\x06handle\"\xa8\x01\n" +
