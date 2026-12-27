@@ -1,7 +1,7 @@
 import { Seal } from "@letterati/react"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowLeft, Bell, Box, HardDrive, Info, Plug } from "lucide-react"
+import { Activity, ArrowLeft, Bell, Box, HardDrive, Info, Plug } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { isParted, useAgents } from "@/lib/agents"
@@ -13,6 +13,7 @@ import { SideOf } from "@/side"
 import { row } from "@/side-row"
 
 const shared = [
+  { to: "/admin/status", icon: Activity, name: m.status_title },
   { to: "/admin/providers", icon: Plug, name: m.providers_title },
   { to: "/admin/models", icon: Box, name: m.models_title },
   { to: "/admin/spaces", icon: HardDrive, name: m.spaces_title },

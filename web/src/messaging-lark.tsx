@@ -26,7 +26,7 @@ import {
 } from "@rpc/letterati/v1/im_pb"
 import { Button } from "@/ui/button"
 
-const troubles: Troubles = {
+export const larkTroubles: Troubles = {
   [Problem.IM_PROBLEM_REFUSED]: { word: m.lark_refused, text: m.lark_refused_text },
   [Problem.IM_PROBLEM_ELSEWHERE]: { word: m.im_elsewhere, text: m.lark_elsewhere_text },
   [Problem.IM_PROBLEM_AWAY]: { word: m.im_away, text: m.lark_away_text },
@@ -103,7 +103,7 @@ function Connected({
       title={name || agent.name}
       text={
         <span className="flex flex-wrap gap-x-3">
-          <State of={account} platform={platform.name} troubles={troubles} />
+          <State of={account} platform={platform.name} troubles={larkTroubles} />
           {pairedAt && <span>{m.im_paired({ time: when(timestampMs(pairedAt)) })}</span>}
         </span>
       }
@@ -118,7 +118,7 @@ function Connected({
         )
       }
     >
-      <Stuck of={account} troubles={troubles} />
+      <Stuck of={account} troubles={larkTroubles} />
       <Misnamed agent={agent} platform={platform} of={account} />
       <OtherAvatar agent={agent} platform={platform} of={account} />
       {leaving ? (

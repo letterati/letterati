@@ -188,6 +188,10 @@ type Space struct {
 	// Problem says why the last try failed, RetryAt when the next one is.
 	Problem *Problem
 	RetryAt time.Time
+	// Failing is why the tries failed so far, while another one is under way: such a Space
+	// is no better off than between them. It is nil when nothing has failed since the
+	// machine was last there, or since the user last changed something.
+	Failing *Problem
 	// HostKeyFingerprint waits for the user, or is the confirmed one.
 	HostKeyFingerprint string
 	// HostKeyChanged means another key was confirmed before.
@@ -253,6 +257,9 @@ type machine struct {
 	// quit ends the loop: the Space is gone.
 	quit context.CancelFunc
 	live live
+	// failing is why the last try failed. It outlasts live, which is another one with
+	// every try, and ends once the machine is there or waits for the user.
+	failing *Problem
 
 	// The rest is for a machine that is stopped when nobody uses it (sleeps):
 	// how many do something there, when the last one did, and until when the
@@ -278,6 +285,7 @@ type live struct {
 	resting     bool      // stopped for as long as its agent is dormant
 	asleep      bool      // stopped until somebody uses it
 	conn        *connection
+	failing     *Problem // machine.failing, where now has told of it
 }
 
 // New returns a Manager; Run connects.
@@ -322,7 +330,7 @@ func (m *Manager) kick(id uuid.UUID) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if mc := m.machines[id]; mc != nil {
-		mc.live = live{state: StateConnecting}
+		mc.live, mc.failing = live{state: StateConnecting}, nil
 		mc.interrupt()
 	}
 	m.notifyLocked()
@@ -420,6 +428,9 @@ func (m *Manager) space(row dbq.Space) (Space, error) {
 	if w := c.Kibotos; w != nil {
 		s.Workspace = &Workspace{ID: w.ID, Zone: w.Zone, Size: w.Size, Always: w.Always, PreparingSince: l.preparing}
 	}
+	if l.state == StateConnecting || l.state == StatePreparing || l.state == StateStarting {
+		s.Failing = l.failing
+	}
 	if l.pending != nil {
 		s.HostKeyFingerprint, s.HostKeyChanged = l.pending.fingerprint, l.pending.changed
 	}
@@ -434,7 +445,9 @@ func (m *Manager) now(row dbq.Space) live {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if mc := m.machines[row.ID]; mc != nil {
-		return mc.live
+		l := mc.live
+		l.failing = mc.failing
+		return l
 	}
 	return live{state: StateConnecting}
 }

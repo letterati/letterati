@@ -63,6 +63,7 @@ type core struct {
 	ring  *bell.Bell
 	// models knows of outages, as a runner would tell it.
 	models *models.Service
+	spaces *space.Manager
 }
 
 func serve(t *testing.T) *core {
@@ -109,7 +110,7 @@ func serve(t *testing.T) *core {
 	mux.Handle(rpcapi.FilesPath, rpcapi.Files(o))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool, bots, larks, scans, messaging, pages, ring, providers}
+	return &core{srv, a, clk, pool, bots, larks, scans, messaging, pages, ring, providers, spaces}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

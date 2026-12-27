@@ -50,7 +50,7 @@ export function Telegram({ agent, platform }: Of) {
   )
 }
 
-const troubles: Troubles = {
+export const telegramTroubles: Troubles = {
   [Problem.IM_PROBLEM_REFUSED]: { word: m.im_refused, text: m.telegram_refused_text },
   [Problem.IM_PROBLEM_ELSEWHERE]: { word: m.im_elsewhere, text: m.telegram_elsewhere_text },
   [Problem.IM_PROBLEM_DIVERTED]: { word: m.im_diverted, text: m.telegram_diverted_text },
@@ -65,7 +65,7 @@ function Connected({ agent, platform, account }: Of & { account: IMAccount }) {
     <>
       <Entry
         title={called(account)}
-        text={<State of={account} platform={platform.name} troubles={troubles} />}
+        text={<State of={account} platform={platform.name} troubles={telegramTroubles} />}
         actions={
           !open && (
             <>
@@ -83,7 +83,7 @@ function Connected({ agent, platform, account }: Of & { account: IMAccount }) {
           )
         }
       >
-        <Stuck of={account} troubles={troubles} />
+        <Stuck of={account} troubles={telegramTroubles} />
         <Misnamed agent={agent} platform={platform} of={account} />
         <OtherAvatar agent={agent} platform={platform} of={account} />
         {open === "token" && <Token agent={agent} platform={platform} close={close} />}

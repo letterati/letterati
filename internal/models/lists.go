@@ -31,6 +31,9 @@ const (
 	Hearing = "hearing"
 )
 
+// Uses are all of them, in the order in which the user is shown them.
+var Uses = []string{Chat, Outside, Search, Draw, Hearing}
+
 // MaxModels is how many models a list may have.
 const MaxModels = 6
 
@@ -190,7 +193,7 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 // Those that are in keeps as well have the effort they had there, whatever list says:
 // whoever only adds or moves one need not know of the others' efforts.
 func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, list []llm.Target, keeps ...llm.Target) error {
-	if !slices.Contains([]string{Chat, Search, Draw, Outside, Hearing}, usage) || usage == Hearing && agent != nil {
+	if !slices.Contains(Uses, usage) || usage == Hearing && agent != nil {
 		return ErrUnknown
 	}
 	if len(list) > MaxModels || usage == Chat && len(list) == 0 {

@@ -10,7 +10,7 @@ import { Fold } from "@/fold"
 import { transport } from "@/lib/core"
 import { address, sized } from "@/lib/files"
 import { locale } from "@/lib/look"
-import { body } from "@/lib/skill"
+import { body, skillsProblem } from "@/lib/skill"
 import { when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { Card, lineOf, Part, pressable } from "@/page"
@@ -109,7 +109,9 @@ function Synced({ of }: { of: ListSkillsResponse }) {
       {of.hasHome ? (
         <>
           {of.problem !== Problem.UNSPECIFIED && (
-            <p className={stuck ? "text-stuck" : "text-muted-foreground"}>{problem(of.problem)}</p>
+            <p className={stuck ? "text-stuck" : "text-muted-foreground"}>
+              {skillsProblem(of.problem)}
+            </p>
           )}
           <p className="text-muted-foreground">
             {of.doneAt ? m.skills_done({ when: when(timestampMs(of.doneAt)) }) : m.skills_never()}
@@ -120,21 +122,6 @@ function Synced({ of }: { of: ListSkillsResponse }) {
       )}
     </div>
   )
-}
-
-function problem(of: Problem) {
-  switch (of) {
-    case Problem.AWAY:
-      return m.skills_away()
-    case Problem.LATE:
-      return m.skills_late()
-    case Problem.STORAGE:
-      return m.skills_storage()
-    case Problem.MACHINE:
-      return m.skills_machine()
-    default:
-      return m.skills_failed()
-  }
 }
 
 const count = (n: number) => n.toLocaleString(locale.get())

@@ -1,0 +1,82 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/im.proto";
+import "letterati/v1/models.proto";
+import "letterati/v1/skills.proto";
+import "letterati/v1/spaces.proto";
+import "letterati/v1/timeline.proto";
+
+// StatusService says whether all is in order.
+service StatusService {
+  // GetStatus tells what is known by now. It asks no provider, no platform and no
+  // machine, and starts none.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  // What the user has to do something about comes first.
+  repeated Check checks = 1;
+  // One for each agent the user has not said goodbye to.
+  repeated ModelInUse models = 2;
+}
+
+// Check is one thing that can be in order or not.
+message Check {
+  bool ok = 1;
+  // The agent it is about; empty where that is all of them.
+  string agent_id = 2;
+  oneof about {
+    UseCheck use = 3;
+    // Never in order. With agent_id only that one, or others beside it, have the model in
+    // a list of their own.
+    ModelOutage outage = 4;
+    IMPlatform platform = 5;
+    // While a Space that failed is tried again, it is told of as failed.
+    Space space = 6;
+    SkillsCheck skills = 7;
+  }
+}
+
+// UseCheck is whether there is a model for a use. An agent's own list is only told of
+// when there is none.
+message UseCheck {
+  // As in SetModelsRequest.
+  string usage = 1;
+  // The one that is asked first, or, when none of the list is connected, the first in it.
+  // Not set where nobody chose any, which is in order for all uses but "chat".
+  ChosenModel model = 2;
+  // Nobody chose one, and it is the one to talk with.
+  bool as_chat = 3;
+}
+
+message SkillsCheck {
+  // Why they could not be looked at last, where somebody has to put that right.
+  ListSkillsResponse.Problem problem = 1;
+  // How many directories were not taken.
+  int32 refused = 2;
+  // How many Skills are kept.
+  int32 kept = 3;
+}
+
+// ModelInUse is the model that an agent last talked with in the conversations it has
+// with the user.
+message ModelInUse {
+  string agent_id = 1;
+  // Not set when it has not talked yet.
+  ChosenModel model = 2;
+  google.protobuf.Timestamp last_at = 3;
+  // Where it is in the agent's list, from 1 on; 0 when it is not there any more.
+  int32 place = 4;
+  // The first one of the list, when this one answered in its place. Not set either when
+  // the list was changed since.
+  AbsentModel instead_of = 5;
+  // Since which step, and when that was; not set where nobody knows, since the first one
+  // was not connected and so was not asked.
+  int64 since_step = 6;
+  google.protobuf.Timestamp since = 7;
+}

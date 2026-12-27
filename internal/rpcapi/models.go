@@ -62,21 +62,29 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 		})
 	}
 	for _, o := range s.Models.Outages.List() {
-		one := &letterativ1.ModelOutage{Problem: modelProblem(o.Err), Model: o.Model, Effort: o.Effort}
-		if o.Until.After(s.Clock.Now()) {
-			one.Until = timestamppb.New(o.Until)
-		}
-		res.Outages = append(res.Outages, one)
+		res.Outages = append(res.Outages, s.outage(o))
 	}
 	return connect.NewResponse(res), nil
+}
+
+func (o Options) outage(of models.Outage) *letterativ1.ModelOutage {
+	out := &letterativ1.ModelOutage{Problem: modelProblem(of.Err), Model: of.Model, Effort: of.Effort}
+	if of.Until.After(o.Clock.Now()) {
+		out.Until = timestamppb.New(of.Until)
+	}
+	return out
 }
 
 func modelList(list []llm.Target) *letterativ1.ModelList {
 	out := &letterativ1.ModelList{}
 	for _, t := range list {
-		out.Models = append(out.Models, &letterativ1.ChosenModel{Provider: t.Provider, Model: t.Model, Effort: &t.Effort})
+		out.Models = append(out.Models, chosenModel(t))
 	}
 	return out
+}
+
+func chosenModel(t llm.Target) *letterativ1.ChosenModel {
+	return &letterativ1.ChosenModel{Provider: t.Provider, Model: t.Model, Effort: &t.Effort}
 }
 
 func (s *modelService) SetModels(ctx context.Context, req *connect.Request[letterativ1.SetModelsRequest]) (*connect.Response[letterativ1.SetModelsResponse], error) {
