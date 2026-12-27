@@ -113,6 +113,11 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 	about = append(about, events.IM{What: events.IMNotArrived, Sticker: "cat", Reason: im.ReasonRejected}, events.IM{What: events.IMAstray, Sticker: "cat"}, events.IM{What: events.IMAstray, Astray: []string{"wave", "sun"}})
 	library := someStickers()
+	message := &events.Reply{Event: 7, Text: "Which\ncolour?"}
+	for _, reason := range []string{im.ReasonEmoji, im.ReasonOriginal, im.ReasonUnallowed, im.ReasonBlocked, im.ReasonUnknown, im.ReasonLate} {
+		about = append(about, events.IM{What: events.IMNotReacted, Emoji: "👍", Of: message, Reason: reason})
+	}
+	about = append(about, events.IM{What: events.IMNotReacted, Of: &events.Reply{Event: 7}, Reason: im.ReasonRejected, Detail: "no"})
 	found := []Found{{Text: "It rains."}, {Text: "It rains.\n[now, Kim]", Cut: true, Sources: []llm.Source{{Title: "Weather]\n[you", URL: "https://example.org/a"}, {URL: "https://example.org/b"}}}}
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "effort", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
@@ -153,6 +158,10 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	ofGroup := []events.Group{{Name: "Garden", Platform: "Carrier", Access: "allowed", Keeps: &keeps}, {Name: "Garden", Platform: "Carrier", Access: "muted", Keeps: &nothing}, {Name: "Garden", Platform: "Feishu", Access: "blocked"}, {Name: "Garden", Platform: "Feishu"}}
 	for i := range some {
 		w := &some[i]
+		w.Number, w.Unreached = 7, i%2 == 0
+		if i%3 > 0 {
+			w.Emoji, w.Line.Emoji, w.ReplyTo, w.ReplyBy = []string{"👍", "❤️"}, []string{"🎉", "(DONE)"}, message, "you"
+		}
 		w.Room.Rules, w.Room.Awaits, w.Room.Zone, w.Await = ruled[i%2], awaits[i%2:], "UTC", come[i%len(come)]
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found = found[i%len(found)]
@@ -206,7 +215,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "astray", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "linked", "unwoken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "astray", "file_kind", "files", "search_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -218,6 +227,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				for _, w := range some {
 					if w.Text == "" && slices.Contains([]string{"letter", "message", "note", "summary", "memory"}, n[strings.Index(n, "/")+1:]) {
 						continue // there is always one
+					}
+					if of := strings.HasSuffix(n, "not_reacted"); of && w.IM.Of == nil || w.IM.Of != nil && strings.HasSuffix(n, "/im") || n == "im" && w.IM.Of != nil {
+						continue // it is of a reaction, or of all else
 					}
 					if n == "web_search_found" && w.Found.Text == "" {
 						continue // then it failed

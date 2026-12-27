@@ -37,6 +37,7 @@ func (w *wake) outsideTools() []llm.Tool {
 	}
 	return []llm.Tool{
 		w.tool(toolSay, append(say, param{"whisper", typeYesOrNull})...),
+		w.reactTool(),
 		w.tool(toolReadMemory, param{"start_line", typeNumberOrNull}),
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
@@ -73,6 +74,9 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		Until  string          `json:"until"`
 		Zone   string          `json:"time_zone"`
 		Number int64           `json:"number"`
+		// Of what it puts on a message.
+		Message json.RawMessage `json:"message"`
+		Emoji   string          `json:"emoji"`
 	}
 	refused := ""
 	if !w.offered(c.Name) {
@@ -131,6 +135,8 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 				return w.sayInGroup(tx, t, call, all, to, args.Whisper, present)
 			}
 			return w.sayPrivate(tx, t, call, all, args.Whisper, present)
+		case toolReact:
+			return w.react(tx, call, args.Message, args.Emoji)
 		case toolReadMemory:
 			if g := w.voice.Group; g != nil {
 				return remembered(memory.ReadGroup(w.ctx, tx, w.agent.ID, g.ID, g.Name, args.Start))
@@ -294,7 +300,7 @@ func (w *wake) sayInGroup(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 	if whisper {
 		return w.voice.Whispered(res.Events, present), true, nil
 	}
-	return w.voice.Sent(route, res.Events, nil), true, nil
+	return w.voice.SentToGroup(route, res), true, nil
 }
 
 // watch looks whether the user has the conversation open. Coming and going wakes nobody:
@@ -306,13 +312,23 @@ func (w *wake) watch() (err error) {
 	return err
 }
 
+// tellWatched writes that down for the agent, where it stands until the context after this
+// one.
+func (w *wake) tellWatched(t *timeline.Writer) error {
+	w.heard = w.now.ID
+	_, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), Once: true})
+	return err
+}
+
 // admit is what of an inbox the agent looks at where people from outside speak. It turns
 // to what they said only as often as the user lets it, and what is left waits until it may
 // again. Where something else wakes it, it sees what waits along with that, and it does
-// not count; nor does what is said in a group and does not wake it. last says how it stands
-// when this was the last time for now.
+// not count; nor does what is said in a group and does not wake it, or a reaction that does
+// not. last says how it stands when this was the last time for now.
 func (w *wake) admit(tx pgx.Tx, inbox []dbq.InboxRow) (_ []dbq.InboxRow, last rooms.Wakes, _ error) {
-	counts := func(d dbq.InboxRow) bool { return d.ByExternal && (d.Wakes || w.voice.Group == nil) }
+	counts := func(d dbq.InboxRow) bool {
+		return d.ByExternal && (d.Wakes || w.voice.Group == nil && d.Event.Kind != events.KindReaction)
+	}
 	if !w.outside() || !slices.ContainsFunc(inbox, counts) ||
 		slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && !d.ByExternal }) {
 		return inbox, rooms.Wakes{}, nil

@@ -15,8 +15,41 @@ SELECT EXISTS (SELECT FROM events WHERE request_id = @request_id);
 -- One of the messages in a conversation, for a reply to it.
 SELECT * FROM events WHERE id = @id AND conversation_id = @conversation_id::uuid AND kind IN ('letter', 'message');
 
+-- name: EventByID :one
+SELECT * FROM events WHERE id = @id;
+
+-- name: WhereSaid :one
+-- The conversation of a message, whichever that is.
+SELECT conversation_id::uuid AS conversation_id FROM events WHERE id = @id AND conversation_id IS NOT NULL AND kind IN ('letter', 'message');
+
 -- name: MayFind :one
 SELECT may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)::boolean AS found FROM events e WHERE e.id = @event_id;
+
+-- name: ReactionsOn :many
+-- What everybody has on some messages now: the last reaction of each, but for those that a
+-- platform did not take, before which what was there still is. Whoever was the first to
+-- put something there comes first.
+SELECT * FROM (
+    SELECT DISTINCT ON (r.message, r.author_id) r.*, (min(r.id) OVER (PARTITION BY r.message, r.author_id))::bigint AS first
+    FROM (
+        SELECT e.id, e.author_id, (e.payload #>> '{of,event}')::bigint AS message, COALESCE(m.person_id, '00000000-0000-0000-0000-000000000000')::uuid AS author,
+            COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(e.payload->'emoji', '[]')::jsonb AS emoji
+        FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
+        WHERE e.kind = 'reaction' AND (e.payload #>> '{of,event}')::bigint = ANY(@messages::bigint[])
+          AND NOT EXISTS (SELECT 1 FROM im_outgoing o WHERE o.event_id = e.id AND o.state = 'failed')
+    ) r
+    ORDER BY r.message, r.author_id, r.id DESC
+) now
+WHERE now.emoji <> '[]'
+ORDER BY now.message, now.first;
+
+-- name: ReactionsBy :many
+-- What a member has done about its reactions on a message, the latest first, but for what
+-- a platform did not take.
+SELECT * FROM events e
+WHERE e.kind = 'reaction' AND (e.payload #>> '{of,event}')::bigint = @message::bigint AND e.author_id = @author_id::uuid
+  AND NOT EXISTS (SELECT 1 FROM im_outgoing o WHERE o.event_id = e.id AND o.state = 'failed')
+ORDER BY e.id DESC LIMIT 200;
 
 -- name: LastEvent :one
 SELECT COALESCE(max(id), 0)::bigint FROM events;
@@ -26,17 +59,21 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 -- the user is shown: how an agent's command ended, and what it reminded itself
 -- of, heard from a program or was told of its messaging accounts, its Spaces, its links, itself, a goodbye, who
 -- may talk with it, its groups and what it waited for, is for that agent alone, and a coding agent's turn is shown by itself.
+-- That a reaction did not get to a platform is the exception: it is not on the message then,
+-- and whoever has that open has to see it go.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.id > @after AND (e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+  OR e.kind = 'im' AND e.payload->>'what' = 'not_reacted')
 ORDER BY e.id
 LIMIT @most;
 
 -- name: EventsBefore :many
--- The latest first; before is 0 for the end of the conversation.
+-- The latest first; before is 0 for the end of the conversation. Reactions are not among
+-- them: they belong to the message that they are on (ReactionsOn).
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('reaction', 'command', 'turn', 'reminder', 'program', 'await', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -172,15 +209,16 @@ DELETE FROM pending_wakes WHERE member_id = @member_id;
 -- name: ListQuiet :many
 -- The agents that rest and have not taken a nap since the user last said
 -- something in their main conversation, with that and when they may, counted from the
--- last thing either of them said. That the user stopped one is nothing they said.
+-- last thing either of them said. That the user stopped one is nothing they said, and
+-- neither is a reaction.
 SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interval(mins => a.nap_minutes))::timestamptz AS due_at
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced', 'reaction') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
-    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited') ORDER BY e.id DESC LIMIT 1
+    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited', 'reaction') ORDER BY e.id DESC LIMIT 1
 ) heard
 WHERE a.nap_minutes IS NOT NULL AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM pending_wakes w WHERE w.member_id = m.id)

@@ -194,9 +194,12 @@ type Reaction struct {
 	Of Reply `json:"of"`
 	// Via is where it was put on it; nil for the web.
 	Via *Via `json:"via,omitempty"`
-	// Whisper and To are those of the message when that is a whisper: whoever may not find
-	// it may not learn of this either, which the database asks of both in the same way (the
-	// function may_find).
+	// At is when it was put there by the platform's own clock, which tells what came first
+	// where several accounts are told of the same. It is zero for the web.
+	At time.Time `json:"at,omitzero"`
+	// Whisper is that of the message, and To are then all whom that is between: whoever may
+	// not find it may not learn of this either, which the database asks of both in the same
+	// way (the function may_find).
 	Whisper bool        `json:"whisper,omitempty"`
 	To      []uuid.UUID `json:"to,omitempty"`
 }
@@ -703,6 +706,10 @@ type IM struct {
 	// Rest says that it was a reply, and that what the agent said at once with it was
 	// not sent either.
 	Rest bool `json:"rest,omitempty"`
+	// Of is the message that the agent put Emoji on, or, where that is empty, wanted to
+	// take its own back from; nil when this is about something else.
+	Emoji string `json:"emoji,omitempty"`
+	Of    *Reply `json:"of,omitempty"`
 }
 
 const (
@@ -714,6 +721,9 @@ const (
 	// IMAstray means that something arrived, but not as it was meant: a sticker as a file, or
 	// custom emoji as the emoji that they stand for.
 	IMAstray = "astray"
+	// IMNotReacted means that a reaction did not arrive. What the message had from the
+	// agent before is still there. The queries ask for it by its name.
+	IMNotReacted = "not_reacted"
 )
 
 // Rebuilt tells an agent that a Space it has is a new container: only the home
@@ -993,6 +1003,13 @@ func (e Event) Members() ([]uuid.UUID, error) {
 			return append(slices.Clone(m.To), m.ReplyTo.By), err
 		}
 		return m.To, err
+	case KindReaction:
+		var r Reaction
+		err := e.Decode(&r)
+		if r.Of.By != uuid.Nil {
+			return append(slices.Clone(r.To), r.Of.By), err
+		}
+		return r.To, err
 	case KindJoined, KindRemoved, KindNudge:
 		var m Member
 		err := e.Decode(&m)

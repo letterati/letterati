@@ -284,7 +284,7 @@ SELECT event_id::bigint AS event_id FROM (
     SELECT e.id FROM events e WHERE NOT $3 AND e.request_id = $5::text || $1
     UNION ALL
     SELECT o.event_id FROM im_outgoing o JOIN im_accounts a ON a.id = o.account_id
-    WHERE o.event_id IS NOT NULL AND o.platform_id = $1 AND o.platform_id <> '' AND o.peer_id = $6::text
+    WHERE o.event_id IS NOT NULL AND o.reaction IS NULL AND o.platform_id = $1 AND o.platform_id <> '' AND o.peer_id = $6::text
       AND (o.account_id = $2 OR NOT $3 AND a.platform = $4)
 ) found LIMIT 1
 `
@@ -1302,7 +1302,7 @@ WITH unheard AS (
     UPDATE deliveries d SET state = 'unheard'
     FROM events e, members m
     WHERE e.id = d.event_id AND m.id = d.member_id AND d.state = 'pending' AND e.conversation_id = $2
-      AND m.person_id = $3::uuid AND e.kind = 'message' AND NOT e.payload ? 'whisper'
+      AND m.person_id = $3::uuid AND e.kind IN ('message', 'reaction') AND NOT e.payload ? 'whisper'
 )
 UPDATE im_outgoing o SET state = 'failed', reason = $1
 FROM events e, members m

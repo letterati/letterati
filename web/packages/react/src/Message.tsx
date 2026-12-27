@@ -67,6 +67,8 @@ export interface MessageProps {
   portraitRef?: Ref<HTMLSpanElement>
   /** small buttons: reply, react, keep. They stand in the margin and show on hover, and always on a touch screen. */
   actions?: ReactNode
+  /** what others put on it, under the words */
+  reactions?: ReactNode
   children?: ReactNode
   className?: string
 }
@@ -83,6 +85,7 @@ export function Message({
   state,
   portraitRef,
   actions,
+  reactions,
   children,
   className,
 }: MessageProps) {
@@ -129,6 +132,7 @@ export function Message({
         </div>
         {actions && <div className="lt-message-actions">{actions}</div>}
       </div>
+      {reactions && <div className="lt-message-reactions">{reactions}</div>}
       {(((!head || unnamed) && when) || state === "failed") && (
         <p className="lt-message-meta caption">
           {(!head || unnamed) && when}

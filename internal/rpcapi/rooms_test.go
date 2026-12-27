@@ -121,6 +121,34 @@ func TestAPageHasRooms(t *testing.T) {
 	if code := connect.CodeOf(nudge(ada, "x")); code != connect.CodeInvalidArgument {
 		t.Errorf("a nudge without an id: %v", code)
 	}
+	list := func() []*letterativ1.Event {
+		res, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: id}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Msg.GetEvents()
+	}
+	before := list()
+	first := before[slices.IndexFunc(before, func(e *letterativ1.Event) bool { return e.GetMessage().GetText() == "Hello." })].GetId()
+	put := func(room, emoji string, event int64) connect.Code {
+		_, err := talks.SetReaction(ctx, connect.NewRequest(&letterativ1.SetReactionRequest{ConversationId: room, EventId: event, Emoji: emoji, On: true, TimeZone: "Asia/Shanghai"}))
+		if err == nil {
+			return 0
+		}
+		return connect.CodeOf(err)
+	}
+	if a, b, d := put(id, "👍", first), put(id, "x", first), put(uuid.NewString(), "👍", first); a != 0 || b != connect.CodeInvalidArgument || d != connect.CodeNotFound {
+		t.Errorf("reacting: %v %v %v", a, b, d)
+	}
+	liked := func(all []*letterativ1.Reaction) bool {
+		return len(all) == 1 && all[0].GetAgentId() == "" && slices.Equal(all[0].GetEmoji(), []string{"👍"})
+	}
+	see("a reaction", func(_ []*letterativ1.Room, all []*letterativ1.Event) bool {
+		return len(all) == 1 && all[0].GetReacted().GetEventId() == first && liked(all[0].GetReacted().GetReactions())
+	})
+	if now := list(); len(now) != len(before) || !slices.ContainsFunc(now, func(e *letterativ1.Event) bool { return e.GetId() == first && liked(e.GetReactions()) }) {
+		t.Errorf("listed %v", now)
+	}
 	if _, err := places.Rename(ctx, connect.NewRequest(&letterativ1.RenameRequest{RoomId: id, Topic: "Paint"})); err != nil {
 		t.Fatal(err)
 	}

@@ -32,8 +32,10 @@ type acpVendor struct {
 	// Start is the shell line that starts it. What it prints as errors goes to
 	// the file.
 	Start func(errors string) string
-	// Instruct puts instructions into what a conversation is opened with.
-	Instruct func(open map[string]any, instructions string)
+	// Meta is what a conversation is opened with beside the protocol: the
+	// instructions, and that it is to know the tools of room from the start.
+	// Either may be empty.
+	Meta func(instructions, room string) map[string]any
 	// Configured reads what its own configuration says from a line that is not
 	// the protocol's. Without one, a new conversation begins with that.
 	Configured func(line []byte) (Settings, bool)
@@ -48,8 +50,8 @@ type acpVendor struct {
 	// server that has the tools of the room.
 	Refine func(t *acpTool, room string, step *Step)
 	// Shown are the fields of a tool's input that a step has in others of its,
-	// and Why is the one with what the model says to it.
-	Shown []string
+	// or that allow nothing, and Why is the one with what the model says to it.
+	Shown func(input json.RawMessage) []string
 	Why   string
 	// Parent is the conversation of the subagent whose tool call it is; empty
 	// for its own.
@@ -58,8 +60,6 @@ type acpVendor struct {
 	// turn it began by itself, too. When it has nothing to say in between, the
 	// turn is over.
 	Idle string
-	// Stays says of what a command was given that it is meant to go on by itself.
-	Stays func(input json.RawMessage) bool
 	// End is a command for a shell that ends one of its commands, by the name of
 	// the tool call, for the protocol has no way to; empty when there is none.
 	End func(call string) string
@@ -195,8 +195,8 @@ func (s *acpSession) open() {
 			"name": s.Tools.Name, "command": s.Tools.Command[0], "args": s.Tools.Command[1:], "env": []any{},
 		}}
 	}
-	if s.Instructions != "" {
-		s.vendor.Instruct(with, s.Instructions)
+	if s.Instructions != "" || s.Room != "" {
+		with["_meta"] = s.vendor.Meta(s.Instructions, s.Room)
 	}
 	if s.Name == "" {
 		s.call(acpCall{What: "open"}, "session/new", with)
@@ -716,9 +716,10 @@ func (s *acpSession) told(l *acpLine) {
 			s.measured(Context{Tokens: u.Used, Window: u.Size})
 		}
 		// It comes with every answer of the model's, before the tools that
-		// this uses. What was begun before to stay is not waited for.
+		// this uses. So the model did not wait for what was begun before, even
+		// if the turn stays open for it.
 		for i, o := range s.Open {
-			s.Open[i].Left = o.Left || o.Step.Parent == "" && s.vendor.Stays(s.Used[o.Step.Key].Input)
+			s.Open[i].Left = o.Left || o.Step.Parent == "" && o.Step.Kind == Command
 		}
 		if s.Turn != "" && !s.calls("prompt") && !s.Stopping {
 			s.Stirred++
@@ -864,7 +865,13 @@ func (s *acpSession) made(t *acpTool) Step {
 		case p.Type == "diff" && p.Old == nil:
 			step.Files = append(step.Files, file(p.Path, "", "create", replaced("", p.New)))
 		case p.Type == "diff":
-			step.Files = append(step.Files, file(p.Path, "", "change", changed(*p.Old, p.New)))
+			f := file(p.Path, "", "change", changed(*p.Old, p.New))
+			if n := len(step.Files) - 1; n >= 0 && step.Files[n].Path == f.Path && step.Files[n].Kind == f.Kind {
+				// One change in several places, each told by itself.
+				f = file(f.Path, "", f.Kind, step.Files[n].Diff+f.Diff)
+				step.Files = step.Files[:n]
+			}
+			step.Files = append(step.Files, f)
 		case p.Content.Text != "":
 			text = append(text, p.Content.Text)
 		}
@@ -928,7 +935,7 @@ func (s *acpSession) asked(l *acpLine) {
 	_ = json.Unmarshal(beyond(p.Tool.Input)[s.vendor.Why], &why)
 	ask.Why = why
 	// A yes allows all of the input, so all of it is shown.
-	more := beyond(p.Tool.Input, append([]string{s.vendor.Why}, s.vendor.Shown...)...)
+	more := beyond(p.Tool.Input, append(s.vendor.Shown(p.Tool.Input), s.vendor.Why)...)
 	var grants []acpGrant
 	switch {
 	case step.Kind == Command && step.Command != "":

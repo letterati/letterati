@@ -362,6 +362,21 @@ func (s *conversationService) MarkRead(ctx context.Context, req *connect.Request
 	return connect.NewResponse(&letterativ1.MarkReadResponse{}), nil
 }
 
+func (s *conversationService) SetReaction(ctx context.Context, req *connect.Request[letterativ1.SetReactionRequest]) (*connect.Response[letterativ1.SetReactionResponse], error) {
+	conversation, err := uuid.Parse(req.Msg.GetConversationId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	all, last, err := s.Rooms.SetReaction(ctx, conversation, req.Msg.GetEventId(), req.Msg.GetEmoji(), req.Msg.GetOn(), req.Msg.GetTimeZone())
+	if errors.Is(err, rooms.ErrNobody) {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	if err != nil {
+		return nil, agentError(err)
+	}
+	return connect.NewResponse(&letterativ1.SetReactionResponse{Reactions: reactions(all), LastEvent: last}), nil
+}
+
 func (s *conversationService) events(ctx context.Context, found []events.Event) ([]*letterativ1.Event, error) {
 	list, err := s.Agents.List(ctx)
 	if err != nil {
@@ -396,6 +411,37 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 			}
 		}
 	}
+	// What is on the messages is told as it is now, also with a reaction from before that.
+	var messages []int64
+	on := map[int64]int64{}
+	for _, e := range found {
+		switch e.Kind {
+		case events.KindLetter, events.KindMessage:
+			on[e.ID] = e.ID
+		case events.KindReaction:
+			var r events.Reaction
+			if err := e.Decode(&r); err != nil {
+				return nil, err
+			}
+			on[e.ID] = r.Of.Event
+		case events.KindIM:
+			var n events.IM
+			if err := e.Decode(&n); err != nil {
+				return nil, err
+			}
+			if n.Of == nil {
+				continue
+			}
+			on[e.ID] = n.Of.Event // one that did not arrive is not there any more
+		default:
+			continue
+		}
+		messages = append(messages, on[e.ID])
+	}
+	standing, err := events.Reactions(ctx, o.Pool, messages...)
+	if err != nil {
+		return nil, err
+	}
 	for _, e := range found {
 		if e.Conversation == uuid.Nil {
 			continue
@@ -404,9 +450,28 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 		if err != nil {
 			return nil, err
 		}
+		switch message := on[e.ID]; {
+		case message == e.ID:
+			one.Reactions = reactions(standing[message])
+		case message != 0:
+			one.Body = &letterativ1.Event_Reacted{Reacted: &letterativ1.Reacted{EventId: message, Reactions: reactions(standing[message])}}
+		}
 		out = append(out, one)
 	}
 	return out, nil
+}
+
+// reactions are those on a message.
+func reactions(all []events.Standing) []*letterativ1.Reaction {
+	var out []*letterativ1.Reaction
+	for _, one := range all {
+		r := &letterativ1.Reaction{Emoji: one.Emoji}
+		if !one.ByUser {
+			r.AgentId = one.Author.String()
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 func isAgent(list []agents.Agent, person uuid.UUID) bool {

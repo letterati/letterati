@@ -215,13 +215,14 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 -- What happened in a conversation before an event, the latest first; before
 -- is 0 for the end. What another agent told itself, was reminded of or heard from
 -- a program, and how its commands ended, is not for this one, nor what did not arrive elsewhere or which model answers, and
--- whom the user nudged is for nobody but that one, who was told then. With missed_by
+-- whom the user nudged is for nobody but that one, who was told then. A reaction is nothing
+-- that was said, and is told only as it happens. With missed_by
 -- it is only what was said without that member, or was not handed to it because the user had said goodbye.
 -- What the user and another agent whisper to each other is for those two alone.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND e.kind NOT IN ('nudge', 'im', 'replaced', 'group') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await') OR m.person_id = @agent_id::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced', 'group', 'reaction') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await') OR m.person_id = @agent_id::uuid)
   AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by) AND d.state <> 'unheard'))
@@ -281,11 +282,14 @@ ORDER BY e.id DESC LIMIT 1;
 SELECT m.id FROM agents a JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 WHERE a.person_id = @agent_id;
 
--- name: Unanswered :many
--- The agents in a room that have named a member since that last said something
--- there.
-SELECT DISTINCT a.person_id FROM events e
+-- name: AgentsSaid :many
+-- What the agents who are there said in a conversation aloud, the latest first, and whom
+-- they named. What was said at once counts as one. A question with so much said after it
+-- is no longer waited for.
+SELECT m.id AS member, a.person_id, COALESCE(e.payload->'to', '[]')::jsonb AS named
+FROM events e
 JOIN members m ON m.id = e.author_id AND m.left_at IS NULL
 JOIN agents a ON a.person_id = m.person_id
-WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND e.payload->'to' ? (@member_id::uuid)::text
-  AND e.id > COALESCE((SELECT max(l.id) FROM events l WHERE l.conversation_id = @conversation_id AND l.author_id = @member_id AND l.kind = 'message'), 0);
+WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND NOT e.payload ? 'whisper' AND NOT e.payload ? 'continues'
+ORDER BY e.id DESC
+LIMIT 300;

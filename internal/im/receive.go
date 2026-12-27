@@ -295,6 +295,9 @@ func keyOf(r dbq.ImAccount, id string) string { return "im:" + r.Platform + ":" 
 // in private chats of their own, and all of them in groups. Only the user is answered, and
 // whoever opens a link that was made here: anybody can write to a bot.
 func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
+	if m.Reacted != nil {
+		return s.reacted(ctx, tx, q, r, m.Incoming)
+	}
 	if m.In != nil {
 		return s.hearInGroup(ctx, tx, q, r, m)
 	}

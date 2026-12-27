@@ -8,6 +8,8 @@ import react from "@vitejs/plugin-react"
 import { loadEnv, type Plugin } from "vite"
 import { defineConfig } from "vitest/config"
 
+import { emojiData } from "./emoji-data.ts"
+
 // The core `mise run dev` starts with deploy/letterati.dev.toml.
 const core = process.env.LETTERATI_CORE_URL ?? "http://127.0.0.1:7881"
 const { LETTERATI_DEV_HOST } = loadEnv(
@@ -56,6 +58,7 @@ export default defineConfig({
   plugins: [
     designTokens(),
     terminalPage,
+    emojiData(),
     paraglideVitePlugin({ project: "./project.inlang", outdir: "./src/paraglide" }),
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),

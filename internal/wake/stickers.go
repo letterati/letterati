@@ -48,7 +48,7 @@ func (w *wake) heardAs(tx pgx.Tx, e events.Event) (any, error) {
 func (w *wake) lines(tx pgx.Tx, r rooms.Result) (string, error) {
 	var all []events.File
 	for _, l := range r.Page.Lines {
-		all = append(all, events.Stuck(l.Text, l.Files, l.Emoji, "")...)
+		all = append(all, events.Stuck(l.Text, l.Files, l.Pictures, "")...)
 	}
 	voice := w.voice
 	var err error

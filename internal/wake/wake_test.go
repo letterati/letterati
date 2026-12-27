@@ -525,6 +525,13 @@ func TestSayingAgainAndAgain(t *testing.T) {
 		w.message("One more thing.") // while it is about to say its second
 		return calls(say("b"))(ctx, req)
 	}
+	var first int64
+	if err := w.pool.QueryRow(t.Context(), "SELECT id FROM events WHERE kind = 'letter'").Scan(&first); err != nil {
+		t.Fatal(err)
+	}
+	put := func(emoji string) reply {
+		return calls(call("react", map[string]any{"message": first, "emoji": emoji}))
+	}
 	for _, one := range []struct {
 		what   string
 		script []reply
@@ -538,6 +545,8 @@ func TestSayingAgainAndAgain(t *testing.T) {
 		{"work between", []reply{calls(say("a")), calls(say("b")), calls(work("one")), calls(say("c")), calls(say("d")), calls(work("two")), calls(say("e")), rests}, "a|b|c|d|e", 8},
 		{"work beside", []reply{calls(say("a")), calls(say("b")), calls(say("c"), work("three")), calls(say("d")), rests}, "a|b|c|d", 5},
 		{"work alone", []reply{calls(work("4")), calls(work("5")), calls(work("6")), calls(work("7")), calls(say("a")), rests}, "a", 6},
+		{"an emoji between", []reply{calls(say("a")), calls(say("b")), put("👍"), calls(say("c")), calls(say("d"))}, "a|b|c", 4},
+		{"emoji alone", []reply{put("🎉"), put("👍"), put("🎉"), put("👍"), put("🎉"), calls(say("a"))}, "", 5},
 		{"something new", []reply{calls(say("a")), late, calls(say("c")), calls(say("d")), calls(say("e")), calls(say("f"))}, "a|b|c|d|e", 5},
 	} {
 		w.mu.Lock()

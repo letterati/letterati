@@ -342,7 +342,17 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	}
 	o := row.ImOutgoing
 	now, repeat := s.Clock.Now(), adapter.Limits().Repeat
+	var beside dbq.BesideReactionRow
+	if o.Reaction != nil {
+		// Done twice it is as done once, so whatever happened, it is just asked again.
+		repeat = giveUp
+		if beside, err = q.BesideReaction(ctx, o.ID); err != nil {
+			return 0, err
+		}
+	}
 	switch {
+	case o.Reaction != nil && o.State == "waiting" && o.AskedAt == nil && beside.Replaced:
+		return 0, s.end(ctx, r, o, Answer{Outcome: Refused, Reason: ReasonReplaced}, 0)
 	case o.State == "sending":
 		// Only this line sends for the account, so a core was killed meanwhile.
 		return 0, s.end(ctx, r, o, Answer{}, repeat)
@@ -369,14 +379,15 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	if err != nil {
 		return 0, err
 	}
-	answer, reply := Answer{Outcome: Refused, Reason: ReasonUnpaired}, ""
+	answer, reply, there := Answer{Outcome: Refused, Reason: ReasonUnpaired}, "", false
 	if o.ReplyTo != nil {
 		if row.Grouped {
-			reply, _, err = onGroupPlatform(ctx, q, r, to, *o.ReplyTo)
+			reply, there, err = onGroupPlatform(ctx, q, r, to, *o.ReplyTo)
 		} else {
-			reply, _, err = onPlatform(ctx, q, r, *o.ReplyTo)
+			reply, there, err = onPlatform(ctx, q, r, *o.ReplyTo)
 		}
-		if err != nil {
+		if err != nil || o.Reaction != nil && there && reply == "" && to != "" {
+			// In a group it may be another account that has yet to send the message.
 			answer = Answer{Outcome: NotNow}
 			to = ""
 		} else if reply == "" && to != "" {
@@ -386,6 +397,8 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	}
 	m := Outgoing{To: to, Group: row.Grouped, Topic: o.Topic, Key: o.Key, ReplyTo: reply}
 	switch {
+	case to != "" && o.Reaction != nil:
+		answer = adapter.React(ctx, c, Reaction{To: to, Group: row.Grouped, Message: reply, Emoji: *o.Reaction, Had: beside.Had, Again: o.AskedAt != nil})
 	case to != "" && o.FileID != nil:
 		answer = s.sendFile(ctx, stopping, adapter, c, m, o)
 	case to != "":
@@ -459,11 +472,14 @@ func (s *Service) end(ctx context.Context, r dbq.ImAccount, o dbq.ImOutgoing, a 
 				return err
 			}
 		}
-		if err := q.EndOutgoing(ctx, e); err != nil || o.EventID == nil {
+		if err := q.EndOutgoing(ctx, e); err != nil || o.EventID == nil || e.Reason == ReasonReplaced {
 			return err
 		}
 		if a.Outcome == Sent {
 			return s.wentAstray(ctx, tx, q, r, o, a.Astray)
+		}
+		if o.Reaction != nil {
+			return s.notReacted(ctx, tx, q, r, o, e)
 		}
 		about, key := events.IM{What: events.IMNotArrived, Via: s.via(r), Reason: e.Reason, Detail: e.Detail}, fmt.Sprint(*o.EventID)
 		if o.ReplyTo != nil && a.Outcome == Refused {

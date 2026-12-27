@@ -26,6 +26,7 @@ import (
 
 const (
 	toolSay         = "say"
+	toolReact       = "react"
 	toolChooseColor = "choose_color"
 	toolChangeSelf  = "change_self"
 	toolEditMemory  = "edit_memory"
@@ -113,7 +114,7 @@ func (w *wake) definitions() []llm.Tool {
 			inSpace(spacetools.SaveFile, param{"number", typeNumber}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
 		}
 	}
-	view, library := tool(toolViewPicture, param{"number", typeNumber}), w.stickerTool()
+	view, library, react := tool(toolViewPicture, param{"number", typeNumber}), w.stickerTool(), w.reactTool()
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
 	var listing []param
 	if w.voice.Outside || w.voice.Grouped {
@@ -161,7 +162,7 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	if w.agent.Room {
 		tools := []llm.Tool{
-			tool(toolSay, say...), read, search, view, library, remind, rules, await,
+			tool(toolSay, say...), react, read, search, view, library, remind, rules, await,
 			open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
 			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}), change(param{"room", typeTextOrNull}),
 		}
@@ -171,7 +172,7 @@ func (w *wake) definitions() []llm.Tool {
 		return append(tools, there...)
 	}
 	tools := []llm.Tool{
-		tool(toolSay, say...),
+		tool(toolSay, say...), react,
 		tool(toolChooseColor, param{"hue", typeNumberOrNull}),
 		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"old_text", typeTextOrNull}, param{"new_text", typeTextOrNull},
 			param{"restore", typeNumberOrNull}),
@@ -302,6 +303,9 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Quiet     *int64 `json:"quiet_minutes"`
 		Within    *int64 `json:"max_minutes"`
 		Every     bool   `json:"every"`
+		// Of what it puts on a message.
+		Message json.RawMessage `json:"message"`
+		Emoji   string          `json:"emoji"`
 		// Of what concerns private chats and groups.
 		About   string `json:"about"`
 		Refused bool   `json:"refused"`
@@ -397,6 +401,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return w.voice.Sent(route, res.Events, left), true, nil
 		}
 		return told(res, nil)
+	case toolReact:
+		return w.react(tx, call, args.Message, args.Emoji)
 	case toolOpenRoom:
 		if wordless {
 			return no("room_empty")
@@ -603,6 +609,55 @@ func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64,
 		return nil, nil
 	}
 	return w.r.IM.Queue(w.ctx, tx, route, all, said)
+}
+
+func (w *wake) reactTool() llm.Tool {
+	return w.tool(toolReact, param{"message", typeNumber}, param{"emoji", typeTextOrNull})
+}
+
+// react puts an emoji on a message, or takes back the one that the agent has there. It goes
+// to the platform that the message is on, wherever what the agent says would go now.
+func (w *wake) react(tx pgx.Tx, call rooms.Call, message json.RawMessage, emoji string) (string, bool, error) {
+	n, ok := numberOf(message)
+	if !ok || n == 0 {
+		return w.voice.Say("react_invalid"), false, nil
+	}
+	to, none, err := call.Replied(w.ctx, tx, n, true)
+	if err != nil {
+		return "", false, err
+	}
+	if none != nil {
+		return w.voice.NoReaction("react_unknown", n), false, nil
+	}
+	if strings.TrimSpace(emoji) == "" {
+		emoji = ""
+	} else if emoji, ok = events.OneEmoji(emoji); !ok {
+		return w.voice.Say("react_no_emoji"), false, nil
+	}
+	var route im.Route
+	aloud := !to.Whisper && (!w.agent.Room || w.outside()) // nobody on a platform sees anything else
+	if w.r.IM != nil && aloud {
+		if route, err = w.r.IM.RouteReaction(w.ctx, tx, w.agent.ID, w.agent.Conversation, n); err != nil {
+			return "", false, err
+		}
+		if takes, others := w.r.IM.Reacts(route, emoji); !takes {
+			return w.voice.NotTaken(route, emoji, others), false, nil
+		}
+	}
+	call.Via = route.Via
+	res, err := call.React(w.ctx, tx, to, emoji)
+	if err != nil {
+		return "", false, err
+	}
+	if res.Refused {
+		return w.voice.Room(res), false, nil
+	}
+	for _, id := range res.Events {
+		if err := w.r.IM.QueueReaction(w.ctx, tx, route, id, n, emoji); err != nil {
+			return "", false, err
+		}
+	}
+	return w.voice.Reacted(res, w.outside() && aloud && route.Via == nil), true, nil
 }
 
 // picture shows the agent a file that it asked for by its number.

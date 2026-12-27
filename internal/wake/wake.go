@@ -74,9 +74,11 @@ type wake struct {
 	// looked says that the core has looked after the agent's Skills in this wake, or
 	// tried to on a machine that was there.
 	looked bool
-	// watched says that the user has the conversation open that this wake is in, where people from outside speak, as it was
-	// before the step that comes, and heard that the agent was told so in this wake.
-	watched, heard bool
+	// watched says that the user has the conversation open that this wake is in, where
+	// people from outside speak, as it was before the step that comes, and heard is the
+	// context in which the agent was told so in this wake.
+	watched bool
+	heard   uuid.UUID
 	// pictures are those that the call being answered shows, and archived is the room
 	// that it archived.
 	pictures []events.File
@@ -149,9 +151,12 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if cuts == maxCuts {
 			w.r.Notices.Post(w.ctx, notices.Notice{Kind: notices.Defect, Agent: w.agent.ID, Details: notices.Details{What: notices.Cut, Provider: s.Provider}})
 		}
-		before := onlySaid(w.items)
+		said := onlySaid(w.items)
 		for i, c := range s.Calls {
-			w.lastBut = saysOnly(s) && before+i+1 == mostSaid-1
+			if c.Name == toolSay {
+				said++
+			}
+			w.lastBut = c.Name == toolSay && saysOnly(s) && said == mostSaid-1
 			if err := w.act(step, i, c); err != nil {
 				return w.toolFailed(c.Name, err)
 			}
@@ -279,14 +284,11 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
-		if w.outside() && len(inbox) == 0 && w.items[len(w.items)-1].Kind == timeline.KindResult && (!w.heard || w.watched != was) {
-			// With something new it stands beside the time (ask).
-			told, w.heard = true, true
-			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), Once: true}); err != nil {
-				return err
-			}
-		}
-		if len(inbox) == 0 && !told {
+		// It stays before the agent for the rest of the wake, which the note that a request
+		// ends with does not (ask): asked for its next step, an agent would otherwise find no
+		// ground for what it has just said, and take it back.
+		watched := w.outside() && (w.heard != w.now.ID || w.watched != was)
+		if len(inbox) == 0 && !told && !watched {
 			return nil
 		}
 		aside, err := w.piled(inbox)
@@ -296,6 +298,9 @@ func (w *wake) look() error {
 		ids := make([]int64, len(inbox))
 		for i, d := range inbox {
 			ids[i] = d.Event.ID
+			if slices.Contains(aside.stale, d.Event.ID) {
+				continue
+			}
 			// What is left out counts as seen: the agent knows that there is more,
 			// and where.
 			if slices.Contains(aside.out, d.Event.ID) {
@@ -326,6 +331,11 @@ func (w *wake) look() error {
 				if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: note}); err != nil {
 					return err
 				}
+			}
+		}
+		if watched {
+			if err := w.tellWatched(t); err != nil {
+				return err
 			}
 		}
 		if !last.Next.IsZero() {
@@ -485,6 +495,10 @@ func unanswered(items []timeline.Entry) bool {
 // new having come. Some models say the same over and over in other words, or call say
 // without a word, though they are told to end. The last call is carried out like any
 // other, and the wake is over then. What an agent does besides has no limit.
+//
+// To put an emoji on a message is neither: it does not count, and what was said before it
+// and after it is still in a row. The same one on the same message once more does, or an
+// agent could go on like that for ever.
 const mostSaid = 3
 
 // onlySaid is how often in a row that was. One call is one, however many messages it
@@ -515,7 +529,16 @@ func onlySaid(items []timeline.Entry) (n int) {
 			if i < 0 {
 				continue
 			}
-			words := sayWords(step.Calls[i])
+			c := step.Calls[i]
+			if c.Name == toolReact {
+				if put := "\x01" + string(c.Args); slices.Contains(said, put) {
+					n++
+				} else {
+					said = append(said, put)
+				}
+				continue
+			}
+			words := sayWords(c)
 			if !r.Error || words == "" || slices.Contains(said, words) {
 				said = append(said, words)
 				n++
@@ -525,14 +548,15 @@ func onlySaid(items []timeline.Entry) (n int) {
 	return n
 }
 
-// onlySays reports whether all that a step did was to call say.
+// onlySays reports whether a step did nothing but to call say, or react, which is nothing
+// to it.
 func onlySays(it timeline.Entry) bool {
 	var s timeline.Step
 	return it.Decode(&s) == nil && saysOnly(s)
 }
 
 func saysOnly(s timeline.Step) bool {
-	return len(s.Calls) > 0 && !slices.ContainsFunc(s.Calls, func(c llm.ToolCall) bool { return c.Name != toolSay })
+	return len(s.Calls) > 0 && !slices.ContainsFunc(s.Calls, func(c llm.ToolCall) bool { return c.Name != toolSay && c.Name != toolReact })
 }
 
 // sayWords is what a call of say was to say, with its files and its sticker; empty for nothing at all.
@@ -580,9 +604,6 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 	var note string
 	if len(items) == 0 || items[len(items)-1].Kind != timeline.KindResult {
 		note = w.voice.Now(began, w.zone)
-		if w.outside() {
-			note, w.heard = note+" "+w.voice.Watched(w.watched), true
-		}
 	}
 	generate := func() (llm.Result, bool, error) {
 		req, shows, err := w.request(items, note)

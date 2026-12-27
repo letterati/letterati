@@ -36,7 +36,7 @@ const (
 
 // Limits of a message.
 func (l *Lark) Limits() im.Limits {
-	return im.Limits{Text: maxText, Size: size, Repeat: repeat, Takes: func(f events.File) bool { return f.Size > 0 && f.Size <= maxFile }, Stickers: func(string) bool { return false }}
+	return im.Limits{Text: maxText, Size: size, Repeat: repeat, Takes: func(f events.File) bool { return f.Size > 0 && f.Size <= maxFile }, Reacts: reacts, Stickers: func(string) bool { return false }}
 }
 
 // CustomEmoji knows of none: there are no such things on Lark that an app could tell of.

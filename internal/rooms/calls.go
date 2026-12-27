@@ -3,6 +3,7 @@ package rooms
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -62,6 +63,9 @@ type Result struct {
 	// to Name when that is so.
 	Dormant []string
 	Parted  []string
+	// Woken are the agents that a message wakes, of those it names: not the user, nor a
+	// coding agent, nor anybody while the room is archived.
+	Woken []string
 	// Room is the one that was opened or changed, or something was passed on to, and
 	// Link is where the user finds it.
 	Room Listed
@@ -73,7 +77,7 @@ type Result struct {
 	Passed Passed
 	// Size is how long a text was, and Max how long it may be.
 	Size, Max int
-	// Number is that of the message which the call wanted to reply to, or of what the
+	// Number is that of the message which the call wanted to reply or react to, or of what the
 	// agent waits for that it named.
 	Number int64
 	Listed []Listed
@@ -97,8 +101,10 @@ type Result struct {
 	Rules  Rules
 	Awaits []Await
 	Zone   string
+	// Emoji is what the agent put on message Number; empty when it took that back.
+	Emoji string
 	// Events are what the call said in the conversation it was made in, one for each
-	// message.
+	// message, or the reaction it put there.
 	Events []int64
 }
 
@@ -202,9 +208,9 @@ type Line struct {
 	Command events.Command
 	// Files are what was sent along with a message.
 	Files []events.File
-	// Emoji are the pictures of the custom emoji in the text, which has all of them by their
+	// Pictures are those of the custom emoji in the text, which has all of them by their
 	// ids, whoever wrote it.
-	Emoji []events.File
+	Pictures []events.File
 	// Quote is the line of a file that a message is about.
 	Quote *events.Quote
 	// ReplyTo is the message it is a reply to, said by ReplyBy, who is empty when that is
@@ -214,6 +220,9 @@ type Line struct {
 	// Turn is what a coding agent did before it said this, or that it had no
 	// last word; nil for everything else.
 	Turn *events.Turn
+	// Emoji are what somebody has on message Number from then on, which is ReplyTo by
+	// ReplyBy; none when they took all back.
+	Emoji []string
 }
 
 // long is about how many characters a line has.
@@ -320,6 +329,7 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 			named = append(named, one)
 		}
 		res.Dormant, res.Parted = p.dormant(there, named)
+		res.Woken = p.woken(there, named)
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
 			res.Name = CodingNames[coding.Vendor]
 		} else if coding != nil {
@@ -364,6 +374,17 @@ func (p place) dormant(there []Person, named []uuid.UUID) (paused, parted []stri
 	return of(false), of(true)
 }
 
+// woken are those among some members, by name, who wake for what an agent says to them
+// (tell).
+func (p place) woken(there []Person, named []uuid.UUID) []string {
+	if p.ArchivedAt != nil {
+		return nil
+	}
+	return names(pick(there, func(one Person) bool {
+		return !one.User && !one.Coding && !one.Dormant && slices.Contains(named, p.of(one.ID))
+	}))
+}
+
 // cannotCome is what an agent is told that wants to bring one who is dormant.
 func cannotCome(one Person) *Result {
 	if one.Parted {
@@ -372,13 +393,36 @@ func cannotCome(one Person) *Result {
 	return &Result{Say: "room_paused", Refused: true, Name: one.Name}
 }
 
-// Waiting are the agents in the room that have named the agent in what they
-// said there since it last spoke, and that will not hear an answer unless it
-// names them.
+// Waiting are the agents in the room that have asked the agent something since it last
+// spoke there, and that will not hear an answer unless it names them. Between two agents
+// whoever names the other asks, and when that one names it back the next time it speaks,
+// this is the answer, and nobody waits for one to that.
 func (c Call) Waiting(ctx context.Context, tx dbq.DBTX) (Result, error) {
-	asked, err := dbq.New(tx).Unanswered(ctx, dbq.UnansweredParams{ConversationID: &c.Conversation, MemberID: c.Member})
+	said, err := dbq.New(tx).AgentsSaid(ctx, &c.Conversation)
 	if err != nil {
 		return Result{}, fmt.Errorf("who waits for member %s: %w", c.Member, err)
+	}
+	waits, awaited := map[uuid.UUID]bool{}, map[uuid.UUID]bool{} // for the agent, and by it
+	for _, one := range slices.Backward(said) {
+		var named []uuid.UUID
+		if err := json.Unmarshal(one.Named, &named); err != nil {
+			return Result{}, fmt.Errorf("whom member %s named: %w", one.Member, err)
+		}
+		if one.Member == c.Member {
+			for _, m := range named {
+				awaited[m] = awaited[m] || !waits[m]
+			}
+			clear(waits)
+			continue
+		}
+		waits[one.Member] = waits[one.Member] || slices.Contains(named, c.Member) && !awaited[one.Member]
+		delete(awaited, one.Member)
+	}
+	var asked []uuid.UUID
+	for _, one := range said {
+		if waits[one.Member] {
+			asked = append(asked, one.PersonID)
+		}
 	}
 	all, err := People(ctx, tx, c.User, c.Self)
 	return Result{Say: "room_waiting", Refused: true, Names: names(pick(all, func(p Person) bool { return slices.Contains(asked, p.ID) }))}, err
@@ -1194,7 +1238,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		err = e.Decode(&m)
 		l.Text, l.Files, l.Quote, l.Turn = Quote(events.EmojiByID(m.Text, m.Emoji)), m.Files, m.Quote, m.Turn
 		l.Whisper, l.Named, l.Unshown, l.ForwardedFrom = m.Whisper, m.Named, m.Unshown, m.ForwardedFrom
-		l.Number, l.ReplyTo, l.Emoji = e.ID, m.ReplyTo, m.Emoji
+		l.Number, l.ReplyTo, l.Pictures = e.ID, m.ReplyTo, m.Emoji
 		if m.ReplyTo != nil {
 			l.ReplyBy = called[m.ReplyTo.By]
 		}
@@ -1204,6 +1248,16 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		l.All = m.All
 		if m.Topic != nil {
 			l.Thread = cmp.Or(Plain(m.Topic.Name, MaxTopic), Plain(m.Topic.ID, MaxTopic))
+		}
+	case events.KindReaction:
+		var r events.Reaction
+		err = e.Decode(&r)
+		l.ReplyTo, l.ReplyBy, l.Number, l.Whisper = &r.Of, called[r.Of.By], r.Of.Event, r.Whisper
+		for _, one := range r.Emoji {
+			if _, ok := events.OneEmoji(one); !ok {
+				one = Plain(one, maxReaction)
+			}
+			l.Emoji = append(l.Emoji, one)
 		}
 	case events.KindPass:
 		var p events.Pass

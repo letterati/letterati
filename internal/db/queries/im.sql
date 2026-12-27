@@ -100,8 +100,8 @@ LIMIT 1;
 -- name: AddOutgoing :one
 -- It returns 0 for what was written down before.
 WITH added AS (
-    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, topic, text, file_id, reply_to, needs_id, created_at, due_at)
-    VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @topic, @text, sqlc.narg(file_id), sqlc.narg(reply_to), sqlc.narg(needs_id), @now, @now)
+    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, topic, text, file_id, reply_to, needs_id, reaction, created_at, due_at)
+    VALUES (@account_id::uuid, sqlc.narg(event_id), @key, sqlc.narg(peer_id), @topic, @text, sqlc.narg(file_id), sqlc.narg(reply_to), sqlc.narg(needs_id), sqlc.narg(reaction), @now, @now)
     ON CONFLICT (key) DO NOTHING
     RETURNING id
 )
@@ -126,8 +126,30 @@ SELECT id::text FROM (
 SELECT event_id::bigint AS event_id, text::text AS text FROM (
     SELECT e.id AS event_id, '' AS text FROM events e WHERE e.request_id = @key::text || @id::text
     UNION ALL
-    SELECT COALESCE(CASE WHEN o.key NOT LIKE '%:files' THEN o.event_id END, 0), o.text FROM im_outgoing o WHERE o.account_id = @account_id::uuid AND o.platform_id = @id AND o.platform_id <> ''
+    SELECT COALESCE(CASE WHEN o.key NOT LIKE '%:files' THEN o.event_id END, 0), o.text FROM im_outgoing o WHERE o.account_id = @account_id::uuid AND o.reaction IS NULL AND o.platform_id = @id AND o.platform_id <> ''
 ) found LIMIT 1;
+
+-- name: KnownOnPlatform :one
+-- The message in any conversation that a platform knows by an id through an account, for
+-- one that tells only that: what was said to the account alone, what the account was given
+-- in a group, or what it sent. key is as in OnPlatform.
+SELECT event_id::bigint AS event_id FROM (
+    SELECT e.id AS event_id FROM events e WHERE e.request_id = @key::text || @id::text
+    UNION ALL
+    SELECT g.event_id FROM group_messages g WHERE g.account_id = @account_id::uuid AND g.platform_id = @id
+    UNION ALL
+    SELECT o.event_id FROM im_outgoing o
+    WHERE o.account_id = @account_id AND o.reaction IS NULL AND o.platform_id = @id AND o.platform_id <> '' AND o.event_id IS NOT NULL AND o.key NOT LIKE '%:files'
+) found LIMIT 1;
+
+-- name: BesideReaction :one
+-- What there is to know before a reaction of an account's is sent: whether another one
+-- waits behind it that takes its place, and what the platform calls the one that the account
+-- put on the same message before.
+SELECT EXISTS (SELECT 1 FROM im_outgoing l WHERE l.account_id = o.account_id AND l.reply_to = o.reply_to AND l.reaction IS NOT NULL AND l.id > o.id AND l.state = 'waiting') AS replaced,
+    COALESCE((SELECT b.platform_id FROM im_outgoing b
+        WHERE b.account_id = o.account_id AND b.reply_to = o.reply_to AND b.reaction IS NOT NULL AND b.id < o.id AND b.state = 'sent' ORDER BY b.id DESC LIMIT 1), '')::text AS had
+FROM im_outgoing o WHERE o.id = @id;
 
 -- name: LeaveNeeding :execrows
 -- What was to follow a reply that was refused is not sent.
@@ -164,21 +186,22 @@ UPDATE im_outgoing SET state = @state, reason = @reason, detail = @detail, platf
 
 -- name: DropOutgoing :one
 -- What an agent said and an account has not sent yet stays unsent. It returns
--- how many messages to the user that are.
+-- how many messages to the user that are, without the reactions.
 WITH dropped AS (
     UPDATE im_outgoing SET state = 'failed', reason = @reason WHERE account_id = @account_id::uuid AND state = 'waiting' AND event_id IS NOT NULL
-    RETURNING event_id, peer_id
+    RETURNING event_id, peer_id, reaction
 )
-SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL;
+SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL AND reaction IS NULL;
 
 -- name: NotArrived :many
 -- What agents said in a conversation and is not, or not all, where it was sent
 -- to: once for the words of each message, by the first part that failed or else
--- one that is still to be sent, and once for each of its files.
+-- one that is still to be sent, and once for each of its files. A reaction that did not
+-- arrive is not on the message (ReactionsOn), and that is all there is to show of it.
 SELECT * FROM (
     SELECT DISTINCT ON (o.event_id, o.file_id) o.id, o.event_id, o.reason, o.detail, COALESCE(f.name, '')::text AS file
     FROM im_outgoing o JOIN events e ON e.id = o.event_id LEFT JOIN files f ON f.id = o.file_id
-    WHERE e.conversation_id = @conversation_id AND o.state <> 'sent'
+    WHERE e.conversation_id = @conversation_id AND o.state <> 'sent' AND o.reaction IS NULL
     ORDER BY o.event_id, o.file_id, (o.state = 'failed') DESC, o.id
 ) one
 ORDER BY one.event_id DESC, one.id

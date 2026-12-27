@@ -181,7 +181,7 @@ type Incoming struct {
 	// it is no message either.
 	Stands *bool
 	// Reacted says that this is no message either: From has put a reaction on one or taken it
-	// back.
+	// back. In may be nil also when that is in a group, where the platform does not tell it.
 	Reacted *Reacted
 }
 
@@ -206,6 +206,8 @@ type Reaction struct {
 	Emoji string
 	// Had is Answer.ID of the reaction that the account put on it before, if that arrived.
 	Had string
+	// Again says that this was asked before, and that it may have arrived then.
+	Again bool
 }
 
 // Group is a group that an account is in, on a platform.
@@ -359,7 +361,8 @@ const (
 	// before it was sent.
 	ReasonUnpaired     = "unpaired"
 	ReasonDisconnected = "disconnected"
-	// ReasonUnallowed means that the account may not send files.
+	// ReasonUnallowed means that the account may not send files, or not put reactions on
+	// messages.
 	ReasonUnallowed = "unallowed"
 	// ReasonGone means that the file is not in the storage any more.
 	ReasonGone = "gone"
@@ -369,6 +372,9 @@ const (
 	ReasonNeeds    = "needs"
 	// ReasonEmoji means that the platform does not take this emoji on this message.
 	ReasonEmoji = "emoji"
+	// ReasonReplaced means that a reaction was not sent, since the agent has put another one
+	// in its place before that.
+	ReasonReplaced = "replaced"
 	// ReasonShut means that the user no longer lets somebody talk with the agent.
 	ReasonShut = rooms.ReasonShut
 )

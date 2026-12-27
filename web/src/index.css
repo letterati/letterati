@@ -19,6 +19,11 @@
   }
 }
 
+/* The fonts of the pages have some emoji as plain signs, in black. */
+@theme {
+  --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--lt-font-ui);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

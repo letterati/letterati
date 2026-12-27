@@ -6,6 +6,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
@@ -132,14 +133,39 @@ const (
 type pile struct {
 	out  []int64
 	note rooms.Result
+	// stale are reactions that it is told nothing of.
+	stale []int64
 }
 
 // piled leaves out the oldest of what was said in the room and was not for the
 // agent, when much of it has come together since it last woke. What was said to
 // it is always shown, and so is all that is not a message. In a private chat
 // everything is said to it.
+//
+// Of what somebody has on one message only the last is shown, since that is all they have
+// there, and no more than so many altogether: people put emoji and take them back as often
+// as they like.
 func (w *wake) piled(inbox []dbq.InboxRow) (pile, error) {
 	var p pile
+	type on struct {
+		by      uuid.UUID
+		message int64
+	}
+	told := map[on]bool{}
+	for _, d := range slices.Backward(inbox) {
+		if d.Event.Kind != events.KindReaction || d.Event.AuthorID == nil {
+			continue
+		}
+		var r events.Reaction
+		if err := events.FromRow(d.Event, nil).Decode(&r); err != nil {
+			return pile{}, err
+		}
+		if this := (on{*d.Event.AuthorID, r.Of.Event}); told[this] || len(told) == maxAside {
+			p.stale = append(p.stale, d.Event.ID)
+		} else {
+			told[this] = true
+		}
+	}
 	if w.agent.Outside == events.OutsidePrivate {
 		return p, nil
 	}

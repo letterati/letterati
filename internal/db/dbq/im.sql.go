@@ -67,8 +67,8 @@ func (q *Queries) AddIMPairingLink(ctx context.Context, arg AddIMPairingLinkPara
 
 const addOutgoing = `-- name: AddOutgoing :one
 WITH added AS (
-    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, topic, text, file_id, reply_to, needs_id, created_at, due_at)
-    VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+    INSERT INTO im_outgoing (account_id, event_id, key, peer_id, topic, text, file_id, reply_to, needs_id, reaction, created_at, due_at)
+    VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
     ON CONFLICT (key) DO NOTHING
     RETURNING id
 )
@@ -85,6 +85,7 @@ type AddOutgoingParams struct {
 	FileID    *uuid.UUID
 	ReplyTo   *int64
 	NeedsID   *int64
+	Reaction  *string
 	Now       time.Time
 }
 
@@ -100,6 +101,7 @@ func (q *Queries) AddOutgoing(ctx context.Context, arg AddOutgoingParams) (int64
 		arg.FileID,
 		arg.ReplyTo,
 		arg.NeedsID,
+		arg.Reaction,
 		arg.Now,
 	)
 	var column_1 int64
@@ -165,6 +167,28 @@ func (q *Queries) BeginOutgoing(ctx context.Context, arg BeginOutgoingParams) (s
 	var peer string
 	err := row.Scan(&peer)
 	return peer, err
+}
+
+const besideReaction = `-- name: BesideReaction :one
+SELECT EXISTS (SELECT 1 FROM im_outgoing l WHERE l.account_id = o.account_id AND l.reply_to = o.reply_to AND l.reaction IS NOT NULL AND l.id > o.id AND l.state = 'waiting') AS replaced,
+    COALESCE((SELECT b.platform_id FROM im_outgoing b
+        WHERE b.account_id = o.account_id AND b.reply_to = o.reply_to AND b.reaction IS NOT NULL AND b.id < o.id AND b.state = 'sent' ORDER BY b.id DESC LIMIT 1), '')::text AS had
+FROM im_outgoing o WHERE o.id = $1
+`
+
+type BesideReactionRow struct {
+	Replaced bool
+	Had      string
+}
+
+// What there is to know before a reaction of an account's is sent: whether another one
+// waits behind it that takes its place, and what the platform calls the one that the account
+// put on the same message before.
+func (q *Queries) BesideReaction(ctx context.Context, id int64) (BesideReactionRow, error) {
+	row := q.db.QueryRow(ctx, besideReaction, id)
+	var i BesideReactionRow
+	err := row.Scan(&i.Replaced, &i.Had)
+	return i, err
 }
 
 const chooseIMPlatform = `-- name: ChooseIMPlatform :execrows
@@ -249,9 +273,9 @@ func (q *Queries) DeleteIMAccount(ctx context.Context, id uuid.UUID) error {
 const dropOutgoing = `-- name: DropOutgoing :one
 WITH dropped AS (
     UPDATE im_outgoing SET state = 'failed', reason = $1 WHERE account_id = $2::uuid AND state = 'waiting' AND event_id IS NOT NULL
-    RETURNING event_id, peer_id
+    RETURNING event_id, peer_id, reaction
 )
-SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL
+SELECT count(DISTINCT event_id)::integer FROM dropped WHERE peer_id IS NULL AND reaction IS NULL
 `
 
 type DropOutgoingParams struct {
@@ -260,7 +284,7 @@ type DropOutgoingParams struct {
 }
 
 // What an agent said and an account has not sent yet stays unsent. It returns
-// how many messages to the user that are.
+// how many messages to the user that are, without the reactions.
 func (q *Queries) DropOutgoing(ctx context.Context, arg DropOutgoingParams) (int32, error) {
 	row := q.db.QueryRow(ctx, dropOutgoing, arg.Reason, arg.AccountID)
 	var column_1 int32
@@ -305,7 +329,7 @@ const fromPlatform = `-- name: FromPlatform :one
 SELECT event_id::bigint AS event_id, text::text AS text FROM (
     SELECT e.id AS event_id, '' AS text FROM events e WHERE e.request_id = $1::text || $2::text
     UNION ALL
-    SELECT COALESCE(CASE WHEN o.key NOT LIKE '%:files' THEN o.event_id END, 0), o.text FROM im_outgoing o WHERE o.account_id = $3::uuid AND o.platform_id = $2 AND o.platform_id <> ''
+    SELECT COALESCE(CASE WHEN o.key NOT LIKE '%:files' THEN o.event_id END, 0), o.text FROM im_outgoing o WHERE o.account_id = $3::uuid AND o.reaction IS NULL AND o.platform_id = $2 AND o.platform_id <> ''
 ) found LIMIT 1
 `
 
@@ -550,6 +574,33 @@ func (q *Queries) KnowStickerFile(ctx context.Context, arg KnowStickerFileParams
 	return err
 }
 
+const knownOnPlatform = `-- name: KnownOnPlatform :one
+SELECT event_id::bigint AS event_id FROM (
+    SELECT e.id AS event_id FROM events e WHERE e.request_id = $1::text || $2::text
+    UNION ALL
+    SELECT g.event_id FROM group_messages g WHERE g.account_id = $3::uuid AND g.platform_id = $2
+    UNION ALL
+    SELECT o.event_id FROM im_outgoing o
+    WHERE o.account_id = $3 AND o.reaction IS NULL AND o.platform_id = $2 AND o.platform_id <> '' AND o.event_id IS NOT NULL AND o.key NOT LIKE '%:files'
+) found LIMIT 1
+`
+
+type KnownOnPlatformParams struct {
+	Key       string
+	ID        string
+	AccountID uuid.UUID
+}
+
+// The message in any conversation that a platform knows by an id through an account, for
+// one that tells only that: what was said to the account alone, what the account was given
+// in a group, or what it sent. key is as in OnPlatform.
+func (q *Queries) KnownOnPlatform(ctx context.Context, arg KnownOnPlatformParams) (int64, error) {
+	row := q.db.QueryRow(ctx, knownOnPlatform, arg.Key, arg.ID, arg.AccountID)
+	var event_id int64
+	err := row.Scan(&event_id)
+	return event_id, err
+}
+
 const leaveNeeding = `-- name: LeaveNeeding :execrows
 UPDATE im_outgoing SET state = 'failed', reason = $1 WHERE needs_id = $2::bigint AND state = 'waiting'
 `
@@ -673,7 +724,7 @@ const notArrived = `-- name: NotArrived :many
 SELECT id, event_id, reason, detail, file FROM (
     SELECT DISTINCT ON (o.event_id, o.file_id) o.id, o.event_id, o.reason, o.detail, COALESCE(f.name, '')::text AS file
     FROM im_outgoing o JOIN events e ON e.id = o.event_id LEFT JOIN files f ON f.id = o.file_id
-    WHERE e.conversation_id = $1 AND o.state <> 'sent'
+    WHERE e.conversation_id = $1 AND o.state <> 'sent' AND o.reaction IS NULL
     ORDER BY o.event_id, o.file_id, (o.state = 'failed') DESC, o.id
 ) one
 ORDER BY one.event_id DESC, one.id
@@ -690,7 +741,8 @@ type NotArrivedRow struct {
 
 // What agents said in a conversation and is not, or not all, where it was sent
 // to: once for the words of each message, by the first part that failed or else
-// one that is still to be sent, and once for each of its files.
+// one that is still to be sent, and once for each of its files. A reaction that did not
+// arrive is not on the message (ReactionsOn), and that is all there is to show of it.
 func (q *Queries) NotArrived(ctx context.Context, conversationID *uuid.UUID) ([]NotArrivedRow, error) {
 	rows, err := q.db.Query(ctx, notArrived, conversationID)
 	if err != nil {

@@ -68,7 +68,7 @@ func wakeRule(r rooms.Rule) *letterativ1.WakeRule {
 var wakeEvents = map[string]letterativ1.WakeEvent{
 	events.OnMessage: letterativ1.WakeEvent_WAKE_EVENT_MESSAGE, events.OnOutside: letterativ1.WakeEvent_WAKE_EVENT_OUTSIDE,
 	events.OnGroupMention: letterativ1.WakeEvent_WAKE_EVENT_GROUP_MENTION, events.OnGroup: letterativ1.WakeEvent_WAKE_EVENT_GROUP,
-	events.OnCoding: letterativ1.WakeEvent_WAKE_EVENT_CODING_AGENT, events.OnNudge: letterativ1.WakeEvent_WAKE_EVENT_NUDGE,
+	events.OnCoding: letterativ1.WakeEvent_WAKE_EVENT_CODING_AGENT, events.OnNudge: letterativ1.WakeEvent_WAKE_EVENT_NUDGE, events.OnReaction: letterativ1.WakeEvent_WAKE_EVENT_REACTION,
 	events.OnReminder: letterativ1.WakeEvent_WAKE_EVENT_REMINDER, events.OnCommand: letterativ1.WakeEvent_WAKE_EVENT_COMMAND,
 	events.OnProgram: letterativ1.WakeEvent_WAKE_EVENT_PROGRAM, events.OnPass: letterativ1.WakeEvent_WAKE_EVENT_PASS_ON, events.OnAwait: letterativ1.WakeEvent_WAKE_EVENT_AWAIT,
 }

@@ -181,6 +181,16 @@ Agent 在 Telegram、飞书或 Lark 上有了账号以后，别人也能在那�
 
 bot 在群聊里却收不到全部消息时，Agent 页面的“联系人”里会提示。处理完以后，在那里点“重新检查”。
 
+## 表情回应
+
+你可以给 Agent 说的话加上表情，Agent 也可以给一条消息加一个。对话同时在 Telegram、飞书或 Lark 上时，两边相通：你在那里加的，这里看得到；Agent 加的，那里也看得到。你在这里加的只留在这里。Agent 下次醒来时会看到这些表情；要不要因此唤醒它，由唤醒规则决定，默认不唤醒。每个平台只支持自己的一部分表情，Agent 选了别的，会得知可以用哪些。
+
+- **Telegram：** 在群聊里，bot 是管理员时才会收到表情回应。
+- **飞书和 Lark：** 现在接入的 bot 会一并申请所需的权限。Letterati 支持表情回应之前接入的 bot 没有这项权限。可以照下面补上，也可以在“设置 → 管理后台 → 该 Agent → IM”里点“重新扫码”，由新的 bot 代替原来的：
+  1. 打开 `https://open.feishu.cn/app/<App ID>/auth?q=im:message.reactions:write_only&op_from=openapi&token_type=tenant`，开通其中的权限。Lark 的地址以 `https://open.larksuite.com` 开头。
+  2. 在“事件与回调”里添加事件 `im.message.reaction.created_v1` 和 `im.message.reaction.deleted_v1`。
+  3. 创建一个新版本并发布。
+
 ## 贴纸
 
 每个 Agent 有自己的贴纸库，里面有贴纸和自定义表情。收什么由它自己决定：别人在 IM 上发给它的，或者它在 Space 里用图片、视频做的。你可以在管理后台查看贴纸库，但不能修改。库里有的，Agent 在每个对话里都能发；发到 IM 上时，以平台支持的为限：

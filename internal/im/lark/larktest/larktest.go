@@ -39,6 +39,7 @@ type Server struct {
 	codes  []*code
 	apps   map[string]*App
 	groups []*Group
+	put    []*Reaction
 	next   map[string][]http.HandlerFunc
 	asked  map[string]int
 	number int
@@ -69,7 +70,9 @@ type App struct {
 	files   map[string]string
 	uploads map[string]Upload
 	bare    bool
-	lines   []*line
+	// calm says that it may not put reactions on messages.
+	calm  bool
+	lines []*line
 	// opening is held while a socket is being accepted.
 	opening sync.RWMutex
 	acked   []string
@@ -561,6 +564,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request, brand string) 
 
 func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string) {
 	var body map[string]string
+	var all map[string]any
 	var list []string
 	var file Upload
 	var base struct {
@@ -597,7 +601,6 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 	} else if r.Method == http.MethodPatch {
 		_ = json.NewDecoder(r.Body).Decode(&base)
 	} else if r.Method == http.MethodPost {
-		var all map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&all)
 		body = map[string]string{}
 		for k, v := range all {
@@ -712,6 +715,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, brand, path string
 		yes(map[string]any{"data": map[string]any{"version_id": "oav_1", "version": "1.0.1"}})
 	case a.status != 2:
 		no(400, 230013, "Bot has NO availability to this user.")
+	case s.reacts(a, yes, no, r.Method, path, r.URL.Query(), all):
 	case s.grouped(a, yes, no, r.Method, path, r.URL.Query(), body, list):
 	case path == "/open-apis/im/v1/images", path == "/open-apis/im/v1/files":
 		a.take(yes, no, strings.TrimSuffix(strings.TrimPrefix(path, "/open-apis/im/v1/"), "s"), body, file)

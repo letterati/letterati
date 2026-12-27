@@ -67,13 +67,13 @@ func TestAGroup(t *testing.T) {
 		t.Errorf("asked %d times", n)
 	}
 	m.mind("Ada", "chat: What do you think?", call("edit_memory", map[string]any{"old_text": "", "new_text": "Mira waters."}), call("say", map[string]any{"text": []string{"Bea knows."}, "to": []string{"Bea"}}))
-	m.mind("Bea", "chat: Bea knows.", call("say", map[string]any{"text": []string{"Water them."}, "to": []string{"Ada"}}))
+	m.mind("Bea", "chat: → you]\nBea knows.", call("say", map[string]any{"text": []string{"Water them."}, "to": []string{"Ada"}}))
 	m.talks(im.Person{ID: "x", Name: "Kim", Handle: "not_kim"}, "I am Kim.")
 	m.talks(mira, "What do you think?", "Ada")
 	m.settled()
 	m.until("both are sent", func() bool { return m.spoken("Ada") == "@Bea Bea knows." && m.spoken("Bea") == "@Ada Water them." })
 	first := m.inside("Ada")[0]
-	if got := toolNames(first); got != "say read_memory edit_memory search_past reminder view_picture sticker room_history pass_on" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past reminder view_picture sticker room_history pass_on" {
 		t.Errorf("her tools: %s", got)
 	}
 	got := all(first)
@@ -143,6 +143,13 @@ func TestAWhisperInAGroup(t *testing.T) {
 	if got := m.insight("Ada"); !strings.Contains(got, "Kim whispers to you; nobody else sees it]\nharbour xyzzy-to-ada") || !strings.Contains(got, "Whispered; neither the people in the group nor other agents see it.") {
 		t.Fatalf("Ada reads %s", got)
 	}
+	// What is put on a whisper is as secret as that, and goes to no platform.
+	m.mind("Ada", "chat: harbour xyzzy-more", call("react", map[string]any{"message": m.event("harbour xyzzy-to-ada"), "emoji": "👍"}))
+	m.tells(group, "harbour xyzzy-more", "Ada")
+	m.settled()
+	if got := m.insight("Ada"); !strings.Contains(got, "Done: 👍 is on message #") || m.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction'") != 0 || m.count("SELECT count(*) FROM im_outgoing WHERE reaction IS NOT NULL") != 0 {
+		t.Errorf("Ada reads %s", got)
+	}
 
 	plan := func(home bool) (out []llm.ToolCall) {
 		room := any(nil)
@@ -163,7 +170,7 @@ func TestAWhisperInAGroup(t *testing.T) {
 			out = append(out, c)
 		}
 		// By the numbers of the messages that were whispered, too.
-		rows, err := m.pool.Query(t.Context(), "SELECT id FROM events WHERE conversation_id = $1 AND payload ? 'whisper'", group)
+		rows, err := m.pool.Query(t.Context(), "SELECT id FROM events WHERE conversation_id = $1 AND kind = 'message' AND payload ? 'whisper'", group)
 		m.must(err)
 		defer rows.Close()
 		for rows.Next() {
@@ -171,6 +178,9 @@ func TestAWhisperInAGroup(t *testing.T) {
 			m.must(rows.Scan(&id))
 			c := call("say", map[string]any{"text": []string{fmt.Sprintf("About %d.", id)}, "reply_to": id})
 			c.ID = fmt.Sprintf("say-%d", id)
+			out = append(out, c)
+			c = call("react", map[string]any{"message": id, "emoji": "🎉"})
+			c.ID = fmt.Sprintf("react-%d", id)
 			out = append(out, c)
 		}
 		return out
@@ -198,11 +208,14 @@ func TestAWhisperInAGroup(t *testing.T) {
 	}
 	for _, msg := range latest(m.inside("Bea")).Messages {
 		if r := msg.Result; r != nil {
-			own := slices.Contains([]string{"say", "read_memory", "search_past", "reminder", "room_history"}, r.Name)
+			own := slices.Contains([]string{"say", "react", "read_memory", "search_past", "reminder", "room_history"}, r.Name)
 			if strings.Contains(r.Text, "there is no such tool") == own {
 				t.Errorf("%s answers %s", r.CallID, r.Text)
 			}
 		}
+	}
+	if n := m.count("SELECT count(*) FROM events WHERE kind = 'reaction'"); n != 1 {
+		t.Errorf("Bea reacts to what she does not know of: %d", n)
 	}
 	// Ada herself finds it, here and at home.
 	m.mind("Ada", "home: What did I whisper?", call("room_history", map[string]any{"room": group.String()[:8], "before": nil, "turn": nil}), call("search_past", map[string]any{"words": "xyzzy", "from": nil, "to": nil}))
