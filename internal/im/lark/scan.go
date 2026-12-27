@@ -52,7 +52,14 @@ const (
 
 // wants is what an app is made with: it may send as itself, upload files for that,
 // hear what is written to it alone, and read that again, with its files, and it may
-// change its own name (rename.go). Nothing of what Lark gives such an app otherwise.
+// change its own name (rename.go). In groups it may hear what names it and all that people
+// say, know what a group and the people in it are called, hear that it was brought in or
+// taken out, and leave. Nothing of what Lark gives such an app otherwise.
+//
+// To hear all that is said is one of the permissions that an organisation may want to
+// review. To hear what names the app is asked for besides, so that it has at least that
+// where the other is not given. An app that was made before has none of those for groups,
+// and all here does without them.
 //
 // Lark's documents also name im:resource:upload for uploading, which allows less.
 // But no app can be given it: it is not among the permissions one can choose from,
@@ -60,8 +67,9 @@ const (
 // not know.
 var wants = map[string]any{
 	"preset": false,
-	"scopes": map[string]any{"tenant": []string{"im:message:send_as_bot", "im:resource", "im:message.p2p_msg:readonly", "im:message:readonly", "application:application:patch"}},
-	"events": map[string]any{"items": map[string]any{"tenant": []string{"im.message.receive_v1"}}},
+	"scopes": map[string]any{"tenant": []string{"im:message:send_as_bot", "im:resource", "im:message.p2p_msg:readonly", "im:message:readonly", "application:application:patch",
+		"im:message.group_at_msg:readonly", hearsAll, "im:chat:readonly", "im:chat.members:write_only"}},
+	"events": map[string]any{"items": map[string]any{"tenant": []string{received, broughtIn, takenOut, disbanded}}},
 }
 
 // Scan is one attempt to give an agent an account: a code that the user scans
