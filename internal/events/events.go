@@ -681,12 +681,10 @@ type Await struct {
 	// AwaitExpired when nothing came true, and else empty.
 	How string `json:"how,omitempty"`
 	// Last is what was said last there, or what the coding agent asks for, By who said
-	// it, and Cut that there is more of it. Event is that message, when the room was
-	// quiet.
-	Last  string `json:"last,omitempty"`
-	By    string `json:"by,omitempty"`
-	Cut   bool   `json:"cut,omitempty"`
-	Event int64  `json:"event,omitempty"`
+	// it, and Cut that there is more of it.
+	Last string `json:"last,omitempty"`
+	By   string `json:"by,omitempty"`
+	Cut  bool   `json:"cut,omitempty"`
 	// Topic and ID are the room's that it waited for.
 	Topic string `json:"topic"`
 	ID    string `json:"id"`

@@ -776,6 +776,10 @@ func (v Voice) write(name string, w words) string {
 	return b.String()
 }
 
+// Here writes a text within another with the words it has where that is read. {{template}}
+// always takes those of the main conversation.
+func (w words) Here(name string) string { return w.write(name, w) }
+
 // Now is the note a request ends with when something new was heard. It alone says in which
 // zone times are: that holds for all before it, and would only be repeated there.
 func (v Voice) Now(at time.Time, tz string) string {

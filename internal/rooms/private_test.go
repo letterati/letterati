@@ -1,6 +1,7 @@
 package rooms_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -91,6 +92,19 @@ func TestTurns(t *testing.T) {
 			t.Errorf("%d: %v", bad, err)
 		}
 	}
+}
+
+// An agent that means to change a private chat hears why it cannot, and not that it took a
+// wrong id.
+func TestAPrivateChatIsNoRoomToChange(t *testing.T) {
+	w := newWorld(t, "Ada")
+	chat := w.writes("Ada", "mira", "Mira", "Hello.")
+	w.must(w.rooms.SetAccess(t.Context(), chat.ID, rooms.Allowed))
+	w.want("joined", w.joins("Ada", chat.ID).Say, "room_only")
+	w.want("archived", w.as("Ada", w.main("Ada"), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		res, _, err := c.Archive(ctx, tx, chat.ID.String())
+		return res, err
+	}).Say, "room_only")
 }
 
 // Who may talk with an agent goes by what was decided on them, and by the default where

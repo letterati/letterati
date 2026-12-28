@@ -644,6 +644,12 @@ func (c Call) room(ctx context.Context, tx pgx.Tx, id string) (in, bool, error) 
 
 var noRoom = Result{Say: "room_none", Refused: true}
 
+// onlyRooms refuses to change a private chat or a group. The agent is in it and gave the
+// right id, so it does not hear that there is none.
+func onlyRooms(group bool) Result {
+	return Result{Say: "room_only", Refused: true, Room: Listed{Group: group}}
+}
+
 // mainName is what an agent calls its main conversation where others are called by their
 // ids.
 const mainName = "main"
@@ -1007,7 +1013,9 @@ func (c Call) Join(ctx context.Context, tx pgx.Tx, room string) (Result, error) 
 	}
 	if in, found, err := c.room(ctx, tx, room); err != nil {
 		return Result{}, err
-	} else if found && !in.private && !in.group {
+	} else if found && (in.private || in.group) {
+		return onlyRooms(in.group), nil
+	} else if found {
 		return Result{Say: "room_joined_already", Refused: true, Room: listed(in.Conversation)}, nil
 	}
 	in, found, err := c.agentless(ctx, tx, room)
