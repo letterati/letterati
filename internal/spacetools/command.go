@@ -114,7 +114,7 @@ func (t *Tools) caller(ctx context.Context, c Call) (*space.Caller, error) {
 	if err != nil {
 		return nil, fmt.Errorf("for whom a command runs: %w", err)
 	}
-	by := &space.Caller{Agent: one.Person.Name, Conversation: one.ConversationID, Language: one.Agent.Language}
+	by := &space.Caller{Agent: one.Person.Name, Conversation: one.ConversationID}
 	if one.Agent.Handle != nil {
 		by.Agent = *one.Agent.Handle
 	}

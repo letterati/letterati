@@ -70,7 +70,7 @@ func TestSticker(t *testing.T) {
 		{"letterati sticker add spin --path spin.tgs --emoji 🌀", 1, `does not have "tgs": 1`},
 		{"letterati sticker add spin --path right.tgs --emoji 🌀", 0, "Added: “spin” (sticker, moves, 🌀)"},
 		{"letterati sticker note spin 'round and round'", 0, "is now: round and round"},
-		{"letterati sticker list", 0, "- ★ “cat” (sticker, 😽); note: when happy\n- “spin” (sticker, moves, 🌀); note: round and round"},
+		{"letterati sticker list", 0, "Name|Kind|Emoji|Favorite|Note\ncat|sticker|😽|yes|when happy\nspin|sticker, moves|🌀|round and round"},
 		{"letterati sticker list 'ROUND|dog' cat", 0, "Found: 2."},
 		{"letterati sticker list --recent", 0, "Found: none."},
 		{"letterati sticker list --sheet --out out", 0, "\nSheet: " + home + "/out/sheet-"},
@@ -92,7 +92,7 @@ func TestSticker(t *testing.T) {
 		{"letterati --agent eve sticker list", 1, "eve"},
 	} {
 		c := b.runs(ada, there[0], step.line)
-		if c.ExitCode != step.code || !strings.Contains(c.Output, step.want) {
+		if c.ExitCode != step.code || !strings.Contains(cells(c.Output), step.want) {
 			t.Errorf("%s: %d %q", step.line, c.ExitCode, c.Output)
 		}
 	}

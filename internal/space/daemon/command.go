@@ -46,21 +46,19 @@ const (
 	callerVariables      = "LETTERATI_"
 	agentVariable        = callerVariables + "AGENT"
 	conversationVariable = callerVariables + "CONVERSATION"
-	languageVariable     = callerVariables + "LANGUAGE"
 )
 
 // caller is for whom a command runs: spacev1.Caller, as it is kept in the files.
 type caller struct {
 	Agent        string `json:"agent"`
 	Conversation string `json:"conversation"`
-	Language     string `json:"language"`
 }
 
 func callerOf(c *spacev1.Caller) *caller {
 	if c == nil {
 		return nil
 	}
-	return &caller{Agent: c.GetAgent(), Conversation: c.GetConversation(), Language: c.GetLanguage()}
+	return &caller{Agent: c.GetAgent(), Conversation: c.GetConversation()}
 }
 
 // apply returns what a shell is given to run a command for the caller, which may be
@@ -72,7 +70,7 @@ func (c *caller) apply(dir processDir, command string) (script string, env []str
 	// A login shell sets PATH anew, so it is put right only after that.
 	bin := layout{root: filepath.Dir(filepath.Dir(string(dir)))}.bin()
 	return "export PATH=" + quote(bin) + `:"$PATH"; ` + command,
-		[]string{agentVariable + "=" + c.Agent, conversationVariable + "=" + c.Conversation, languageVariable + "=" + c.Language}
+		[]string{agentVariable + "=" + c.Agent, conversationVariable + "=" + c.Conversation}
 }
 
 // quote makes one word of a text for a shell.
@@ -112,7 +110,7 @@ type cli struct {
 
 func command(args []string, in io.Reader, out, errs io.Writer) int {
 	c := &cli{in: in, out: out, err: errs, l: ownLayout()}
-	c.started = caller{Agent: os.Getenv(agentVariable), Conversation: os.Getenv(conversationVariable), Language: os.Getenv(languageVariable)}
+	c.started = caller{Agent: os.Getenv(agentVariable), Conversation: os.Getenv(conversationVariable)}
 	c.caller = c.started
 	args, ok := c.flags(c.set(), args)
 	if !ok {
@@ -167,15 +165,18 @@ func (c *cli) set() *flag.FlagSet {
 	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Func("agent", "", func(who string) error {
-		c.caller = caller{Agent: strings.TrimSpace(who), Language: c.started.Language}
+		c.caller = caller{Agent: strings.TrimSpace(who)}
 		// The conversation is that of the one that started this, and nobody else's.
-		if strings.EqualFold(c.Agent, strings.TrimSpace(c.started.Agent)) {
+		if strings.EqualFold(bare(c.Agent), bare(c.started.Agent)) {
 			c.Conversation = c.started.Conversation
 		}
 		return nil
 	})
 	return fs
 }
+
+// bare is a handle or a name without the @ that may stand in front of either.
+func bare(agent string) string { return strings.TrimPrefix(strings.TrimSpace(agent), "@") }
 
 // flags reads the flags in front of anything else and returns the rest. When it
 // cannot, it has said why.
@@ -234,7 +235,7 @@ func (c *cli) say(name string) string { return c.sayOf(name, "") }
 func (c *cli) sayOf(name, detail string) string { return c.sayOfFile(name, detail, help.File{}) }
 
 func (c *cli) sayOfFile(name, detail string, f help.File) string {
-	return help.Say(c.Language, name, about{
+	return help.Say(name, about{
 		Path: c.l.command(), Agent: c.Agent, Name: c.name, Detail: detail, MaxEvent: MaxEvent >> 10, MaxWaiting: MaxWaiting, File: f,
 		MaxDrawPrompt: MaxDrawPrompt >> 10, MaxReferences: MaxReferences,
 	})

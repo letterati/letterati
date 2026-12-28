@@ -14,7 +14,7 @@ import (
 	"github.com/letterati/letterati/rpc/letterati/space/v1/spacev1connect"
 )
 
-var ada = &spacev1.Caller{Agent: "Ada O'Neill", Conversation: "7d1c", Language: "en"}
+var ada = &spacev1.Caller{Agent: "Ada O'Neill", Conversation: "7d1c"}
 
 // TestTheCommandOnThePath: a command of an agent's finds `letterati`, and before
 // another program of that name; it knows for whom it runs, and so does what it
@@ -26,14 +26,14 @@ func TestTheCommandOnThePath(t *testing.T) {
 	profile := "mkdir -p ~/other && printf '#!/bin/sh\necho another\n' > ~/other/letterati && chmod +x ~/other/letterati && export PATH=~/other:$PATH\n"
 	put(t, s.home+"/.bash_profile", profile)
 	c, _ := s.start(0)
-	const look = `letterati help | head -1; sh -c 'echo "$LETTERATI_AGENT|$LETTERATI_CONVERSATION|$LETTERATI_LANGUAGE"'`
+	const look = `letterati help | head -1; sh -c 'echo "$LETTERATI_AGENT|$LETTERATI_CONVERSATION"'`
 
 	startProcess(t, c, &spacev1.StartProcessRequest{Id: "hers", Command: look, Caller: ada})
-	if out, p := follow(t, c, "hers", 0); !strings.HasPrefix(out, "Usage: letterati ") || !strings.HasSuffix(out, "\nAda O'Neill|7d1c|en\n") || p.GetCommand() != look {
+	if out, p := follow(t, c, "hers", 0); !strings.HasPrefix(out, "Usage: letterati ") || !strings.HasSuffix(out, "\nAda O'Neill|7d1c\n") || p.GetCommand() != look {
 		t.Errorf("an agent's command, kept as %q, says %q", p.GetCommand(), out)
 	}
 	startProcess(t, c, &spacev1.StartProcessRequest{Id: "nobodys", Command: look})
-	if out, _ := follow(t, c, "nobodys", 0); out != "another\n||\n" {
+	if out, _ := follow(t, c, "nobodys", 0); out != "another\n|\n" {
 		t.Errorf("another command says %q", out)
 	}
 	if _, err := c.StartProcess(t.Context(), connect.NewRequest(&spacev1.StartProcessRequest{Id: "nul", Command: "true", Caller: &spacev1.Caller{Agent: "a\x00b"}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -94,7 +94,6 @@ func TestAsking(t *testing.T) {
 	t.Setenv("HOME", s.home)
 	t.Setenv("LETTERATI_AGENT", "Ada")
 	t.Setenv("LETTERATI_CONVERSATION", "7d1c")
-	t.Setenv("LETTERATI_LANGUAGE", "")
 
 	// Nobody listens: it fails soon, and nothing is kept.
 	began := time.Now()
@@ -132,7 +131,7 @@ func TestAsking(t *testing.T) {
 	}{
 		{[]string{"--agent", "kim", daemon.Try}, "kim", ""},
 		{[]string{daemon.Try, "--agent=kim"}, "kim", ""},
-		{[]string{"--agent", " ada ", daemon.Try}, "ada", "7d1c"},
+		{[]string{"--agent", " @ada ", daemon.Try}, "@ada", "7d1c"},
 		{[]string{"--agent", "kim", daemon.Try, "--agent", "Ada"}, "Ada", "7d1c"},
 	} {
 		r := letterati(w.args...)
@@ -177,10 +176,6 @@ func TestAsking(t *testing.T) {
 		if got := ended(t, letterati(w.args...)); got.code != w.code || !strings.Contains(got.out+got.err, w.says) {
 			t.Errorf("%.40q: %+v", w.args, got)
 		}
-	}
-	t.Setenv("LETTERATI_LANGUAGE", "zh-Hans")
-	if got := ended(t, letterati("help")); !strings.Contains(got.out, "用法：") {
-		t.Errorf("in Chinese: %+v", got)
 	}
 }
 

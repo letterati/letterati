@@ -32,7 +32,7 @@ func CodingAgent(c CodingAgents) Handler {
 	return func(ctx context.Context, by Caller, arguments json.RawMessage) (space.Answer, error) {
 		var call daemon.CodingAgentCall
 		if json.Unmarshal(arguments, &call) != nil || call.Action != daemon.CodingAgentStatus {
-			return space.Answer{Text: prompt.Voice{Language: by.Language}.Asked("asked_what", "coding-agent "+call.Action), Failed: true}, nil
+			return space.Answer{Text: prompt.Command.Asked("asked_what", "coding-agent "+call.Action), Failed: true}, nil
 		}
 		all, err := c.Host.Accounts(ctx, by.Agent)
 		if err != nil {

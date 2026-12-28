@@ -666,7 +666,10 @@ type Caller struct {
 	Agent string `protobuf:"bytes,1,opt,name=agent,proto3" json:"agent,omitempty"`
 	// The id of the conversation that it was started in.
 	Conversation string `protobuf:"bytes,2,opt,name=conversation,proto3" json:"conversation,omitempty"`
-	// The language that the agent reads, as the Web UI names it.
+	// The language that the agent reads. Nobody says it any more: the command speaks English
+	// alone, and so does an older one that is told of none.
+	//
+	// Deprecated: Marked as deprecated in letterati/space/v1/daemon.proto.
 	Language      string `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -716,6 +719,7 @@ func (x *Caller) GetConversation() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in letterati/space/v1/daemon.proto.
 func (x *Caller) GetLanguage() string {
 	if x != nil {
 		return x.Language
@@ -4274,11 +4278,11 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x05input\x18\x05 \x01(\bR\x05input\x123\n" +
 	"\atimeout\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\atimeout\x12\x14\n" +
 	"\x05tools\x18\a \x01(\fR\x05tools\x122\n" +
-	"\x06caller\x18\b \x01(\v2\x1a.letterati.space.v1.CallerR\x06caller\"^\n" +
+	"\x06caller\x18\b \x01(\v2\x1a.letterati.space.v1.CallerR\x06caller\"b\n" +
 	"\x06Caller\x12\x14\n" +
 	"\x05agent\x18\x01 \x01(\tR\x05agent\x12\"\n" +
-	"\fconversation\x18\x02 \x01(\tR\fconversation\x12\x1a\n" +
-	"\blanguage\x18\x03 \x01(\tR\blanguage\"M\n" +
+	"\fconversation\x18\x02 \x01(\tR\fconversation\x12\x1e\n" +
+	"\blanguage\x18\x03 \x01(\tB\x02\x18\x01R\blanguage\"M\n" +
 	"\x14StartProcessResponse\x125\n" +
 	"\aprocess\x18\x01 \x01(\v2\x1b.letterati.space.v1.ProcessR\aprocess\"#\n" +
 	"\x11GetProcessRequest\x12\x0e\n" +

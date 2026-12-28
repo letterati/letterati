@@ -1,7 +1,6 @@
 package command_test
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
@@ -31,14 +30,13 @@ func TestCodingAgentStatus(t *testing.T) {
 	if c.ExitCode != 0 || strings.Contains(c.Output, "Attic") {
 		t.Errorf("it says %d %q", c.ExitCode, c.Output)
 	}
-	said := regexp.MustCompile(` {2,}`).ReplaceAllString(c.Output, "|")
 	for _, rows := range []string{
 		"“Test” (the user’s machine)\nProgram|Status|Quota|Models|Used|Resets\nCodex|subscription (pro)|5 h|all|13%|in ",
 		"\nClaude Code|subscription (max)|5 h|all|13%|in ",
 		"“Atelier” (your own)\nProgram|Status\nCodex|not installed\nClaude Code|not installed\nAntigravity|not installed\nPi|not installed",
 	} {
-		if !strings.Contains(said, rows) {
-			t.Errorf("it does not say %q, but %q", rows, said)
+		if !strings.Contains(cells(c.Output), rows) {
+			t.Errorf("it does not say %q, but %q", rows, c.Output)
 		}
 	}
 }

@@ -80,7 +80,6 @@ func TestAnEvent(t *testing.T) {
 	t.Setenv("HOME", s.home)
 	t.Setenv("LETTERATI_AGENT", "Ada")
 	t.Setenv("LETTERATI_CONVERSATION", "7d1c")
-	t.Setenv("LETTERATI_LANGUAGE", "")
 	list, stop := followed(t, c)
 	defer stop()
 
@@ -139,7 +138,6 @@ func TestEventsAreKept(t *testing.T) {
 	s.start(0)
 	t.Setenv("HOME", s.home)
 	t.Setenv("LETTERATI_AGENT", "Ada")
-	t.Setenv("LETTERATI_LANGUAGE", "")
 	got := ended(t, letterati("event", "First."))
 	if got.code != 0 || !strings.Contains(got.err, "It is kept") {
 		t.Errorf("without a core: %+v", got)

@@ -1,6 +1,7 @@
 // Package prompt holds every word the core says to a model, in each of the
-// Web UI's languages, and turns a context into a request. It reads and
-// writes nothing: the same context gives the same request.
+// Web UI's languages, and what the command `letterati` prints, in English alone.
+// It turns a context into a request. It reads and writes nothing: the same context
+// gives the same request.
 package prompt
 
 import (
@@ -591,14 +592,12 @@ type Self struct {
 	// since it did not say otherwise.
 	Calls  string
 	Unsaid bool
-	// Version is what it is now, and Avatar has 0 for its Version when there is none.
-	Version Version
-	Avatar  AvatarVersion
-	Hue     *int
-	// Runs is the model it runs on, which has no name before its first step. Instead is the
-	// one that this answers for, if that is another.
-	Runs, Instead SelfModel
-	Bots          []SelfBot
+	// Avatar says whether it has one.
+	Avatar bool
+	Hue    *int
+	// Runs is the model it runs on, which has no name before its first step.
+	Runs SelfModel
+	Bots []SelfBot
 }
 
 // SelfModel is a model of Provider, which is an id. Named is what the user calls that one,

@@ -74,8 +74,6 @@ type Caller struct {
 	started uuid.UUID
 	// called is what the Space is called.
 	called string
-	// Language is the one the agent reads.
-	Language string
 	// parting says that the user has said goodbye to it, and dormant that it is paused, or
 	// that they have parted.
 	parting, dormant bool
@@ -93,7 +91,7 @@ func (c *Commands) asked(ctx context.Context, a space.Asked) (space.Answer, erro
 	}
 	h := c.handlers[a.Command]
 	if h == nil {
-		return space.Answer{Text: prompt.Voice{Language: by.Language}.Asked("asked_what", a.Command), Failed: true}, nil
+		return space.Answer{Text: prompt.Command.Asked("asked_what", a.Command), Failed: true}, nil
 	}
 	return h(ctx, by, a.Arguments)
 }
@@ -109,13 +107,8 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 		return Caller{}, "", fmt.Errorf("who has Space %s: %w", in, err)
 	}
 	agent = strings.TrimSpace(agent)
-	// Whoever reads it is one of those here, or a program of theirs.
-	language := prompt.Languages[0]
-	if len(have) > 0 {
-		language = have[0].Language
-	}
 	refuse := func(name string) (Caller, string, error) {
-		return Caller{}, prompt.Voice{Language: language}.Asked(name, agent), nil
+		return Caller{}, prompt.Command.Asked(name, agent), nil
 	}
 	if len(have) == 0 {
 		return refuse("asked_nobody")
@@ -136,7 +129,7 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 		return refuse("asked_namesakes")
 	}
 	one := have[0]
-	by = Caller{Agent: one.ID, Space: in, Conversation: one.MainConversationID, Language: one.Language, called: one.Space, parting: one.Parting, dormant: one.Dormant}
+	by = Caller{Agent: one.ID, Space: in, Conversation: one.MainConversationID, called: one.Space, parting: one.Parting, dormant: one.Dormant}
 	if conversation != "" {
 		id, err := uuid.Parse(conversation)
 		if err != nil {
@@ -164,9 +157,12 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 	return by, "", nil
 }
 
-// named are those that are called so by one of their names, letter case aside.
+// named are those that are called so by one of their names, letter case aside, and the @
+// that `letterati self` shows a handle with.
 func named(all []dbq.AgentsInRow, called func(dbq.AgentsInRow) string, so string) []dbq.AgentsInRow {
+	bare := func(s string) string { return strings.TrimPrefix(strings.TrimSpace(s), "@") }
+	so = bare(so) // when nothing is left, nobody is called so: most have no handle
 	return slices.DeleteFunc(slices.Clone(all), func(a dbq.AgentsInRow) bool {
-		return !strings.EqualFold(strings.TrimSpace(called(a)), so)
+		return so == "" || !strings.EqualFold(bare(called(a)), so)
 	})
 }

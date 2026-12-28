@@ -34,9 +34,8 @@ func (c *Commands) take(ctx context.Context, e space.ProgramEvent) (refused stri
 			refused = why
 			return err
 		}
-		voice := prompt.Voice{Language: by.Language}
 		if by.parting {
-			refused = voice.Asked("asked_parting", "")
+			refused = prompt.Command.Asked("asked_parting", "")
 			return nil
 		}
 		// What was left while the core was away was taken with a promise.
@@ -46,7 +45,7 @@ func (c *Commands) take(ctx context.Context, e space.ProgramEvent) (refused stri
 				return err
 			}
 			if n >= MaxUnheard {
-				refused = voice.Asked("asked_full", "")
+				refused = prompt.Command.Asked("asked_full", "")
 				return nil
 			}
 		}
