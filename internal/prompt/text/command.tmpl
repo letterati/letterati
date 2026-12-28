@@ -1,12 +1,12 @@
 {{/* What the command letterati prints in a Space, in English alone. Whoever reads it may be a program's log. A tab ends a cell of a table: see aligned. */}}
-{{define "asked_nobody"}}Not done: this Space has not been given to any agent.{{end}}
-{{define "asked_which"}}Not done: this Space has been given to more than one agent, and nobody said which of them calls. Add who you are: letterati --agent <handle or name> …{{end}}
-{{define "asked_stranger"}}Not done: “{{short .Text}}” is no agent that may use this Space. If that is a handle or a name from before it was changed, say the new one with --agent, or start the program again.{{end}}
-{{define "asked_namesakes"}}Not done: more than one agent here is called “{{short .Text}}”. Ask {{template "user" .}} to give you a handle, and say that with --agent.{{end}}
-{{define "asked_outside"}}Not done: you are not in the conversation any more that this program was started in. If you still want what it does, start it from another one.{{end}}
-{{define "asked_full"}}Not done: too much that programs told you is waiting to be read already. Try again later.{{end}}
-{{define "asked_parting"}}Not done: this agent and {{template "user" .}} are parting, and nothing reaches it any more.{{end}}
-{{define "asked_what"}}Not done: Letterati does not know the subcommand “{{short .Text}}”.{{end}}
+{{define "asked_nobody"}}Nothing was done: this Space has not been given to any agent.{{end}}
+{{define "asked_which"}}Nothing was done: this Space has been given to more than one agent, and nobody said which of them calls. Add who you are: letterati --agent <handle or name> …{{end}}
+{{define "asked_stranger"}}Nothing was done: “{{short .Text}}” is no agent that may use this Space. If that is a handle or a name from before it was changed, say the new one with --agent, or start the program again.{{end}}
+{{define "asked_namesakes"}}Nothing was done: more than one agent here is called “{{short .Text}}”. Ask {{template "user" .}} to give you a handle, and say that with --agent.{{end}}
+{{define "asked_outside"}}Nothing was done: you are not in the conversation any more that this program was started in. If you still want what it does, start it from another one.{{end}}
+{{define "asked_full"}}Nothing was done: too much that programs told you is waiting to be read already. Try again later.{{end}}
+{{define "asked_parting"}}Nothing was done: this agent and {{template "user" .}} are parting, and nothing reaches it any more.{{end}}
+{{define "asked_what"}}Nothing was done: Letterati does not know the subcommand “{{short .Text}}”.{{end}}
 
 {{define "forward_opened"}}{{.Link.One.Link}}{{end}}
 {{define "forward_to"}}{{if .To.Path}}{{plain .To.Path}}{{else}}localhost:{{.To.Port}}{{end}}{{end}}
@@ -127,9 +127,9 @@ Note: {{plain .}}{{end}}{{end}}
 {{template "draw_cost" .Draw}}{{end}}
 {{define "draw_cost"}}Model: {{.Model}}. {{if not .Priced}}What it cost is not known.{{else if .Estimated}}It cost about ${{printf "%.4f" .Cost}}, reckoned from public prices.{{else}}It cost ${{printf "%.4f" .Cost}}.{{end}}{{end}}
 {{define "draw_others"}}{{range $i, $m := .Others}}{{if $i}}, {{end}}{{$m}}{{end}}{{end}}
-{{define "draw_failed"}}No picture came of this. {{template "draw_problem" .Draw}}{{if .Draw.Detail}} Its provider says: “{{plain .Draw.Detail}}”.{{end}}{{if .Draw.Unsure}} It may have cost money all the same.{{end}} No other model was asked instead.{{if .Draw.Others}} You can call it again and name one of these with --model: {{template "draw_others" .Draw}}.{{end}}{{end}}
-{{define "draw_problem"}}{{if eq .Problem "late"}}{{.Model}} did not finish within {{.Minutes}} minutes.
-{{- else if eq .Problem "empty"}}{{.Model}} answered without a picture. Another description may help.
+{{define "draw_failed"}}No picture came of this. {{template "draw_problem" .}}{{if .Draw.Detail}} Its provider says: “{{plain .Draw.Detail}}”.{{end}}{{if .Draw.Unsure}} It may have cost money all the same.{{end}} No other model was asked instead.{{if .Draw.Others}} You can call it again and name one of these with --model: {{template "draw_others" .Draw}}.{{end}}{{end}}
+{{define "draw_problem"}}{{if eq .Draw.Problem "late"}}{{.Draw.Model}} did not finish within {{.Draw.Minutes}} minutes.
+{{- else if eq .Draw.Problem "empty"}}{{.Draw.Model}} answered without a picture. Another description may help.
 {{- else}}{{template "search_problem" .}}{{end}}{{end}}
 {{define "draw_nobody"}}Not drawn: no model for drawing is chosen, or its provider is not connected. Only the user can change that, under Administration → Models and uses.{{end}}
 {{define "draw_unknown"}}Not drawn: there is no model “{{plain .Draw.Wanted}}” that you can have draw. There are: {{template "draw_others" .Draw}}.{{end}}
