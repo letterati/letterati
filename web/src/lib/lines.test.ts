@@ -8,7 +8,7 @@ import {
   OriginSchema,
 } from "@rpc/letterati/v1/conversations_pb"
 
-import { forwarded, lines, readOutbox, type Sent, viaOf } from "./lines"
+import { forwarded, joined, lines, readOutbox, type Sent, viaOf } from "./lines"
 
 const said = (id: number, text: string, agentId = "", to: string[] = []) =>
   create(EventSchema, {
@@ -162,6 +162,13 @@ test("what a turn ended with stands under the turn, and nothing goes on from it"
     [],
   )
   expect(all.map((l) => l.follows)).toEqual([false, false, false])
+})
+
+test("what the core answered with before its stream told of it is there once", () => {
+  const have = [said(1, "Hello."), said(2, "I am Ferney.", "f")]
+  const told = [...have, said(3, "Well then.")]
+  expect(joined(have, told)).toEqual(told)
+  expect(joined([], told)).toEqual(told)
 })
 
 const from = (origin: object) => forwarded(create(OriginSchema, origin), "Ferney")
