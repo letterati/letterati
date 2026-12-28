@@ -29,8 +29,8 @@ func TestSpeech(t *testing.T) {
 		return llm.Access{Key: "secret", BaseURL: srv.URL}, nil
 	}, slog.New(slog.DiscardHandler))
 	speak := func() (string, error) {
-		b, err := c.Speak(t.Context(), llm.Target{Provider: llm.ProviderVocu, Model: "market:1"}, "Good morning.")
-		return string(b), err
+		said, err := c.Speak(t.Context(), llm.Target{Provider: llm.ProviderVocu, Model: "market:1"}, "Good morning.")
+		return string(said.Sound), err
 	}
 
 	status, kind, answer = http.StatusOK, "audio/mpeg", "ID3"
@@ -79,15 +79,15 @@ func TestSpeechOfGemini(t *testing.T) {
 	c := llm.NewClient(func(context.Context, string) (llm.Access, error) {
 		return llm.Access{Key: "secret", BaseURL: srv.URL + "/v1beta"}, nil
 	}, slog.New(slog.DiscardHandler))
-	speak := func() (string, error) {
-		b, err := c.Speak(t.Context(), llm.Target{Provider: llm.ProviderGemini, Model: "Kore"}, "Good morning.")
-		return string(b), err
+	speak := func() (llm.Spoken, error) {
+		return c.Speak(t.Context(), llm.Target{Provider: llm.ProviderGemini, Model: "Kore"}, "Good morning.")
 	}
-	status, answer = http.StatusOK, `{"status":"completed","steps":[{"type":"user_input","content":[{"type":"text"}]},{"type":"model_output","content":[{"type":"audio","mime_type":"audio/wav","data":"UklGRg=="}]}]}`
+	status, answer = http.StatusOK, `{"status":"completed","usage":{"total_input_tokens":4,"total_output_tokens":60,"total_thought_tokens":3,"total_tokens":67},"steps":[{"type":"user_input","content":[{"type":"text"}]},{"type":"model_output","content":[{"type":"audio","mime_type":"audio/wav","data":"UklGRg=="}]}]}`
 	// It is not to be kept there.
 	const want = `POST /v1beta/interactions secret {"generation_config":{"speech_config":[{"voice":"Kore"}]},"input":[{"content":[{"text":"Good morning.","type":"text"}],"type":"user_input"}],"model":"gemini-3.8-flash-tts","response_format":{"type":"audio"},"store":false}`
-	if got, err := speak(); err != nil || got != "RIFF" || asked != want {
-		t.Errorf("%q %v, asked %s", got, err, asked)
+	counted := llm.Usage{Input: 4, CachedUnreported: true, Output: 63, Reasoning: 3}
+	if got, err := speak(); err != nil || string(got.Sound) != "RIFF" || got.Usage != counted || asked != want {
+		t.Errorf("%q %+v %v, asked %s", got.Sound, got.Usage, err, asked)
 	}
 	for _, c := range []struct {
 		status int

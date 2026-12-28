@@ -79,6 +79,7 @@ function Rest({ agentId }: { agentId: string }) {
       <Onward to="/admin/agents/$agentId/stickers" label={m.stickers_title()} />
       <Onward to="/admin/agents/$agentId/timeline" label={m.timeline_title()} />
       <Onward to="/admin/agents/$agentId/contexts" label={m.contexts_title()} />
+      <Onward to="/admin/agents/$agentId/jobs" label={m.jobs_title()} />
     </Card>
   )
 }

@@ -43,6 +43,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
+	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
@@ -180,6 +181,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("read the installation: %w", err)
 	}
+	if err := jobs.Interrupt(ctx, pool); err != nil {
+		return err
+	}
 	secrets, err := vault.Open(cfg.Secrets.KeyFile, log)
 	if err != nil {
 		return err
@@ -237,7 +241,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		return err
 	}
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
-	speak := voices.New(voices.Options{Pool: pool, Log: log, Models: providers, Files: attached})
+	speak := voices.New(voices.Options{Pool: pool, Clock: clk, Log: log, Models: providers, Files: attached})
 	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
 	commands.Handle("self", command.Self(command.Selves{Pool: pool, Agents: people, Spaces: spaces, Files: attached, IM: messaging}))
 	commands.Handle("sticker", command.Sticker(command.Stickers{Pool: pool, Library: &stickers.Library{Clock: clk}, Files: attached, Spaces: spaces}))
