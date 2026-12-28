@@ -217,7 +217,7 @@ func TestAnAgentHearsOfItsHandle(t *testing.T) {
 	}
 	h.tells(h.home("Ada").Conversation, "Who are you?")
 	h.passed()
-	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Kim has changed this about you:\n- Your handle is “ada-1” now.") || strings.Contains(got, "refuses them") {
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "Kim has changed this about you:\n- Your handle is @ada-1 now.") || strings.Contains(got, "refuses them") {
 		t.Errorf("she is told %s", got)
 	}
 }

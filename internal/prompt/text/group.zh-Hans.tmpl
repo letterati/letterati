@@ -81,7 +81,7 @@
 {{define "group/say"}}在这个群聊里说话。只有这样说的话，别人才看得到。{{end}}
 {{define "group/say_text"}}要说的话，是一个列表，每一项是一条消息，按顺序逐条发出；一条里可以换行。通常只写一条。{{template "say_emoji"}}有贴纸要发时列表可以是空的。{{end}}
 {{define "group/say_reply_where"}}这个群聊里谁说的都可以，包括你自己的；但耳语别人看不到，只能用耳语回复。回复另一个 Agent 的话会唤醒它。平台上没有那一条时，什么都不会说，结果会告诉你。{{end}}
-{{define "group/say_to"}}要哪些 Agent 醒来听，写它们在这里的名字；群里会看到你提及了它们。有 Agent 点了你的名、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}
+{{define "group/say_to"}}要哪些 Agent 醒来听，写它们在这里的名字；群里会看到你提及了它们。有 Agent 提及了你、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}
 {{define "group/reply_whispered"}}什么都没有说：{{id "message" .Room.Number}} 是耳语，群里的人看不到。用耳语回复，或者把 reply_to 写成 null。{{end}}
 {{define "group/say_whisper"}}true 是耳语：只有{{template "user" .}}在网页上看得到，群里的人和别的 Agent 都看不到。对群里说就写 false 或 null。{{end}}
 {{define "group/said_where"}}{{with .Route}}已经说了，正在发到 {{template "platform" .Platform}} 的群里；{{template "user" $}}在网页上也看得到。{{if .Stuck}}现在连不通 {{template "platform" .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}{{end}}{{template "woken" .}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
@@ -120,7 +120,7 @@
 {{- else}}{{template "user" $}}收回了对群聊「{{plain .Name}}」（{{template "platform" .Platform}}，{{id "room" $.To}}）的决定：能不能在那里说话又没有定，在那以前，群里的话不会到你这里，你也不能说。{{end}}{{end}}{{end}}
 {{define "groups_listed"}}{{with .Room}}{{if or .OpenGroups .ShutGroups}}{{if or .Size .Agentless .Open .Shut}}
 
-{{end}}{{if .Groups}}你能说话的群聊有 {{.OpenGroups}} 个{{if lt (len .Groups) .OpenGroups}}，这里是最近说过话的 {{len .Groups}} 个{{end}}。每行是群聊的名字、id、在哪个平台上、最后一次有人说话的时间，时间是 {{.Page.Zone}} 的。
+{{end}}{{if .Groups}}你能说话的群聊有 {{.OpenGroups}} 个{{if lt (len .Groups) .OpenGroups}}，这里是最近说过话的 {{len .Groups}} 个{{end}}。每行是群聊的名字、id、在哪个平台上、最后一次有人说话的时间{{if not (or .Size .Private)}}，时间是 {{.Page.Zone}} 的{{end}}。
 {{- range .Groups}}
 {{template "group_one" .}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Here}}；就是现在这个{{end}}{{if .Noted}}；你记下过关于它的事{{end}}{{end}}{{else}}现在没有你能说话的群聊。{{end}}{{if .ShutGroups}}
 另有 {{.ShutGroups}} 个群聊里有你的账号，但{{template "user" $}}没有允许你说话{{if .Strange}}，其中 {{.Strange}} 个是别人把你拉进去的、{{template "user" $}}还没有决定{{end}}；要看是哪些，refused 写 true。{{end}}{{end}}{{end}}{{end}}

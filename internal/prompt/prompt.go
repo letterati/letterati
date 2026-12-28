@@ -418,6 +418,18 @@ func (w words) Of(r reminders.Reminder) words {
 	return w
 }
 
+// Turned speaks of what a coding agent did in a turn, and Stopped of why it cannot work.
+func (w words) Turned(t events.Turn) words {
+	w.Line.Turn = &t
+	return w
+}
+
+// Stopped is described at Turned.
+func (w words) Stopped(problem string) words {
+	w.Room.Problem = problem
+	return w
+}
+
 // Opened speaks of where a room was opened.
 func (w words) Opened(from rooms.Origin) words {
 	w.Room.Room.From = from
@@ -1196,8 +1208,11 @@ type Drawing struct {
 	Unsure          bool
 }
 
-// Drawing tells what became of a picture.
-func (v Voice) Drawing(name string, d Drawing) string { return v.write(name, words{Draw: d}) }
+// Drawing tells what became of a picture. What can go wrong with any model is worded as for
+// a search.
+func (v Voice) Drawing(name string, d Drawing) string {
+	return v.write(name, words{Draw: d, Found: Found{Problem: d.Problem, Model: d.Model, Minutes: d.Minutes}})
+}
 
 // Question asks a model to search the web. The question is all it is given: the
 // instructions are nobody's, and have nothing of the agent or the user.
