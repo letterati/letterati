@@ -68,6 +68,13 @@ export function readOutbox(kept: string | null): Sent[] {
   }
 }
 
+/** What happened in a conversation, with what came since. The core may answer with an event
+ * before its stream tells of it, and nothing is there twice. */
+export function joined(events: Event[], more: Event[]) {
+  const last = events.at(-1)?.id ?? 0n
+  return [...events, ...more.filter((e) => e.id > last)]
+}
+
 /** One thing somebody said, or the letter, or what else happened. */
 export interface Line {
   key: string

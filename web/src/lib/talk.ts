@@ -12,7 +12,7 @@ import { bare, usedEmoji } from "./emoji"
 import { locale } from "./look"
 import type { Kept } from "./files"
 import type { Joining } from "./joining"
-import { readOutbox, type Sent } from "./lines"
+import { joined, readOutbox, type Sent } from "./lines"
 import { keep, recall } from "./preference"
 import { putBackQuote, type Quote } from "./quote"
 import {
@@ -87,11 +87,7 @@ async function load(conversationId: string) {
   const since = told
   try {
     const { events, more } = await talk.listEvents({ conversationId })
-    const last = events.at(-1)?.id ?? 0n
-    talks.get(conversationId)?.set({
-      events: [...events, ...meanwhile.filter((e) => e.id > last)],
-      more,
-    })
+    talks.get(conversationId)?.set({ events: joined(events, meanwhile), more })
     arrived(events)
     listed(events, since)
   } catch {
@@ -121,7 +117,7 @@ listen(({ events: all, agents, lastEvent }) => {
     const more = events.filter((e) => e.conversationId === id)
     const have = now.get()
     if (have) {
-      if (more.length > 0) now.set({ ...have, events: [...have.events, ...more] })
+      if (more.length > 0) now.set({ ...have, events: joined(have.events, more) })
     } else if (loading.has(id)) loading.get(id)!.push(...more)
     else void load(id)
   }
