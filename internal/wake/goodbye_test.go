@@ -118,7 +118,6 @@ func TestAGoodbyeAndMeetingAgain(t *testing.T) {
 	if got := w.talk(home); !strings.HasSuffix(got, "|Kim: It was good to have you here.|Ada: Until then, Kim.|Kim parted") {
 		t.Errorf("at home %s", got)
 	}
-	m.until("her answer is sent", func() bool { return strings.HasSuffix(sent(m.carrier.Sent("Ada")), "Until then, Kim.") })
 	w.until("her command has ended", func() bool {
 		return w.Machine.Root("pgrep -u "+w.Machine.User+" -f 'sleep 601' || true") == ""
 	})
@@ -165,7 +164,7 @@ func TestAGoodbyeAndMeetingAgain(t *testing.T) {
 	const answer = "This is Letterati, not Ada: the two of you have said goodbye. What you write here does not reach Ada and is not kept. You can meet again in Letterati on the web, under Administration → Ada."
 	m.until("they are answered there", func() bool {
 		w.clock.Advance(100 * time.Millisecond)
-		return strings.HasSuffix(sent(m.carrier.Sent("Ada")), "|"+answer)
+		return strings.HasSuffix(sent(m.carrier.Sent("Ada")), answer)
 	})
 	w.touch("open")
 	w.at("2026-12-23 19:00")
@@ -436,7 +435,7 @@ func TestNothingReachesOneThatSaysGoodbye(t *testing.T) {
 	m.until("it is taken", func() bool {
 		return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0
 	})
-	if got := sent(m.carrier.Sent("Ada")); strings.Count(got, "This is Letterati") != 1 || !strings.Contains(got, "Farewell.") {
+	if got := sent(m.carrier.Sent("Ada")); strings.Count(got, "This is Letterati") != 1 || strings.Contains(got, "Farewell.") {
 		t.Errorf("on the platform they read %s", got)
 	}
 }

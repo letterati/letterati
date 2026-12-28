@@ -149,7 +149,7 @@
 {{define "reminds"}}只在网页上、一直没有读的话，{{template "user" .}}的设备上可以弹出通知提醒，但不保证能收到。{{end}}
 {{define "messaging_rules"}}在哪里说都是同一个对话，就是这个：
 - {{template "user" .}}在那边写的话会到这里来，开头标着发自哪里。
-- 你说的话，网页上全都看得到。还发到哪里由 Letterati 决定，say 的结果会告诉你。你回应的那几条消息里，最新的一条发自哪个平台，就也发到哪个平台。其他的话，包括你自己主动说的，{{template "user" .}}在网页前时只在网页上，不在时也发到一个平台：{{template "user" .}}为这种时候选定的那个；没有选定，就是{{template "user" .}}最近一次说话的那个；还没在哪个平台上说过话，就是最后配对的那个。
+- 你说的话，网页上全都看得到。还发到哪里由 Letterati 决定，say 的结果会告诉你。你回应的那几条消息里，最新的一条发自哪个平台，就也发到哪个平台；发自网页，就只在网页上。你自己主动说的，{{template "user" .}}在网页前时只在网页上，不在时也发到一个平台：{{template "user" .}}为这种时候选定的那个；没有选定，就是{{template "user" .}}最近一次说话的那个；还没在哪个平台上说过话，就是最后配对的那个。
 - 图片和文件两边也都能传。对平台来说太大的文件只在网页上，Letterati 会在那边写明。你说的有哪些没有送到，会告诉你。聊天室里说的只在网页上。{{end}}
 
 {{define "im"}}[{{.When}}，Letterati 的说明，不是{{template "user" .}}说的话]
@@ -346,6 +346,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "said_where"}}{{with .Route}}
 {{- if .Via}}已经说了，{{if .Away}}{{template "user" $}}现在不在网页前，所以也正在发到 {{template "platform" .Platform}}。{{else}}正在发到 {{template "platform" .Platform}} 给{{template "user" $}}，网页上也有。{{end}}{{if $.Files}}{{template "platform" .Platform}} 收不了{{range $f := $.Files}}「{{plain $f.Name}}」{{end}}，只在网页上，Letterati 会在那边写明。{{end}}{{if .Stuck}}现在连不通 {{template "platform" .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
 {{- else if eq .Why "web"}}已经说了，只在网页上，{{template "user" $}}现在就在网页前。
+{{- else if eq .Why "asked"}}已经说了，只在网页上，因为{{template "user" $}}是在网页上跟你说的。
 {{- else if eq .Why "unpaired"}}已经说了，只在网页上：{{template "user" $}}还没有和你在 {{template "platform" .Platform}} 上的 bot 配对。
 {{- else}}已经说了，只在网页上：你在 {{template "platform" .Platform}} 上已经没有 bot 了。
 {{- end}}{{end}}{{with .Reminds}}{{template "said_reminds" $}}{{end}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}

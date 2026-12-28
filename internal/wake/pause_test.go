@@ -165,8 +165,10 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 	if n := w.count(unhandled + " AND wakes"); n != 0 {
 		t.Errorf("%d are left", n)
 	}
-	// She answers where he wrote last.
-	m.until("it is sent", func() bool { return strings.HasSuffix(sent(m.carrier.Sent("Ada")), "|Here I am.") })
+	// It is on the web that he had her go on, so she answers there and nowhere else.
+	if n := w.count("SELECT count(*) FROM im_outgoing WHERE text = 'Here I am.'"); n != 0 {
+		t.Error("she answers on the platform")
+	}
 }
 
 // What an agent does when the user pauses it ends there, wherever it is. That is

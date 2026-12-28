@@ -55,8 +55,10 @@ type Route struct {
 }
 
 const (
-	// WhyWeb means that the user is at the web now.
-	WhyWeb = "web"
+	// WhyWeb means that the user is at the web now, and WhyAsked that they said there what
+	// this answers.
+	WhyWeb   = "web"
+	WhyAsked = "asked"
 	// WhyUnpaired means that the user has not shown who they are there, and
 	// WhyDisconnected that the agent has no account there any more.
 	WhyUnpaired     = "unpaired"
@@ -66,9 +68,10 @@ const (
 // Route decides where something goes that a member says now, in the transaction
 // that says it: so it is decided once, and what is said goes there whatever
 // happens after that. It goes where the latest came from that the user said and
-// this wake is about, if that was a platform. Anything else goes there only while
-// the user is not at the web: to the platform they chose for that, or else to the
-// one they spoke on last, or were paired on last.
+// this wake is about: what they said on the web is answered there alone, whether or not
+// they are still there. Where nothing they said is behind it, it goes to a platform only
+// while they are not at the web: to the one they chose for that, or else to the one they
+// spoke on last, or were paired on last.
 func (s *Service) Route(ctx context.Context, tx pgx.Tx, agent, member uuid.UUID) (Route, error) {
 	q := dbq.New(tx)
 	// Nobody disconnects it until the words are written.
@@ -94,6 +97,7 @@ func (s *Service) Settle(ctx context.Context, agent, member uuid.UUID) error {
 // route also returns whether that depends on where the user is.
 func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.UUID) (r Route, asks bool, err error) {
 	from, err := q.UserSpokeFrom(ctx, member)
+	spoke := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Route{}, false, fmt.Errorf("where the user spoke: %w", err)
 	}
@@ -105,6 +109,8 @@ func (s *Service) route(ctx context.Context, q *dbq.Queries, agent, member uuid.
 		switch {
 		case len(rows) == 0:
 			return Route{}, false, nil
+		case spoke:
+			return Route{Why: WhyAsked}, false, nil
 		case s.Presence.Present():
 			return Route{Why: WhyWeb}, true, nil
 		}
