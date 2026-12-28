@@ -97,5 +97,6 @@ export async function setSystemIdle(on: boolean) {
     }
   }
   wanted.change(() => on)
-  follow()
+  // Also when it was on already, and could not begin.
+  again()
 }
