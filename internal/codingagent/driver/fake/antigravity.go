@@ -54,11 +54,29 @@ func agyMain(args []string) {
 		fmt.Println(agyVersion)
 		return
 	case "login --status":
-		if how.SignedOut {
+		switch {
+		case how.SignedOut:
 			fmt.Println("Not signed in.")
 			os.Exit(1)
+		case how.Pays == "key":
+			fmt.Println("Signed in with a Gemini API key.")
+			return
 		}
 		fmt.Println("Signed in as someone@example.com (Google OAuth).")
+		return
+	case "usage --json":
+		resets := how.quota("antigravity")
+		if how.Refuses != "" {
+			fmt.Fprintln(os.Stderr, "Error:", how.Refuses)
+			os.Exit(1)
+		}
+		bucket := func(i int, name, window string) obj {
+			return obj{"id": window, "name": name, "window": window, "remaining_fraction": 1 - used[i]/100, "reset_time": resets[i].UTC().Format(time.RFC3339)}
+		}
+		put(obj{"conversation_id": "", "status": "SUCCESS", "response": "Usage of someone@example.com", "account": "someone@example.com", "command": obj{"name": "usage", "data": obj{"groups": []obj{
+			{"name": "Fake models", "buckets": []obj{bucket(1, "Weekly", "weekly"), bucket(0, "Five Hour", "5h")}},
+			{"name": "Other models", "buckets": []obj{bucket(1, "Weekly", "weekly")}},
+		}}}})
 		return
 	case "models":
 		for _, m := range models {
@@ -72,7 +90,7 @@ func agyMain(args []string) {
 		return
 	case "acp":
 	default:
-		fmt.Fprintln(os.Stderr, "fake agy: only --version, login --status, models, -p /model and acp")
+		fmt.Fprintln(os.Stderr, "fake agy: only --version, login --status, usage, models, -p /model and acp")
 		os.Exit(2)
 	}
 	// It does not begin with the model of its configuration.

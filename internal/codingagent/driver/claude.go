@@ -1174,10 +1174,7 @@ func (claude) Look(run Run) (Standing, error) {
 	var account struct {
 		LoggedIn bool `json:"loggedIn"`
 	}
-	if from, to := strings.Index(out, "{"), strings.LastIndex(out, "}"); from >= 0 && to > from {
-		_ = json.Unmarshal([]byte(out[from:to+1]), &account)
-	}
-	st.SignedIn = account.LoggedIn
+	st.SignedIn = jsonIn(out, &account) && account.LoggedIn
 
 	// These it answers at once, without a model and without a conversation.
 	const ask = `{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}
@@ -1220,6 +1217,84 @@ func (claude) Look(run Run) (Standing, error) {
 		}
 	}
 	return st, nil
+}
+
+// claudePaid is what each way to be signed in pays by, of those that are known, and
+// claudeKeys are the keys that it uses, and pays by, in spite of a login.
+var (
+	claudePaid = map[string]Paid{"claude.ai": BySubscription, "api_key": ByUse, "api_key_helper": ByUse, "console": ByUse}
+	claudeKeys = []string{"ANTHROPIC_API_KEY", "apiKeyHelper", "/login managed key"}
+)
+
+type claudeWindow struct {
+	Used   *float64 `json:"utilization"`
+	Resets string   `json:"resets_at"`
+}
+
+func (claude) Quota(run Run) Account {
+	out, code, err := run("command -v claude >/dev/null || exit 127\nclaude auth status --json </dev/null 2>/dev/null", "")
+	if err != nil {
+		return Account{Failure: reasonIn(err.Error())}
+	}
+	if code == 127 {
+		return Account{}
+	}
+	var who struct {
+		LoggedIn *bool  `json:"loggedIn"`
+		Method   string `json:"authMethod"`
+		Plan     string `json:"subscriptionType"`
+	}
+	if !jsonIn(out, &who) || who.LoggedIn == nil {
+		return Account{Installed: true, Failure: ReasonOther}
+	}
+	a := Account{Installed: true, SignedIn: *who.LoggedIn}
+	if !a.SignedIn {
+		return a
+	}
+	if a.Paid = claudePaid[who.Method]; a.Paid == ByUse {
+		return a
+	}
+	a.Plan = who.Plan
+
+	// It answers both without a model. Which key it uses is known only once it runs.
+	const ask = `{"type":"control_request","request_id":"look-0","request":{"subtype":"initialize"}}
+{"type":"control_request","request_id":"look-1","request":{"subtype":"get_usage","skip_behaviors":true}}
+`
+	out, _, err = run(answers("claude -p --input-format stream-json --output-format stream-json --verbose --no-session-persistence", 2), ask)
+	why := ReasonOther
+	if err != nil {
+		why = reasonIn(err.Error())
+	}
+	for line := range strings.Lines(out) {
+		var l claudeLine
+		if !understood([]byte(line), &l) {
+			continue
+		}
+		var r struct {
+			Account struct {
+				Key string `json:"apiKeySource"`
+			} `json:"account"`
+			Limits struct {
+				Hours *claudeWindow `json:"five_hour"`
+				Week  *claudeWindow `json:"seven_day"`
+			} `json:"rate_limits"`
+		}
+		if l.Response.Error != "" {
+			why = reasonIn(l.Response.Error)
+		} else if json.Unmarshal(l.Response.Response, &r) != nil {
+			continue
+		}
+		if slices.Contains(claudeKeys, r.Account.Key) {
+			return Account{Installed: true, SignedIn: true, Paid: ByUse}
+		}
+		if w := r.Limits.Hours; w != nil {
+			a.count("", 5*60, w.Used, moment(w.Resets))
+		}
+		if w := r.Limits.Week; w != nil {
+			a.count("", 7*24*60, w.Used, moment(w.Resets))
+		}
+	}
+	return a.counted(why)
 }
 
 var versionNumber = regexp.MustCompile(`\d+\.\d+\.\d+\S*`)

@@ -13,7 +13,10 @@
 // nothing but its exported fields, encoded as JSON.
 package driver
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Driver is one vendor's program.
 type Driver interface {
@@ -31,6 +34,11 @@ type Driver interface {
 	// signed in, and which models it has. It asks no model anything, leaves no
 	// session behind, and returns nothing of whose account it is.
 	Look(run Run) (Standing, error)
+	// Quota finds out what the program is paid by and how much of a subscription
+	// is used. It has the vendor asked, which takes a while and which vendors
+	// count, so it is no part of Look; and it does so only where somebody is
+	// signed in and does not pay by use. For the rest it is as Look.
+	Quota(run Run) Account
 }
 
 // Open is what a session's process is started with.
@@ -429,3 +437,51 @@ type Model struct {
 	Efforts  []string
 	Default  bool
 }
+
+// Account is what a program on a machine is paid by, and how much of that is used.
+type Account struct {
+	Installed, SignedIn bool
+	Paid                Paid
+	// Plan is what the vendor calls the subscription, where it tells.
+	Plan string
+	// Windows are its quota. Those of one group stand together.
+	Windows []Window
+	// Failure is why nothing of all this is known. Unknown is why there are no
+	// Windows, though there may be a quota and much of it used.
+	Failure, Unknown Reason
+}
+
+// Paid is what a program is paid by; empty when it does not tell.
+type Paid string
+
+const (
+	BySubscription Paid = "subscription"
+	ByUse          Paid = "use"
+)
+
+// Window is a time for which there is a quota, and how much of that is used.
+type Window struct {
+	// Group is the models that count, as the vendor calls them together; empty
+	// when all do.
+	Group string
+	// Minutes is how long it is, or 0 when the vendor does not tell.
+	Minutes int
+	// Used is in percent.
+	Used float64
+	// Resets is when it begins anew, or zero when the vendor does not tell.
+	Resets time.Time
+}
+
+// Reason is why something could not be found out. There is nothing else of it: what
+// the program and the vendor say may name the account, or have a key in it.
+type Reason string
+
+const (
+	ReasonNoWay      Reason = "no_way"      // the program cannot be asked for it
+	ReasonTooOften   Reason = "too_often"   // the vendor was asked too often
+	ReasonSignedOut  Reason = "signed_out"  // the login does not hold any more
+	ReasonNotAllowed Reason = "not_allowed" // the account may not ask
+	ReasonLate       Reason = "late"        // there was no answer in time
+	ReasonNetwork    Reason = "network"     // the vendor could not be reached
+	ReasonOther      Reason = "other"
+)

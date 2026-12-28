@@ -67,7 +67,8 @@ type Options struct {
 // Host looks after the coding agents.
 type Host struct {
 	Options
-	looks looks
+	looks    looks
+	accounts accounts
 	// self tells this core from the ones before it.
 	self uuid.UUID
 }

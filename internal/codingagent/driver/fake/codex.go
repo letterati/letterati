@@ -180,10 +180,22 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 		s.mu.Unlock()
 		return obj{"userAgent": "fake/" + codexVersion, "codexHome": keepAt(), "platformFamily": "unix", "platformOs": "linux"}, nil, nil
 	case "account/read":
-		if how.SignedOut {
+		switch {
+		case how.SignedOut:
 			return obj{"account": nil, "requiresOpenaiAuth": true}, nil, nil
+		case how.Pays == "key":
+			return obj{"account": obj{"type": "apiKey"}, "requiresOpenaiAuth": true}, nil, nil
 		}
 		return obj{"account": obj{"type": "chatgpt", "email": "someone@example.com", "planType": "pro", "workspaceName": "Example"}, "requiresOpenaiAuth": true}, nil, nil
+	case "account/rateLimits/read":
+		resets := how.quota("codex")
+		if how.Refuses != "" {
+			return nil, nil, fmt.Errorf("failed to fetch codex rate limits: %s", how.Refuses)
+		}
+		window := func(i, minutes int) obj {
+			return obj{"usedPercent": used[i], "windowDurationMins": minutes, "resetsAt": resets[i].Unix()}
+		}
+		return obj{"accountId": "someone", "rateLimits": obj{"limitId": "codex", "planType": "pro", "primary": window(0, 5*60), "secondary": window(1, 7*24*60)}}, nil, nil
 	case "config/read":
 		config := obj{"model": nil, "model_reasoning_effort": nil, "approval_policy": nil, "sandbox_mode": nil, "model_auto_compact_token_limit": limit}
 		if how.Model != "" {

@@ -112,6 +112,8 @@ func (toy) Look(run driver.Run) (driver.Standing, error) {
 	return driver.Standing{Installed: true, Version: out}, nil
 }
 
+func (toy) Quota(driver.Run) driver.Account { return driver.Account{} }
+
 func (s *toySession) MarshalJSON() ([]byte, error) {
 	type plain toySession
 	return json.Marshal((*plain)(s))
