@@ -10,6 +10,7 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/space"
 )
 
 // CodingAgent is what a coding agent is told besides its vendor's own
@@ -307,4 +308,42 @@ func (c *cutter) files(files []driver.File) ([]driver.File, int) {
 		}
 	}
 	return out, len(files) - len(out)
+}
+
+// CodingSpace is how the programs of the coding agents stand in one of an agent's Spaces.
+type CodingSpace struct {
+	Name string
+	Own  bool
+	// State is how the Space stands when it is not connected. Then Programs are those of
+	// which something is known from before.
+	State    space.State
+	Programs []CodingAccount
+}
+
+// CodingAccount is how one of them stands, and what it is paid by. Name is what the
+// program is called.
+type CodingAccount struct {
+	driver.Account
+	Name string
+	// Windows are those of the quota as they are told.
+	Windows []CodingWindow
+	// When is when that was asked; empty when it was just now.
+	When string
+}
+
+// CodingWindow is a time for which there is a quota, of which Used percent are used. Long is
+// how long it is, and In how long it is until it begins anew; each is 0 when it is not
+// known. Over says that it did so after that was asked.
+type CodingWindow struct {
+	// Group is what the models are called that count. It is said only once for several
+	// windows.
+	Group    string
+	Used     int
+	Long, In time.Duration
+	Over     bool
+}
+
+// CodingStatus tells whoever called `letterati coding-agent status`.
+func (v Voice) CodingStatus(all []CodingSpace) string {
+	return v.write("coding_status", words{CodingSpaces: all})
 }

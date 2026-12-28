@@ -322,6 +322,23 @@ func (q *Queries) LatestStep(ctx context.Context, agentID uuid.UUID) (LatestStep
 	return i, err
 }
 
+const latestStepOf = `-- name: LatestStepOf :one
+SELECT (t.body - '{text,reasoning,calls,now,sent}'::text[])::jsonb AS body
+FROM contexts c CROSS JOIN LATERAL (
+    SELECT s.agent_id, s.seq, s.kind, s.known_at, s.context_id, s.event_id, s.body FROM timeline s WHERE s.context_id IN (c.id, c.follows) AND s.kind = 'step' ORDER BY s.seq DESC LIMIT 1
+) t
+WHERE c.member_id = $1 AND c.closed_at IS NULL
+`
+
+// The same of an agent in one conversation, where it is this member. In an archived room
+// the last context stays the one that it has.
+func (q *Queries) LatestStepOf(ctx context.Context, memberID uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, latestStepOf, memberID)
+	var body []byte
+	err := row.Scan(&body)
+	return body, err
+}
+
 const openContext = `-- name: OpenContext :one
 SELECT id, member_id, follows, system, tools, created_at, closed_at, memory, room, skills, skills_known FROM contexts WHERE member_id = $1 AND closed_at IS NULL
 `

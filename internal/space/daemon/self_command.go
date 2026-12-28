@@ -19,17 +19,18 @@ type SelfCall struct {
 	OfUser bool `json:"of_user,omitempty"`
 }
 
-// AvatarSet gives the agent another avatar, AvatarRestore one that it had, and
-// AvatarShow puts one into a file.
+// SelfShow tells the agent about itself. AvatarSet gives it another avatar,
+// AvatarRestore one that it had, and AvatarShow puts one into a file.
 const (
+	SelfShow      = "show"
 	AvatarSet     = "avatar_set"
 	AvatarList    = "avatar_list"
 	AvatarRestore = "avatar_restore"
 	AvatarShow    = "avatar_show"
 )
 
-// self is `letterati self`: what an agent changes about itself. Of that only the avatar
-// needs a file, and so a Space.
+// self is `letterati self`: what an agent can look up about itself, and its avatar. Of
+// what it changes about itself only that needs a file, and so a Space.
 func (c *cli) self(args []string) int {
 	var call SelfCall
 	var to string
@@ -38,6 +39,9 @@ func (c *cli) self(args []string) int {
 	words, ok := c.words(fs, args)
 	if !ok {
 		return exitNotDone
+	}
+	if len(words) == 0 && to == "" {
+		return c.ask(SelfCall{Action: SelfShow})
 	}
 	if len(words) < 2 || words[0] != "avatar" {
 		return c.refuse("self_how", "")

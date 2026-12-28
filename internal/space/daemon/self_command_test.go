@@ -20,6 +20,7 @@ func TestSelfCommand(t *testing.T) {
 	calls, stop := core(t, c)
 	defer func() { stop() }()
 	for line, want := range map[string]daemon.SelfCall{
+		"":                               {Action: daemon.SelfShow},
 		"avatar set a/../me.png":         {Action: daemon.AvatarSet, Path: s.home + "/me.png"},
 		"avatar list":                    {Action: daemon.AvatarList},
 		"avatar restore 2":               {Action: daemon.AvatarRestore, Version: 2},
@@ -39,7 +40,7 @@ func TestSelfCommand(t *testing.T) {
 		}
 	}
 	for line, want := range map[string]string{
-		"":                         "say avatar set <picture>",
+		"--to me.png":              "say avatar set <picture>",
 		"avatar":                   "say avatar set <picture>",
 		"avatar set":               "say avatar set <picture>",
 		"avatar set a.png --to b":  "say avatar set <picture>",

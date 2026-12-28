@@ -982,7 +982,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{- else if eq .Why "not_put_back"}}存着，但无法放回这台机器，之后会再试
 {{- else}}有读不了的{{if .Detail}}：{{plain .Detail}}{{else}}内容{{end}}{{end}}{{end}}
 
-{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会醒来看到结果，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去；要用图片或视频做贴纸，用 letterati sticker add{{if .Draws}}；画图用 letterati draw{{end}}。用法见 letterati help，换头像也是。{{end}}
+{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会醒来看到结果，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去；要用图片或视频做贴纸，用 letterati sticker add{{if .Draws}}；画图用 letterati draw{{end}}。用法见 letterati help，换头像{{if .MeetsCoders}}、查 Coding Agent 的额度{{end}}也是。{{end}}
 {{define "run_command_command"}}要运行的命令或脚本。{{end}}
 {{define "begins"}}{{if .Works.Name}}这个聊天室的目录（别的 Space 上是家目录）{{else}}家目录{{end}}{{end}}
 {{define "run_command_directory"}}在哪个目录里运行，相对路径从{{template "begins" .}}算；null 就是那里。{{end}}
@@ -1051,8 +1051,9 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "forward_away"}}没有打开：和这台 Space 的连接断了，Letterati 看不到 {{plain .Link.Path}}。过一会儿再试。{{end}}
 {{define "forward_no_space"}}没有打开：这台 Space 已经不归你用了。{{end}}
 {{define "forward_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati forward help{{end}}
+{{define "bot_lacks"}}{{if .Refused}}没有换：{{template "platform" .Platform}}没有接受{{with .Detail}}，它说：{{plain .}}{{end}}。之后还会再试{{else}}还没有换，会自己跟着换{{end}}{{end}}
 {{define "avatar_bots"}}{{range .Avatars.Bots}}
-- 你在{{template "platform" .Platform}}上的 bot {{if .Has}}已经换了{{if .Reviewed}}；组织要审核应用时，那边有人同意以后才看得到{{end}}{{else if .Refused}}没有换：{{template "platform" .Platform}}没有接受{{with .Detail}}，它说：{{plain .}}{{end}}。之后还会再试{{else}}还没有换，会自己跟着换{{end}}。{{end}}{{end}}
+- 你在{{template "platform" .Platform}}上的 bot {{if .Has}}已经换了{{if .Reviewed}}；组织要审核应用时，那边有人同意以后才看得到{{end}}{{else}}{{template "bot_lacks" .}}{{end}}。{{end}}{{end}}
 {{define "avatar_set"}}换好了。{{with .Avatars.One}}你的头像现在是版本 {{.Version}}{{with .From}}，用的是版本 {{.}} 的图{{end}}。{{end}}{{template "avatar_bots" .}}{{end}}
 {{define "avatar_list"}}{{with .Avatars.All}}你的头像，最前面的是现在用的：{{range .}}
 - {{.Version}}：{{if .BySelf}}你自己换的{{else}}{{template "user" $}}换的{{end}}{{with .From}}，又用回版本 {{.}}{{end}}{{end}}{{template "avatar_bots" $}}{{else}}你没有头像，也没有用过。{{end}}{{end}}
@@ -1067,6 +1068,16 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "avatar_storage"}}什么都没有做：Letterati 现在用不了存文件的地方。晚点再试。{{end}}
 {{define "avatar_no_space"}}什么都没有做：这台 Space 已经不归你用了。{{end}}
 {{define "avatar_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati self help{{end}}
+{{define "provider"}}{{if eq . "chatgpt"}}ChatGPT 订阅{{else if eq . "anthropic"}}Anthropic{{else if eq . "openai"}}OpenAI{{else if eq . "gemini"}}Gemini{{else if eq . "openrouter"}}OpenRouter{{else}}已经断开的服务商{{end}}{{end}}
+{{define "self_model"}}{{plain .Model}}（{{with .Named}}{{plain .}}{{else}}{{template "provider" .Provider}}{{end}}）{{end}}
+{{define "self_shown"}}{{with .Self}}名字：{{plain $.Name}}{{with .Handle}}，代号 {{plain .}}{{end}}
+称呼：{{if .Calls}}你叫用户「{{plain .Calls}}」{{if .Unsaid}}，是用户自己的名字，你没有另外定{{end}}{{else}}你还没有定怎样叫用户，用户也没有写自己的名字{{end}}
+「你是谁」：第 {{.Version.Number}} 版，{{.Version.When}}，{{template "version_by" ($.By .Version)}}{{with .Version.Restored}}，换回了第 {{.}} 版{{end}}（名字和称呼也算在里面；各版在主对话里用 change_self 看，restore 写 0）
+头像：{{with .Avatar}}{{if .Version}}版本 {{.Version}}，{{if .BySelf}}你自己换的{{else}}{{template "user" $}}换的{{end}}{{with .From}}，又用回版本 {{.}}{{end}}{{else}}没有{{end}}{{end}}{{with .Hue}}
+颜色：色相 {{.}}（OKLCH）{{end}}
+现在用的模型和服务商：{{if .Runs.Model}}{{template "self_model" .Runs}}{{if .Instead.Model}}，是备用的，在代替 {{template "self_model" .Instead}}{{end}}{{else}}还不知道，要等你想过一步{{end}}{{range .Bots}}
+你在{{template "platform" .Name.Platform}}上的 bot：{{.Called}}。名字{{if .Name.Has}}和你现在的一样{{else}}{{template "bot_lacks" .Name}}{{end}}。{{with .Avatar}}头像{{if .Has}}已经换了{{else}}{{template "bot_lacks" .}}{{end}}。{{end}}{{if .Reviewed}}组织要审核应用时，改过的要等那边有人同意以后才看得到。{{end}}{{else}}
+通讯平台上的 bot：没有{{end}}{{end}}{{end}}
 {{define "library_item"}}{{if .Favorite}}★ {{end}}「{{plain .Name}}」（{{if eq .Kind "custom_emoji"}}自定义表情{{else}}贴纸{{end}}{{with .File.Sticker}}{{if ne .Format "static"}}，会动{{end}}{{with .Emoji}}，{{short .}}{{end}}{{with .Set}}，贴纸集 {{short .}}{{end}}{{end}}）{{end}}
 {{define "library_list"}}{{with .Library}}{{if not .Total}}你的贴纸库是空的。别人发来的用 sticker 工具收藏，这台 Space 里的文件用 letterati sticker add 收。{{else}}你的贴纸库里有 {{.Total}} 个。{{if or .Words .Favorites .Recent}}你要找的是{{if .Recent}}发过的{{end}}{{if .Favorites}}特别收藏{{else}}贴纸和表情{{end}}{{if .Recent}}，最近的在前{{end}}{{with .Words}}，对得上其中一个词：{{plain (join . "、")}}{{end}}。{{if .Found}}找到 {{add (len .Found) .More}} 个。{{else}}一个也没有找到。{{end}}{{end}}{{if .Numbered}}{{if .Found}}编号就是拼图上的编号。{{end}}{{end}}{{range $i, $one := .Found}}
 {{if $.Library.Numbered}}{{add $i 1}}.{{else}}-{{end}} {{template "library_item" .}}{{if .Times}}；发过 {{.Times}} 次，上次是 {{.When}}{{end}}{{if .By}}；对上了 {{plain (join .By "、")}}{{end}}{{with .Note}}；备注：{{short .}}{{end}}{{end}}{{if .More}}
@@ -1246,6 +1257,17 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{define "coding_signed_out"}}什么都没有做：{{.Coding.Name}} 在「{{.Coding.Space}}」里没有登录。只有{{template "user" .}}能登录，要在{{if .Coding.Outside}} Letterati 所在的电脑上{{else if .Coding.Cloud}}任何一台装好并登录了 Kibotos Cloud 的 kibo 的电脑上{{else}}那里{{end}}运行这条命令{{if eq .Coding.Name "Pi"}}，再输入 /login{{end}}。把这告诉{{template "user" .}}，登录好了再试一次：{{.Coding.Command}}{{end}}
 {{define "coding_unclear"}}什么都没有做：没能弄清楚 {{.Coding.Name}} 能不能在「{{.Coding.Space}}」里干活：{{.Coding.Reason}}{{end}}
 {{define "coding_with_others"}}什么都没有做：有 Coding Agent 的聊天室里不能再有别的 Agent，也不能有第二个 Coding Agent。要么只写一个 Coding Agent，要么只写别的 Agent。{{end}}
+
+{{define "coding_status"}}{{range $i, $one := .CodingSpaces}}{{if $i}}
+{{end}}「{{.Name}}」（{{if .Own}}你自己的{{else}}{{template "user" $}}的机器{{end}}）{{if .State}}现在查不了：{{template "space_state" ($.At .Name .State)}}。{{if .Programs}}以前查到的：{{else}}也没有以前查到的。{{end}}{{else}}：{{end}}{{range .Programs}}
+- {{.Name}}：{{template "coding_account" .}}{{end}}{{else}}你现在一个 Space 都没有。{{end}}{{end}}
+{{define "coding_account"}}{{if .Failure}}没有查到，{{if eq .Failure "late"}}那台机器没有及时回答{{else}}在那台机器上没能问成{{end}}
+{{- else if not .Installed}}没有安装
+{{- else if not .SignedIn}}安装了，没有登录
+{{- else}}已登录{{if eq .Paid "subscription"}}，订阅{{with .Plan}}（{{.}}）{{end}}{{else if eq .Paid "use"}}，按用量计费{{end}}
+{{- range .Windows}}；{{with .Group}}{{.}}：{{end}}{{if .Long}}每{{template "in_time" (duration .Long)}}的额度{{else}}额度{{end}}用了 {{.Used}}%{{if .Over}}，后来已经重置{{else if .In}}，再过{{template "in_time" (duration .In)}}重置{{end}}{{end}}
+{{- with .Unknown}}；{{template "quota_unknown" .}}{{end}}{{end}}{{with .When}}。查于 {{.}}{{end}}{{end}}
+{{define "quota_unknown"}}{{if eq . "no_way"}}额度查不了，它没有这个功能{{else}}额度没有查到：{{if eq . "too_often"}}服务商说问得太频繁，五分钟内不会再去问{{else if eq . "signed_out"}}登录已经失效，要重新登录{{else if eq . "not_allowed"}}服务商不让这个账号查{{else if eq . "late"}}没有及时等到回答{{else if eq . "network"}}那台机器连不上服务商{{else}}原因不明{{end}}{{end}}{{end}}
 
 {{define "coding_now"}}{{with .Coding}}{{if .Turn.ID}}{{.Name}} 正在干活：这一轮是 {{.Turn.ID}}，{{$.Time .Began .Zone}} 开始，已经做了 {{span .Turn.TookMS}}。{{if and .Step.Kind (not .Asked)}}最近的一步：{{template "coding_step" $}}{{end}}{{else if .Waits}}{{.Name}} 还没有开始做最后对它说的事。{{else}}{{.Name}} 现在没有在干活。{{end}}{{if .Away}}它的机器现在没有连上。{{end}}{{range .Asked}}
 在等{{template "user" $}}批准：{{template "coding_request" .}}{{end}}{{end}}{{end}}

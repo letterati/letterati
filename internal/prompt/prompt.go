@@ -326,6 +326,10 @@ type words struct {
 	// it asked for itself.
 	Avatar  events.Avatar
 	Avatars Avatars
+	// Self is what the agent looks up about itself, and CodingSpaces how the coding
+	// agents stand in its Spaces.
+	Self         Self
+	CodingSpaces []CodingSpace
 	// Library is what became of its call of `letterati sticker`.
 	Library Library
 	// Forward is what the user did about the agent's port forwards.
@@ -562,7 +566,7 @@ type AvatarVersion struct {
 // AvatarBot is an account of the agent's on a messaging platform. Has says that it was
 // given the newest avatar, and Refused that the platform did not take it, for what it
 // said in Detail, if anything. Otherwise that is still to come. Reviewed says that
-// somebody else may have to allow it before it is seen.
+// somebody else may have to allow it before it is seen. It is the same for a name.
 type AvatarBot struct {
 	Platform, Detail       string
 	Has, Refused, Reviewed bool
@@ -570,6 +574,39 @@ type AvatarBot struct {
 
 // Avatar tells whoever called `letterati self avatar` what became of it.
 func (v Voice) Avatar(name string, a Avatars) string { return v.write(name, words{Avatars: a}) }
+
+// Self is what `letterati self` tells an agent about itself, besides its name.
+type Self struct {
+	Handle string
+	// Calls is what it calls the user, and Unsaid that this is only their own name,
+	// since it did not say otherwise.
+	Calls  string
+	Unsaid bool
+	// Version is what it is now, and Avatar has 0 for its Version when there is none.
+	Version Version
+	Avatar  AvatarVersion
+	Hue     *int
+	// Runs is the model it runs on, which has no name before its first step. Instead is the
+	// one that this answers for, if that is another.
+	Runs, Instead SelfModel
+	Bots          []SelfBot
+}
+
+// SelfModel is a model of Provider, which is an id. Named is what the user calls that one,
+// where they gave it a name.
+type SelfModel struct{ Model, Provider, Named string }
+
+// SelfBot is what an agent's account on a messaging platform shows. Avatar is nil when the
+// agent has none. Reviewed is as in AvatarBot, and is said once for both.
+type SelfBot struct {
+	Called   string
+	Name     AvatarBot
+	Avatar   *AvatarBot
+	Reviewed bool
+}
+
+// Self tells whoever called `letterati self` about the agent of this voice.
+func (v Voice) Self(s Self) string { return v.write("self_shown", words{Self: s}) }
 
 // Library is what `letterati sticker` speaks of: one that is in the agent's library, or
 // was to be, or those that it looked for.
