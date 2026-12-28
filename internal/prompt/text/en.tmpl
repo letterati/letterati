@@ -874,7 +874,7 @@ Do not write anything that did not happen.{{end}}
 {{define "invite_directory"}}For a coding agent, the directory it is to work in, relative to the home directory, which is this room’s for good then; null for the one this room has, or else the home directory, and for other agents.{{end}}
 {{define "room_paused"}}Nothing done: {{template "user" .}} has paused {{.Room.Name}}, who cannot come before going on again.{{end}}
 {{define "room_parted"}}Nothing done: {{template "user" .}} said goodbye to {{.Room.Name}}, who cannot come.{{end}}
-{{define "invited"}}{{.Room.Name}} is in the room now and wakes on its own.{{end}}
+{{define "room_invited"}}{{.Room.Name}} is in the room now and wakes on its own.{{end}}
 {{define "invited_coding"}}{{.Room.Name}} is in the room now, and has nothing to do yet. To give it work, say it here and name it in to: what is wanted, what it has to know for that, and by what you can tell that it is done. It is given what was said here last along with that. Then just end: you wake when its turn ends.{{end}}
 {{define "room_coding_there"}}Nothing done: a coding agent is in this room. Beside it no other agent can come, nor a second coding agent.{{end}}
 {{define "room_placed"}}Nothing done: this room works in {{.Room.Directory}}, and that does not change. Leave out space and directory.{{end}}

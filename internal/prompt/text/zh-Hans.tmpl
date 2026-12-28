@@ -874,7 +874,7 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{define "invite_directory"}}Coding Agent 在哪个目录里干活，相对路径从家目录算；它从此就是这个聊天室的目录，不能再改。写 null 就是这个聊天室已有的目录，没有就是家目录；拉来的是别的 Agent 也写 null。{{end}}
 {{define "room_paused"}}什么都没有做：{{template "user" .}}让{{.Room.Name}}休眠了，结束以前它来不了。{{end}}
 {{define "room_parted"}}什么都没有做：{{template "user" .}}和{{.Room.Name}}道别了，它来不了。{{end}}
-{{define "invited"}}{{.Room.Name}}已经在聊天室里了，会自己醒来。{{end}}
+{{define "room_invited"}}{{.Room.Name}}已经在聊天室里了，会自己醒来。{{end}}
 {{define "invited_coding"}}{{.Room.Name}} 已经在聊天室里了，还没有事做。要它做事，就在这里说，在 to 里点它的名：要什么、它需要知道哪些情况、怎样才算做完。这里最后说过的话会和这条消息一起给它。然后直接结束就行，它的一轮结束时你会醒来。{{end}}
 {{define "room_coding_there"}}什么都没有做：这个聊天室里有一个 Coding Agent。有它在，别的 Agent 不能来，第二个 Coding Agent 也不能来。{{end}}
 {{define "room_placed"}}什么都没有做：这个聊天室的目录是 {{.Room.Directory}}，不能改。space 和 directory 都不用写。{{end}}
