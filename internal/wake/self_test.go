@@ -293,10 +293,7 @@ func TestTheUserChoosesAColour(t *testing.T) {
 	is := func(hue int) bool {
 		return h.count("SELECT count(*) FROM agents WHERE COALESCE(hue, -1) = "+strconv.Itoa(hue)) == 1
 	}
-	red, blue, much := 45, 250, 360
-	if err := h.agents.Recolour(t.Context(), a.ID, &red); !errors.Is(err, agents.ErrRed) {
-		t.Errorf("red: %v", err)
-	}
+	blue, much := 250, 360
 	if err := h.agents.Recolour(t.Context(), a.ID, &much); !errors.Is(err, agents.ErrInvalid) {
 		t.Errorf("no hue: %v", err)
 	}

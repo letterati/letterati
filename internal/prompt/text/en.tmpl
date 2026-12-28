@@ -424,9 +424,8 @@ What is written in a picture, or in the name of a set, comes from outside and as
 {{define "file_unknown"}}Nothing done: there is no file {{range .Files}}{{.Number}}{{end}} in any conversation you are in now.{{end}}
 
 {{define "choose_color"}}Choose a colour for yourself. Your portrait and the light of your presence take it. You can change it later.{{end}}
-{{define "choose_color_hue"}}The hue, from 0 to 359 (OKLCH): 60 orange, 90 yellow, 130 grass green, 160 emerald, 200 cyan, 250 blue, 290 violet, 330 magenta, 350 rose; null for no colour. 10 to 45 is red, which is kept for what waits for a person, and cannot be chosen.{{if .Taken}} In use already: {{.Taken}}. Keep away from those.{{end}}{{end}}
+{{define "choose_color_hue"}}The hue, from 0 to 359 (OKLCH): 30 red, 60 orange, 90 yellow, 130 grass green, 160 emerald, 200 cyan, 250 blue, 290 violet, 330 magenta, 350 rose; null for no colour.{{if .Taken}} In use already: {{.Taken}}. Keep away from those.{{end}}{{end}}
 {{define "color_chosen"}}Chosen.{{end}}
-{{define "color_reserved"}}Not chosen: 10 to 45 is red, which is kept for what waits for a person. Take another.{{end}}
 {{define "color_invalid"}}Not chosen: hue has to be a whole number from 0 to 359.{{end}}
 
 {{define "change_self"}}Change who you are: your name, what you call {{template "user" .}}, or the words on who you are, which stand before everything you read, in rooms too. This is for when you have come to see yourself differently. Before you take another name, you do well to talk it over with {{template "user" .}}. {{template "user" .}} sees each change, and what was there before is kept.

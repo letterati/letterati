@@ -424,9 +424,8 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{define "file_unknown"}}什么都没有做：你现在在的对话里，没有编号是 {{range .Files}}{{.Number}}{{end}} 的文件。{{end}}
 
 {{define "choose_color"}}给自己选一个颜色。你的头像和你在场时的光会是这个颜色，以后还能改。{{end}}
-{{define "choose_color_hue"}}色相，0 到 359（OKLCH）：60 橙，90 黄，130 草绿，160 翠绿，200 青，250 蓝，290 紫，330 洋红，350 玫瑰；null 是不要颜色。10 到 45 是红色，留给等人处理的事，不能选。{{if .Taken}}已经有人用的：{{.Taken}}，离它们远一点。{{end}}{{end}}
+{{define "choose_color_hue"}}色相，0 到 359（OKLCH）：30 红，60 橙，90 黄，130 草绿，160 翠绿，200 青，250 蓝，290 紫，330 洋红，350 玫瑰；null 是不要颜色。{{if .Taken}}已经有人用的：{{.Taken}}，离它们远一点。{{end}}{{end}}
 {{define "color_chosen"}}选好了。{{end}}
-{{define "color_reserved"}}没有选：10 到 45 是红色，留给等人处理的事。换一个。{{end}}
 {{define "color_invalid"}}没有选：hue 要是 0 到 359 的整数。{{end}}
 
 {{define "change_self"}}改你是谁：你的名字、你怎样称呼{{template "user" .}}，或者「你是谁」那段话。它在你读到的一切之前，在聊天室里也是。你对自己有了不同的看法，就可以改。想换名字，最好先和{{template "user" .}}商量。每次改动{{template "user" .}}都看得到，以前的也都留着。

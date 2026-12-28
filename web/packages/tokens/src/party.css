@@ -1,5 +1,13 @@
 /* ---------- A party's own colour: class="party" style="--lt-hue: 62". Any hue will do; how deep and how vivid is settled here. ----------
-   party-ink writes: portraits, names on a cover. party-light shines: the line, the edge of the box one writes in. */
+   party-ink writes: portraits, names on a cover. party-light shines: the line, the edge of the box one writes in.
+   party-hues is every hue in a row, from 0 on the left to 359 on the right: the bar on which one is chosen. It is only so vivid that every screen can show all of it, or there would be steps in it. */
+:root {
+  --lt-party-hues: linear-gradient(
+    to right in oklch longer hue,
+    oklch(0.7 0.118 0),
+    oklch(0.7 0.118 359)
+  );
+}
 .party {
   --lt-hue: 250;
   --lt-party-ink: oklch(0.5 0.125 var(--lt-hue));

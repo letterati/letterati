@@ -43,9 +43,8 @@ service AgentService {
   // own, and fails as Change does, and with NotFound when there is no such version.
   rpc RestoreVersion(RestoreVersionRequest) returns (RestoreVersionResponse);
   // SetHue gives an agent another colour, or none. The agent is told, but does not wake.
-  // It fails with InvalidArgument for what is no hue, with OutOfRange for red, which is
-  // from 10 to 45 and kept for what waits for a person, and with FailedPrecondition when
-  // the agent has not woken yet.
+  // It fails with InvalidArgument for what is no hue, and with FailedPrecondition when the
+  // agent has not woken yet.
   rpc SetHue(SetHueRequest) returns (SetHueResponse);
   // Pause pauses an agent: what it does ends at once, and nothing wakes it until
   // Resume. This and the next three do nothing when the agent is not as each needs

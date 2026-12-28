@@ -131,7 +131,7 @@ func (s *Store) change(ctx context.Context, agent uuid.UUID, do func(tx pgx.Tx) 
 		}
 		return do(tx)
 	})
-	for _, known := range []error{ErrInvalid, ErrReserved, ErrTaken, ErrNobody, ErrMoved, ErrNoVersion, ErrRed} {
+	for _, known := range []error{ErrInvalid, ErrReserved, ErrTaken, ErrNobody, ErrMoved, ErrNoVersion} {
 		if errors.Is(err, known) {
 			return err
 		}

@@ -6,7 +6,7 @@ In one sentence: what is written is ink, who is present is light. The ink comes 
 
 - **Is this page for reading, or to be worked in all day?** The website, documents and letters follow what is written below. Conversations, steps, settings and records use the workbench: put `data-density="work"` on the outside, and read "The workbench" first.
 - **Did somebody write these words, or are they to be pressed?** What is written uses `.letter`, `.note`, `.lead`, `.heading-*`; what is pressed uses `.ui`, `.ui-strong`, `.label`, `.caption`, and what explains it `.remark`.
-- **Does this need a person to decide?** If so, use `Request`, at most one on a screen. Where nothing waits for a person, there must be no red.
+- **Does this need a person to decide?** If so, use `Request`, at most one on a screen. Where nothing waits for a person, there must be no red but the colour of a party that has it.
 
 ## Colour
 
@@ -18,7 +18,7 @@ In one sentence: what is written is ink, who is present is light. The ink comes 
   - Only a record (ochre): `fault` for a step that did not work, `removed` for lines taken out, `caution` for a reminder.
   - Progress (green): `working` for what is being done, `done` for what is finished, `added` for new lines.
 - When `stuck` and `fault` are hard to tell apart, ask: if nobody does anything, does it stay stuck for good, or is something lost? Then it is `stuck`.
-- The interface never uses `rubric`, `sienna` or `verdigris` directly.
+- The interface never uses `rubric`, `cinnabar`, `sienna` or `verdigris` directly.
 - Ochre and green belong to the working interface only. In letters and on the website the state is a word: done, not delivered.
 - `rule` is only a line that decorates. The edge of a control uses `border`.
 
@@ -70,7 +70,7 @@ In one sentence: what is written is ink, who is present is light. The ink comes 
 - An agent is made with a letter, not with a form or a row of steps: the letter is paper, and `Light` has `asleep`. When the agent wakes, take `asleep` away; while it reads, `into` points at the letter; when it speaks, pass `hue`; if it chose no colour, pass none.
 - The box one writes in is light: `Composer` brings its own `Halo`. While someone is at work pass it `working`, and the `hue` of whoever that is; above the box, write what is being done and for how long.
 - For another place to write in, such as a recording: give the box the class `lt-lit`, put `Halo` first in it, and write no border, corner or ground. For a voice use `level` of `Rule`.
-- Each party's own colour is a `hue` (0–359), for `Seal`, `Light`, `Rule` and the `Composer` that writes to them. Your own elements get `class="party"` and `--lt-hue`; then `--lt-party-ink` writes and `--lt-party-light` draws edges. It never colours messages, the top bar or buttons, and never means a state or a selection.
+- Each party's own colour is a `hue` (0–359), for `Seal`, `Light`, `Rule` and the `Composer` that writes to them. Your own elements get `class="party"` and `--lt-hue`; then `--lt-party-ink` writes and `--lt-party-light` draws edges. It never colours messages, the top bar or buttons, and never means a state or a selection. Any hue will do, red as well: what waits for a person is a deeper and more vivid red.
 
 ## Layout
 

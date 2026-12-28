@@ -161,6 +161,20 @@
   --accent: var(--muted);
 }
 
+/* What deletes something has its own red under it. By night too much of that takes from its words, so it is half of what shadcn/ui gives it. */
+[data-theme="night"]
+  :is(
+    .group\/button.bg-destructive\/10,
+    [data-slot="dropdown-menu-item"][data-variant="destructive"]:focus
+  ) {
+  background-color: color-mix(in oklab, var(--lt-danger) 10%, transparent);
+}
+@media (hover: hover) {
+  [data-theme="night"] .group\/button.bg-destructive\/10:hover {
+    background-color: color-mix(in oklab, var(--lt-danger) 16%, transparent);
+  }
+}
+
 /* As high as the hand needs: 32px with a mouse, 44px with a finger. The height comes from data-density="work". */
 [data-slot="button"]:is(.h-8, .h-9),
 :is([data-slot="select-trigger"], [data-slot="toggle-group-item"])[data-size="default"],

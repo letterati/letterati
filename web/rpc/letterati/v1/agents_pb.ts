@@ -972,9 +972,8 @@ export const AgentService: GenService<{
   },
   /**
    * SetHue gives an agent another colour, or none. The agent is told, but does not wake.
-   * It fails with InvalidArgument for what is no hue, with OutOfRange for red, which is
-   * from 10 to 45 and kept for what waits for a person, and with FailedPrecondition when
-   * the agent has not woken yet.
+   * It fails with InvalidArgument for what is no hue, and with FailedPrecondition when the
+   * agent has not woken yet.
    *
    * @generated from rpc letterati.v1.AgentService.SetHue
    */

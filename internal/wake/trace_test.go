@@ -78,7 +78,7 @@ const met = "letter over: heard, note, step, said, step"
 
 func TestTheWakesOfATalk(t *testing.T) {
 	w := meet(t,
-		calls(color("30"), say("Blue.")), rests, // red is refused
+		calls(color("400"), say("Blue.")), rests, // there is no such hue
 		cutOff, calls(say("Short.")), rests,
 		cutOff, cutOff, cutOff, // it gives up
 		calls(say("Here.")), rests)
