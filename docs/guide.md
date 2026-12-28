@@ -49,6 +49,14 @@ With a passkey you log in without fetching a login code each time. The browser o
 
 Then add one under Settings, on as many devices as you like. Letterati tells you of every one that is added or deleted, on the messaging platforms where you are paired and under Settings → Administration → System messages. A passkey belongs to the domain it was made for. If you move Letterati to another one, log in with a code there and add a new passkey. The old one stays in the list and works again when you move back. Deleting a passkey logs no browser out.
 
+## Notifications
+
+A browser can show a notification when an agent wrote to you and you are at no page of Letterati. That needs a `server.public_url` with a domain name and HTTPS, as [passkeys](#passkeys) do, and Letterati has to be able to reach the push services of the browsers: those of Google, Mozilla, Apple and Microsoft. On an iPhone or iPad, add Letterati to the home screen first and open it from there.
+
+Register each device under Settings → Notifications, turn it on, and send it a test from its menu. A notification says which agent wrote, and never what; the name is encrypted on its way, and the push service sees only that something was sent. It goes about ten seconds after the message, unless you have read it by then or it went to a messaging platform. A push service may lose one or bring it late, and Letterati never sends one twice. Logging out ends the notifications of that device until you register it again.
+
+You count as away once you have done nothing at any page for 10 or 15 minutes, for messaging platforms as well. In Chrome and Edge you can have a page also ask the system whether the device is locked or idle.
+
 ## Models
 
 Connect a provider with the first letter, or under Settings → Administration → Providers: with a ChatGPT subscription, with an API key from Anthropic, OpenAI, Gemini or OpenRouter, or by the address of any server that speaks OpenAI's Chat Completions API, such as Ollama, vLLM or DeepSeek. For one on the same computer write `host.docker.internal` where you would write `localhost`, and have it listen on more than 127.0.0.1. Its models have to be able to call tools. That page also says how each is billed and what it is used for. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
