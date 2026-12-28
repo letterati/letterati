@@ -1277,11 +1277,22 @@ func (claude) Quota(run Run) Account {
 			Limits struct {
 				Hours *claudeWindow `json:"five_hour"`
 				Week  *claudeWindow `json:"seven_day"`
+				// All has each of them once more, and those that only one model has.
+				All []struct {
+					Kind   string   `json:"kind"`
+					Used   *float64 `json:"percent"`
+					Resets string   `json:"resets_at"`
+					Scope  struct {
+						Model struct {
+							Name string `json:"display_name"`
+						} `json:"model"`
+					} `json:"scope"`
+				} `json:"limits"`
 			} `json:"rate_limits"`
 		}
 		if l.Response.Error != "" {
 			why = reasonIn(l.Response.Error)
-		} else if json.Unmarshal(l.Response.Response, &r) != nil {
+		} else if !understood(l.Response.Response, &r) {
 			continue
 		}
 		if slices.Contains(claudeKeys, r.Account.Key) {
@@ -1292,6 +1303,11 @@ func (claude) Quota(run Run) Account {
 		}
 		if w := r.Limits.Week; w != nil {
 			a.count("", 7*24*60, w.Used, moment(w.Resets))
+		}
+		for _, w := range r.Limits.All {
+			if w.Kind == "weekly_scoped" && w.Scope.Model.Name != "" {
+				a.count(w.Scope.Model.Name, 7*24*60, w.Used, moment(w.Resets))
+			}
 		}
 	}
 	return a.counted(why)

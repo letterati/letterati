@@ -1505,7 +1505,7 @@ func codexTold(run Run, method string, v any) (there bool, why Reason) {
 		case !understood([]byte(line), &l) || l.ID != "look-0":
 		case l.Error.Message != "":
 			return true, reasonIn(l.Error.Message)
-		case json.Unmarshal(l.Result, v) == nil:
+		case understood(l.Result, v):
 			return true, ""
 		}
 	}

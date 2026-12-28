@@ -743,7 +743,9 @@ func TestQuota(t *testing.T) {
 		case "codex":
 			want.Plan, want.Windows = "pro", []driver.Window{hours, week}
 		case "claude":
-			want.Plan, want.Windows = "max", []driver.Window{hours, week}
+			large := week
+			large.Group, large.Used = "Fake Large", 40
+			want.Plan, want.Windows = "max", []driver.Window{hours, week, large}
 		case "antigravity":
 			others := week
 			hours.Group, week.Group, others.Group = "Fake models", "Fake models", "Other models"

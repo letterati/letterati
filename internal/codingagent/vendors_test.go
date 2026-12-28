@@ -392,7 +392,7 @@ func TestAQuotaIsNotAskedForAgain(t *testing.T) {
 	}
 	stands("{}")
 	first, a := ask()
-	if len(a.Windows) != 2 || a.Plan != "max" {
+	if len(a.Windows) != 3 || a.Plan != "max" {
 		t.Errorf("it has %+v", a)
 	}
 	d.clock.Advance(4 * time.Minute)

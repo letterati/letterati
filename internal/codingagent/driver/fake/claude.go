@@ -399,7 +399,13 @@ func (c *claude) asked(id string, raw json.RawMessage) {
 		window := func(i int) obj {
 			return obj{"utilization": used[i], "resets_at": resets[i].Format("2006-01-02T15:04:05.000000-07:00")}
 		}
-		answer = obj{"subscription_type": "max", "member": "someone@example.com", "rate_limits": obj{"five_hour": window(0), "seven_day": window(1), "seven_day_opus": nil}}
+		limit := func(kind string, percent float64, scope any) obj {
+			return obj{"kind": kind, "group": "weekly", "percent": percent, "resets_at": window(1)["resets_at"], "scope": scope}
+		}
+		answer = obj{"subscription_type": "max", "member": "someone@example.com", "rate_limits": obj{
+			"five_hour": window(0), "seven_day": window(1), "seven_day_opus": nil,
+			"limits": []obj{limit("weekly_all", used[1], nil), limit("weekly_scoped", 40, obj{"model": obj{"id": nil, "display_name": "Fake Large"}, "surface": nil})},
+		}}
 		refused = how.Refuses
 	case "get_context_usage":
 		answer = obj{"totalTokens": length.Load(), "maxTokens": window, "autoCompactThreshold": limit, "isAutoCompactEnabled": true}

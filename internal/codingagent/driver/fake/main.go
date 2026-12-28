@@ -92,7 +92,8 @@
 //	                             asked for the quota
 //
 // It is signed in with a subscription, and has used 12.5 percent of five hours and 90
-// of a week, which begin anew in three hours and in five days. Each vendor but Pi can
+// of a week, which begin anew in three hours and in five days. Claude Code has a week
+// of its own for one model, too, with 40 percent used. Each vendor but Pi can
 // have other settings for that: "pays" is "key" for one that is paid by use, or for
 // Claude Code "key besides", when that is so in spite of the login; "refuses" is what
 // the vendor says instead of the quota; "resets" are the two times.

@@ -1,7 +1,6 @@
 package driver
 
 import (
-	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
@@ -29,7 +28,7 @@ rm -rf "$d"`
 // jsonIn reads the one JSON object among what a command printed.
 func jsonIn(out string, v any) bool {
 	from, to := strings.Index(out, "{"), strings.LastIndex(out, "}")
-	return from >= 0 && to > from && json.Unmarshal([]byte(out[from:to+1]), v) == nil
+	return from >= 0 && to > from && understood([]byte(out[from:to+1]), v)
 }
 
 // moment is a time as vendors write it, or zero.
