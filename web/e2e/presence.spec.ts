@@ -138,7 +138,7 @@ test("what comes while nobody looks makes one page sound, and is unread until so
   provider.close()
 })
 
-test("an answer goes to Telegram once the page is closed", async ({ page, context }) => {
+test("an answer stays on the web though the page was closed meanwhile", async ({ page, context }) => {
   const provider = await connected(page)
   const token = "654321:made-up-for-this-test"
   const there = await telegram(token, { id: 654321, name: "Ferney", user: "ferney_other_bot" })
@@ -161,23 +161,22 @@ test("an answer goes to Telegram once the page is closed", async ({ page, contex
   provider.will({ calls: [["say", { text: "You are here." }]] })
   await write(page, "Where am I?")
   await expect(said(page, "You are here.")).toBeVisible()
-  await expect(said(page, "You are here.")).not.toContainText("Telegram")
 
   const thought = Promise.withResolvers<void>()
   provider.will({ calls: [["say", { text: "You are gone." }]], after: thought.promise })
   await write(page, "And in a minute?")
   await expect(page.getByText("Ferney is writing")).toBeVisible()
-  // It says so with its last breath, and nobody waits until it is forgotten.
+  // It says so with its last breath, and from then on nobody is at a page.
   await page.close({ runBeforeUnload: true })
   await setTimeout(1_000)
   thought.resolve()
-  await expect.poll(() => there.sent, { timeout: 10_000 }).toContain("You are gone.")
-  expect(there.sent).not.toContain("You are here.")
 
   const back = await context.newPage()
   await back.goto("/")
   await row(back, "Ferney").click()
-  await expect(said(back, "You are gone.")).toContainText("Telegram")
+  await expect(said(back, "You are gone.")).toBeVisible()
+  await expect(said(back, "You are gone.")).not.toContainText("Telegram")
+  expect(there.sent.join()).not.toContain("You are")
   await im("DisconnectIM", { platform: "telegram" })
   there.close()
   provider.close()
