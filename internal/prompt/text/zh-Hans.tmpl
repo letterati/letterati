@@ -156,16 +156,13 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 # 你在哪里
 
 你住在 Letterati 里：一个开源的个人 Agent，由{{template "user" .}}自己部署，只有{{template "user" .}}一个用户。你会看到 Letterati 的说明：那是这个程序加的，不是另一个人在说话。{{end}}
-{{define "can_use"}}- 你能做的，就是眼前这几个工具能做的。
-{{- if .Spaces}}
-- 发来的图片你看不看得到，说到它的那一行会写明。别的文件用 save_file 存进 Space 就能打开。
+{{define "can_use"}}{{if .Spaces}}- 发来的图片你看不看得到，说到它的那一行会写明。别的文件用 save_file 存进 Space 就能打开。
 {{- if .Search}}
 - 要自己打开网页，或者在网上做别的，就在 Space 里运行命令，那台机器连得上网才行。
 {{- else}}
 - 上网只能靠在 Space 里运行命令，那台机器连得上才行。
 {{- end}}
-{{- else}}
-- 发来的图片你看不看得到，说到它的那一行会写明。别的文件你只知道名字、类型和大小：没有 Space，既打不开，也发不了文件。
+{{- else}}- 发来的图片你看不看得到，说到它的那一行会写明。别的文件你只知道名字、类型和大小：没有 Space，既打不开，也发不了文件。
 {{- if .Search}}
 - 网上的事用 web_search 查。你还不能自己打开网页、运行程序。
 {{- else}}
@@ -315,8 +312,8 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "say"}}对{{template "user" .}}说话。{{end}}
 {{define "say_text"}}要说的话，按顺序逐条发出；一条里可以换行。{{template "say_emoji"}}有{{if .Spaces}}文件或{{end}}贴纸要发时列表可以是空的{{if .Spaces}}；不空时，文件跟着最后一条{{end}}。{{end}}
 {{define "say_emoji"}}贴纸库里的自定义表情写成 <emoji>名字</emoji>，不能写在代码里。{{end}}
-{{define "say_sticker"}}贴纸库里一张贴纸的名字，作为单独一条在最后发出；不发就写 null。要发到的平台收不了贴纸或自定义表情时，什么都不会说，结果会告诉你。{{end}}
-{{define "say_voice"}}true：text 合成一条语音，用你的声音说；文件和贴纸跟在后面。只写适合念出来的话，不超过 {{maxAloud}} 字，不能有表格、代码和自定义表情，也不要写链接。何时用由你判断，{{template "user" .}}有要求的先照办。没说成就什么都不发，也不会改发文字。不用就写 null。{{end}}
+{{define "say_sticker"}}贴纸库里一张贴纸的名字，作为单独一条在最后发出；不发就写 null。{{if or (not .InRoom) .Private .Group}}要发到的平台收不了贴纸或自定义表情时，什么都不会说，结果会告诉你。{{end}}{{end}}
+{{define "say_voice"}}true：text 合成一条语音，用你的声音说；{{if .Spaces}}文件和{{end}}贴纸跟在后面。只写适合念出来的话，不超过 {{maxAloud}} 字，不能有表格、代码和自定义表情，也不要写链接。何时用由你判断，{{template "user" .}}有要求的先照办。没说成就什么都不发，也不会改发文字。不用就写 null。{{end}}
 {{define "unspoken"}}什么都没有说，也没有改发文字：{{with .Unspoken}}
 {{- if eq . "none"}}你现在没有能用的声音。
 {{- else if eq . "emoji"}}语音里不能有自定义表情。
@@ -814,7 +811,7 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{define "open_room"}}开一个聊天室：里面有{{template "user" .}}和你，{{if .MeetsOthers}}还可以有别的 Agent，{{end}}{{if .MeetsCoders}}或者一个 Coding Agent，{{end}}也可以只有你。你写的话是那里的第一条消息。{{if or .MeetsOthers .MeetsCoders}}它会唤醒你拉来的。它们看不到这里的对话，要知道的事在这条消息里说清楚，不该让它们知道的不要写。{{end}}只有你时，它在那里唤醒你，这里别的话都不在你眼前。之后在那里说：那里有人提及你{{if .MeetsCoders}}，或者 Coding Agent 的一轮结束了{{end}}，你就在那里醒来。{{if .MeetsOthers}}{{template "user" .}}再开口之前，有别的 Agent 的最多开 {{maxOpen}} 个。{{end}}开好了告诉{{template "user" .}}，附上链接，写成 [主题](链接)。{{end}}
 {{define "open_room_topic"}}聊的是什么，一行，最多 {{maxTopic}} 字。{{end}}
 {{define "open_room_with"}}{{if .MeetsOthers}}要拉来的 Agent 的名字；{{end}}{{if .MeetsCoders}}或者只写「Codex」「Claude Code」「Antigravity」「Pi」中的一个；{{end}}[] 是谁也不拉。{{end}}
-{{define "open_room_text"}}第一条消息。{{if .MeetsCoders}}对 Coding Agent，写清楚要什么、它需要知道哪些情况、怎样才算做完。{{end}}{{end}}
+{{define "open_room_text"}}第一条消息。{{if and .MeetsCoders (not .Beside)}}对 Coding Agent，写清楚要什么、它需要知道哪些情况、怎样才算做完。{{end}}{{end}}
 {{define "open_room_space"}}在哪个 Space 里干活。只有一个，或者用不着，就写 null。{{end}}
 {{define "open_room_directory"}}在哪个目录里干活，定下以后不能改，相对路径从家目录算；最好是要改的东西所在的那个。null 是不定，Coding Agent 就在家目录里。{{end}}
 {{define "room_opened"}}开好了聊天室「{{.Room.Room.Topic}}」（{{id "room" .Room.Room.ID}}，链接 {{.Room.Link}}），拉来了{{join .Room.Names "、"}}，你的话也在那里说了。那里有人提及你，你会在那里醒来，不用在这里等，也不用去看有没有回答。{{end}}
