@@ -35,6 +35,7 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/push"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -87,6 +88,9 @@ type Options struct {
 	// IM carries what is said in main conversations to messaging platforms; nil
 	// when there are none.
 	IM *im.Service
+	// Push has the user's browsers tell of what agents say in main conversations; nil when
+	// nobody does.
+	Push *push.Service
 	// Presence knows whether the user is at a page; nil when nobody does, and then no agent
 	// is told what waits for them.
 	Presence *presence.Service

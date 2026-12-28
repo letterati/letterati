@@ -310,6 +310,8 @@ type words struct {
 	// agent's stays on the web, though the message is from a platform.
 	Emoji     []string
 	Unreached bool
+	// Reminds says that a device of the user's may tell them of what they have not read.
+	Reminds bool
 	// Program is what a program told the agent.
 	Program events.Program
 	// Rebuilt is the Space that is a new container.
@@ -630,15 +632,22 @@ func (v Voice) NotCarried(why string, r im.Route, name string) string {
 // Reminder tells what became of a call about the agent's reminders.
 func (v Voice) Reminder(r reminders.Result) string { return v.write(r.Say, words{Reminder: r}) }
 
-// Messaging tells where else than on the web the user can talk with the agent.
-func (v Voice) Messaging(on []im.Platform) string {
-	return v.write("messaging", words{Platforms: on})
+// Messaging tells where else than on the web the user can talk with the agent, and whether
+// a device of theirs may tell them of what they have not read.
+func (v Voice) Messaging(on []im.Platform, reminds bool) string {
+	return v.write("messaging", words{Platforms: on, Reminds: reminds})
 }
 
 // Sent tells the agent where the messages go that it said, by their numbers, and which
-// files do not, since the platform does not take them.
-func (v Voice) Sent(r im.Route, said []int64, files []events.File) string {
-	return v.write("said_where", words{Route: r, Numbers: said, Files: files})
+// files do not, since the platform does not take them. reminds is as in Messaging.
+func (v Voice) Sent(r im.Route, said []int64, files []events.File, reminds bool) string {
+	return v.write("said_where", words{Route: r, Numbers: said, Files: files, Reminds: reminds})
+}
+
+// Reminds tells the agent that it has said something which a device of the user's may tell
+// them of.
+func (v Voice) Reminds(said rooms.Result) string {
+	return v.write(said.Say, words{Room: said, Numbers: said.Events, Reminds: true})
 }
 
 // SentToGroup tells the agent the same of a group, and whom it wakes there.

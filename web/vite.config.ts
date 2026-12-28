@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process"
 import path from "node:path"
 
-import { paraglideVitePlugin } from "@inlang/paraglide-js"
+import { compile, paraglideVitePlugin } from "@inlang/paraglide-js"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
-import { loadEnv, type Plugin } from "vite"
+import { build as bundle, loadEnv, type Plugin } from "vite"
 import { defineConfig } from "vitest/config"
 
 import { emojiData } from "./emoji-data.ts"
@@ -54,6 +54,51 @@ const terminalPage: Plugin = {
   },
 }
 
+const alias = {
+  "@": path.resolve(import.meta.dirname, "src"),
+  "@rpc": path.resolve(import.meta.dirname, "rpc"),
+}
+
+/** Makes /sw.js of src/sw.ts. A browser finds a service worker at one address for good, and
+ * not every one takes a module, so it is one file of its own, without a hash. */
+function serviceWorker(): Plugin {
+  const name = "sw.js"
+  // The plugin writes the words for the one build that it is in, so this one has its own.
+  const own = path.resolve(import.meta.dirname, "node_modules/.letterati-sw")
+  async function made() {
+    await compile({ project: "./project.inlang", outdir: own })
+    const built = await bundle({
+      configFile: false,
+      logLevel: "warn",
+      publicDir: false,
+      resolve: { alias: { "@/paraglide": own, ...alias } },
+      build: {
+        write: false,
+        rolldownOptions: {
+          input: path.resolve(import.meta.dirname, "src/sw.ts"),
+          output: { format: "iife", entryFileNames: name },
+        },
+      },
+    })
+    const [{ output }] = [built].flat() as [Extract<typeof built, { output: unknown }>]
+    return output[0].code
+  }
+  return {
+    name: "letterati:service-worker",
+    async generateBundle() {
+      this.emitFile({ type: "asset", fileName: name, source: await made() })
+    },
+    configureServer({ middlewares }) {
+      middlewares.use((req, res, next) => {
+        if (req.url?.split("?")[0] !== `/${name}`) return next()
+        res.setHeader("Content-Type", "text/javascript")
+        res.setHeader("Cache-Control", "no-cache")
+        made().then((code) => res.end(code), next)
+      })
+    },
+  }
+}
+
 export default defineConfig({
   plugins: [
     designTokens(),
@@ -63,13 +108,9 @@ export default defineConfig({
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
     tailwindcss(),
+    serviceWorker(),
   ],
-  resolve: {
-    alias: {
-      "@": path.resolve(import.meta.dirname, "src"),
-      "@rpc": path.resolve(import.meta.dirname, "rpc"),
-    },
-  },
+  resolve: { alias },
   build: {
     // The licences of the packages that are in the pages ask to go along with them.
     license: { fileName: "licenses.md" },

@@ -241,7 +241,7 @@ func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 	if whisper {
 		return w.voice.Whispered(res.Events, present), true, nil
 	}
-	return w.voice.Sent(route, res.Events, nil), true, nil
+	return w.voice.Sent(route, res.Events, nil, false), true, nil
 }
 
 // sayInGroup says something in the group through the agent's account, to all who are

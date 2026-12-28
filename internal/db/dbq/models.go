@@ -356,6 +356,7 @@ type Installation struct {
 	CreatedAt    time.Time
 	ClaimedAt    *time.Time
 	FirstMachine string
+	AwayMinutes  int32
 }
 
 type KibotosAccount struct {
@@ -509,6 +510,39 @@ type ProviderModel struct {
 	Model               string
 	ListedContextLength int32
 	CustomContextLength int32
+}
+
+type Push struct {
+	DeviceID  uuid.UUID
+	EventID   int64
+	AgentID   uuid.UUID
+	State     string
+	Attempts  int32
+	CreatedAt time.Time
+	DueAt     time.Time
+	ExpiresAt time.Time
+}
+
+type PushDevice struct {
+	ID           uuid.UUID
+	Session      []byte
+	Name         string
+	Platform     string
+	Fingerprint  []byte
+	Subscription []byte
+	ExpiresAt    *time.Time
+	Enabled      bool
+	Gone         bool
+	Revision     int64
+	CreatedAt    time.Time
+	TestedAt     *time.Time
+	LastResult   string
+}
+
+type PushSecret struct {
+	Name   string
+	Sealed []byte
+	MadeAt time.Time
 }
 
 type Reminder struct {

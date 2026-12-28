@@ -8,6 +8,7 @@ require (
 	connectrpc.com/connect v1.21.0
 	connectrpc.com/connect/v2 v2.2.0
 	github.com/BurntSushi/toml v1.6.0
+	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/coder/websocket v1.8.16
 	github.com/creack/pty v1.1.24
 	github.com/felinics/kibotos-sdk/sdks/go v0.4.0

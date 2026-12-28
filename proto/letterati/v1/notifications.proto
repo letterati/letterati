@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+import "letterati/v1/auth.proto";
+
+// NotificationService is for the notifications that browsers show when an agent wrote and
+// the user is at no page. They go through the push service of the browser, and say who
+// wrote but nothing of what.
+service NotificationService {
+  rpc GetNotifications(GetNotificationsRequest) returns (GetNotificationsResponse);
+  // SubscribeDevice registers the browser that calls. It receives nothing until
+  // ChangeDevice turns it on. One that was registered before keeps its name and whether
+  // it is on.
+  rpc SubscribeDevice(SubscribeDeviceRequest) returns (SubscribeDeviceResponse);
+  // ChangeDevice, DeleteDevice and TestDevice answer ABORTED when the device is not as
+  // the page had it, or is gone.
+  rpc ChangeDevice(ChangeDeviceRequest) returns (ChangeDeviceResponse);
+  rpc DeleteDevice(DeleteDeviceRequest) returns (DeleteDeviceResponse);
+  // TestDevice has a device show a notification now, at most every ten seconds; before
+  // that it answers RESOURCE_EXHAUSTED.
+  rpc TestDevice(TestDeviceRequest) returns (TestDeviceResponse);
+  // SetAwayMinutes says how long the user may do nothing at a page before they count as
+  // away: WatchResponse.away_minutes. It holds for messaging platforms as well.
+  rpc SetAwayMinutes(SetAwayMinutesRequest) returns (SetAwayMinutesResponse);
+}
+
+// PushResult is what a push service answered. Whether a notification was shown, nobody
+// tells.
+enum PushResult {
+  // Nothing was sent yet.
+  PUSH_RESULT_UNSPECIFIED = 0;
+  PUSH_RESULT_ACCEPTED = 1;
+  // The browser has to be registered anew.
+  PUSH_RESULT_GONE = 2;
+  PUSH_RESULT_BUSY = 3;
+  // No answer came, and it may have arrived.
+  PUSH_RESULT_UNKNOWN = 4;
+  PUSH_RESULT_REFUSED = 5;
+}
+
+message NotificationDevice {
+  string id = 1;
+  // Another one with each change. It is given back with the next.
+  int64 revision = 2;
+  string name = 3;
+  // The browser and its system.
+  string platform = 4;
+  bool enabled = 5;
+  // Whether anything can be sent to it. Otherwise it has to be registered anew: the
+  // subscription is gone, or the login it was made in.
+  bool valid = 6;
+  // Whether it was registered in the login that asks.
+  bool this_login = 7;
+  PushResult last_result = 8;
+}
+
+message GetNotificationsRequest {}
+
+message GetNotificationsResponse {
+  // Whether a browser can be registered at the address the page was opened at. That goes
+  // by the same as it does for passkeys.
+  ListPasskeysResponse.Standing standing = 1;
+  // The address at which it can, when the page was opened elsewhere.
+  string public_url = 2;
+  // What a browser subscribes with.
+  string public_key = 3;
+  repeated NotificationDevice devices = 4;
+}
+
+message SubscribeDeviceRequest {
+  // The device that is registered anew, with its revision; empty for another one.
+  string id = 1;
+  int64 revision = 2;
+  // At most 64 characters, as is platform.
+  string name = 3;
+  string platform = 4;
+  // The public key it subscribed with, and what it was given: PushSubscription.
+  string public_key = 5;
+  string endpoint = 6;
+  string p256dh = 7;
+  string auth = 8;
+  google.protobuf.Timestamp expires_at = 9;
+}
+
+message SubscribeDeviceResponse {
+  string id = 1;
+}
+
+message ChangeDeviceRequest {
+  string id = 1;
+  int64 revision = 2;
+  // What is not set stays as it is.
+  optional string name = 3;
+  optional bool enabled = 4;
+}
+
+message ChangeDeviceResponse {}
+
+message DeleteDeviceRequest {
+  string id = 1;
+  int64 revision = 2;
+}
+
+message DeleteDeviceResponse {}
+
+message TestDeviceRequest {
+  string id = 1;
+  int64 revision = 2;
+}
+
+message TestDeviceResponse {
+  PushResult result = 1;
+}
+
+message SetAwayMinutesRequest {
+  // 10 or 15.
+  int32 minutes = 1;
+}
+
+message SetAwayMinutesResponse {}

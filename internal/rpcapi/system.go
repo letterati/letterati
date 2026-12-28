@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/letterati/letterati/internal/auth"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/presence"
@@ -67,7 +68,8 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	if len(found) > 0 {
 		*last = found[len(found)-1].ID
 	}
-	res := &letterativ1.WatchResponse{Version: s.Version, Migration: s.Migration, StartedAt: timestamppb.New(s.StartedAt), LastEvent: *last, Spaces: s.Spaces.Revision(), Im: s.IM.Revision(), MessageSound: sound, MaxFileSize: s.Files.Max}
+	away := int32(s.Presence.AwayAfter() / time.Minute) //nolint:gosec // 10 or 15
+	res := &letterativ1.WatchResponse{Version: s.Version, Migration: s.Migration, StartedAt: timestamppb.New(s.StartedAt), LastEvent: *last, Spaces: s.Spaces.Revision(), Im: s.IM.Revision(), MessageSound: sound, MaxFileSize: s.Files.Max, AwayMinutes: away}
 	for _, c := range coding {
 		res.CodingSounds = append(res.CodingSounds, &letterativ1.CodingSound{Id: c.ID.String(), NeedsUser: c.NeedsUser})
 	}
@@ -108,7 +110,8 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 
 func (s *system) ReportPage(_ context.Context, req *connect.Request[letterativ1.ReportPageRequest]) (*connect.Response[letterativ1.ReportPageResponse], error) {
 	r := presence.Report{
-		Number: req.Msg.GetNumber(), Visible: req.Msg.GetVisible(), Uses: req.Msg.GetUses(), Idle: idle(req.Msg.GetIdleMs()),
+		Session: string(auth.SessionKey(s.token(req.Header()))),
+		Number:  req.Msg.GetNumber(), Visible: req.Msg.GetVisible(), Uses: req.Msg.GetUses(), Idle: idle(req.Msg.GetIdleMs()),
 		Focused: req.Msg.GetFocused(), InAdministration: req.Msg.GetInAdministration(), MessageSounds: req.Msg.GetMessageSounds(),
 	}
 	ids, err := parse(req.Msg.GetPageId())

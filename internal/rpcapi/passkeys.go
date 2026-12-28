@@ -3,10 +3,7 @@ package rpcapi
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
@@ -19,26 +16,16 @@ import (
 
 const ready = letterativ1.ListPasskeysResponse_STANDING_READY
 
-// place is where passkeys are used, and whether the page that asks is there: at exactly
+// place is where passkeys and notifications are used, and whether the page that asks is there: at exactly
 // the public URL, and not just at the same host. The host is the whole of it, never a
 // domain above it, which others may share.
 func (o Options) place(request http.Header) (auth.Place, letterativ1.ListPasskeysResponse_Standing) {
 	if o.PublicURL == "" {
 		return auth.Place{}, letterativ1.ListPasskeysResponse_STANDING_NO_PUBLIC_URL
 	}
-	u, err := url.Parse(o.PublicURL)
-	if err != nil {
+	at, ok := auth.PlaceAt(o.PublicURL)
+	if !ok {
 		return auth.Place{}, letterativ1.ListPasskeysResponse_STANDING_UNSUITABLE_PUBLIC_URL
-	}
-	host, port := strings.ToLower(u.Hostname()), u.Port()
-	local := host == "localhost" || strings.HasSuffix(host, ".localhost")
-	if net.ParseIP(host) != nil || u.Scheme != "https" && !local {
-		return auth.Place{}, letterativ1.ListPasskeysResponse_STANDING_UNSUITABLE_PUBLIC_URL
-	}
-	// As a browser writes it, which leaves out the port that goes without saying.
-	at := auth.Place{Host: host, Origin: u.Scheme + "://" + host}
-	if port != "" && port != map[string]string{"https": "443", "http": "80"}[u.Scheme] {
-		at.Origin += ":" + port
 	}
 	if request.Get("Origin") != at.Origin {
 		return at, letterativ1.ListPasskeysResponse_STANDING_ELSEWHERE

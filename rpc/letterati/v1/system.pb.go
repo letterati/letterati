@@ -104,10 +104,12 @@ type WatchResponse struct {
 	// The size of the biggest file that can be sent, in bytes.
 	MaxFileSize int64 `protobuf:"varint,11,opt,name=max_file_size,json=maxFileSize,proto3" json:"max_file_size,omitempty"`
 	// The sounds there are to make for coding agents since the last answer.
-	CodingSounds  []*CodingSound    `protobuf:"bytes,12,rep,name=coding_sounds,json=codingSounds,proto3" json:"coding_sounds,omitempty"`
-	Archived      *ArchivedStanding `protobuf:"bytes,13,opt,name=archived,proto3" json:"archived,omitempty"`
-	Notices       *NoticesStanding  `protobuf:"bytes,14,opt,name=notices,proto3" json:"notices,omitempty"`
-	Profile       *Profile          `protobuf:"bytes,15,opt,name=profile,proto3" json:"profile,omitempty"`
+	CodingSounds []*CodingSound    `protobuf:"bytes,12,rep,name=coding_sounds,json=codingSounds,proto3" json:"coding_sounds,omitempty"`
+	Archived     *ArchivedStanding `protobuf:"bytes,13,opt,name=archived,proto3" json:"archived,omitempty"`
+	Notices      *NoticesStanding  `protobuf:"bytes,14,opt,name=notices,proto3" json:"notices,omitempty"`
+	Profile      *Profile          `protobuf:"bytes,15,opt,name=profile,proto3" json:"profile,omitempty"`
+	// How long the user may do nothing at a page before they count as away.
+	AwayMinutes   int32 `protobuf:"varint,16,opt,name=away_minutes,json=awayMinutes,proto3" json:"away_minutes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -245,6 +247,13 @@ func (x *WatchResponse) GetProfile() *Profile {
 		return x.Profile
 	}
 	return nil
+}
+
+func (x *WatchResponse) GetAwayMinutes() int32 {
+	if x != nil {
+		return x.AwayMinutes
+	}
+	return 0
 }
 
 // NoticesStanding is how it stands with what NoticeService shows.
@@ -684,7 +693,7 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01\x12\x17\n" +
 	"\apage_id\x18\x02 \x01(\tR\x06pageIdB\b\n" +
-	"\x06_after\"\xfc\x04\n" +
+	"\x06_after\"\x9f\x05\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -703,7 +712,8 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\rcoding_sounds\x18\f \x03(\v2\x19.letterati.v1.CodingSoundR\fcodingSounds\x12:\n" +
 	"\barchived\x18\r \x01(\v2\x1e.letterati.v1.ArchivedStandingR\barchived\x127\n" +
 	"\anotices\x18\x0e \x01(\v2\x1d.letterati.v1.NoticesStandingR\anotices\x12/\n" +
-	"\aprofile\x18\x0f \x01(\v2\x15.letterati.v1.ProfileR\aprofile\"E\n" +
+	"\aprofile\x18\x0f \x01(\v2\x15.letterati.v1.ProfileR\aprofile\x12!\n" +
+	"\faway_minutes\x18\x10 \x01(\x05R\vawayMinutes\"E\n" +
 	"\x0fNoticesStanding\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\x12\x16\n" +
 	"\x06unseen\x18\x02 \x01(\bR\x06unseen\"^\n" +

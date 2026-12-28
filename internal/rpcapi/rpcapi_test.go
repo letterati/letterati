@@ -32,6 +32,7 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/push"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
 	"github.com/letterati/letterati/internal/skills"
@@ -99,8 +100,13 @@ func serve(t *testing.T) *core {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tells, err := push.New(t.Context(), push.Options{Pool: pool, Vault: v, Clock: clk, Log: log, Bell: ring, Presence: pages, Origin: "https://letterati.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	o := rpcapi.Options{
 		Forwards: links,
+		Push:     tells,
 		Speech:   speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers}),
 		Voices:   voices.New(voices.Options{Pool: pool, Log: log, Models: providers, Files: kept}),
 		Auth:     a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Notices: notices.New(pool, clk, log, ring), Files: kept, Skills: skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: kept}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, PublicURL: "https://letterati.example", Version: "v1", Migration: 9, StartedAt: start,

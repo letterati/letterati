@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { logout, useCore } from "@/lib/core"
 import { locale, theme, themes } from "@/lib/look"
 import { type Heard, play, setSound, useSound } from "@/lib/sound"
+import { Notifications } from "@/notifications"
 import { languages, Options } from "@/options"
 import { Card, Line, Onward, Page } from "@/page"
 import { m } from "@/paraglide/messages"
@@ -60,6 +61,7 @@ function Settings() {
           </Line>
           <Onward to="/admin" label={m.nav_admin()} />
         </Card>
+        <Notifications />
         <Passkeys />
       </div>
     </Page>

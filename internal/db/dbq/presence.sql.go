@@ -112,6 +112,7 @@ SELECT count(*) FROM events e
 JOIN agents a ON a.main_conversation_id = e.conversation_id
 JOIN members m ON m.id = e.author_id AND m.person_id = a.person_id
 WHERE e.id > $1 AND e.id <= $2 AND e.kind = 'message'
+  AND NOT EXISTS (SELECT 1 FROM pushes q WHERE q.event_id = e.id AND q.attempts > 0)
 `
 
 type CountToldUserParams struct {
@@ -120,7 +121,8 @@ type CountToldUserParams struct {
 }
 
 // How much agents said to the user in their main conversations between two events.
-// What is said in a room or in a private chat makes no sound.
+// What is said in a room or in a private chat makes no sound, nor does what a device of
+// theirs was told of.
 func (q *Queries) CountToldUser(ctx context.Context, arg CountToldUserParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countToldUser, arg.After, arg.Upto)
 	var count int64

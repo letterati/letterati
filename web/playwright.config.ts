@@ -59,7 +59,7 @@ export default defineConfig({
     { name: "login", testMatch: "login.setup.ts", use: devices["Desktop Chrome"] },
     // All share one core and its agents, and each file leaves behind what the next one
     // begins with. An agent wakes only once in a core.
-    ...inTurn("login", ["models", "first-letter", "chat", "several"]),
+    ...inTurn("login", ["notifications", "models", "first-letter", "chat", "several"]),
     // From here on there are two ways, and neither needs the other: the CI goes them on
     // two machines at once. This one is about talking. Nobody may be at a page as it
     // begins, and the names the others know are gone after its last file.

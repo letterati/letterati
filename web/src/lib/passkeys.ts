@@ -9,14 +9,12 @@ import {
   PasskeyService,
 } from "@rpc/letterati/v1/auth_pb"
 
+import { browser } from "./browser"
 import { loggedIn, transport } from "./core"
 import { queries } from "./models"
 
 const auth = createClient(AuthService, transport)
 export const api = createClient(PasskeyService, transport)
-
-/** As the core counts it. */
-export const longestName = 64
 
 /** Whether this browser has them here at all. It has none over plain HTTP. */
 export const supported = typeof PublicKeyCredential === "function"
@@ -151,24 +149,3 @@ const text = (value: ArrayBuffer) =>
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "")
-
-/** What to call a passkey when nobody knows what keeps it. */
-function browser() {
-  const { userAgent, maxTouchPoints } = navigator
-  const first = (names: [string, RegExp][]) => names.find(([, is]) => is.test(userAgent))?.[0]
-  const system = first([
-    ["iOS", /iPhone|iPad/],
-    ["Android", /Android/],
-    // An iPad calls itself a Mac, which has no screen to touch.
-    [maxTouchPoints > 1 ? "iPadOS" : "macOS", /Macintosh/],
-    ["Windows", /Windows/],
-    ["Linux", /Linux/],
-  ])
-  const program = first([
-    ["Edge", /Edg/],
-    ["Firefox", /Firefox|FxiOS/],
-    ["Chrome", /Chrome|CriOS/],
-    ["Safari", /Safari/],
-  ])
-  return [system, program].filter(Boolean).join(" · ")
-}

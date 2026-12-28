@@ -135,14 +135,18 @@ To {{.To}}
 {{define "pictures_lead"}}[The pictures that the tools above answered with. Nobody said this.]{{end}}
 
 {{/* Where else than on the web the user can speak in the main conversation. */}}
-{{define "messaging"}}# Talking elsewhere than on the web
+{{define "messaging"}}{{if .Platforms}}# Talking elsewhere than on the web
 
 {{template "user" .}} set up a bot for you, so that the two of you can also talk on a messaging platform. This is how it was when this context began; what changes after that is told in the conversation.
 {{- range .Platforms}}
 - {{template "platform" .Name}}: your bot is {{.Account.Bot}}{{if .Account.Peer}}, paired with {{template "user" $}}{{with .Account.User}} by the account {{.}}{{end}}{{else}}. {{template "user" $}} is not paired with it yet, so nothing gets across{{end}}.
 {{- end}}
 
-{{template "messaging_rules" .}}{{end}}
+{{template "messaging_rules" .}}{{with .Reminds}}
+- {{template "reminds" $}}{{end}}{{else}}# When {{template "user" .}} is not on the web
+
+{{template "reminds" .}}{{end}}{{end}}
+{{define "reminds"}}Of what stands on the web only and stays unread, a notification may remind {{template "user" .}} on a device of theirs; that is not certain.{{end}}
 {{define "messaging_rules"}}It is all one conversation, this one:
 - What {{template "user" .}} writes there comes here, and is marked with where it was written.
 - All you say stands on the web. Letterati decides where else it goes, and the result of say tells you. It goes where the latest message was written that you are answering: to that platform, or, if that was the web, nowhere else. What you say of your own accord is on the web only while {{template "user" .}} is there; otherwise it goes to one platform too: the one {{template "user" .}} chose for that, or else wrote on last, or was paired on last.
@@ -338,14 +342,15 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "say_files"}}Files to send along from a Space, by their paths, relative to {{template "begins" .}}; at most {{maxFiles}}, each of at most {{size .MaxFile}}. They go as they are at this moment. Only PNG, JPEG, GIF and WebP are shown as pictures. Anything else, an SVG too, arrives as a file to be opened, so make a PNG of what is to be looked at.{{end}}
 {{define "say_space"}}The Space the files are in; null for the one you work in unless you name another.{{end}}
 {{define "say_unsent"}}Nothing was said, since a message goes only with all of its files.{{end}}
-{{define "said"}}Said; {{template "user" .}} can see it. {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
+{{define "said"}}Said; {{template "user" .}} can see it. {{with .Reminds}}{{template "said_reminds" $}} {{end}}{{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
 {{define "said_where"}}{{with .Route}}
 {{- if .Via}}Said. {{if .Away}}Since {{template "user" $}} is not at the web now, it is being sent to {{template "platform" .Platform}} too.{{else}}It is being sent to {{template "user" $}} on {{template "platform" .Platform}}, and stands on the web as well.{{end}}{{if $.Files}} {{template "platform" .Platform}} does not take {{range $i, $f := $.Files}}{{if $i}}, {{end}}“{{plain $f.Name}}”{{end}}: that is on the web only, and Letterati says so there.{{end}}{{if .Stuck}} Nothing gets through to {{template "platform" .Platform}} at the moment. It is tried again for a day, and you are told if it does not arrive.{{end}}
 {{- else if eq .Why "web"}}Said, on the web only, since {{template "user" $}} is there now.
 {{- else if eq .Why "asked"}}Said, on the web only, since that is where {{template "user" $}} wrote to you.
 {{- else if eq .Why "unpaired"}}Said, on the web only: {{template "user" $}} is not paired with your bot on {{template "platform" .Platform}}.
 {{- else}}Said, on the web only: you have no bot on {{template "platform" .Platform}} any more.
-{{- end}}{{end}} {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
+{{- end}}{{end}} {{with .Reminds}}{{template "said_reminds" $}} {{end}}{{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
+{{define "said_reminds"}}If it stays unread, a notification may remind {{template "user" .}} on a device of theirs; that is not certain.{{end}}
 {{define "say_again"}}Not said again: you have just said exactly this, and {{template "user" .}} can see it. When there is nothing else to do, just end, without a word.{{end}}
 {{define "say_empty"}}Nothing was said: text is empty. When there is nothing else to do, just end, without a word and without a call.{{end}}
 {{define "say_last"}}That was the second time in a row that you said something or reacted. After a third with nothing else done in between, this wake is over. What else there is to do, do first.{{end}}
