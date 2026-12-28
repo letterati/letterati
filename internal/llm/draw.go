@@ -56,6 +56,8 @@ type Drawing struct {
 type Drawn struct {
 	// Type is what its provider says that it is, or else what its first bytes say.
 	Type string
+	// Usage is what the provider counted, as far as it says that.
+	Usage Usage
 	// Cost is in dollars, where Priced says that it is known at all. Estimated says that
 	// it comes of the public prices, and not from the provider's answer.
 	Cost              float64
@@ -324,15 +326,16 @@ var prices = map[string]price{
 // dated is how the name of one version of a model ends, which costs what the model does.
 var dated = regexp.MustCompile(`(-preview)?(-\d{4}-\d{2}-\d{2}|-\d{2}-\d{4})?$`)
 
-// estimate is what a picture cost by the public prices. Nothing is known of a model that
-// is not among them, or without a count of tokens for the picture.
+// estimate is a picture with the tokens that were counted for it, and what they cost by the
+// public prices. Nothing is known of that for a model that is not among them, or without a
+// count of tokens for the picture.
 func estimate(model string, textIn, imageIn, textOut, imageOut int64) *Drawn {
-	p, known := prices[dated.ReplaceAllString(model, "")]
-	if !known || imageOut <= 0 {
-		return &Drawn{}
+	out := &Drawn{Usage: Usage{Input: textIn + imageIn, CachedUnreported: true, Output: textOut + imageOut}}
+	if p, known := prices[dated.ReplaceAllString(model, "")]; known && imageOut > 0 {
+		out.Cost = float64(textIn)*p.textIn + float64(imageIn)*p.imageIn + float64(textOut)*p.textOut + float64(imageOut)*p.imageOut
+		out.Priced, out.Estimated = true, true
 	}
-	cost := float64(textIn)*p.textIn + float64(imageIn)*p.imageIn + float64(textOut)*p.textOut + float64(imageOut)*p.imageOut
-	return &Drawn{Cost: cost, Priced: true, Estimated: true}
+	return out
 }
 
 // paintings are the pictures of an answer of OpenAI's and OpenRouter's.
