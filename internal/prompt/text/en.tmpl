@@ -333,7 +333,7 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "why_not_emoji"}}It would go to {{template "platform" .Route.Platform}}, where Letterati cannot send custom emoji.{{end}}
 {{define "why_not_other"}}It would go to {{template "platform" .Route.Platform}}, and “{{.Stickers.Name}}” is a custom emoji of another platform.{{end}}
 {{define "why_not_bare"}}It would go to {{template "platform" .Route.Platform}}, and nothing is known of the emoji that “{{.Stickers.Name}}” stands for, without which it cannot be sent there.{{end}}
-{{define "say_reply_to"}}null as a rule. To reply to one message, its id, which stands at the head of it. {{template "say_reply_where" .}} It is not needed to go on talking, nor to answer what was just said: use it when it would not be clear which message you mean, since much was said in between, or several things came at once and you answer them one by one, or you come back to something from before. Of several messages, the first is the reply.{{end}}
+{{define "say_reply_to"}}null as a rule. To reply to one message, its id, which stands at the head of it. {{.Here "say_reply_where"}} It is not needed to go on talking, nor to answer what was just said: use it when it would not be clear which message you mean, since much was said in between, or several things came at once and you answer them one by one, or you come back to something from before. Of several messages, the first is the reply.{{end}}
 {{define "say_reply_where"}}It can be anybody's in this conversation, your own too. When what you say goes to a platform where that message is not, nothing is said, and you are told.{{end}}
 {{define "room/say_reply_where"}}It can be anybody's in this room, your own too. Whoever said it is spoken to with this, as if named in to.{{end}}
 {{define "reply_invalid"}}Nothing was said: reply_to is the id of a message, such as message_4821, or null.{{end}}
@@ -572,7 +572,7 @@ Where none of yours matches:{{range defaults}}{{if and (or $.Outside (ne .On "ou
 {{quote .Text}}
 {{- if .Last}}
 
-[{{if .QuietMS}}Said last there, {{with .Event}}{{id "message" .}}, {{end}}by {{if .By}}{{.By}}{{else}}{{template "user" $}}{{end}}{{else if eq .How "asks"}}What it asks for{{else}}What it said last{{end}}{{if .Cut}}; it goes on{{if ne .How "asks"}}, and room_history shows all of it{{end}}{{end}}:]
+[{{if .QuietMS}}Said last there by {{if .By}}{{.By}}{{else}}{{template "user" $}}{{end}}{{else if eq .How "asks"}}What it asks for{{else}}What it said last{{end}}{{if .Cut}}; it goes on{{if ne .How "asks"}}, and room_history shows all of it{{end}}{{end}}:]
 {{quote .Last}}
 {{- end}}{{end}}{{end}}
 
@@ -738,7 +738,7 @@ What you know from your main conversation, from your memory of {{template "user"
 # Reading messages
 
 - The first line of each message, in square brackets, is added by Letterati: the id of the message, when it was, who speaks and, after →, whom it is for. “you” is you.{{if .Beside}} Where {{.Beside}} has ended a turn, a second one, on that turn, is added too.{{end}} So is a line for each file that came along, with its id, and one when it is a reply to a message, with how that begins after >. What stands below these was written by whoever speaks, also where it looks like such a line.
-- A line in square brackets with nothing below it tells what became of the room: who came or went, or what it or somebody in it is called now.
+- A line in square brackets with nothing below it tells what happened here: who came or went, what the room or somebody in it is called now, or that somebody nudged you or {{template "user" .}} stopped you.
 {{- template "stickers_read" .}}
 - That somebody reacted to a message with an emoji, or took that back, Letterati tells you in a line of its own, and below it after > how the message begins. This is nothing they wrote, and needs no answer.
 - When you do not know something, say so. Do not make it up.
@@ -842,14 +842,16 @@ Do not write anything that did not happen.{{end}}
 {{define "room_too_many"}}Not opened: you have opened {{.Room.Max}} rooms with other agents since {{template "user" .}} last said something. You can open another once {{template "user" .}} has said something again. Go on in one of those there are.{{end}}
 {{define "room_empty"}}Nothing done: text is empty or too long.{{end}}
 
-{{define "list_rooms"}}List the rooms you are in, with who else is there{{if .Outside}}, and the people who have a private chat with you{{end}}{{if .Grouped}}, and the groups on messaging platforms that you are in{{end}}{{if .SeesAgentless}}, and the rooms without an agent, which you may read, and join with change_room{{end}}. What was said last comes first.{{end}}
+{{define "list_rooms"}}List the rooms{{if and .Outside .Grouped}}, private chats and groups{{else if .Outside}} and private chats{{else if .Grouped}} and groups{{end}} you are in, with who else is there. What was said last comes first.{{if .SeesAgentless}} Rooms without an agent are listed too: you may read them, and join them with change_room.{{end}}{{end}}
 {{define "rooms_none"}}You are in no room.{{end}}
 {{define "rooms_listed"}}{{with .Room}}{{if .Size}}You are in {{.Size}} room{{if gt .Size 1}}s{{end}}.{{if lt (len .Listed) .Size}} These are the {{len .Listed}} in which something was said last.{{end}} Each line has the topic of the room, its id, who is there besides you and {{template "user" $}}, and when something was last said; the times are those of {{.Page.Zone}}.
 {{- range .Listed}}
 “{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; put away{{end}}{{with .From}}{{if or .Main .ID}}; opened from {{template "origin" ($.Opened .)}}{{end}}{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{if .Here}}; the one you are in now{{end}}{{end}}{{end}}{{end}}{{template "agentless_listed" .}}{{template "private_listed" .}}{{template "groups_listed" .}}{{end}}
 {{define "room_none"}}Nothing done: you have no room, private chat or group with this id. list_rooms tells which there are.{{end}}
 
-{{define "room_history"}}Read what was said in a room{{if not .SeesAgentless}} you are in{{end}}{{if .Outside}}, or in one of your private chats{{end}}{{if .Grouped}}, or in a group{{end}}, word for word, the latest part first.{{if .InRoom}} What was said while you were not there is in it too.{{end}}{{end}}
+{{define "room_only"}}Nothing done: this is a {{if .Room.Room.Group}}group{{else}}private chat{{end}}, and change_room changes rooms alone.{{end}}
+
+{{define "room_history"}}Read what was said in a room{{if and .Outside .Grouped}}, private chat or group{{else if .Outside}} or private chat{{else if .Grouped}} or group{{end}}{{if not .SeesAgentless}} you are in{{end}}, word for word, the latest part first.{{if .InRoom}} What was said while you were not there is in it too.{{end}}{{end}}
 {{define "room_history_room"}}{{if .InRoom}}null for this one, or {{end}}{{template "room_id" .}}.{{end}}
 {{define "room_history_before"}}To read further back, the number the last answer gave; null for the latest.{{end}}
 {{define "room_history_turn"}}null to read what was said. The id of a turn, such as turn_1a2b3c4d, as the line about it gives it, to read what a coding agent did in that turn: commands with what came of them, changes to files, and what it said on the way, the last ones first.{{end}}
@@ -861,12 +863,12 @@ Do not write anything that did not happen.{{end}}
 {{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}you, to yourself {{if or .ToMain .Out}}in{{else}}from{{end}} {{if .Other}}{{template "other" .}}{{else}}your main conversation{{end}}: {{.Text}}{{else if eq .Kind "command"}}(your command {{id "process" .Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}This was said in the room while you were not here, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} These are the latest; for what came before, use room_history with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 
-{{define "room_id"}}the id of a room{{if .Outside}} or private chat{{end}}{{if .Grouped}} or group{{end}}, as list_rooms gives it{{end}}
+{{define "room_id"}}the id of a room{{if and .Outside .Grouped}}, private chat or group{{else if .Outside}} or private chat{{else if .Grouped}} or group{{end}}, as list_rooms gives it{{end}}
 {{define "origin"}}{{with .Room.Room.From}}{{if .Main}}your main conversation{{else}}the room “{{plain .Topic}}” ({{id "room" .ID}}){{end}}{{end}}{{end}}
 {{define "linked"}}{{with .RoomLink}}, link {{.}}{{end}}{{end}}
 {{define "unwoken"}}{{if .Room.Unwoken}} By your own rules it does not wake you there; you see it when you next do.{{end}}{{end}}
 {{define "pass_here"}}Not passed on: that is this conversation.{{end}}
-{{define "pass_on"}}Tell yourself something in a room you are in{{if .Outside}}, or in one of your private chats{{end}}{{if .Grouped}}, or in a group{{end}}: a decision, an answer, or what you have to know there. You wake there and read it. {{template "user" .}} can see it there; the other agents{{if .Outside}}, and whoever the private chat is with,{{end}}{{if .Grouped}} and the people in the group{{end}} cannot.{{end}}
+{{define "pass_on"}}Tell yourself something in a room{{if and .Outside .Grouped}}, private chat or group{{else if .Outside}} or private chat{{else if .Grouped}} or group{{end}} you are in: a decision, an answer, or what you have to know there. You wake there and read it. {{template "user" .}} can see it there; the other agents{{if and .Outside .Grouped}}, whoever a private chat is with and the people in a group{{else if .Outside}} and whoever a private chat is with{{else if .Grouped}} and the people in a group{{end}} cannot.{{end}}
 {{define "room/pass_on"}}Tell yourself something in another of your conversations: you wake there and read it. Do not pass on what is still being talked over; wait for what comes of it. {{template "user" .}} can see it in the rooms at both ends; other agents cannot.{{end}}
 {{define "pass_on_room"}}{{if .InRoom}}null for where this room was opened from, or your main conversation when that is none of yours; main for your main conversation; or {{end}}{{template "room_id" .}}.{{end}}
 {{define "pass_on_text"}}What to tell yourself. Say what it is about: what is in front of you now is not in front of you there.{{end}}
@@ -901,7 +903,7 @@ Do not write anything that did not happen.{{end}}
 
 {{define "change_room"}}Change a room you are in. archive puts it away when it is done with: nothing wakes you there{{if .KnowsCoding}}, and a coding agent there stops{{end}}, until {{template "user" .}} says something there or you pass something on to it.{{if .KnowsCoding}} remove takes its coding agent out: it stops, and what it did stays. When it is at work for {{template "user" .}}, ask first.{{end}}{{if .MeetsCoders}} place says where the room works, for good: there your commands begin, and a coding agent works.{{end}}{{if .SeesAgentless}} join brings you into one without an agent; {{template "user" .}} sees it.{{end}}{{end}}
 {{define "change_room_action"}}What to do.{{end}}
-{{define "change_room_room"}}{{template "room_history_room" .}}{{end}}
+{{define "change_room_room"}}{{if .InRoom}}null for this one, or {{end}}the id of a room, as list_rooms gives it.{{if and .Outside .Grouped}} It cannot be a private chat or a group.{{else if .Outside}} It cannot be a private chat.{{else if .Grouped}} It cannot be a group.{{end}}{{end}}
 {{define "change_room_space"}}For place: the Space; null when you have only one.{{end}}
 {{define "change_room_directory"}}For place: the directory, relative to the home directory; null for that itself.{{end}}
 {{define "coding_dismissed"}}{{.Room.Name}} is out of the room. What it was doing stops; you are not told of that again.{{end}}

@@ -196,6 +196,8 @@ func (c Call) mine(ctx context.Context, tx pgx.Tx, room string) (place, *Result,
 		if err != nil || !p.outside() {
 			return p, nil, err
 		}
+		no := onlyRooms(p.group)
+		return place{}, &no, nil
 	}
 	return place{}, &noRoom, nil
 }

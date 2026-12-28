@@ -868,7 +868,7 @@ func TestANudge(t *testing.T) {
 	h.tells(room, "Meanwhile.", "Ada")
 	h.nudges(room, "Bea")
 	h.nudges(room, "Bea")
-	h.mind("Bea", "room: nudged you", sayTo("Round."))
+	h.mind("Bea", "room: Kim nudged you", sayTo("Round."))
 	close(thought)
 	h.passed()
 	if got := h.talk(room); !strings.HasSuffix(got, "|Kim: Which shape?|Kim: Meanwhile.|Kim nudge|Bea: Round.") {
@@ -878,7 +878,7 @@ func TestANudge(t *testing.T) {
 	h.tells(room, "What was said?", "Ada")
 	h.passed()
 	for _, req := range h.asked("Ada") {
-		if strings.Contains(all(req), "nudged") {
+		if strings.Contains(all(req), "Kim nudged") {
 			t.Errorf("Ada reads of it: %s", all(req))
 		}
 	}
@@ -920,7 +920,7 @@ func TestMuchHasPiledUp(t *testing.T) {
 			}
 			left := c.said - c.shown
 			before := h.count(fmt.Sprintf("SELECT id FROM events WHERE payload->>'text' LIKE 'Note %d.%%'", left+1))
-			h.mind("Bea", "room: nudged you", history(map[string]any{"before": before, "turn": nil}))
+			h.mind("Bea", "room: Kim nudged you", history(map[string]any{"before": before, "turn": nil}))
 			h.nudges(room, "Bea")
 			h.passed()
 			asked := h.asked("Bea")[n:]

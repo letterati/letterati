@@ -60,6 +60,29 @@ func TestNoTwoTextsShareAName(t *testing.T) {
 	}
 }
 
+// A text that has other words in a room, a private chat or a group is written into another
+// with Here. {{template}} knows nothing of these: what an agent read in a room about replies
+// was what holds in the main conversation.
+func TestATextWithinAnotherHasTheWordsOfItsPlace(t *testing.T) {
+	t.Parallel()
+	within := regexp.MustCompile(`{{-?\s*template "([^"]+)"`)
+	for language, files := range sources {
+		for _, file := range files {
+			text, err := written.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range within.FindAllSubmatch(text, -1) {
+				for _, there := range []string{"room/", "private/", "group/"} {
+					if texts[language].Lookup(there+string(m[1])) != nil {
+						t.Errorf("%s: %q is written with template and has words of its own with %q", file, m[1], there)
+					}
+				}
+			}
+		}
+	}
+}
+
 // Every text exists in every language, and can be written with nothing known
 // about the user as well as with everything.
 func TestEveryTextInEveryLanguage(t *testing.T) {
@@ -202,7 +225,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}}}
 	awaits := []rooms.Await{{Number: 3, Room: rooms.Listed{ID: "89ababcd", Topic: "Paint"}, Text: "Look at it."}, {Number: 4, Room: rooms.Listed{ID: "89ababcd", Topic: "Paint"}, Quiet: 90 * time.Minute, Every: true, Until: soon.Due, Text: "Go\non."}}
 	come := []events.Await{
-		{Number: 3, Text: "Look at it.", How: "done", Last: "All\ndone.", By: "Codex"}, {Number: 4, Text: "Go on.", QuietMS: 5_400_000, Every: true, Last: "Well.", Cut: true, Event: 9, Room: "Doors"},
+		{Number: 3, Text: "Look at it.", How: "done", Last: "All\ndone.", By: "Codex"}, {Number: 4, Text: "Go on.", QuietMS: 5_400_000, Every: true, Last: "Well.", Cut: true, Room: "Doors"},
 		{Number: 5, Text: "Go on.", QuietMS: 60_000, How: events.AwaitExpired}, {Number: 6, Text: "Go on.", How: events.AwaitAsks, Last: "make"}, {Number: 7, Text: "Go on.", How: "stopped"},
 	}
 	request := CodingRequest{Request: driver.Request{Kind: driver.Command, Command: "make"}}
