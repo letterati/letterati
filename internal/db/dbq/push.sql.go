@@ -428,7 +428,7 @@ func (q *Queries) RecordPushResult(ctx context.Context, arg RecordPushResultPara
 
 const renewPushDevice = `-- name: RenewPushDevice :exec
 UPDATE push_devices SET session = $1, platform = $2, fingerprint = $3, subscription = $4,
-    expires_at = $5, gone = false, last_result = '', revision = revision + 1
+    expires_at = $5, enabled = true, gone = false, last_result = '', revision = revision + 1
 WHERE id = $6
 `
 

@@ -29,7 +29,7 @@ CREATE TABLE push_devices (
     -- That address and the keys of the browser, sealed.
     subscription bytea       NOT NULL,
     expires_at   timestamptz,
-    enabled      boolean     NOT NULL DEFAULT false,
+    enabled      boolean     NOT NULL DEFAULT true,
     -- The push service said that there is no such subscription any more, or it can no
     -- longer be opened.
     gone         boolean     NOT NULL DEFAULT false,

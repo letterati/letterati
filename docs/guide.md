@@ -53,7 +53,7 @@ Then add one under Settings, on as many devices as you like. Letterati tells you
 
 A browser can show a notification when an agent wrote to you and you are at no page of Letterati. That needs a `server.public_url` with a domain name and HTTPS, as [passkeys](#passkeys) do, and Letterati has to be able to reach the push services of the browsers: those of Google, Mozilla, Apple and Microsoft. On an iPhone or iPad, add Letterati to the home screen first and open it from there.
 
-Register each device under Settings → Notifications, turn it on, and send it a test from its menu. A notification says which agent wrote, and never what; the name is encrypted on its way, and the push service sees only that something was sent. It goes about ten seconds after the message, unless you have read it by then or it went to a messaging platform. A push service may lose one or bring it late, and Letterati never sends one twice. Logging out ends the notifications of that device until you register it again.
+Register each device under Settings → Notifications, and send it a test from its menu. A notification says which agent wrote, and never what; the name is encrypted on its way, and the push service sees only that something was sent. It goes about ten seconds after the message, unless you have read it by then or it went to a messaging platform. A push service may lose one or bring it late, and Letterati never sends one twice. Logging out ends the notifications of that device until you register it again.
 
 You count as away once you have done nothing at any page for 10 or 15 minutes, for messaging platforms as well. In Chrome and Edge you can have a page also ask the system whether the device is locked or idle.
 

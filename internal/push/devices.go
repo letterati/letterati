@@ -84,9 +84,8 @@ func (s *Service) Devices(ctx context.Context) ([]Device, error) {
 	return out, nil
 }
 
-// Subscribe registers a browser, which the user has asked for there. A new one is off. One
-// that was there before keeps its name and whether it is on, and what waits for it is not
-// sent any more.
+// Subscribe registers a browser, which the user has asked for there: so it is on. One that
+// was there before keeps its name, and what waits for it is not sent any more.
 func (s *Service) Subscribe(ctx context.Context, in Subscription) (uuid.UUID, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if s.PublicKey() == "" || in.PublicKey != s.PublicKey() || !isName(in.Name) || !isName(in.Platform) || in.ExpiresAt != nil && !in.ExpiresAt.After(s.Clock.Now()) {

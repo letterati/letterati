@@ -27,7 +27,7 @@ VALUES (@id, @session, @name, @platform, @fingerprint, @subscription, sqlc.narg(
 
 -- name: RenewPushDevice :exec
 UPDATE push_devices SET session = @session, platform = @platform, fingerprint = @fingerprint, subscription = @subscription,
-    expires_at = sqlc.narg(expires_at), gone = false, last_result = '', revision = revision + 1
+    expires_at = sqlc.narg(expires_at), enabled = true, gone = false, last_result = '', revision = revision + 1
 WHERE id = @id;
 
 -- name: ChangePushDevice :exec

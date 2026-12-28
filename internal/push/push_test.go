@@ -97,12 +97,6 @@ func newWorld(t *testing.T) *world {
 	if w.device, err = w.Subscribe(t.Context(), w.subscription("https://fcm.googleapis.com/fcm/send/abc")); err != nil {
 		t.Fatal(err)
 	}
-	w.says(w.ada)
-	w.passes(time.Minute)
-	if len(w.got) != 0 {
-		t.Fatal("a new device is on")
-	}
-	w.turn(true)
 	return w
 }
 

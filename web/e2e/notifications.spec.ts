@@ -29,7 +29,7 @@ test("a browser is registered, and shows who wrote", async ({ page, context }) =
   await expect(card.getByText("This device")).toBeVisible()
   await expect(card.getByRole("group", { name: /^Notifications on/ })).toBeVisible()
   await expect(
-    card.getByRole("group", { name: /^Notifications on/ }).getByRole("button", { name: "Off" }),
+    card.getByRole("group", { name: /^Notifications on/ }).getByRole("button", { name: "On" }),
   ).toHaveAttribute("aria-pressed", "true")
 
   // It is given what would come, and what a press on it would open is written down: only a
