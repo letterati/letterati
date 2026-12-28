@@ -330,7 +330,7 @@ var numbers = regexp.MustCompile(`(?m)^(\s*\[)#\d+, |(?:It is message|These are 
 func unnumbered(text string) string { return numbers.ReplaceAllString(text, "$1") }
 
 func TestALetterWakesAnAgent(t *testing.T) {
-	w := newWorld(t, calls(color("30"), color("250"), say("Good morning.")), rests)
+	w := newWorld(t, calls(color("250"), say("Good morning.")), rests)
 	w.write(letter(" Ferney ", "Hello there."))
 	w.rested()
 	a := w.agent()
@@ -352,10 +352,6 @@ func TestALetterWakesAnAgent(t *testing.T) {
 	}
 	if end := w.asked[1].Messages[len(w.asked[1].Messages)-1]; end.Role != llm.RoleTool || !strings.Contains(end.Result.Text, "Do not say it again") {
 		t.Errorf("its own words end with %+v", end)
-	}
-	// Red is not for anybody, and it is told so.
-	if res := w.asked[1].Messages[3].Result; res == nil || !res.IsError || !strings.Contains(res.Text, "red") {
-		t.Errorf("red: %+v", res)
 	}
 	if err := w.agents.Write(t.Context(), agents.First{Agent: a.ID, Letter: events.Letter{To: "Another", Text: "Hello."}, Language: "en"}); !errors.Is(err, agents.ErrExists) {
 		t.Errorf("a second letter to it: %v", err)

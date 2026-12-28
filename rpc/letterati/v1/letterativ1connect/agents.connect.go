@@ -107,9 +107,8 @@ type AgentServiceClient interface {
 	// own, and fails as Change does, and with NotFound when there is no such version.
 	RestoreVersion(context.Context, *connect.Request[v1.RestoreVersionRequest]) (*connect.Response[v1.RestoreVersionResponse], error)
 	// SetHue gives an agent another colour, or none. The agent is told, but does not wake.
-	// It fails with InvalidArgument for what is no hue, with OutOfRange for red, which is
-	// from 10 to 45 and kept for what waits for a person, and with FailedPrecondition when
-	// the agent has not woken yet.
+	// It fails with InvalidArgument for what is no hue, and with FailedPrecondition when the
+	// agent has not woken yet.
 	SetHue(context.Context, *connect.Request[v1.SetHueRequest]) (*connect.Response[v1.SetHueResponse], error)
 	// Pause pauses an agent: what it does ends at once, and nothing wakes it until
 	// Resume. This and the next three do nothing when the agent is not as each needs
@@ -364,9 +363,8 @@ type AgentServiceHandler interface {
 	// own, and fails as Change does, and with NotFound when there is no such version.
 	RestoreVersion(context.Context, *connect.Request[v1.RestoreVersionRequest]) (*connect.Response[v1.RestoreVersionResponse], error)
 	// SetHue gives an agent another colour, or none. The agent is told, but does not wake.
-	// It fails with InvalidArgument for what is no hue, with OutOfRange for red, which is
-	// from 10 to 45 and kept for what waits for a person, and with FailedPrecondition when
-	// the agent has not woken yet.
+	// It fails with InvalidArgument for what is no hue, and with FailedPrecondition when the
+	// agent has not woken yet.
 	SetHue(context.Context, *connect.Request[v1.SetHueRequest]) (*connect.Response[v1.SetHueResponse], error)
 	// Pause pauses an agent: what it does ends at once, and nothing wakes it until
 	// Resume. This and the next three do nothing when the agent is not as each needs

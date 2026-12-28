@@ -13,15 +13,7 @@ import (
 	"github.com/letterati/letterati/internal/rooms"
 )
 
-// ErrRed means that a hue is red, which is what waits for a person: nobody has it for
-// their own.
-var ErrRed = errors.New("red is nobody's colour")
-
-const (
-	redFrom = 10
-	redTo   = 45
-	lastHue = 359
-)
+const lastHue = 359
 
 // Recolour gives an agent the colour the user wants for it, or takes it away with nil. The
 // agent is told, but does not wake.
@@ -49,15 +41,14 @@ func (s *Store) Recolour(ctx context.Context, agent uuid.UUID, hue *int) error {
 	})
 }
 
-// SetHue gives an agent a colour, or none with nil. It fails with ErrInvalid and ErrRed.
+// SetHue gives an agent a colour, or none with nil. Any hue will do, red as well: what waits
+// for a person is told from an agent's own colour by how deep and vivid it is. It fails with
+// ErrInvalid.
 func SetHue(ctx context.Context, tx pgx.Tx, agent uuid.UUID, hue *int) error {
 	var kept *int16
 	if hue != nil {
 		if *hue < 0 || *hue > lastHue {
 			return ErrInvalid
-		}
-		if *hue >= redFrom && *hue <= redTo {
-			return ErrRed
 		}
 		small := int16(*hue)
 		kept = &small

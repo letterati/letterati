@@ -47,8 +47,6 @@ func (w *wake) chooseColor(tx pgx.Tx, raw json.RawMessage) (string, bool, error)
 	}
 	err := agents.SetHue(w.ctx, tx, w.agent.ID, hue)
 	switch {
-	case errors.Is(err, agents.ErrRed):
-		return w.voice.Say("color_reserved"), false, nil
 	case errors.Is(err, agents.ErrInvalid):
 		return w.voice.Say("color_invalid"), false, nil
 	case err != nil:

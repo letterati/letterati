@@ -282,7 +282,7 @@ func agentError(err error) error {
 		return connect.NewError(connect.CodeAborted, err)
 	case errors.Is(err, agents.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
-	case errors.Is(err, agents.ErrReserved), errors.Is(err, agents.ErrRed):
+	case errors.Is(err, agents.ErrReserved):
 		return connect.NewError(connect.CodeOutOfRange, err)
 	case errors.Is(err, agents.ErrTaken):
 		return connect.NewError(connect.CodeAlreadyExists, err)
