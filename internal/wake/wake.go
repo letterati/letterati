@@ -305,8 +305,18 @@ func (w *wake) look() error {
 		// ends with does not (ask): asked for its next step, an agent would otherwise find no
 		// ground for what it has just said, and take it back.
 		watched := w.outside() && (w.heard != w.now.ID || w.watched != was)
-		if len(inbox) == 0 && !told && !watched {
+		moved, err := w.moved(inbox)
+		if err != nil {
+			return err
+		}
+		if len(inbox) == 0 && !told && !watched && !moved.is {
 			return nil
+		}
+		if moved.is {
+			// Before what was said since, whose times go by it.
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.ZoneChanged(moved.from, w.zone), Zone: w.zone}); err != nil {
+				return err
+			}
 		}
 		aside, err := w.piled(inbox)
 		if err != nil {
@@ -367,6 +377,66 @@ func (w *wake) look() error {
 		w.items, err = timeline.Items(w.ctx, tx, w.now.ID)
 		return err
 	})
+}
+
+// moves says whether times are told to the agent in another zone from now on, and in which
+// they were.
+type moves struct {
+	is   bool
+	from string
+}
+
+// moved compares the zone the user is in with the one that times were last told in. While
+// they have not said where they live, that is where they last were, and nothing else tells
+// the agent that it is another now. Where they changed what they say of it, that does.
+func (w *wake) moved(inbox []dbq.InboxRow) (moves, error) {
+	says := func(e events.Event) (bool, error) {
+		if e.Kind != events.KindProfile {
+			return false, nil
+		}
+		var p events.Profile
+		err := e.Decode(&p)
+		return p.TimeZone != nil, err
+	}
+	for _, d := range inbox {
+		if told, err := says(events.FromRow(d.Event, nil)); told || err != nil {
+			return moves{}, err
+		}
+	}
+	for _, it := range slices.Backward(w.items) {
+		var last string
+		switch it.Kind {
+		case timeline.KindHeard:
+			if it.Event == nil {
+				continue
+			}
+			if told, err := says(*it.Event); told || err != nil {
+				return moves{}, err
+			}
+		case timeline.KindStep:
+			var s timeline.Step
+			if err := it.Decode(&s); err != nil {
+				return moves{}, err
+			}
+			last = s.Zone
+		case timeline.KindNote:
+			var n timeline.Note
+			if err := it.Decode(&n); err != nil {
+				return moves{}, err
+			}
+			last = n.Zone
+		case timeline.KindSummary:
+			var s timeline.Summary
+			if err := it.Decode(&s); err != nil {
+				return moves{}, err
+			}
+			last = s.TZ
+		}
+		if last != "" {
+			return moves{is: last != w.zone && w.zone != "", from: last}, nil
+		}
+	}
+	return moves{}, nil
 }
 
 // open reads the context in use. When there is none, or it has other
@@ -858,6 +928,9 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 	s := timeline.Step{
 		Provider: res.target.Provider, Model: res.target.Model, Effort: res.target.Effort, For: w.insteadOf(), Text: res.Text, Reasoning: res.Reasoning, Calls: res.ToolCalls,
 		Cut: res.Truncated, Now: res.note, Sent: res.sent, Usage: res.Usage, TookMS: res.took.Milliseconds(),
+	}
+	if s.Now != "" {
+		s.Zone = w.zone
 	}
 	if s.Cut {
 		// Reasoning that led to calls goes back only along with them.

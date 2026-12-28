@@ -4,7 +4,7 @@ import { connected } from "./openrouter"
 
 // Ferney and Voltaire are there, and each has the reminder every agent has.
 
-const none = { time: null, text: null, repeat: null, until: null, time_zone: null, number: null }
+const none = { time: null, text: null, repeat: null, until: null, time_zone: null, reminder: null }
 const reminder = (args: object): [string, object] => ["reminder", { ...none, ...args }]
 const part = (page: Page, name: string) => page.getByRole("region", { name })
 const preset = /Every agent has this one from the start/
@@ -25,7 +25,12 @@ test("what an agent is reminded of is shown to the owner", async ({ page }) => {
       ],
     },
     { calls: [reminder({ action: "set", time: "+3d", text: "Water the plants." })] },
-    { calls: [reminder({ action: "cancel", number: 3 }), ["say", { text: "I will ask." }]] },
+    {
+      calls: [
+        reminder({ action: "cancel", reminder: "reminder_3" }),
+        ["say", { text: "I will ask." }],
+      ],
+    },
   )
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
   await page.getByRole("textbox").fill("The exam is on Friday.")

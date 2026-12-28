@@ -98,7 +98,7 @@ func told(r memory.Result) string {
 }
 
 // letter is the first there is to find, of every agent.
-const letter = "2026-12-01 Tue 09:00 Kim: Hello."
+const letter = "2026-12-01 Tue 09:00, Kim: Hello."
 
 // shows compares what stands below the first line.
 func shows(t *testing.T, r memory.Result, lines ...string) {
@@ -124,15 +124,15 @@ func TestAWordIsFoundWithWhatIsAround(t *testing.T) {
 	w.hears(day(3, 14, 9), "after")
 	r := w.search("peanuts", "", "")
 	shows(t, r,
-		"2026-12-03 Thu 14:02 Kim: before 2",
-		"2026-12-03 Thu 14:03 Kim: before 3",
-		"» 2026-12-03 Thu 14:05 Kim: I can’t have PEANUTS",
+		"2026-12-03 Thu 14:02, Kim: before 2",
+		"2026-12-03 Thu 14:03, Kim: before 3",
+		"» 2026-12-03 Thu 14:05, Kim: I can’t have PEANUTS",
 		"  really",
-		"2026-12-03 Thu 14:07 you: Noted.",
-		"2026-12-03 Thu 14:08 a summary you wrote: Talked about food.")
+		"2026-12-03 Thu 14:07, you: Noted.",
+		"2026-12-03 Thu 14:08, a summary you wrote: Talked about food.")
 	says(t, r, "search_found", "Found: 1.", shanghai)
-	says(t, w.search("noted", "", ""), "search_found", "» 2026-12-03 Thu 14:07 you: Noted.")
-	says(t, w.search("FOOD", "", ""), "search_found", "» 2026-12-03 Thu 14:08 a summary you wrote: Talked")
+	says(t, w.search("noted", "", ""), "search_found", "» 2026-12-03 Thu 14:07, you: Noted.")
+	says(t, w.search("FOOD", "", ""), "search_found", "» 2026-12-03 Thu 14:08, a summary you wrote: Talked")
 	says(t, w.search("thinks", "", ""), "search_none", "Do not make it up") // a thought is not something said
 }
 
@@ -149,8 +149,8 @@ func TestWhatWasSpokenIsFound(t *testing.T) {
 	w.gets(w.me, day(3, 14, 1), events.Message{Files: voice(events.VoiceSilent)}, false)
 	shows(t, w.search("pot", "", ""),
 		letter,
-		"» 2026-12-03 Thu 14:00 Kim [file 7: audio.ogg, application/ogg, 9 B. Voice message, transcribed; some words may be misheard]: The key is under the pot.",
-		"2026-12-03 Thu 14:01 Kim [file 7: audio.ogg, application/ogg, 9 B. Voice message in which nothing could be heard]: ")
+		"» 2026-12-03 Thu 14:00, Kim [file_7: audio.ogg, application/ogg, 9 B. Voice message, transcribed; some words may be misheard]: The key is under the pot.",
+		"2026-12-03 Thu 14:01, Kim [file_7: audio.ogg, application/ogg, 9 B. Voice message in which nothing could be heard]: ")
 }
 
 func TestTheLetterIsFound(t *testing.T) {
@@ -169,7 +169,7 @@ func TestTheLetterIsFound(t *testing.T) {
 		_, err := t.Append(w.t.Context(), w.me.now, timeline.KindHeard, id, nil)
 		return err
 	})
-	shows(t, w.search("rains", "", ""), "» 2026-12-01 Tue 09:00 Kim: It rains here.")
+	shows(t, w.search("rains", "", ""), "» 2026-12-01 Tue 09:00, Kim: It rains here.")
 }
 
 func TestThoseWithMostWordsComeFirst(t *testing.T) {
@@ -208,8 +208,8 @@ func TestARangeOfTimeIsListed(t *testing.T) {
 	w.hears(day(3, 14, 1), "past two")
 	w.hears(day(3, 23, 59).Add(59*time.Second), "the last second")
 	w.hears(day(4, 0, 0), "the day after")
-	midnight, two, past, last := "2026-12-03 Thu 00:00 Kim: midnight", "2026-12-03 Thu 14:00 Kim: two", "2026-12-03 Thu 14:01 Kim: past two", "2026-12-03 Thu 23:59 Kim: the last second"
-	before, after := "2026-12-02 Wed 23:59 Kim: the day before", "2026-12-04 Fri 00:00 Kim: the day after"
+	midnight, two, past, last := "2026-12-03 Thu 00:00, Kim: midnight", "2026-12-03 Thu 14:00, Kim: two", "2026-12-03 Thu 14:01, Kim: past two", "2026-12-03 Thu 23:59, Kim: the last second"
+	before, after := "2026-12-02 Wed 23:59, Kim: the day before", "2026-12-04 Fri 00:00, Kim: the day after"
 
 	shows(t, w.search("", "2026-12-03", "2026-12-03"), midnight, two, past, last)
 	shows(t, w.search("", "2026-12-03 14:01", ""), past, last, after)
@@ -221,14 +221,15 @@ func TestARangeOfTimeIsListed(t *testing.T) {
 
 	// The days are those where the user is.
 	r := w.searchIn("America/New_York", "", "2026-12-03", "2026-12-03")
-	shows(t, r, "2026-12-03 Thu 01:00 Kim: two", "2026-12-03 Thu 01:01 Kim: past two", "2026-12-03 Thu 10:59 Kim: the last second", "2026-12-03 Thu 11:00 Kim: the day after")
+	shows(t, r, "2026-12-03 Thu 01:00, Kim: two", "2026-12-03 Thu 01:01, Kim: past two", "2026-12-03 Thu 10:59, Kim: the last second", "2026-12-03 Thu 11:00, Kim: the day after")
 	says(t, r, "search_found", "America/New_York")
 	says(t, w.searchIn("", "", "2026-12-03", ""), "search_found", "those of UTC")
 
-	for _, bad := range []string{"yesterday", "2026-13-01", "12-03", "2026-12-03 25:00", "2026-12-03T14:00"} {
+	for _, bad := range []string{"yesterday", "2026-13-01", "12-03", "2026-12-03 25:00"} {
 		says(t, w.search("x", bad, ""), "search_time")
 		says(t, w.search("x", "", bad), "search_time")
 	}
+	says(t, w.search("x", "2026-12-03 Fri 14:00", ""), "search_weekday", "2026-12-03 is a Thu")
 	says(t, w.search(" \u3000", "", ""), "search_nothing")
 	says(t, w.search("x", "2026-12-04", "2026-12-03"), "search_backwards")
 }
@@ -266,7 +267,7 @@ func TestWhatIsInSightIsNotFoundAgain(t *testing.T) {
 	w.says(day(3, 14, 1), "Peanut butter, let me see.", true)
 
 	r := w.search("peanut", "", "")
-	says(t, r, "search_found", "Found: 2.", "» 2026-12-01 Tue 09:00 Kim: About that", "» 2026-12-01 Tue 09:02 you: No peanut", "not repeated: 2.")
+	says(t, r, "search_found", "Found: 2.", "» 2026-12-01 Tue 09:00, Kim: About that", "» 2026-12-01 Tue 09:02, you: No peanut", "not repeated: 2.")
 	if strings.Contains(told(r), "» 2026-12-03") {
 		t.Errorf("found again: %s", told(r))
 	}
@@ -287,11 +288,11 @@ func TestNobodyFindsWhatWasSaidToAnother(t *testing.T) {
 	says(t, w.search("peanuts", "", ""), "search_none")
 	shows(t, w.search("", "2026-11-01", ""), letter)
 	w.hears(day(3, 9, 1), "Peanuts, to Voltaire")
-	shows(t, w.search("peanuts", "", ""), letter, "» 2026-12-03 Thu 09:01 Kim: Peanuts, to Voltaire")
+	shows(t, w.search("peanuts", "", ""), letter, "» 2026-12-03 Thu 09:01, Kim: Peanuts, to Voltaire")
 	says(t, w.read("", 1), "memory_list_empty")
 	w.edit("a document", "", "Voltaire’s")
 	w.me = ferney
-	shows(t, w.search("peanuts", "", ""), letter, "» 2026-12-03 Thu 09:00 Kim: Peanuts, to Ferney")
+	shows(t, w.search("peanuts", "", ""), letter, "» 2026-12-03 Thu 09:00, Kim: Peanuts, to Ferney")
 	says(t, w.read("a document", 1), "memory_no_document", "no documents at all")
 	w.is("", "- Can’t have peanuts", 1)
 }

@@ -210,7 +210,7 @@ const (
 
 func (w *wake) stickerTool() llm.Tool {
 	return w.tool(toolSticker, param{"action", `"string","enum":["` + strings.Join([]string{stickerFind, stickerLook, stickerCollect}, `","`) + `"]`},
-		param{"words", typeTextOrNull}, param{"name", typeTextOrNull}, param{"message", typeNumberOrNull}, param{"emoji_id", typeTextOrNull},
+		param{"words", typeTextOrNull}, param{"name", typeTextOrNull}, param{"message", typeTextOrNull}, param{"emoji_id", typeTextOrNull},
 		param{"note", typeTextOrNull}, param{"emoji", typeTextOrNull})
 }
 

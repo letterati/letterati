@@ -24,6 +24,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -140,8 +141,10 @@ type Result struct {
 	// longer than what is shown.
 	Others int
 	Cut    bool
-	// Given is what could not be read, and Size how long the text was.
+	// Given is what could not be read, or a date that was given with another weekday than
+	// Day, on which it is; and Size how long the text was.
 	Given string
+	Day   string
 	Size  int
 }
 
@@ -187,22 +190,38 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 		if p.Repeat == "" {
 			return no("reminder_until_alone", "")
 		}
-		last, err := time.Parse(time.DateOnly, until)
-		if err != nil {
+		last, clock, err := notation.ReadTime(until)
+		if wrong, ok := errors.AsType[*notation.WeekdayError](err); ok {
+			res.Day = wrong.Day()
+			return no("reminder_weekday", wrong.Date)
+		}
+		if err != nil || clock {
 			return no("reminder_no_until", until)
 		}
 		p.Until = &last
 	}
 	zone := Place(c.Zone)
 	if p.TimeZone != "" {
+		var fixed bool
 		var err error
-		if zone, err = time.LoadLocation(p.TimeZone); err != nil || p.TimeZone == time.Local.String() {
+		if zone, fixed, err = notation.Zone(p.TimeZone); err != nil {
 			return no("reminder_no_zone", p.TimeZone)
 		}
-		res.Zone = p.TimeZone
+		if fixed && p.Repeat != "" {
+			return no("reminder_zone_fixed", p.TimeZone)
+		}
+		res.Zone, p.TimeZone = zone.String(), zone.String()
+		// It says when this one is, and names no place to stay with.
+		if fixed {
+			p.TimeZone = ""
+		}
 	}
 	now := c.Now.In(zone)
 	due, err := when(at, now)
+	if wrong, ok := errors.AsType[*notation.WeekdayError](err); ok {
+		res.Day = wrong.Day()
+		return no("reminder_weekday", wrong.Date)
+	}
 	if err != nil {
 		return no("reminder_no_time", at)
 	}
@@ -234,8 +253,11 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("set a reminder: %w", err)
 	}
+	res.One = Reminder{Number: number, Text: p.Text, Due: p.DueAt, Repeat: p.Repeat, Until: date(p.Until)}
+	if strings.TrimSpace(n.Zone) != "" {
+		res.One.Zone = res.Zone
+	}
 	res.Say, res.Refused, res.Zone = "reminder_set", false, Place(c.Zone).String()
-	res.One = Reminder{Number: number, Text: p.Text, Due: p.DueAt, Repeat: p.Repeat, Until: date(p.Until), Zone: p.TimeZone}
 	return res, nil
 }
 

@@ -119,7 +119,7 @@ func (b *bench) run(command string, more args) spacetools.Result {
 
 func (b *bench) process(action, id string, more args) spacetools.Result {
 	b.t.Helper()
-	a := args{"action": action, "id": id}
+	a := args{"action": action, "process": id}
 	for k, v := range more {
 		a[k] = v
 	}

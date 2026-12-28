@@ -78,7 +78,7 @@ func TestStickersInAGroup(t *testing.T) {
 	if on, err := events.Reactions(t.Context(), m.pool, here); err != nil || len(on[here]) != 1 || !slices.Equal(on[here][0].Emoji, []string{`<emoji id="7">👋</emoji>`}) || len(on[here][0].Pictures) != 1 {
 		t.Errorf("there is %+v, %v", on, err)
 	}
-	if got := m.sees("Ada", ""); !strings.Contains(got, fmt.Sprintf("Done: <emoji>wave</emoji> is on message #%d", here)) {
+	if got := m.sees("Ada", ""); !strings.Contains(got, fmt.Sprintf("Done: <emoji>wave</emoji> is on message_%d", here)) {
 		t.Errorf("Ada reads %s", got)
 	}
 
@@ -103,7 +103,7 @@ func TestStickersInAGroup(t *testing.T) {
 		t.Errorf("Bea has %+v", all)
 	}
 	got := m.insight("Bea")
-	for _, want := range []string{fmt.Sprintf("there is no message #%d in this conversation", number("secret")), "your library has it already: “kitten”", "no custom emoji with the id 8"} {
+	for _, want := range []string{fmt.Sprintf("there is no message_%d in this conversation", number("secret")), "your library has it already: “kitten”", "no custom emoji with the id 8"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}

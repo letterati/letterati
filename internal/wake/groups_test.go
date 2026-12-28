@@ -118,7 +118,7 @@ func TestAGroup(t *testing.T) {
 	m.mind("Ada", "home: Where are you?", call("list_rooms", map[string]any{"refused": nil}), call("read_memory", map[string]any{"name": nil, "about": "Garden", "start_line": nil}))
 	m.tells(home, "Where are you?")
 	m.settled()
-	for _, want := range []string{"Groups in which you may speak: 1.", group.String()[:8], "Mira waters."} {
+	for _, want := range []string{"Groups in which you may speak: 1.", "(room_" + group.String()[:8] + ")", "Mira waters."} {
 		if got := m.sees("Ada", ""); !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}
@@ -171,7 +171,7 @@ func TestAWhisperInAGroup(t *testing.T) {
 	m.mind("Ada", "chat: harbour xyzzy-more", call("react", map[string]any{"message": m.event("harbour xyzzy-to-ada"), "emoji": "👍"}))
 	m.tells(group, "harbour xyzzy-more", "Ada")
 	m.settled()
-	if got := m.insight("Ada"); !strings.Contains(got, "Done: 👍 is on message #") || m.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction'") != 0 || m.count("SELECT count(*) FROM im_outgoing WHERE reaction IS NOT NULL") != 0 {
+	if got := m.insight("Ada"); !strings.Contains(got, "Done: 👍 is on message_") || m.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction'") != 0 || m.count("SELECT count(*) FROM im_outgoing WHERE reaction IS NOT NULL") != 0 {
 		t.Errorf("Ada reads %s", got)
 	}
 

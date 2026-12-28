@@ -59,6 +59,8 @@ type Step struct {
 	// Now is the note its request ended with. With the entries before it,
 	// that is the whole request.
 	Now string `json:"now,omitempty"`
+	// Zone is the one that Now is in, and so what times were told in then.
+	Zone string `json:"zone,omitempty"`
 	// Sent is how the rest of it was put into words; nil in the older ones.
 	Sent   *Sent     `json:"sent,omitempty"`
 	Usage  llm.Usage `json:"usage"`
@@ -89,6 +91,8 @@ type Note struct {
 	// Once means that it was of use only where it stood: the context after
 	// this one leaves it out.
 	Once bool `json:"once,omitempty"`
+	// Zone is the one that it says times are told in from here on; empty in all others.
+	Zone string `json:"zone,omitempty"`
 }
 
 // Summary is what the agent wrote down of a stretch of thinking before the

@@ -57,6 +57,8 @@ type Result struct {
 	// Names are the documents there are.
 	Names []string
 	Found Found
+	// Given is a date that was looked for with another weekday than Day, on which it is.
+	Given, Day string
 }
 
 // Page is a part of a text, in whole lines.

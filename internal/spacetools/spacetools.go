@@ -36,6 +36,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 )
@@ -231,24 +232,24 @@ func (r refusal) Error() string { return "refused: " + r.Say }
 func no(r Result) error { return refusal{r} }
 
 type args struct {
-	Command   string `json:"command"`
-	Directory string `json:"directory"`
-	Input     string `json:"input"`
-	KeepInput bool   `json:"keep_input"`
-	Timeout   int64  `json:"timeout"`
-	Wait      *int64 `json:"wait"`
-	Space     string `json:"space"`
-	Action    string `json:"action"`
-	ID        string `json:"id"`
-	Text      string `json:"text"`
-	EndInput  bool   `json:"end_input"`
-	Path      string `json:"path"`
-	StartLine int    `json:"start_line"`
-	Lines     int    `json:"lines"`
-	Old       string `json:"old_text"`
-	New       string `json:"new_text"`
-	Number    int64  `json:"number"`
-	Replace   bool   `json:"replace"`
+	Command   string          `json:"command"`
+	Directory string          `json:"directory"`
+	Input     string          `json:"input"`
+	KeepInput bool            `json:"keep_input"`
+	Timeout   int64           `json:"timeout"`
+	Wait      *int64          `json:"wait"`
+	Space     string          `json:"space"`
+	Action    string          `json:"action"`
+	Process   notation.Text   `json:"process"`
+	Text      string          `json:"text"`
+	EndInput  bool            `json:"end_input"`
+	Path      string          `json:"path"`
+	StartLine int             `json:"start_line"`
+	Lines     int             `json:"lines"`
+	Old       string          `json:"old_text"`
+	New       string          `json:"new_text"`
+	File      notation.Number `json:"file"`
+	Replace   bool            `json:"replace"`
 }
 
 // Do does what a call asks for, without a transaction. An error means that

@@ -111,6 +111,10 @@ func TestSetting(t *testing.T) {
 		{reminders.New{Time: "+20m", Text: "Tea.", Zone: "Shanghai"}, "reminder_no_zone", ""},
 		{reminders.New{Time: "+20m", Text: "Tea.", Zone: "Local"}, "reminder_no_zone", ""},
 		{reminders.New{Time: "+20m", Text: "Tea.", Zone: "../../etc/passwd"}, "reminder_no_zone", ""},
+		// How far a place is from UTC may change, and what repeats would then come at another hour.
+		{reminders.New{Time: "+20m", Text: "Tea.", Zone: "+09:00", Repeat: reminders.Daily}, "reminder_zone_fixed", ""},
+		{reminders.New{Time: "2026-12-24 Fri 09:00", Text: "Tea."}, "reminder_weekday", ""},
+		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: reminders.Daily, Until: "2026-12-31 Fri"}, "reminder_weekday", ""},
 	} {
 		before := len(c.list("Ada").Listed)
 		res := c.set("Ada", s.n)
@@ -129,6 +133,10 @@ func TestSetting(t *testing.T) {
 		if i < 0 || !after[i].Due.Equal(res.One.Due) || after[i].Due.UTC().Format("2006-01-02 15:04") != s.want || after[i].Zone != s.n.Zone || res.Others != before {
 			t.Errorf("%+v: %+v", s.n, res)
 		}
+	}
+	res := c.set("Ada", reminders.New{Time: "2026-12-24 Thu 09:00", Text: "Tea.", Zone: "+09:00"})
+	if want := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC); res.Say != "reminder_set" || !res.One.Due.Equal(want) || res.One.Zone != "+09:00" {
+		t.Errorf("by how far it is from UTC: %+v", res)
 	}
 }
 

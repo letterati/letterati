@@ -75,7 +75,7 @@ test("the letter waits for a model, comes back when it was not read, and is answ
   const read = Promise.withResolvers<void>()
   provider.will({
     calls: [
-      ["choose_color", { hue: 150 }],
+      ["change_self", { hue: 150 }],
       ["say", { text: "I am Ferney, then.\n\nThank you for the rain." }],
     ],
     after: read.promise,

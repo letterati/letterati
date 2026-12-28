@@ -223,10 +223,10 @@ func TestAPrivateChat(t *testing.T) {
 	m.settled()
 	got := m.sees("Ada", "")
 	for _, want := range []string{
-		"passed on by yourself from the private chat with “Mira” (" + c.ID.String()[:8] + "), not something Kim said. What Kim has to decide, only Kim can answer: ask them with say, then end. Pass nothing back until they answer, and then only the answer, without a word on what they left out]\nMira asks whether Kim has time.",
-		"People who can talk with you in private: 1.", c.ID.String()[:8] + " “Mira”, Carrier, account “mira_m”; 2026-12-23 Wed 17:0",
+		"passed on by yourself from the private chat with “Mira” (room_" + c.ID.String()[:8] + "), not something Kim said. What Kim has to decide, only Kim can answer: ask them with say, then end. Pass nothing back until they answer, and then only the answer, without a word on what they left out]\nMira asks whether Kim has time.",
+		"People who can talk with you in private: 1.", "“Mira” (room_" + c.ID.String()[:8] + "), Carrier, account “mira_m”; 2026-12-23 Wed 17:0",
 		"From the private chat with “Mira” on Carrier", "Is anybody there?", "Kim (whispered): Do not tell her.", "Passed on to yourself in the private chat with “Mira”.",
-		"Kim lets “Mira” (Carrier, " + c.ID.String()[:8] + ") talk with you in private from now on.",
+		"Kim lets “Mira” (Carrier, room_" + c.ID.String()[:8] + ") talk with you in private from now on.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("at home no %q in %s", want, got)
@@ -335,7 +335,7 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	m.settled()
 	c := m.chat("Ada", mira)
 	taken := func() int { return m.count("SELECT count(*) FROM private_wakes") }
-	if got := m.insight("Ada"); !strings.Contains(got, "reacted with 👍 to message #") || !strings.Contains(got, "\n> The first.") {
+	if got := m.insight("Ada"); !strings.Contains(got, "reacted with 👍 to message_") || !strings.Contains(got, "\n> The first.") {
 		t.Errorf("she reads %s", got)
 	}
 	if taken() != 1 || strings.Contains(m.insight("Ada"), "this was the last") {
@@ -512,7 +512,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	args := func(more map[string]any) map[string]any {
 		a := map[string]any{
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "about": "Noor", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
-			"command": "cat harbour.txt", "path": "harbour.txt", "number": picture.Number, "question": "harbour", "action": "list", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
+			"command": "cat harbour.txt", "path": "harbour.txt", "file": picture.Number, "reminder": nil, "question": "harbour", "action": "list", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "time_zone": nil, "whisper": true, "files": nil, "hue": 200, "space": nil, "old_text": "nothing like it", "new_text": "x",
 			"message": 1, "emoji": "👍",
 		}
@@ -526,7 +526,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			continue
 		}
 		plan = append(plan, call(name, args(nil)))
-		again := call(name, args(map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "action": "cancel", "number": 2, "from": "2026-12-01", "name": nil}))
+		again := call(name, args(map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "action": "cancel", "reminder": 2, "from": "2026-12-01", "name": nil}))
 		again.ID += "-again"
 		plan = append(plan, again)
 	}
@@ -792,11 +792,11 @@ func TestPicturesInAPrivateChat(t *testing.T) {
 	m.until("it is taken in", func() bool { return m.count("SELECT count(*) FROM files WHERE state = 'kept'") == 2 })
 	m.settled()
 	req := m.inside("Ada")[0]
-	if got := pictures(t, req); len(got) != 1 || !strings.Contains(all(req), "file 2: me.png, picture, 6 × 4") {
+	if got := pictures(t, req); len(got) != 1 || !strings.Contains(all(req), "file_2: me.png, picture, 6 × 4") {
 		t.Errorf("she sees %v, %s", got, all(req))
 	}
 	see := func(n int, id string) llm.ToolCall {
-		c := call("view_picture", map[string]any{"number": n})
+		c := call("view_picture", map[string]any{"file": n})
 		c.ID = id
 		return c
 	}
@@ -804,7 +804,7 @@ func TestPicturesInAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "Do you remember?")
 	m.settled()
 	got := all(latest(m.inside("Ada")))
-	if !strings.Contains(got, "there is no file 1 in this private chat") || !strings.Contains(got, "This is file 2: me.png") || strings.Contains(got, "home.png") {
+	if !strings.Contains(got, "there is no file_1 in this private chat") || !strings.Contains(got, "This is file_2: me.png") || strings.Contains(got, "home.png") {
 		t.Errorf("she sees %s", got)
 	}
 }

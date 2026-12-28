@@ -2,7 +2,6 @@ package wake
 
 import (
 	"encoding/json"
-	"math"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -15,6 +14,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/timeline"
@@ -42,7 +42,7 @@ func (w *wake) outsideTools() []llm.Tool {
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
 		w.tool(toolReminder, reminderParams...),
-		w.tool(toolViewPicture, param{"number", typeNumber}),
+		w.tool(toolViewPicture, param{"file", typeText}),
 		w.stickerTool(),
 		w.tool(toolRoomHistory, param{"before", typeNumberOrNull}),
 		w.tool(toolPassOn, param{"text", typeText}),
@@ -67,14 +67,15 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		Words   string          `json:"words"`
 		From    string          `json:"from"`
 		// To is a time in one tool and names in another.
-		To     json.RawMessage `json:"to"`
-		Before int64           `json:"before"`
-		Action string          `json:"action"`
-		Time   string          `json:"time"`
-		Repeat string          `json:"repeat"`
-		Until  string          `json:"until"`
-		Zone   string          `json:"time_zone"`
-		Number int64           `json:"number"`
+		To       json.RawMessage `json:"to"`
+		Before   int64           `json:"before"`
+		Action   string          `json:"action"`
+		Time     string          `json:"time"`
+		Repeat   string          `json:"repeat"`
+		Until    string          `json:"until"`
+		Zone     string          `json:"time_zone"`
+		Reminder notation.Number `json:"reminder"`
+		File     notation.Number `json:"file"`
 		// Of what it puts on a message.
 		Message json.RawMessage `json:"message"`
 		Emoji   string          `json:"emoji"`
@@ -169,14 +170,14 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 				Agent: w.agent.ID, Only: w.agent.Member, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone,
 			})
 		case toolReminder:
-			res, err := w.remind(tx, args.Action, int32(min(args.Number, math.MaxInt32)), //nolint:gosec // see there
+			res, err := w.remind(tx, args.Action, int32(args.Reminder), //nolint:gosec // notation reads no more
 				reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
 			if err != nil {
 				return "", false, err
 			}
 			return w.voice.Reminder(res), !res.Refused, nil
 		case toolViewPicture:
-			return w.picture(w.r.Files.In(w.ctx, tx, w.agent.Conversation, w.agent.ID, args.Number))
+			return w.picture(w.r.Files.In(w.ctx, tx, w.agent.Conversation, w.agent.ID, int64(args.File)))
 		case toolRoomHistory:
 			res, err := call.History(w.ctx, tx, "", args.Before)
 			if err != nil {

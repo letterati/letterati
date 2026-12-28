@@ -233,7 +233,7 @@ type List struct {
 }
 
 func (t *Tools) process(ctx context.Context, c Call, a args) (Result, error) {
-	id := strings.ToLower(strings.TrimSpace(a.ID))
+	id := strings.ToLower(strings.TrimSpace(string(a.Process)))
 	switch {
 	case !slices.Contains(Actions, a.Action):
 		return Result{}, no(Result{Say: "bad_arguments"})

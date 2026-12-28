@@ -57,7 +57,7 @@ func say(text string) llm.ToolCall {
 }
 
 func color(hue string) llm.ToolCall {
-	return llm.ToolCall{ID: "color-" + hue, Name: "choose_color", Args: json.RawMessage(`{"hue":` + hue + `}`)}
+	return llm.ToolCall{ID: "color-" + hue, Name: "change_self", Args: json.RawMessage(`{"hue":` + hue + `}`)}
 }
 
 func fails(kind llm.ErrorKind) reply {
@@ -323,7 +323,7 @@ func last(req llm.Request) string {
 	return unnumbered(m.Text)
 }
 
-var numbers = regexp.MustCompile(`(?m)^(\s*\[)#\d+, |(?:It is message|These are messages) #\d+(?:, #\d+)*\. `)
+var numbers = regexp.MustCompile(`(?m)^(\s*\[)message_\d+, |(?:It is|These are) message_\d+(?:, message_\d+)*\. `)
 
 // unnumbered is a text without the numbers of the messages in it, which depend on all
 // that a test did before. TestAReplyOfAnAgent is about them.

@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -27,7 +28,6 @@ import (
 const (
 	toolSay         = "say"
 	toolReact       = "react"
-	toolChooseColor = "choose_color"
 	toolChangeSelf  = "change_self"
 	toolEditMemory  = "edit_memory"
 	toolReadMemory  = "read_memory"
@@ -62,7 +62,6 @@ type param struct{ name, kind string }
 
 const (
 	typeText         = `"string"`
-	typeNumber       = `"integer"`
 	typeTextOrNull   = `["string","null"]`
 	typeNumberOrNull = `["integer","null"]`
 	typeTexts        = `"array","items":{"type":"string"}`
@@ -72,7 +71,7 @@ const (
 
 var reminderParams = []param{
 	{"action", `"string","enum":["set","list","cancel"]`}, {"time", typeTextOrNull}, {"text", typeTextOrNull},
-	{"repeat", typeTextOrNull}, {"until", typeTextOrNull}, {"time_zone", typeTextOrNull}, {"number", typeNumberOrNull},
+	{"repeat", typeTextOrNull}, {"until", typeTextOrNull}, {"time_zone", typeTextOrNull}, {"reminder", typeTextOrNull},
 }
 
 // tool is one of the tools. The text with its name describes it, and the one with its
@@ -90,7 +89,7 @@ func (w *wake) tool(name string, params ...param) llm.Tool {
 
 // sayParams are the parameters that say has everywhere.
 func (w *wake) sayParams() []param {
-	out := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeNumberOrNull}}
+	out := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeTextOrNull}}
 	if w.voice.Speaks {
 		out = append(out, param{"voice", typeYesOrNull})
 	}
@@ -116,14 +115,14 @@ func (w *wake) definitions() []llm.Tool {
 		there = []llm.Tool{
 			inSpace(spacetools.RunCommand, param{"command", typeText}, param{"directory", typeTextOrNull}, param{"input", typeTextOrNull},
 				param{"keep_input", typeYesOrNull}, param{"timeout", typeNumberOrNull}, param{"wait", typeNumberOrNull}),
-			tool(spacetools.Process, param{"action", `"string","enum":["` + strings.Join(spacetools.Actions, `","`) + `"]`}, param{"id", typeTextOrNull},
+			tool(spacetools.Process, param{"action", `"string","enum":["` + strings.Join(spacetools.Actions, `","`) + `"]`}, param{"process", typeTextOrNull},
 				param{"text", typeTextOrNull}, param{"end_input", typeYesOrNull}),
 			inSpace(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
 			inSpace(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
-			inSpace(spacetools.SaveFile, param{"number", typeNumber}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
+			inSpace(spacetools.SaveFile, param{"file", typeText}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
 		}
 	}
-	view, library, react := tool(toolViewPicture, param{"number", typeNumber}), w.stickerTool(), w.reactTool()
+	view, library, react := tool(toolViewPicture, param{"file", typeText}), w.stickerTool(), w.reactTool()
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
 	var listing []param
 	if w.voice.Outside || w.voice.Grouped {
@@ -135,7 +134,7 @@ func (w *wake) definitions() []llm.Tool {
 	rules := tool(toolWakeRules, param{"action", `"string","enum":["list","set","delete","nap"]`}, param{"event", typeTextOrNull}, param{"place", typeTextOrNull},
 		param{"wake", typeTextOrNull}, param{"quiet_seconds", typeNumberOrNull}, param{"minutes", typeNumberOrNull})
 	await := tool(toolAwait, param{"action", `"string","enum":["set","list","cancel"]`}, param{"room", typeTextOrNull}, param{"condition", typeTextOrNull}, param{"quiet_minutes", typeNumberOrNull},
-		param{"every", typeYesOrNull}, param{"max_minutes", typeNumberOrNull}, param{"text", typeTextOrNull}, param{"number", typeNumberOrNull})
+		param{"every", typeYesOrNull}, param{"max_minutes", typeNumberOrNull}, param{"text", typeTextOrNull}, param{"await", typeTextOrNull})
 	if w.voice.Search {
 		of := []param{{"question", typeText}}
 		if len(w.voice.Searchers) > 0 {
@@ -182,9 +181,8 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	tools := []llm.Tool{
 		tool(toolSay, say...), react,
-		tool(toolChooseColor, param{"hue", typeNumberOrNull}),
-		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"old_text", typeTextOrNull}, param{"new_text", typeTextOrNull},
-			param{"restore", typeNumberOrNull}),
+		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"hue", typeNumberOrNull}, param{"old_text", typeTextOrNull},
+			param{"new_text", typeTextOrNull}, param{"restore", typeNumberOrNull}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
 		read, search, view, library, remind, rules, await, open,
 		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
@@ -198,8 +196,11 @@ func (w *wake) definitions() []llm.Tool {
 // Space, or fetched from one, is different (space.go), what has to be asked there
 // (coding.go), what is searched on the web (search.go), what is said aloud (aloud.go), and
 // the picture of a sticker or a custom emoji (stickers.go). What is called where
-// people from outside speak never comes past the first line (outside.go).
+// people from outside speak goes no further than actOutside (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
+	if wrong, is := notation.Mistake(c.Args); is && w.offered(c.Name) && c.Raw == "" {
+		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.WrongID(wrong), false, nil })
+	}
 	if w.outside() {
 		return w.actOutside(step, i, c)
 	}
@@ -290,35 +291,37 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Words string `json:"words"`
 		From  string `json:"from"`
 		// To is a time in one tool and names in another.
-		To      json.RawMessage `json:"to"`
-		ReplyTo json.RawMessage `json:"reply_to"`
-		Topic   string          `json:"topic"`
-		With    texts           `json:"with"`
-		Room    string          `json:"room"`
-		Before  int64           `json:"before"`
-		Turn    string          `json:"turn"`
-		Action  string          `json:"action"`
-		Time    string          `json:"time"`
-		Repeat  string          `json:"repeat"`
-		Until   string          `json:"until"`
-		Zone    string          `json:"time_zone"`
-		Number  int32           `json:"number"`
+		To       json.RawMessage `json:"to"`
+		ReplyTo  json.RawMessage `json:"reply_to"`
+		Topic    string          `json:"topic"`
+		With     texts           `json:"with"`
+		Room     notation.Text   `json:"room"`
+		Before   int64           `json:"before"`
+		Turn     notation.Text   `json:"turn"`
+		Action   string          `json:"action"`
+		Time     string          `json:"time"`
+		Repeat   string          `json:"repeat"`
+		Until    string          `json:"until"`
+		Zone     string          `json:"time_zone"`
+		Reminder notation.Number `json:"reminder"`
+		File     notation.Number `json:"file"`
+		Waited   notation.Number `json:"await"`
 		// Of what wakes it, and what it waits for.
-		Event     string `json:"event"`
-		Place     string `json:"place"`
-		Wake      string `json:"wake"`
-		Seconds   int64  `json:"quiet_seconds"`
-		Minutes   *int64 `json:"minutes"`
-		Condition string `json:"condition"`
-		Quiet     *int64 `json:"quiet_minutes"`
-		Within    *int64 `json:"max_minutes"`
-		Every     bool   `json:"every"`
+		Event     string        `json:"event"`
+		Place     notation.Text `json:"place"`
+		Wake      string        `json:"wake"`
+		Seconds   int64         `json:"quiet_seconds"`
+		Minutes   *int64        `json:"minutes"`
+		Condition string        `json:"condition"`
+		Quiet     *int64        `json:"quiet_minutes"`
+		Within    *int64        `json:"max_minutes"`
+		Every     bool          `json:"every"`
 		// Of what it puts on a message.
 		Message json.RawMessage `json:"message"`
 		Emoji   string          `json:"emoji"`
 		// Of what concerns private chats and groups.
-		About   string `json:"about"`
-		Refused bool   `json:"refused"`
+		About   notation.Text `json:"about"`
+		Refused bool          `json:"refused"`
 		// Sticker is the one that goes out with what it says, and Voice says that this is
 		// said aloud.
 		Sticker string `json:"sticker"`
@@ -434,20 +437,20 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolChangeRoom:
 		switch args.Action {
 		case roomArchive:
-			res, which, err := call.Archive(w.ctx, tx, args.Room)
+			res, which, err := call.Archive(w.ctx, tx, string(args.Room))
 			w.archived = which
 			return told(res, err)
 		case roomRemove:
-			return told(call.Dismiss(w.ctx, tx, args.Room))
+			return told(call.Dismiss(w.ctx, tx, string(args.Room)))
 		case roomJoin:
-			return told(call.Join(w.ctx, tx, args.Room))
+			return told(call.Join(w.ctx, tx, string(args.Room)))
 		}
 		return no("bad_arguments") // place is a matter of the machine (coding.go)
 	case toolPassOn:
 		if wordless {
 			return no("room_empty")
 		}
-		res, err := call.Pass(w.ctx, tx, args.Room, text)
+		res, err := call.Pass(w.ctx, tx, string(args.Room), text)
 		if err == nil {
 			w.passed(tx, res.Passed)
 		}
@@ -455,37 +458,36 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolListRooms:
 		return told(call.List(w.ctx, tx, args.Refused))
 	case toolRoomHistory:
-		return w.history(tx, call, args.Room, args.Turn, args.Before)
+		return w.history(tx, call, string(args.Room), string(args.Turn), args.Before)
 	case toolInvite:
 		return told(call.Invite(w.ctx, tx, args.Name))
 	case toolReminder:
-		res, err := w.remind(tx, args.Action, args.Number, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
+		res, err := w.remind(tx, args.Action, int32(args.Reminder), //nolint:gosec // notation reads no more
+			reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
 		if err != nil {
 			return "", false, err
 		}
 		return w.voice.Reminder(res), !res.Refused, nil
 	case toolWakeRules:
-		return told(call.Rule(w.ctx, tx, rooms.Ruling{Action: args.Action, On: args.Event, Place: args.Place, Wake: args.Wake, Seconds: args.Seconds, Minutes: args.Minutes}))
+		return told(call.Rule(w.ctx, tx, rooms.Ruling{Action: args.Action, On: args.Event, Place: string(args.Place), Wake: args.Wake, Seconds: args.Seconds, Minutes: args.Minutes}))
 	case toolAwait:
 		return told(call.Await(w.ctx, tx, rooms.Awaiting{
-			Action: args.Action, Room: args.Room, Condition: args.Condition, Text: text, Quiet: args.Quiet, Within: args.Within, Every: args.Every, Number: args.Number,
+			Action: args.Action, Room: string(args.Room), Condition: args.Condition, Text: text, Quiet: args.Quiet, Within: args.Within, Every: args.Every, Number: int32(args.Waited), //nolint:gosec // notation reads no more
 		}))
 	case toolViewPicture:
-		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.Number)))
-	case toolChooseColor:
-		return w.chooseColor(tx, c.Args)
+		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.File)))
 	case toolChangeSelf:
 		return w.changeSelf(tx, c.Args, call.Now)
 	case toolEditMemory:
 		return remembered(memory.Edit(w.ctx, tx, memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}))
 	case toolReadMemory:
-		if (w.voice.Outside || w.voice.Grouped) && strings.TrimSpace(args.About) != "" {
-			on, res, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, args.About)
+		if (w.voice.Outside || w.voice.Grouped) && strings.TrimSpace(string(args.About)) != "" {
+			on, res, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, string(args.About))
 			if err != nil {
 				return "", false, err
 			}
 			if res != nil {
-				g, found, err := rooms.FindGroup(w.ctx, tx, w.agent.ID, args.About)
+				g, found, err := rooms.FindGroup(w.ctx, tx, w.agent.ID, string(args.About))
 				if err != nil {
 					return "", false, err
 				}
@@ -609,19 +611,18 @@ func (w *wake) reply(tx pgx.Tx, call rooms.Call, all []rooms.Saying, raw json.Ra
 	return "", false, nil
 }
 
-// numberOf reads the number of a message as models write it: also as a string, with the
-// sign before it, or 0 when they mean none.
+// numberOf reads the id of a message as models write it, also as a number; 0 when they
+// mean none.
 func numberOf(raw json.RawMessage) (int64, bool) {
 	text := strings.TrimSpace(string(raw))
 	var s string
 	if json.Unmarshal(raw, &s) == nil { // so it does for null
-		text = strings.TrimPrefix(strings.TrimSpace(s), "#")
+		text = strings.TrimSpace(s)
 	}
 	if text == "" {
 		return 0, true
 	}
-	n, err := strconv.ParseInt(text, 10, 64)
-	return n, err == nil && n >= 0
+	return notation.ReadMessage(text)
 }
 
 // number is that of the message which some are a reply to.
@@ -664,7 +665,7 @@ func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64,
 }
 
 func (w *wake) reactTool() llm.Tool {
-	return w.tool(toolReact, param{"message", typeNumber}, param{"emoji", typeTextOrNull})
+	return w.tool(toolReact, param{"message", typeText}, param{"emoji", typeTextOrNull})
 }
 
 // react puts an emoji on a message, or takes back the one that the agent has there. It goes

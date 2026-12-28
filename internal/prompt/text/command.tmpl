@@ -85,8 +85,8 @@ Program	Status	Quota	Models	Used	Resets	Asked{{range .Programs}}
 {{- if .Unknown}}	{{template "quota_unknown" .Unknown}}
 {{- else}}{{range $i, $one := .Windows}}{{if $i}}
 	{{end}}	{{template "coding_window" .}}{{if not $i}}	{{template "coding_ago" $}}{{end}}{{else}}					{{template "coding_ago" .}}{{end}}{{end}}{{end}}
-{{define "coding_window"}}{{if .Long}}{{template "in_time" (duration .Long)}}{{else}}—{{end}}	{{with .Group}}{{plain .}}{{else}}all{{end}}	{{.Used}}%	{{if .Over}}has reset{{else if .In}}in {{template "in_time" (duration .In)}}{{else}}—{{end}}{{end}}
-{{define "coding_ago"}}{{with .Ago}}{{template "in_time" (duration .)}} ago{{end}}{{end}}
+{{define "coding_window"}}{{if .Long}}{{length .Long}}{{else}}—{{end}}	{{with .Group}}{{plain .}}{{else}}all{{end}}	{{.Used}}%	{{if .Over}}has reset{{else if .In}}in {{length .In}}{{else}}—{{end}}{{end}}
+{{define "coding_ago"}}{{with .Ago}}{{length .}} ago{{end}}{{end}}
 {{define "quota_unknown"}}{{if eq . "no_way"}}not available{{else}}unknown: {{if eq . "too_often"}}the vendor was asked too often, and is not asked again within five minutes{{else if eq . "signed_out"}}the login does not hold any more, and somebody has to sign in again{{else if eq . "not_allowed"}}the vendor does not let this account ask{{else if eq . "late"}}there was no answer in time{{else if eq . "network"}}that machine could not reach the vendor{{else}}nobody can say why{{end}}{{end}}{{end}}
 
 {{define "library_item"}}{{if .Favorite}}★ {{end}}“{{plain .Name}}” ({{template "library_kind" .}}{{with .File.Sticker}}{{with .Emoji}}, {{short .}}{{end}}{{with .Set}}, of the set {{short .}}{{end}}{{end}}){{end}}
@@ -95,7 +95,7 @@ Program	Status	Quota	Models	Used	Resets	Asked{{range .Programs}}
 {{if .Numbered}}No.{{end}}	Name	Kind	Emoji	Set	Favorite	Sent	Last	Found by	Note{{range $i, $one := .Found}}
 {{if $.Library.Numbered}}{{add $i 1}}{{end}}	{{plain .Name}}	{{template "library_kind" .}}	{{with .File.Sticker}}{{short .Emoji}}	{{short .Set}}{{else}}	{{end}}	{{if .Favorite}}yes{{end}}	{{if eq .Times 1}}once{{else if .Times}}{{.Times}} times{{end}}	{{.When}}	{{plain (join .By ", ")}}	{{short .Note}}{{end}}{{end}}{{if .More}}
 {{.More}} more are not in this list.{{end}}{{end}}{{end}}{{end}}
-{{define "library_shown"}}{{with .Library}}{{if .Number}}The sticker in message #{{.Number}} of this conversation{{if .One.Name}}, which you have in your library: {{template "library_item" .One}}{{else}}, which you do not have in your library{{with .One.File.Sticker}}{{if ne .Format "static"}}; it moves{{end}}{{with .Emoji}}; it stands for {{short .}}{{end}}{{with .Set}}; it is of the set {{short .}}{{end}}{{end}}{{end}}{{else}}{{template "library_item" .One}}{{end}}.{{with .One.Note}}
+{{define "library_shown"}}{{with .Library}}{{if .Number}}The sticker in {{id "message" .Number}} of this conversation{{if .One.Name}}, which you have in your library: {{template "library_item" .One}}{{else}}, which you do not have in your library{{with .One.File.Sticker}}{{if ne .Format "static"}}; it moves{{end}}{{with .Emoji}}; it stands for {{short .}}{{end}}{{with .Set}}; it is of the set {{short .}}{{end}}{{end}}{{end}}{{else}}{{template "library_item" .One}}{{end}}.{{with .One.Note}}
 Note: {{plain .}}{{end}}{{range $i, $path := .Paths}}
 {{if $i}}Still picture{{else}}File{{end}}: {{plain $path}}{{end}}{{end}}{{end}}
 {{define "library_added"}}Added: {{template "library_item" .Library.One}}. You can send it with say.{{with .Library.One.Note}}
@@ -105,7 +105,7 @@ Note: {{plain .}}{{end}}{{end}}
 {{define "library_renamed"}}{{if .Library.Same}}Nothing was changed: it is called “{{plain .Library.One.Name}}” already.{{else}}“{{plain .Library.Was}}” is called “{{plain .Library.One.Name}}” now. What you sent before still shows it.{{end}}{{end}}
 {{define "library_deleted"}}Deleted: {{template "library_item" .Library.One}}. What you sent before still shows it.{{end}}
 {{define "library_none"}}Nothing was done: your sticker library has nothing called “{{short .Library.Name}}”. See: letterati sticker list{{end}}
-{{define "library_number"}}Nothing was done: your sticker library has nothing called “{{short .Library.Name}}”, and in the conversation that this was called from you find no message of that number with a sticker.{{end}}
+{{define "library_number"}}Nothing was done: your sticker library has nothing called “{{short .Library.Name}}”, and in the conversation that this was called from there is no message with that id that has a sticker.{{end}}
 {{define "library_taken"}}Nothing was done: your sticker library has something called “{{short .Library.Name}}” already. Take another name.{{end}}
 {{define "library_has"}}Not added: you have the same file already: {{template "library_item" .Library.One}}.{{end}}
 {{define "library_name_empty"}}Nothing was done: the name is empty.{{end}}

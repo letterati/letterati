@@ -15,6 +15,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/notation"
 )
 
 const (
@@ -116,10 +117,16 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 		zone = time.UTC
 	}
 	words := keywords(s.Words)
-	from, _, okFrom := moment(s.From, zone)
-	_, until, okTo := moment(s.To, zone)
+	from, _, err := moment(s.From, zone)
+	_, until, errTo := moment(s.To, zone)
+	if err == nil {
+		err = errTo
+	}
+	if wrong, ok := errors.AsType[*notation.WeekdayError](err); ok {
+		return Result{Say: "search_weekday", Refused: true, Given: wrong.Date, Day: wrong.Day()}, nil
+	}
 	switch {
-	case !okFrom || !okTo:
+	case err != nil:
 		return no("search_time")
 	case len(words) == 0 && from == nil && until == nil:
 		return no("search_nothing")
@@ -243,22 +250,22 @@ func keywords(s string) []string {
 var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 
 // moment is the day or the minute that s names, from its beginning to the
-// beginning of the next; nil when s is blank, and not ok when it is neither.
-func moment(s string, zone *time.Location) (from, until *time.Time, ok bool) {
+// beginning of the next; nil when s is blank, and an error when it is neither.
+func moment(s string, zone *time.Location) (from, until *time.Time, err error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return nil, nil, true
+		return nil, nil, nil
 	}
-	if day, err := time.ParseInLocation(time.DateOnly, s, zone); err == nil {
-		next := time.Date(day.Year(), day.Month(), day.Day()+1, 0, 0, 0, 0, zone)
-		return &day, &next, true
-	}
-	t, err := time.ParseInLocation("2006-01-02 15:04", s, zone)
+	t, clock, err := notation.ReadTime(s)
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, err
 	}
-	next := t.Add(time.Minute)
-	return &t, &next, true
+	at := time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, zone)
+	next := at.Add(time.Minute)
+	if !clock {
+		next = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, zone)
+	}
+	return &at, &next, nil
 }
 
 // excerpt is at most n characters of a text, around the first of the words in
