@@ -1,10 +1,12 @@
 import { expect, type Page, test } from "@playwright/test"
 
+import { pagesLeave } from "./leaving"
 import { openRouter } from "./openrouter"
 
 // The agent is the one the first letter woke, and has said its first words.
 // It waits three seconds after a message in case there is another.
 test.describe.configure({ mode: "serial" })
+pagesLeave()
 
 const call = async (page: Page, method: string, data: object) => {
   const res = await page.request.post(`/rpc/letterati.v1.${method}`, {
