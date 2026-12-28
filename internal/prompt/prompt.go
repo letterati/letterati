@@ -130,15 +130,20 @@ func indent(s string) string {
 	return strings.ReplaceAll(strings.TrimRight(rooms.Quote(s), "\n"), "\n", "\n  ")
 }
 
+// sources are the files that the texts of each language are in, and those of Command.
+var sources = func() map[string][]string {
+	out := map[string][]string{Command.Language: {"text/en.tmpl", "text/command.tmpl"}}
+	for _, l := range Languages {
+		out[l] = []string{"text/" + l + ".tmpl", "text/private." + l + ".tmpl", "text/group." + l + ".tmpl"}
+	}
+	return out
+}()
+
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
-	read := func(name string, from ...string) {
+	for name, from := range sources {
 		out[name] = template.Must(template.New(name).Option("missingkey=error").Funcs(functions).ParseFS(written, from...))
 	}
-	for _, l := range Languages {
-		read(l, "text/"+l+".tmpl", "text/private."+l+".tmpl", "text/group."+l+".tmpl")
-	}
-	read(Command.Language, "text/en.tmpl", "text/command.tmpl")
 	return out
 }()
 

@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -33,6 +34,30 @@ func names(language string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// No text has the name of another. The files of a language are read one after the other, and
+// of two that share a name the later one takes the place of the first without a word: an
+// agent that brought another into a room was told of a group instead.
+func TestNoTwoTextsShareAName(t *testing.T) {
+	t.Parallel()
+	defined := regexp.MustCompile(`{{-?\s*define "([^"]+)"`)
+	for language, files := range sources {
+		in := map[string]string{}
+		for _, file := range files {
+			text, err := written.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range defined.FindAllSubmatch(text, -1) {
+				name := string(m[1])
+				if first, ok := in[name]; ok {
+					t.Errorf("%s: %q is in %s and again in %s", language, name, first, file)
+				}
+				in[name] = file
+			}
+		}
+	}
 }
 
 // Every text exists in every language, and can be written with nothing known

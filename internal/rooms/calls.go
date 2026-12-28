@@ -814,7 +814,7 @@ func (c Call) Invite(ctx context.Context, tx pgx.Tx, name string) (Result, error
 	if one := Find(out, name); one != nil && one.Dormant {
 		return *cannotCome(*one), nil
 	} else if one != nil {
-		return Result{Say: "invited", Name: one.Name}, p.invite(ctx, tx, *one, c.Member, c.Now)
+		return Result{Say: "room_invited", Name: one.Name}, p.invite(ctx, tx, *one, c.Member, c.Now)
 	}
 	in, err := c.others(ctx, tx, p, true)
 	if err != nil {

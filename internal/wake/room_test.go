@@ -606,6 +606,9 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 	if got := toolNames(ada[1]); got != "say react read_memory search_past view_picture sticker reminder wake_rules await open_room list_rooms room_history pass_on change_room invite" {
 		t.Errorf("Ada can %s", got)
 	}
+	if got := all(ada[len(ada)-1]); !strings.Contains(got, "Bea is in the room now and wakes on its own.") {
+		t.Errorf("Ada, who brought Bea, sees %s", got)
+	}
 	// Ada hears that Bea is gone when she wakes, and Bea does not.
 	if err := h.rooms.Remove(t.Context(), room, h.ids["Bea"]); err != nil {
 		t.Fatal(err)
