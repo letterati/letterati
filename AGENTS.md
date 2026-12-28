@@ -24,6 +24,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/files` | The files of messages: takes them in and gives them out as streams, kept in an object storage with a row for each in the database, and makes the smaller copies of pictures |
 | `internal/forward` | The port forwards: links, each a subdomain of its own, by which the user opens what an agent has in a Space; their sign-in, and cutting off what may not go on |
 | `internal/im` | The agents' accounts on messaging platforms, pairing with the user, who else writes to them, and what is said there and sent there, with no platform's name in it; `telegram` and `lark` are the adapters, which ask over `wire`, and `imtest`, `telegramtest` and `larktest` are platforms for tests |
+| `internal/jobs` | Writes down each call of a model that is made for an agent beside its own steps, to search the web, draw or say something aloud, before the provider is asked, and completes it whatever becomes of it; whatever makes such a call goes through it |
 | `internal/keeper` | The keeper, a process of its own that alone has Docker and makes the containers that are Spaces, and the core's client for it |
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/memory` | What an agent keeps for itself, a list and documents, what it keeps about each person it has a private chat with, and the search of what was said |
