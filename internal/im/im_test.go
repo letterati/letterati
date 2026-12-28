@@ -539,11 +539,11 @@ func TestResumingIsOnTheWeb(t *testing.T) {
 	w.comes()
 	w.must(people.Resume(ctx, w.ada))
 	w.wakes(w.ada)
-	if r := w.say(w.ada, "Here I am."); r.Via != nil || r.Why != im.WhyWeb {
+	if r := w.say(w.ada, "Here I am."); r.Via != nil || r.Why != im.WhyAsked {
 		t.Errorf("%+v", r)
 	}
 	w.leaves() // before they have their answer
-	if r := w.say(w.ada, "Are you?"); r.Via == nil || !r.Away {
+	if r := w.say(w.ada, "Are you?"); r.Via != nil || r.Why != im.WhyAsked {
 		t.Errorf("%+v", r)
 	}
 	w.carrier.Write("c1", from(kim, "Yes."))
@@ -577,7 +577,7 @@ func TestWhereWordsGo(t *testing.T) {
 	route(" ") // there is nothing to tell
 	w.rests(w.ada)
 	w.connect(w.ada, "carrier", "c1", nil)
-	route("unpaired Carrier")
+	route("unpaired Carrier") // nothing they said is behind it any more
 	w.connect(w.ada, "carrier", "c1", &kim)
 	route("to Carrier, since they are away")
 	w.clock.Advance(time.Minute)
@@ -597,9 +597,9 @@ func TestWhereWordsGo(t *testing.T) {
 	w.comes()
 	w.types(w.ada, "And there.")
 	w.wakes(w.ada)
-	route("web ")
+	route("asked ")
 	w.leaves() // before they have their answer
-	route("to Carrier, since they are away")
+	route("asked ")
 	w.rests(w.ada)
 	route("to Carrier, since they are away")
 	speaks(w.pigeon, "p1", "Now here.")
@@ -637,7 +637,7 @@ func TestWhereWordsGo(t *testing.T) {
 	w.must(w.Disconnect(ctx, w.ada, "carrier"))
 	route(" ")
 	// Every message says where it went, also when that is not there any more.
-	if n := w.count("events WHERE kind = 'message' AND payload #>> '{via,platform}' = 'carrier' AND author_id = $1", w.member[w.ada]); n != 7 {
+	if n := w.count("events WHERE kind = 'message' AND payload #>> '{via,platform}' = 'carrier' AND author_id = $1", w.member[w.ada]); n != 6 {
 		t.Errorf("%d went to the first", n)
 	}
 	if got := w.carrier.Sent("c2"); len(got) != 0 {

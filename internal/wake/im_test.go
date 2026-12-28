@@ -146,10 +146,9 @@ func TestATalkOnAPlatform(t *testing.T) {
 	if first := m.asked("Ada")[before-1]; first.System != asked[0].System || first.CacheKey != asked[0].CacheKey {
 		t.Error("another context began")
 	}
-	m.atTheWeb.Store(true)
 	m.tells(m.home("Ada").Conversation, "On the web.")
 	m.passed()
-	if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.HasPrefix(got, "Said, on the web only, since Kim is there now.") {
+	if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.HasPrefix(got, "Said, on the web only, since that is where Kim wrote to you.") {
 		t.Errorf("told %q", got)
 	}
 	if got := m.talk(m.home("Ada").Conversation); got != "Kim: Good morning.|Kim: Hello from afar.|Ada: Hello yourself.|Kim: On the web.|Ada: On the web as well." {
@@ -228,10 +227,8 @@ func TestFilesOnAPlatform(t *testing.T) {
 	both := []string{"a.txt", "b.txt"}
 	hears("Send them.", "Here they are.", both, pigeon("Send them."), "Here they are.||a.txt=one\n"+line+"|", "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
 	hears("Without a word.", "", both[:1], pigeon("Without a word."), "|a.txt=one\n", "Said. It is being sent to Kim on Pigeon, and stands on the web as well.")
-	hears("I am off.", "", both[1:], web("I am off."), line+"|", "Said. Since Kim is not at the web now, it is being sent to Pigeon too."+only)
-	m.atTheWeb.Store(true)
-	hears("I am here.", "", both, web("I am here."), "", "Said, on the web only, since Kim is there now.")
-	if got := m.sent(home); got != "a.txt,b.txt|a.txt|b.txt|a.txt,b.txt" {
+	hears("I am off.", "", both, web("I am off."), "", "Said, on the web only, since that is where Kim wrote to you.")
+	if got := m.sent(home); got != "a.txt,b.txt|a.txt|a.txt,b.txt" {
 		t.Errorf("on the web %s", got)
 	}
 
