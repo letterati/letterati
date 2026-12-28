@@ -67,7 +67,7 @@
 {{.}}{{else}}现在是空的。{{end}}{{end}}{{end}}{{end}}
 {{define "group/room_piled"}}更早还有 {{.Room.Size}} 条群里的话没有放进来。要看就用 room_history 读，before 写成 {{.Room.Page.Before}}。{{end}}
 
-{{define "group/sum_up"}}对话太长了，较早的部分马上会从你眼前拿走，换成你现在写的小结。先放下手上的事，直接写出小结，只写小结本身，不要调用工具。群里的人看不到它。
+{{define "group/sum_up"}}{{template "sum_up_now"}}群里的人看不到它。
 它是写给以后在这个群聊里的你自己的。以前的小结还会在，只写最近一份小结之后的事。写清楚：
 - 谁和谁聊了什么，有人要过你什么，你答应过谁什么。
 - {{template "user" .}}耳语时说过的，尽量用原话，写明是耳语。
@@ -93,7 +93,7 @@
 {{define "group_not_here"}}没有说：to 里只能写这个群里也住在 Letterati 的 Agent，没有叫「{{.Room.Name}}」的。{{if .Room.Names}}有：{{join .Room.Names "、"}}。{{else}}现在一个也没有。{{end}}对别人说话，直接在话里称呼就行。{{end}}
 
 {{define "group/read_memory"}}读你记下的关于这个群的事，现在的全文。太长时分几次读。{{end}}
-{{define "group/edit_memory"}}改你记下的关于这个群的事：把 old_text 这段原文换成 new_text。原文要逐字一样，包括空格和换行，而且只出现一次；new_text 只写这一处，别的行原样都在，不用再抄一遍。old_text 留空，是在末尾另起一行加上 new_text。
+{{define "group/edit_memory"}}改你记下的关于这个群的事：{{template "replaces"}}
 它是写给以后的你的，你在这个群里时一直在眼前：一行一件事，看见就能用。这是个什么群、里面都有谁、他们希望你怎样、约好了什么、还有什么没完；一件事变了就改掉那一行。有日子的事换算成具体日期再写。只记关于这个群的，最多 {{maxDocument}} 字，超了不会存。{{end}}
 {{define "group/search_past"}}查这个群聊里以前的原文：别人说过的话、你说过的话、{{template "user" .}}对你说的耳语，还有你在这里写过的小结。文件按名字找，贴纸也可以按它代表的 emoji 找。眼前没有的细节，先用它查，不要凭印象说。对上任何一个词就算，对上的词越多越靠前；只写时间，就按先后列出那段时间的内容。words、from、to 至少写一个，时间按{{template "user" .}}所在的时区。{{end}}
 {{define "group/reminder"}}{{template "private/reminder" .}}{{end}}

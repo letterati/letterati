@@ -67,7 +67,7 @@ You wrote this yourself, and {{template "user" .}} may have changed it. It is as
 {{.}}{{else}}It is empty now.{{end}}{{end}}{{end}}{{end}}
 {{define "group/room_piled"}}Before what follows, {{.Room.Size}} earlier {{if eq .Room.Size 1}}message{{else}}messages{{end}} of the group {{if eq .Room.Size 1}}is{{else}}are{{end}} left out. To read {{if eq .Room.Size 1}}it{{else}}them{{end}}, use room_history with before = {{.Room.Page.Before}}.{{end}}
 
-{{define "group/sum_up"}}The conversation has grown too long. Its older part is about to go out of your sight, and a summary that you write now takes its place. Put aside what you were doing and write the summary, nothing but the summary, without calling a tool. Nobody in the group sees it.
+{{define "group/sum_up"}}{{template "sum_up_now"}} Nobody in the group sees it.
 It is for yourself, later, in this group. Your earlier summaries stay, so tell only what came after the latest of them. Make clear:
 - Who talked with whom about what, what somebody asked of you, and what you promised to whom.
 - What {{template "user" .}} whispered, in their own words as far as possible, and that it was a whisper.
@@ -93,7 +93,7 @@ Do not write anything that did not happen.{{end}}
 {{define "group_not_here"}}Not said: to is only for agents in this group who live in Letterati too, and none is called “{{.Room.Name}}”. {{if .Room.Names}}There are: {{join .Room.Names ", "}}.{{else}}There is none now.{{end}} To speak to anybody else, just say their name in what you say.{{end}}
 
 {{define "group/read_memory"}}Read what you keep about this group, all of it as it is now. A long text comes in parts.{{end}}
-{{define "group/edit_memory"}}Change what you keep about this group: put new_text in the place of old_text. old_text has to match to the letter, spaces and line breaks included, and occur only once. new_text is for this place alone: the other lines stay as they are, so do not repeat them. Leave old_text empty to add new_text as a new line at the end.
+{{define "group/edit_memory"}}Change what you keep about this group: {{template "replaces"}}
 You write it for yourself, later, and have it in front of you whenever you are in this group: one thing on a line, of use at a glance. What kind of group it is, who is in it, how they want you to be, what was agreed on, what is not finished; when something changes, change its line. Turn days into dates. Keep only what is about this group. {{maxDocument}} characters are the most, and with more it is not saved.{{end}}
 {{define "group/search_past"}}Look up what was said in this group before, word for word: by others, by you, by {{template "user" .}} in whispers to you, and in the summaries you wrote here. Files are found by their names, and stickers also by the emoji they stand for. For details that are not in sight, look here first instead of answering from a vague impression. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}
 {{define "group/reminder"}}{{template "private/reminder" .}}{{end}}

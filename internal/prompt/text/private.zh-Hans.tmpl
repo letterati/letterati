@@ -61,7 +61,7 @@
 {{with .IM}}{{if eq .What "astray"}}{{template "astray" .}}{{else}}{{if .Sticker}}{{if eq .Reason "unknown"}}你发给对方的一张贴纸，不确定有没有发到 {{template "platform" .Via.Name}}{{else}}你发给对方的一张贴纸没有发到 {{template "platform" .Via.Name}}{{end}}：「{{plain .Sticker}}」
 {{- else}}{{if eq .Reason "unknown"}}你对对方说过的一条话，不确定有没有发到 {{template "platform" .Via.Name}}，或者有没有发全{{else}}你对对方说过的一条话没有发到 {{template "platform" .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if .Rest}}和它一次说的后面几条也没有发过去。{{end}}要是现在还要紧，下次说话时再提。{{end}}{{end}}{{end}}
 
-{{define "private/sum_up"}}对话太长了，较早的部分马上会从你眼前拿走，换成你现在写的小结。先放下手上的事，直接写出小结，只写小结本身，不要调用工具。对方看不到它。
+{{define "private/sum_up"}}{{template "sum_up_now"}}对方看不到它。
 它是写给以后在这个私聊里的你自己的。以前的小结还会在，只写最近一份小结之后的事。写清楚：
 - 聊了什么，对方要过什么，你答应过什么。
 - {{template "user" .}}耳语时说过的，尽量用原话，写明是耳语。
@@ -85,7 +85,7 @@
 {{define "private_unreachable"}}没有说：现在发不到对方那里。你在那个平台上的 bot 断开了，或者没有和{{template "user" .}}配对，这只有{{template "user" .}}能改。耳语还能说。{{end}}
 
 {{define "private/read_memory"}}读你记下的关于对方的事，现在的全文。太长时分几次读。{{end}}
-{{define "private/edit_memory"}}改你记下的关于对方的事：把 old_text 这段原文换成 new_text。原文要逐字一样，包括空格和换行，而且只出现一次；new_text 只写这一处，别的行原样都在，不用再抄一遍。old_text 留空，是在末尾另起一行加上 new_text。
+{{define "private/edit_memory"}}改你记下的关于对方的事：{{template "replaces"}}
 它是写给以后的你的，你和对方私聊时一直在眼前：一行一件事，看见就能用。对方是什么样的人、你们约好了什么、还有什么没完；一件事变了就改掉那一行。有日子的事换算成具体日期再写。只记关于对方的，最多 {{maxDocument}} 字，超了不会存。{{end}}
 {{define "private/search_past"}}查这个私聊里以前的原文：对方说过的话、你说过的话、{{template "user" .}}的耳语，还有你在这里写过的小结。文件按名字找，贴纸也可以按它代表的 emoji 找。眼前没有的细节，先用它查，不要凭印象说。对上任何一个词就算，对上的词越多越靠前；只写时间，就按先后列出那段时间的内容。words、from、to 至少写一个，时间按{{template "user" .}}所在的时区。{{end}}
 {{define "private/reminder"}}给自己设提醒。到点会在这里唤醒你，给你看当时写下的话；那时做什么、要不要说话，由你那时决定。答应了以后要做的事都要设：别的都不会为它唤醒你。set 要写 time 和 text；list 列出在这里设的、还没到的；cancel 要写 reminder。想改，就取消了重新设。{{end}}
