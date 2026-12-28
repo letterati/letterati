@@ -16,6 +16,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
@@ -38,14 +39,14 @@ type workplace struct {
 // rest is written down has done none of it, and the agent is told that nothing was done.
 func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 	var a struct {
-		Topic     string `json:"topic"`
-		With      texts  `json:"with"`
-		Name      string `json:"name"`
-		Text      string `json:"text"`
-		Space     string `json:"space"`
-		Directory string `json:"directory"`
-		Room      string `json:"room"`
-		Action    string `json:"action"`
+		Topic     string        `json:"topic"`
+		With      texts         `json:"with"`
+		Name      string        `json:"name"`
+		Text      string        `json:"text"`
+		Space     string        `json:"space"`
+		Directory string        `json:"directory"`
+		Room      notation.Text `json:"room"`
+		Action    string        `json:"action"`
 	}
 	if json.Unmarshal(c.Args, &a) != nil {
 		return false, nil
@@ -83,7 +84,7 @@ func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 	case change:
 		// Before a machine is started for nothing.
 		err = pgx.BeginFunc(w.ctx, w.r.Pool, func(tx pgx.Tx) (err error) {
-			no, err = call.CanPlace(w.ctx, tx, a.Room)
+			no, err = call.CanPlace(w.ctx, tx, string(a.Room))
 			return err
 		})
 	}
@@ -128,7 +129,7 @@ func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 		case invite:
 			res, err = call.InviteCoding(w.ctx, tx, vendor, coming)
 		case change:
-			res, err = call.SetPlace(w.ctx, tx, a.Room, at.Place)
+			res, err = call.SetPlace(w.ctx, tx, string(a.Room), at.Place)
 		case vendor != "":
 			res, err = call.OpenCoding(w.ctx, tx, a.Topic, vendor, text, coming)
 		default:

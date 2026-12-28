@@ -155,7 +155,7 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 	w.resumes("Ada")
 	w.coded()
 	w.passed()
-	w.once("Ada", "", "Fail now.", "On the page.", "From afar.", "Far away.", "]\nKim wants tea.", "What was missed does not come again.]\nWater the plants.", ", reminder 1,", "in the background of the Space “Test”]",
+	w.once("Ada", "", "Fail now.", "On the page.", "From afar.", "Far away.", "]\nKim wants tea.", "What was missed does not come again.]\nWater the plants.", ", reminder_1,", "in the background of the Space “Test”]",
 		"Kim has you go on. You were paused on 2026-12-23 Wed 17:", "3 days ago, and have not")
 	w.once("Ada", "Which colour?", "To you, Ada.", "Is it blue?")
 	w.once("Ada", "The door", "]\nIt is mended.")

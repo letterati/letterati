@@ -31,8 +31,8 @@ func TestCodingAgentStatus(t *testing.T) {
 		t.Errorf("it says %d %q", c.ExitCode, c.Output)
 	}
 	for _, rows := range []string{
-		"“Test” (the user’s machine)\nProgram|Status|Quota|Models|Used|Resets\nCodex|subscription (pro)|5 h|all|13%|in ",
-		"\nClaude Code|subscription (max)|5 h|all|13%|in ",
+		"“Test” (the user’s machine)\nProgram|Status|Quota|Models|Used|Resets\nCodex|subscription (pro)|5h|all|13%|in ",
+		"\nClaude Code|subscription (max)|5h|all|13%|in ",
 		"“Atelier” (your own)\nProgram|Status\nCodex|not installed\nClaude Code|not installed\nAntigravity|not installed\nPi|not installed",
 	} {
 		if !strings.Contains(cells(c.Output), rows) {

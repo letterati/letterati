@@ -85,8 +85,8 @@ Program	Status	Quota	Models	Used	Resets	Asked{{range .Programs}}
 {{- if .Unknown}}	{{template "quota_unknown" .Unknown}}
 {{- else}}{{range $i, $one := .Windows}}{{if $i}}
 	{{end}}	{{template "coding_window" .}}{{if not $i}}	{{template "coding_ago" $}}{{end}}{{else}}					{{template "coding_ago" .}}{{end}}{{end}}{{end}}
-{{define "coding_window"}}{{if .Long}}{{template "in_time" (duration .Long)}}{{else}}—{{end}}	{{with .Group}}{{plain .}}{{else}}all{{end}}	{{.Used}}%	{{if .Over}}has reset{{else if .In}}in {{template "in_time" (duration .In)}}{{else}}—{{end}}{{end}}
-{{define "coding_ago"}}{{with .Ago}}{{template "in_time" (duration .)}} ago{{end}}{{end}}
+{{define "coding_window"}}{{if .Long}}{{length .Long}}{{else}}—{{end}}	{{with .Group}}{{plain .}}{{else}}all{{end}}	{{.Used}}%	{{if .Over}}has reset{{else if .In}}in {{length .In}}{{else}}—{{end}}{{end}}
+{{define "coding_ago"}}{{with .Ago}}{{length .}} ago{{end}}{{end}}
 {{define "quota_unknown"}}{{if eq . "no_way"}}not available{{else}}unknown: {{if eq . "too_often"}}the vendor was asked too often, and is not asked again within five minutes{{else if eq . "signed_out"}}the login does not hold any more, and somebody has to sign in again{{else if eq . "not_allowed"}}the vendor does not let this account ask{{else if eq . "late"}}there was no answer in time{{else if eq . "network"}}that machine could not reach the vendor{{else}}nobody can say why{{end}}{{end}}{{end}}
 
 {{define "library_item"}}{{if .Favorite}}★ {{end}}“{{plain .Name}}” ({{template "library_kind" .}}{{with .File.Sticker}}{{with .Emoji}}, {{short .}}{{end}}{{with .Set}}, of the set {{short .}}{{end}}{{end}}){{end}}

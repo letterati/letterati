@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/reminders"
@@ -86,7 +88,7 @@ func TestTheUserChangesAnAgent(t *testing.T) {
 	if got := ada[i]; !strings.HasPrefix(got.System, "You are Ferney.") || strings.Contains(all(got), "is now called") {
 		t.Errorf("in the room it is told %.200s and sees %s", got.System, all(got))
 	}
-	if got := all(latest(h.asked("Bea"))); strings.Count(got, ": Ada is now called Ferney]") != 1 {
+	if got := all(latest(h.asked("Bea"))); strings.Count(got, ", Ada is now called Ferney]") != 1 {
 		t.Errorf("Bea sees %s", got)
 	}
 	if got := latest(h.asked("Cleo")); strings.Contains(all(got), "Ferney") {
@@ -306,11 +308,35 @@ func TestTheUserChoosesAColour(t *testing.T) {
 	if n := len(h.asked("Ada")); n != before || !is(blue) {
 		t.Errorf("%d calls to a model for it, or not blue", n-before)
 	}
-	h.mind("Ada", "home: Without, please.", call("choose_color", map[string]any{"hue": nil}))
+	h.mind("Ada", "home: Without, please.", call("change_self", map[string]any{"hue": -1}), call("change_self", map[string]any{"hue": nil}))
 	h.tells(a.Conversation, "Without, please.")
 	h.passed()
-	if got := all(latest(h.asked("Ada"))); strings.Count(got, "- Your colour is hue 250 now.") != 1 || !is(-1) {
+	if got := all(latest(h.asked("Ada"))); strings.Count(got, "- Your colour is hue 250 now.") != 1 || !strings.Contains(got, "Name: Ada\n") || !strings.Contains(got, "Colour: none\n") || !is(-1) {
 		t.Errorf("she has a colour, or sees %s", got)
+	}
+}
+
+// Until the user says where they live, times go by where they last were, and an agent that
+// is not told would take those before and after for the same.
+func TestTheUserIsInAnotherZone(t *testing.T) {
+	h := newHouse(t, "Ada")
+	home := h.home("Ada").Conversation
+	says := func(text, zone string) string {
+		t.Helper()
+		if err := h.agents.Say(t.Context(), agents.Said{Conversation: home, ID: uuid.New(), Text: text, TZ: zone}); err != nil {
+			t.Fatal(err)
+		}
+		h.passed()
+		return all(latest(h.asked("Ada")))
+	}
+	const moved = "Kim is in another time zone now: Asia/Tokyo, and no longer Asia/Shanghai."
+	if got := says("Hello.", "Asia/Shanghai"); strings.Contains(got, "another time zone") || !strings.Contains(got, "It is now 2026-12-23 Wed 17:00 (Asia/Shanghai).") {
+		t.Errorf("at home she sees %s", got)
+	}
+	for _, text := range []string{"Landed.", "At the hotel."} {
+		if got := says(text, "Asia/Tokyo"); strings.Count(got, moved) != 1 || !strings.Contains(got, "It is now 2026-12-23 Wed 18:00 (Asia/Tokyo).") {
+			t.Errorf("after %q she sees %s", text, got)
+		}
 	}
 }
 

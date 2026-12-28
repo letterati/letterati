@@ -123,10 +123,10 @@ func TestAFileComesIntoASpace(t *testing.T) {
 	home := b.Machine.Home
 	save := func(a args) spacetools.Result { return b.make(b.call(spacetools.SaveFile, a)) }
 
-	if got := save(args{"number": plan.Number}); got.Say != "file_saved" || got.File.Path != home+"/"+plan.Name || got.Files[0].ID != plan.ID {
+	if got := save(args{"file": plan.Number}); got.Say != "file_saved" || got.File.Path != home+"/"+plan.Name || got.Files[0].ID != plan.ID {
 		t.Fatalf("saved: %+v", got)
 	}
-	if got := save(args{"number": sheet.Number, "path": "deep/er/b.csv"}); got.Say != "file_saved" {
+	if got := save(args{"file": sheet.Number, "path": "deep/er/b.csv"}); got.Say != "file_saved" {
 		t.Errorf("into a directory: %+v", got)
 	}
 	if got := b.run("cat 'Plan für Oslo.txt'; wc -c < deep/er/b.csv", nil).Command.Output; got != "the plan800000" {
@@ -134,13 +134,13 @@ func TestAFileComesIntoASpace(t *testing.T) {
 	}
 	// What is there stays, unless the agent says otherwise.
 	b.run("echo mine > 'Plan für Oslo.txt'", nil)
-	if got := save(args{"number": plan.Number}); got.Say != "file_there" || !got.Refused {
+	if got := save(args{"file": plan.Number}); got.Say != "file_there" || !got.Refused {
 		t.Errorf("over a file: %+v", got)
 	}
 	if got := b.run("cat 'Plan für Oslo.txt'", nil).Command.Output; got != "mine" {
 		t.Errorf("there is %q", got)
 	}
-	if got := save(args{"number": plan.Number, "replace": true}); got.Say != "file_saved" || b.run("cat 'Plan für Oslo.txt'", nil).Command.Output != "the plan" {
+	if got := save(args{"file": plan.Number, "replace": true}); got.Say != "file_saved" || b.run("cat 'Plan für Oslo.txt'", nil).Command.Output != "the plan" {
 		t.Errorf("over a file, as it was told: %+v", got)
 	}
 	if n := b.count("SELECT count(*) FROM space_log WHERE kind = 'create' AND state = 'done'"); n != 2 {
@@ -149,13 +149,13 @@ func TestAFileComesIntoASpace(t *testing.T) {
 
 	// Nobody gets at what was said elsewhere, or not at all.
 	for _, n := range []int64{secret.Number, 0, 999} {
-		if got := save(args{"number": n}); got.Say != "file_unknown" || got.Files[0].Number != n {
+		if got := save(args{"file": n}); got.Say != "file_unknown" || got.Files[0].Number != n {
 			t.Errorf("file %d: %+v", n, got)
 		}
 	}
 	bea := b.somebody("Bea")
 	b.Give(b.ID, bea.ID, space.Authorized)
-	c := b.call(spacetools.SaveFile, args{"number": plan.Number})
+	c := b.call(spacetools.SaveFile, args{"file": plan.Number})
 	c.Agent, c.Member = bea.ID, bea.Member
 	if got := b.make(c); got.Say != "file_unknown" {
 		t.Errorf("of another agent's conversation: %+v", got)
@@ -167,7 +167,7 @@ func TestAPictureInASpace(t *testing.T) {
 	b.Connect()
 	f := b.keep("chart.png", string(tests3.PNG(300, 200)))
 	b.hearsOf(f)
-	b.make(b.call(spacetools.SaveFile, args{"number": f.Number}))
+	b.make(b.call(spacetools.SaveFile, args{"file": f.Number}))
 	got := b.make(b.call(spacetools.ReadFile, args{"path": "chart.png"}))
 	if got.Say != "file_picture" || got.Refused || len(got.Pictures()) != 1 || got.Pictures()[0].Copy == "" || got.Pictures()[0].Width != 300 {
 		t.Fatalf("a picture: %+v", got)

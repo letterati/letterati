@@ -23,6 +23,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
@@ -72,7 +73,9 @@ var functions = template.FuncMap{
 	"goodbyeMinutes": func() int { return int(events.GoodbyeWithin / time.Minute) },
 	"indent":         indent,
 	"size":           size,
-	"span":           span,
+	"span":           func(ms int64) string { return notation.Length(time.Duration(ms) * time.Millisecond) },
+	"length":         notation.Length,
+	"id":             func(kind string, id any) string { return notation.ID(kind, fmt.Sprint(id)) },
 	"maxQuestion":    func() int { return MaxQuestion },
 	"maxAloud":       func() int { return MaxAloud },
 	"maxSkill":       func() int64 { return skills.MaxBytes },
@@ -87,8 +90,7 @@ var functions = template.FuncMap{
 // maxShort is how much is shown of a reminder that is only named.
 const maxShort = 200
 
-// size writes a number of bytes, and span a length of time, the same in every
-// language.
+// size writes a number of bytes, the same in every language.
 func size(n int64) string {
 	units := []string{"B", "KB", "MB", "GB", "TB"}
 	f, u := float64(n), 0
@@ -107,16 +109,8 @@ func kind(mediaType string) string {
 	return k
 }
 
-func span(ms int64) string {
-	d := time.Duration(ms) * time.Millisecond
-	if d < time.Minute {
-		return d.Round(100 * time.Millisecond).String()
-	}
-	return d.Round(time.Second).String()
-}
-
-// length is how long something is or lasts, in whole days, hours and minutes, for
-// a text to say in words.
+// length is how long something lasted, in whole days, hours and minutes, for a text to say
+// in words, as only those of a parting do. All others have what notation.Length writes.
 type length struct{ Days, Hours, Minutes int }
 
 func lengthOf(d time.Duration) length {
@@ -355,6 +349,8 @@ type words struct {
 	// decided on it there, or changed of what it keeps about that.
 	Invited events.Invited
 	OfGroup events.Group
+	// Mistaken is an id that belongs somewhere else.
+	Mistaken notation.Mistaken
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
@@ -495,6 +491,15 @@ func (v Voice) own(l rooms.Line) rooms.Line {
 	return l
 }
 
+// WrongID tells the agent that it gave the id of one thing where that of another belongs.
+func (v Voice) WrongID(m notation.Mistaken) string { return v.write("wrong_id", words{Mistaken: m}) }
+
+// ZoneChanged tells the agent that the user is in another zone than before, by which times
+// are told from here on.
+func (v Voice) ZoneChanged(from, to string) string {
+	return v.write("zone_changed", words{Zone: place(to).String(), There: place(from).String()})
+}
+
 // NotThere tells the agent that it cannot reply to a message where what it says would go.
 func (v Voice) NotThere(r im.Route, number int64) string {
 	return v.write("reply_elsewhere", words{Route: r, Number: number})
@@ -617,6 +622,9 @@ type SelfBot struct {
 	Avatar   *AvatarBot
 	Reviewed bool
 }
+
+// SelfNow tells the agent of this voice how it is now.
+func (v Voice) SelfNow(s Self) string { return v.write("self_now", words{Self: s}) }
 
 // Self tells whoever called `letterati self` about the agent of this voice.
 func (v Voice) Self(s Self) string { return v.write("self_shown", words{Self: s}) }
@@ -768,25 +776,22 @@ func (v Voice) write(name string, w words) string {
 	return b.String()
 }
 
-// Now is the note a request ends with when something new was heard.
+// Now is the note a request ends with when something new was heard. It alone says in which
+// zone times are: that holds for all before it, and would only be repeated there.
 func (v Voice) Now(at time.Time, tz string) string {
-	return v.write("now", words{When: v.Time(at, tz)})
+	return v.write("now", words{When: v.Time(at, tz) + " (" + place(tz).String() + ")"})
 }
 
-var weekdays = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
+// Time writes a time in the zone it happened in, the same in every language.
+func (v Voice) Time(at time.Time, tz string) string { return notation.Time(at, place(tz)) }
 
-// Time writes a time in the zone it happened in.
-func (v Voice) Time(at time.Time, tz string) string {
-	zone, err := time.LoadLocation(tz)
+// place is a zone as it was kept; UTC when there is none of that name.
+func place(tz string) *time.Location {
+	zone, _, err := notation.Zone(tz)
 	if err != nil {
-		zone = time.UTC
+		return time.UTC
 	}
-	at = at.In(zone)
-	day := at.Format("Mon")
-	if v.Language == "zh-Hans" {
-		day = weekdays[at.Weekday()]
-	}
-	return at.Format("2006-01-02 ") + day + at.Format(" 15:04")
+	return zone
 }
 
 // Request puts a context, what it shows and a last note, if any, together. What

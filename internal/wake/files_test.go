@@ -96,7 +96,7 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	cat, plan := h.stores("cat.png", tests3.PNG(60, 40)), h.stores("plan.txt", []byte("the plan"))
 	h.shows(home, "", cat, plan)
 	seen := latest(h.asked("Ada"))
-	if got := last(seen); got != fmt.Sprintf("[2026-12-23 Wed 17:00, Kim]\n[file %d: cat.png, picture, 60 × 40, %d B; you see it with this message]\n[file %d: plan.txt, text/plain, 8 B]", cat.Number, cat.Size, plan.Number) {
+	if got := last(seen); got != fmt.Sprintf("[2026-12-23 Wed 17:00, Kim]\n[file_%d: cat.png, picture, 60 × 40, %d B; you see it with this message]\n[file_%d: plan.txt, text/plain, 8 B]", cat.Number, cat.Size, plan.Number) {
 		t.Errorf("she hears %q", got)
 	}
 	if got := pictures(t, seen); !slices.Equal(got, []string{cat.ID.String()}) {
@@ -116,21 +116,21 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	}
 
 	// She finds it by its name, and opens it again.
-	h.mind("Ada", "home: Look at it again.", call("search_past", map[string]any{"words": "cat.png plan", "from": nil, "to": nil}), call("view_picture", map[string]any{"number": cat.Number}))
+	h.mind("Ada", "home: Look at it again.", call("search_past", map[string]any{"words": "cat.png plan", "from": nil, "to": nil}), call("view_picture", map[string]any{"file": fmt.Sprintf("file_%d", cat.Number)}))
 	h.shows(home, "Look at it again.")
 	got := latest(h.asked("Ada"))
-	if n := len(pictures(t, got)); n != 2 || !strings.Contains(all(got), fmt.Sprintf("This is file %d: cat.png, picture, 60 × 40", cat.Number)) {
+	if n := len(pictures(t, got)); n != 2 || !strings.Contains(all(got), fmt.Sprintf("This is file_%d: cat.png, picture, 60 × 40", cat.Number)) {
 		t.Errorf("she sees %d, and is told %s", n, all(got))
 	}
-	h.mind("Ada", "home: And the plan?", call("view_picture", map[string]any{"number": plan.Number}))
+	h.mind("Ada", "home: And the plan?", call("view_picture", map[string]any{"file": plan.Number}))
 	h.shows(home, "And the plan?")
 	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "is no picture") {
 		t.Errorf("she is told %s", got)
 	}
 	// Nobody else does.
-	h.mind("Bea", "home: Look at it.", call("view_picture", map[string]any{"number": cat.Number}))
+	h.mind("Bea", "home: Look at it.", call("view_picture", map[string]any{"file": fmt.Sprintf("file_%d", cat.Number)}))
 	h.shows(h.home("Bea").Conversation, "Look at it.")
-	if got := latest(h.asked("Bea")); !strings.Contains(all(got), fmt.Sprintf("there is no file %d in any conversation you are in now", cat.Number)) || len(pictures(t, got)) != 0 {
+	if got := latest(h.asked("Bea")); !strings.Contains(all(got), fmt.Sprintf("there is no file_%d in any conversation you are in now", cat.Number)) || len(pictures(t, got)) != 0 {
 		t.Errorf("Bea is told %s", all(got))
 	}
 }
@@ -283,7 +283,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 	w.mind("Ada", "room: Who has it?", call("say", map[string]any{"text": "I do.", "to": []string{"Bea"}, "files": []string{"a.txt"}, "space": "Test"}))
 	room := w.open("Who has it?", "Ada", "Bea")
 	w.passed()
-	if got := last(latest(w.asked("Bea"))); !strings.Contains(got, "Ada → you]\n[file ") || !strings.Contains(got, ": a.txt, text/plain, 4 B]\nI do.") || w.sent(room) != "a.txt" {
+	if got := last(latest(w.asked("Bea"))); !strings.Contains(got, "Ada → you]\n[file_") || !strings.Contains(got, ": a.txt, text/plain, 4 B]\nI do.") || w.sent(room) != "a.txt" {
 		t.Errorf("Bea hears %q", got)
 	}
 }

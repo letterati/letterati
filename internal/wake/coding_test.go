@@ -58,7 +58,7 @@ func (w *workshop) onlyRoom() uuid.UUID {
 	return list[0].ID
 }
 
-var turnID = regexp.MustCompile(`Turn ([0-9a-f]{8}), `)
+var turnID = regexp.MustCompile(`(turn_[0-9a-f]{8}), `)
 
 // From the wish at home to the result there: Ada hands over, wakes when it is
 // done, looks at what was done, is not content, hands over again and tells.
@@ -98,7 +98,7 @@ func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
 			if !strings.HasPrefix(unnumbered(first.Messages[0].Text), "[2026-12-23 Wed 17:00, you → "+name+"]\nsay I look.") {
 				t.Errorf("she wakes there with %s", first.Messages[0].Text)
 			}
-			if got := last(first); !regexp.MustCompile(`^\[2026-12-23 Wed 17:\d\d, ` + name + ` → you\]\n\[Turn [0-9a-f]{8}, done after [\dms.]+\. Commands run: 1, failed: 1\. Files changed: a\.txt \(new, \+1 −0\)\.\]\nHalf done\.$`).MatchString(got) {
+			if got := last(first); !regexp.MustCompile(`^\[2026-12-23 Wed 17:\d\d, ` + name + ` → you\]\n\[turn_[0-9a-f]{8}, done after [\dms.]+\. Commands run: 1, failed: 1\. Files changed: a\.txt \(new, \+1 −0\)\.\]\nHalf done\.$`).MatchString(got) {
 				t.Errorf("she wakes for %s", got)
 			}
 			if tools := toolNames(first); strings.Contains(tools, "invite") || !strings.Contains(first.System, "# Working with "+name) || !strings.Contains(first.System, "It works in "+w.Machine.Home+"/work in the Space “Test”") {
@@ -340,10 +340,10 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 		return last(latest(slices.DeleteFunc(w.asked("Ada"), inRoom)))
 	}
 	got := reads("How is it going?", map[string]any{"before": nil, "turn": nil})
-	if !regexp.MustCompile(`\n\nClaude Code is at work now: turn [0-9a-f]{8}, begun 2026-12-23 Wed 17:\d\d, under way for [\dms.]+\.\nWaits until Kim approves it: to run rm -rf x`).MatchString(got) {
+	if !regexp.MustCompile(`\n\nClaude Code is at work now: turn_[0-9a-f]{8}, begun 2026-12-23 Wed 17:\d\d, under way for [\dms.]+\.\nWaits until Kim approves it: to run rm -rf x`).MatchString(got) {
 		t.Errorf("she sees %s", got)
 	}
-	id := regexp.MustCompile(`turn ([0-9a-f]{8})`).FindStringSubmatch(got)[1]
+	id := regexp.MustCompile(`(turn_[0-9a-f]{8})`).FindStringSubmatch(got)[1]
 	if got = reads("Before that?", map[string]any{"before": 1, "turn": nil}); strings.Contains(got, "at work") {
 		t.Errorf("an older page has %s", got)
 	}

@@ -277,7 +277,7 @@ func TestARoundInARoom(t *testing.T) {
 	h.tells(h.home("Ada").Conversation, "Hello at home.")
 	h.passed()
 	home := h.asked("Ada")
-	if tools := toolNames(home[len(home)-1]); tools != "say react choose_color change_self edit_memory read_memory search_past view_picture sticker reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
+	if tools := toolNames(home[len(home)-1]); tools != "say react change_self edit_memory read_memory search_past view_picture sticker reminder wake_rules await open_room list_rooms room_history pass_on change_room" {
 		t.Errorf("the tools at home: %s", tools)
 	}
 
@@ -524,7 +524,7 @@ func TestAnAgentIsAwakeInTwoPlaces(t *testing.T) {
 	asked := h.asked("Ada")
 	found := last(asked[len(asked)-1])
 	_, lines, _ := strings.Cut(found, "\n\n")
-	if want := "2026-12-23 Wed 17:00 “Say it.” you: The same.\n2026-12-23 Wed 17:00 “Say it.” Kim: Bea?\n» 2026-12-23 Wed 17:00 “Say it.” Bea: Emerald, I say."; lines != want {
+	if want := "2026-12-23 Wed 17:00, “Say it.” you: The same.\n2026-12-23 Wed 17:00, “Say it.” Kim: Bea?\n» 2026-12-23 Wed 17:00, “Say it.” Bea: Emerald, I say."; lines != want {
 		t.Errorf("found %s", found)
 	}
 }
@@ -599,7 +599,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("they said %s", got)
 	}
 	bea := h.asked("Bea")
-	if got := regexp.MustCompile(` #\d+ `).ReplaceAllString(all(bea[1]), " "); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00 Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00 Ada: Hello.") {
+	if got := regexp.MustCompile(`#\d+, `).ReplaceAllString(all(bea[1]), ""); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00, Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00, Ada: Hello.") {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
@@ -616,7 +616,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 	h.tells(room, "Alone again.")
 	h.passed()
 	ada = h.asked("Ada")
-	if got := all(ada[len(ada)-1]); !strings.Contains(got, "[2026-12-23 Wed 17:00: Kim took Bea out of the room]") || strings.Contains(got, "[2026-12-23 Wed 17:00: you brought") {
+	if got := all(ada[len(ada)-1]); !strings.Contains(got, "[2026-12-23 Wed 17:00, Kim took Bea out of the room]") || strings.Contains(got, "[2026-12-23 Wed 17:00, you brought") {
 		t.Errorf("Ada sees %s", got)
 	}
 	if got := len(h.asked("Bea")); got != 3 {
@@ -630,7 +630,7 @@ func TestMemoryIsReadOnlyInARoom(t *testing.T) {
 	h.mind("Ada", "home: Remember blue.", edit)
 	h.tells(h.home("Ada").Conversation, "Remember blue.")
 	h.passed()
-	h.mind("Ada", "room: Which colour?", edit, call("choose_color", map[string]any{"hue": 200}), sayTo("Blue.", "Bea"))
+	h.mind("Ada", "room: Which colour?", edit, call("change_self", map[string]any{"hue": 200}), sayTo("Blue.", "Bea"))
 	room := h.open("Which colour?", "Ada", "Bea")
 	h.passed()
 	ada := h.asked("Ada")
@@ -816,7 +816,7 @@ func TestAPassBringsNoNap(t *testing.T) {
 	h.tells(room, "And this.")
 	h.passed()
 	asked = h.asked("Ada")
-	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("[%s, passed on by yourself from the room “Note this.” (%s, link /rooms/%s), not something Kim said]\nKim likes green.", got[1:len("2026-12-23 Wed 17:00")+1], room.String()[:8], room) {
+	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("[%s, passed on by yourself from the room “Note this.” (room_%s, link /rooms/%s), not something Kim said]\nKim likes green.", got[1:len("2026-12-23 Wed 17:00")+1], room.String()[:8], room) {
 		t.Errorf("last heard %q", got)
 	}
 	h.passes(5 * time.Hour)
@@ -850,7 +850,7 @@ func TestANudge(t *testing.T) {
 	if got := all(first); !strings.Contains(got, "Kim → Ada]\nWhich colour?") || !strings.Contains(got, "Ada]\nBlue.") {
 		t.Errorf("Bea sees %s", got)
 	}
-	if got := last(first); !strings.HasPrefix(got, "[2026-12-23 Wed 17:00: Kim nudged you, ") {
+	if got := last(first); !strings.HasPrefix(got, "[2026-12-23 Wed 17:00, Kim nudged you, ") {
 		t.Errorf("last she sees %q", got)
 	}
 

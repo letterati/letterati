@@ -1372,7 +1372,7 @@
   "contact_is_blocked": "已屏蔽{name}：其消息仅保留文字和文件名，{agent}无法向其发送消息，此处的提醒也不会唤醒{agent}。",
   "contact_allow_ask": "允许{account}与{agent}私聊？从对方的下一条消息起生效。",
   "contact_whisper": "仅{name}可见",
-  "contact_whispered": "悄悄话",
+  "contact_whispered": "耳语",
   "contact_was_stopped": "你让{name}停了下来",
   "contact_was_blocked": "你屏蔽了{name}",
   "contact_waits": "唤醒次数已达上限，{time}恢复",

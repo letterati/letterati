@@ -1,12 +1,12 @@
 package reminders
 
 import (
-	"errors"
 	"regexp"
 	"strconv"
 	"time"
 
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/notation"
 )
 
 // The ways to repeat. Weekdays are Monday to Friday, wherever that is.
@@ -103,15 +103,13 @@ func moment(date, clock time.Time, zone *time.Location) time.Time {
 
 var fromNow = regexp.MustCompile(`^\+(\d{1,5})([mhd])$`)
 
-var errTime = errors.New("not a time")
-
 // when reads the time an agent gave: a date and a clock in the zone of now, or
 // how long from now. So many days from now is at the same clock.
 func when(s string, now time.Time) (time.Time, error) {
 	if m := fromNow.FindStringSubmatch(s); m != nil {
 		n, err := strconv.Atoi(m[1])
 		if err != nil {
-			return time.Time{}, errTime
+			return time.Time{}, notation.ErrTime
 		}
 		switch m[2] {
 		case "m":
@@ -121,10 +119,12 @@ func when(s string, now time.Time) (time.Time, error) {
 		}
 		return moment(day(now).AddDate(0, 0, n), now, now.Location()), nil
 	}
-	for _, layout := range []string{"2006-01-02 15:04", "2006-01-02T15:04", "2006-01-02 15:04:05", "2006-01-02T15:04:05"} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return moment(t, t, now.Location()), nil
-		}
+	t, clock, err := notation.ReadTime(s)
+	if err != nil {
+		return time.Time{}, err
 	}
-	return time.Time{}, errTime
+	if !clock {
+		return time.Time{}, notation.ErrTime
+	}
+	return moment(t, t, now.Location()), nil
 }

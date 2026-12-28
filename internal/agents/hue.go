@@ -13,7 +13,7 @@ import (
 	"github.com/letterati/letterati/internal/rooms"
 )
 
-const lastHue = 359
+const LastHue = 359
 
 // Recolour gives an agent the colour the user wants for it, or takes it away with nil. The
 // agent is told, but does not wake.
@@ -47,7 +47,7 @@ func (s *Store) Recolour(ctx context.Context, agent uuid.UUID, hue *int) error {
 func SetHue(ctx context.Context, tx pgx.Tx, agent uuid.UUID, hue *int) error {
 	var kept *int16
 	if hue != nil {
-		if *hue < 0 || *hue > lastHue {
+		if *hue < 0 || *hue > LastHue {
 			return ErrInvalid
 		}
 		small := int16(*hue)

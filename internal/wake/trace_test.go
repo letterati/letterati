@@ -88,7 +88,7 @@ func TestTheWakesOfATalk(t *testing.T) {
 	}
 	a := w.agent()
 	w.traces("after a talk", a.Name, a.ID, uuid.Nil, met,
-		"message over: heard, step, choose_color failed, said, step",
+		"message over: heard, step, change_self failed, said, step",
 		"message over: heard, step, note, step, said, step",
 		"message over: heard, step, note, step, note, step",
 		"message over: heard, step, said, step")

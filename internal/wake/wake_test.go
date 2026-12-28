@@ -57,7 +57,7 @@ func say(text string) llm.ToolCall {
 }
 
 func color(hue string) llm.ToolCall {
-	return llm.ToolCall{ID: "color-" + hue, Name: "choose_color", Args: json.RawMessage(`{"hue":` + hue + `}`)}
+	return llm.ToolCall{ID: "color-" + hue, Name: "change_self", Args: json.RawMessage(`{"hue":` + hue + `}`)}
 }
 
 func fails(kind llm.ErrorKind) reply {

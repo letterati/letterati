@@ -24,35 +24,52 @@ const (
 	mostDiffers  = 500
 )
 
-// chooseColor gives the agent a colour of its own, or none.
-func (w *wake) chooseColor(tx pgx.Tx, raw json.RawMessage) (string, bool, error) {
-	var args struct {
-		// A number, also one written as a string; left out is none by mistake.
-		Hue json.RawMessage `json:"hue"`
+// noHue is what an agent writes for no colour, since null leaves it as it is.
+const noHue = -1
+
+// hueOf reads a hue as models write it: also as a string. It is not given when it is null,
+// and not ok when it is none.
+func hueOf(raw json.RawMessage) (hue int, given, ok bool) {
+	if raw == nil || string(raw) == "null" {
+		return 0, false, true
 	}
-	if json.Unmarshal(raw, &args) != nil || args.Hue == nil {
-		return w.voice.Say("color_invalid"), false, nil
+	var n json.Number
+	if json.Unmarshal(raw, &n) != nil {
+		return 0, true, false
 	}
-	var hue *int
-	if string(args.Hue) != "null" {
-		var n json.Number
-		if json.Unmarshal(args.Hue, &n) != nil {
-			return w.voice.Say("color_invalid"), false, nil
-		}
-		one, err := strconv.Atoi(n.String())
-		if err != nil {
-			return w.voice.Say("color_invalid"), false, nil
-		}
-		hue = &one
+	hue, err := strconv.Atoi(n.String())
+	return hue, true, err == nil && hue >= noHue && hue <= agents.LastHue
+}
+
+// recolour gives the agent a colour of its own, or none.
+func (w *wake) recolour(tx pgx.Tx, hue int) error {
+	to := &hue
+	if hue == noHue {
+		to = nil
 	}
-	err := agents.SetHue(w.ctx, tx, w.agent.ID, hue)
-	switch {
-	case errors.Is(err, agents.ErrInvalid):
-		return w.voice.Say("color_invalid"), false, nil
-	case err != nil:
+	return agents.SetHue(w.ctx, tx, w.agent.ID, to)
+}
+
+// self tells the agent what it is now, but for the words on that, which it has before it.
+func (w *wake) self(tx pgx.Tx) (string, bool, error) {
+	q := dbq.New(tx)
+	// The user may have given it another colour or avatar since this wake began.
+	a, err := q.GetAgent(w.ctx, w.agent.ID)
+	if err != nil {
 		return "", false, err
 	}
-	return w.voice.Say("color_chosen"), true, nil
+	avatars, err := q.Avatars(w.ctx, w.agent.ID)
+	if err != nil {
+		return "", false, err
+	}
+	out := prompt.Self{Handle: w.agent.Handle, Calls: w.agent.Calls(), Unsaid: w.agent.UserName == "", Avatar: len(avatars) > 0 && avatars[0].FileID != nil}
+	if a.Hue != nil {
+		hue := int(*a.Hue)
+		out.Hue = &hue
+	}
+	voice := w.voice
+	voice.Name = w.agent.Name // which it may have changed in this wake
+	return voice.SelfNow(out), true, nil
 }
 
 // versions tells the agent what it has been.
@@ -84,15 +101,23 @@ func (w *wake) versions(tx pgx.Tx) (string, error) {
 // change goes by is kept up to date.
 func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string, bool, error) {
 	var args struct {
-		Name string  `json:"name"`
-		User *string `json:"user_name"`
-		Old  string  `json:"old_text"`
-		New  *string `json:"new_text"`
+		Name string          `json:"name"`
+		User *string         `json:"user_name"`
+		Hue  json.RawMessage `json:"hue"`
+		Old  string          `json:"old_text"`
+		New  *string         `json:"new_text"`
 		// Restore is the version to go back to, and 0 to see which there are.
 		Restore *int `json:"restore"`
 	}
 	if json.Unmarshal(raw, &args) != nil {
 		return w.voice.Say("bad_arguments"), false, nil
+	}
+	hue, recolours, ok := hueOf(args.Hue)
+	if !ok {
+		return w.voice.Say("color_invalid"), false, nil
+	}
+	if events.Clean(args.Name) == "" && args.User == nil && !recolours && args.Old == "" && (args.New == nil || *args.New == "") && args.Restore == nil {
+		return w.self(tx)
 	}
 	to := w.agent.Self()
 	var earlier agents.Version
@@ -123,6 +148,9 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 		to.About = events.Clean(about)
 	}
 	if to == w.agent.Self() {
+		if recolours {
+			return w.voice.Say("color_chosen"), true, w.recolour(tx, hue)
+		}
 		return w.voice.Say("self_same"), false, nil
 	}
 	edit := agents.Edit{To: to, Version: w.agent.Version, BySelf: true}
@@ -139,6 +167,12 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 		return w.voice.Say("self_moved"), false, nil
 	case err != nil:
 		return "", false, err
+	}
+	// Last, since a call that is refused changes nothing at all.
+	if recolours {
+		if err := w.recolour(tx, hue); err != nil {
+			return "", false, err
+		}
 	}
 	changed := w.voice.Say("self_changed")
 	if edit.Restored > 0 {
