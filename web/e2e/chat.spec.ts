@@ -119,9 +119,9 @@ test("the user and the agent put emoji on a message, which every page sees", asy
   await expect(of(page, "Your reactions")).toHaveText(/🎉/)
   await expect(of(other, "Your reactions")).toHaveText(/🎉/)
 
-  // It knows the message by the number that stands over it.
-  const [, number] = /#(\d+)[^#]*The moon is up\./.exec(provider.shown())!
-  provider.will({ calls: [["react", { message: Number(number), emoji: "🌕" }]] })
+  // It knows the message by the id that stands over it.
+  const [, message] = /(message_\d+)(?:(?!message_)[^])*The moon is up\./.exec(provider.shown())!
+  provider.will({ calls: [["react", { message, emoji: "🌕" }]] })
   await box(page).fill("Did you see how round it is?")
   await box(page).press("Enter")
   await expect(of(page, "Ferney’s reactions")).toHaveText(/🌕/)
