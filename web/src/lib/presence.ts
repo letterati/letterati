@@ -6,15 +6,18 @@ import { type CodingSound, SystemService } from "@rpc/letterati/v1/system_pb"
 
 import { baseUrl, isLoggedOut, listen, pageId } from "./core"
 import { allowSound, canSound, play } from "./sound"
+import { store } from "./store"
+import { type Idleness, watchIdleness } from "./system-idle"
 
 /** The core forgets a page that has said nothing for 15 seconds. */
 const every = 5_000
 /** How long after they last did something the user still counts as being there, as
- * the core has it. */
-const inUse = 15 * 60_000
+ * the core has it: they chose it. */
+const away = store(15)
+export const useAwayMinutes = away.use
 
 /** What says that a page is about to go still arrives when it has gone. */
-const system = createClient(
+const reporter = createClient(
   SystemService,
   createConnectTransport({
     baseUrl,
@@ -28,6 +31,9 @@ let reports = 0n
 let uses = 0n
 let used = 0
 let gone = false
+/** What the system says where the user lets this browser ask it: that nobody has done
+ * anything on the whole device, or that its screen is locked. */
+let system: Idleness = { idle: false, locked: false }
 /** The private chat whose page this is. */
 let open: string | undefined
 /** Since when the core runs that was reported to; 0 before there is one. */
@@ -38,7 +44,8 @@ const visible = () => !gone && document.visibilityState === "visible"
 const inAdministration = () => /^\/admin(\/|$)/.test(location.pathname)
 
 /** Whether the user is at this page and looks at it: what is on the screen, they see. */
-export const attending = () => visible() && document.hasFocus() && Date.now() - used < inUse
+export const attending = () =>
+  visible() && document.hasFocus() && Date.now() - used < away.get() * 60_000
 
 const heard = new Set<() => void>()
 
@@ -51,12 +58,13 @@ export function onUse(then: () => void) {
 
 function report() {
   if (!core || isLoggedOut()) return
-  system
+  reporter
     .reportPage(
       {
         pageId,
         number: ++reports,
-        visible: visible(),
+        // A locked one shows nothing, and may be told of what comes.
+        visible: visible() && !system.locked,
         uses,
         idleMs: BigInt(Math.max(0, Date.now() - used)),
         focused: document.hasFocus(),
@@ -71,6 +79,8 @@ function report() {
 }
 
 function acted() {
+  // Unlocking the screen may give the window the focus, and is not doing something here.
+  if (system.idle || system.locked) return
   const before = used
   uses++
   used = Date.now()
@@ -92,6 +102,14 @@ function pressed(e: Event) {
  * and says so only of their own hands. */
 export const usedWithin = () => {
   if (visible()) acted()
+}
+
+/** It can only have the user leave earlier. Once the system is in use again, they still
+ * have to do something here to be back. */
+function noticed(now: Idleness) {
+  system = now
+  if (now.idle || now.locked) used = 0
+  report()
 }
 
 /** Tells the core whether the user is at this page, for as long as it is open. */
@@ -121,6 +139,10 @@ export function watchPresence() {
     core = now
     report()
   })
+  listen(({ awayMinutes }) => {
+    if (awayMinutes !== away.get()) away.set(awayMinutes)
+    watchIdleness(awayMinutes, noticed)
+  })
   listen(({ messageSound, codingSounds }) => {
     // They may have come here meanwhile, and see it.
     if (messageSound && canSound("messages") && !document.hasFocus()) void play("message")
@@ -134,7 +156,7 @@ export function watchPresence() {
 async function claim({ id, needsUser }: CodingSound) {
   try {
     const idleMs = BigInt(Math.max(0, Date.now() - used))
-    const { granted } = await system.claimCodingSound({ id, idleMs }, { timeoutMs: 3000 })
+    const { granted } = await reporter.claimCodingSound({ id, idleMs }, { timeoutMs: 3000 })
     if (granted) await play(needsUser ? "needsUser" : "done")
   } catch {
     // Another page may make it, and it is not made up for.

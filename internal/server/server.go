@@ -90,6 +90,10 @@ func (s spa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// may load more of the scripts here, and reach nothing else.
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; frame-ancestors 'none'")
 		}
+		if name == "sw.js" {
+			// It is one file, and shows notifications with a picture of its own.
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; frame-ancestors 'none'")
+		}
 		http.ServeFileFS(w, r, s.fs, name) //nolint:gosec // name is cleaned, and an embedded fs.FS has nothing outside it
 		return
 	}

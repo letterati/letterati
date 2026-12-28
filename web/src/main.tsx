@@ -10,12 +10,14 @@ import { createRoot } from "react-dom/client"
 
 import { locale } from "@/lib/look"
 import { queries } from "@/lib/models"
+import { watchNotifications } from "@/lib/notifications"
 import { moved, watchPresence } from "@/lib/presence"
 import { TooltipProvider } from "@/ui/tooltip"
 
 import { routeTree } from "./routeTree.gen"
 
 watchPresence()
+watchNotifications()
 
 const router = createRouter({ routeTree })
 router.subscribe("onResolved", moved)

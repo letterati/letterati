@@ -82,6 +82,8 @@ export async function login(code: string) {
 /** The page is loaded anew, so that nothing it knew stays in memory. */
 export async function logout() {
   await auth.logout({})
+  // Whoever is here next is told nothing by the icon either.
+  void navigator.clearAppBadge?.().catch(() => {})
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
   tabs.postMessage("logged-out")
   location.replace("/")

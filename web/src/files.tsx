@@ -158,7 +158,7 @@ export function Large({
     <Dialog open onOpenChange={(opened) => !opened && close()}>
       <DialogContent
         showCloseButton={false}
-        className="h-dvh max-w-none! grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 bg-background p-0 ring-0"
+        className="h-dvh max-w-none! grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 bg-background p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ring-0"
         onKeyDown={({ key }) => onKey?.(key)}
       >
         <div className="flex h-14 min-w-0 items-center gap-1 border-b pr-2 pl-5 max-md:pl-3.5">
