@@ -1,15 +1,26 @@
 {{define "help"}}用法：letterati [--agent <代号或名字>] <子命令> [参数]
 
+  letterati coding-agent status
+                         看你的各台 Space 里的 Coding Agent：安装了没有，登录了没有，额度用了多少
   letterati draw "……"    让模型画一张图，存进这台 Space
   letterati event "……"   告诉你一件事，并为此唤醒你：给你写的程序用，有变化时找你。不写内容就从标准输入读
   letterati forward ……   把这台 Space 的端口、文件或目录变成链接，让用户打开；链接由你自己发
-  letterati self ……      换你的头像
+  letterati self ……      看你自己的资料和现在用的模型，换你的头像
   letterati sticker ……   整理你的贴纸库：收这台 Space 里的图片和视频，一次看全你有的贴纸
   letterati help         就是这个；每个子命令的细节看 letterati <子命令> help
 
 退出码：0 做成了；1 没有做；2 不知道做成没有。
 
 {{template "help_agent" .}}{{end}}
+
+{{define "help_coding-agent"}}用法：letterati coding-agent status
+
+列出你的每台 Space 里的 Coding Agent，也就是 Codex、Claude Code、Antigravity 和 Pi：安装了没有，登录了没有，是订阅还是按用量计费，订阅的额度用了多少、多久以后重置。查不到的写明原因。
+
+只是看：不调用模型，也不启动停着的机器。机器停着或者连不上时，写的是以前查到的，和那是什么时候。额度查过一次，五分钟内不会再去查。
+
+--agent 每个子命令都能用，见 letterati help{{end}}
+{{define "coding_agent_how"}}什么都没有查：请写 letterati coding-agent status。用法见 letterati coding-agent help{{end}}
 
 {{define "help_draw"}}用法：letterati draw "描述" [--ref <图片>]... [--aspect 3:4] [--out <路径>] [--model <模型>]
       某个程序 | letterati draw
@@ -68,12 +79,15 @@ close   关闭一个，链接马上失效。
 {{define "forward_how"}}什么都没有做：请写 open <端口>、serve <文件或目录>、list 或 close <名字>。用法见 letterati forward help{{end}}
 {{define "forward_port"}}什么都没有做：{{printf "%q" .Detail}} 不是端口。文件和目录用 letterati forward serve。{{end}}
 
-{{define "help_self"}}用法：letterati self avatar set <图片>
+{{define "help_self"}}用法：letterati self
+      letterati self avatar set <图片>
       letterati self avatar list
       letterati self avatar restore <版本>
       letterati self avatar show [<版本> | user] [--to <文件>]
 
-换你的头像，在 Letterati 里到处代表你的那张图。没有头像时，显示的是你名字的第一个字。用户也能换，换了会告诉你，并给你看图。
+不写别的，就是看你自己的资料：名字和代号，怎样称呼用户，「你是谁」那段话和头像现在是第几版、谁改的，颜色，现在用的模型和服务商，还有你在通讯平台上的 bot 显示什么名字，名字和头像换成最新的没有。名字、称呼、那段话和颜色不在这里改，在主对话里用工具改；以前的各版用 change_self 看，restore 写 0。bot 的名字和头像会自己跟着换，稍晚一点。
+
+avatar 换你的头像，在 Letterati 里到处代表你的那张图。没有头像时，显示的是你名字的第一个字。用户也能换，换了会告诉你，并给你看图。
 
 set     这台 Space 里的一个 PNG、JPEG 或 WebP 文件，最大 20 MB。取正中间的方形，显示成圆形，很多地方很小。文件里别的内容都不保留。
 list    所有版本、是谁换的，还有你在通讯平台上的 bot 换成最新的没有。它们会自己跟着换，稍晚一点；你没有头像时，它们保留原来的图。
@@ -82,7 +96,7 @@ show    把一个版本存成 JPEG 文件，不写版本就是最新的；写 us
 
 --to    show 存到哪里。不写就存在当前目录，叫 avatar-<版本>.jpg 或 user.jpg。已经有的文件不会覆盖。
 --agent 每个子命令都能用，见 letterati help{{end}}
-{{define "self_how"}}什么都没有做：请写 avatar set <图片>、avatar list、avatar restore <版本> 或 avatar show。用法见 letterati self help{{end}}
+{{define "self_how"}}什么都没有做：看资料什么都不用写，换头像请写 avatar set <图片>、avatar list、avatar restore <版本> 或 avatar show。用法见 letterati self help{{end}}
 {{define "self_version"}}什么都没有做：{{printf "%q" .Detail}} 不是版本，版本是一个数。有哪些看 letterati self avatar list{{end}}
 
 {{define "help_sticker"}}用法：letterati sticker list [<词> ……] [--recent] [--fav] [--sheet [--out <目录>]]

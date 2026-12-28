@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Codex is OpenAI's, as `codex app-server` with JSON-RPC on each line both
@@ -1360,33 +1361,31 @@ func (m codexModel) efforts() []string {
 	return all
 }
 
-// codexLook asks for a few answers and ends with the last. app-server ends as
-// soon as its input does, whatever it was asked, so that is kept open until
-// then.
-const codexLook = `command -v codex >/dev/null || exit 127
-codex --version 2>/dev/null
-d=$(mktemp -d) && mkfifo "$d/in" || exit 1
-exec 4<&0
-codex app-server <"$d/in" 2>/dev/null | {
-	exec 3>"$d/in"
-	cat <&4 >&3
-	n=0
-	while [ $n -lt 3 ] && IFS= read -r line; do
-		case $line in *'"id":"look-'*) n=$((n+1)); printf '%s\n' "$line";; esac
-	done
-}
-rm -rf "$d"`
+const (
+	codexThere  = "command -v codex >/dev/null || exit 127\n"
+	codexLimits = "account/rateLimits/read"
+)
 
-func (codex) Look(run Run) (Standing, error) {
+// codexAsk is what app-server is asked for each of the methods, with "look-" and a
+// number as the id.
+func codexAsk(methods ...string) string {
 	var ask bytes.Buffer
 	lines := codexHello()
-	for i, method := range []string{"account/read", "config/read", "model/list"} {
-		lines = append(lines, map[string]any{"id": "look-" + strconv.Itoa(i), "method": method, "params": map[string]any{}})
+	for i, method := range methods {
+		params := map[string]any{}
+		if method == codexLimits {
+			params = nil // it takes none
+		}
+		lines = append(lines, map[string]any{"id": "look-" + strconv.Itoa(i), "method": method, "params": params})
 	}
 	for _, line := range lines {
 		ask.Write(append(mustJSON(line), '\n'))
 	}
-	out, code, err := run(codexLook, ask.String())
+	return ask.String()
+}
+
+func (codex) Look(run Run) (Standing, error) {
+	out, code, err := run(codexThere+"codex --version 2>/dev/null\n"+answers("codex app-server", 3), codexAsk("account/read", "config/read", "model/list"))
 	if err != nil {
 		return Standing{}, fmt.Errorf("ask Codex how it stands: %w", err)
 	}
@@ -1428,4 +1427,87 @@ func (codex) Look(run Run) (Standing, error) {
 	}
 	st.Model, st.Effort = cmp.Or(config.Model, st.Model), config.Effort
 	return st, nil
+}
+
+// codexPaid is what each kind of account pays by, of those that are known.
+var codexPaid = map[string]Paid{"chatgpt": BySubscription, "apiKey": ByUse}
+
+type codexWindow struct {
+	Used    *float64 `json:"usedPercent"`
+	Minutes int      `json:"windowDurationMins"`
+	Resets  int64    `json:"resetsAt"`
+}
+
+func (codex) Quota(run Run) Account {
+	var who struct {
+		Account *struct {
+			Type string `json:"type"`
+			Plan string `json:"planType"`
+		} `json:"account"`
+		Needed bool `json:"requiresOpenaiAuth"`
+	}
+	there, why := codexTold(run, "account/read", &who)
+	a := Account{Installed: there, Failure: why}
+	switch {
+	case !there || why != "":
+		return a
+	case who.Account == nil:
+		// With another provider in its configuration it needs no account.
+		if a.SignedIn = !who.Needed; a.SignedIn {
+			a.Unknown = ReasonNoWay
+		}
+		return a
+	}
+	a.SignedIn, a.Paid = true, codexPaid[who.Account.Type]
+	if a.Paid == ByUse {
+		return a
+	}
+	a.Plan = who.Account.Plan
+	var limits struct {
+		Limits struct {
+			First  *codexWindow `json:"primary"`
+			Second *codexWindow `json:"secondary"`
+		} `json:"rateLimits"`
+	}
+	_, why = codexTold(run, codexLimits, &limits)
+	for _, w := range []*codexWindow{limits.Limits.First, limits.Limits.Second} {
+		if w == nil {
+			continue
+		}
+		var resets time.Time
+		if w.Resets > 0 {
+			resets = time.Unix(w.Resets, 0)
+		}
+		a.count("", w.Minutes, w.Used, resets)
+	}
+	return a.counted(why)
+}
+
+// codexTold asks app-server for one thing, and says whether there is a Codex and why
+// there was no answer.
+func codexTold(run Run, method string, v any) (there bool, why Reason) {
+	out, code, err := run(codexThere+answers("codex app-server", 1), codexAsk(method))
+	if err != nil {
+		return true, reasonIn(err.Error())
+	}
+	if code == 127 {
+		return false, ""
+	}
+	for line := range strings.Lines(out) {
+		var l struct {
+			ID     string          `json:"id"`
+			Result json.RawMessage `json:"result"`
+			Error  struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		switch {
+		case !understood([]byte(line), &l) || l.ID != "look-0":
+		case l.Error.Message != "":
+			return true, reasonIn(l.Error.Message)
+		case understood(l.Result, v):
+			return true, ""
+		}
+	}
+	return true, ReasonOther
 }

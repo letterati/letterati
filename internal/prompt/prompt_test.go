@@ -135,6 +135,25 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		One: AvatarVersion{Version: 3, From: 1, BySelf: true}, All: []AvatarVersion{{Version: 3, From: 1}, {Version: 1, BySelf: true}}, Path: "/b\nc", Reason: "no",
 		Bots: []AvatarBot{{Platform: "Telegram", Has: true}, {Platform: "Feishu", Has: true, Reviewed: true}, {Platform: "Lark", Refused: true}, {Platform: "Carrier", Refused: true, Detail: "too\nlarge"}, {Platform: "Pigeon"}},
 	}, {OfUser: true, Path: "/a", Reason: "no"}}
+	bots := avatars[1].Bots
+	selves := []Self{{Version: been[2]}, {
+		Handle: "ferney", Calls: "Kim", Unsaid: true, Version: been[0], Avatar: avatars[1].One, Hue: &hue, Runs: SelfModel{Model: "m-1", Provider: "chatgpt"}, Instead: SelfModel{Model: "m-2", Named: "My\nown"},
+		Bots: []SelfBot{{Called: "Ferney (@ferney_bot)", Name: bots[0], Avatar: &bots[1]}, {Called: "Wren", Name: bots[3], Avatar: &bots[4]}, {Called: "Wren", Name: bots[4], Reviewed: true}},
+	}, {Calls: "Kim", Version: been[1], Avatar: AvatarVersion{Version: 2}}}
+	for _, provider := range []string{"anthropic", "openai", "gemini", "openrouter", "gone"} {
+		selves = append(selves, Self{Calls: "Kim", Version: been[1], Runs: SelfModel{Model: "m-1", Provider: provider}})
+	}
+	stands := []CodingAccount{
+		{Name: "Pi"}, {Name: "Pi", Account: driver.Account{Installed: true}}, {Name: "Pi", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.ByUse}, Ago: time.Hour},
+		{Name: "Pi", Account: driver.Account{Failure: driver.ReasonLate}}, {Name: "Pi", Account: driver.Account{Failure: driver.ReasonOther}},
+		{Name: "Codex", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.BySubscription, Plan: "pro"}, Ago: time.Hour, Windows: []CodingWindow{
+			{Used: 13, Long: 5 * time.Hour, In: 185 * time.Minute}, {Group: "Large", Used: 90, Long: 7 * 24 * time.Hour, Over: true}, {Used: 0},
+		}},
+	}
+	for _, why := range []driver.Reason{driver.ReasonNoWay, driver.ReasonTooOften, driver.ReasonSignedOut, driver.ReasonNotAllowed, driver.ReasonLate, driver.ReasonNetwork, driver.ReasonOther} {
+		stands = append(stands, CodingAccount{Name: "Codex", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.BySubscription, Unknown: why}})
+	}
+	status := [][]CodingSpace{nil, {{Name: "Laptop", Programs: stands}, {Name: "Atelier", Own: true, State: space.StateStopped, Programs: stands[2:3]}, {Name: "Attic", State: space.StateFailed}}}
 	cat := stickers.Item{Kind: stickers.Sticker, Name: "cat", File: events.File{Type: "image/png", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽"}}}
 	wink := stickers.Item{Kind: stickers.CustomEmoji, Name: "wink", Note: "For\njokes.", Favorite: true, File: events.File{Type: "video/webm", Sticker: &events.Sticker{Format: events.StickerVideo, Emoji: "😉", Set: "Cats"}}}
 	libraries := []Library{{Name: "cat", One: cat, Path: "/a", Reason: "no", Wrong: stickers.FileError{Why: stickers.FileBig, Size: 1 << 20}},
@@ -185,6 +204,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Stickers = library[i%len(library)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
 		w.Avatar, w.Avatars = avatar[i%len(avatar)], avatars[i%len(avatars)]
+		w.Self, w.CodingSpaces = selves[i%len(selves)], status[i%len(status)]
 		if w.Library = libraries[i%len(libraries)]; w.Library.Reason == "" {
 			w.Library.Name, w.Library.Path, w.Library.Reason = "wink", "/b\nc", "no"
 		}
@@ -212,8 +232,11 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Text, w.Memory, w.Room, w.Line = "hello", little, few, some[0].Line
 		}
 	}
-	for _, l := range Languages {
-		if got := names(l); !slices.Equal(got, want) {
+	for _, l := range append(slices.Clone(Languages), Command.Language) {
+		want := want
+		if got := names(l); l == Command.Language { // which has some of its own beside those of English
+			want = slices.DeleteFunc(got, func(n string) bool { return slices.Contains(want, n) })
+		} else if !slices.Equal(got, want) {
 			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
 		}
 		for i, v := range []Voice{
@@ -240,7 +263,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "provider", "self_model", "bot_has", "coding_account", "coding_window", "coding_ago", "quota_unknown"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

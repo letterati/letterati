@@ -88,6 +88,15 @@
 //	     "claude": {"signed_out": true, "model": "…", "effort": "…", "not_free": true},
 //	     "antigravity": {"signed_out": true, "model": "…", "effort": "…"},
 //	     "pi":     {"signed_out": true, "model": "…", "effort": "…"}}
+//	quotas                       a line with the vendor for each time that it was
+//	                             asked for the quota
+//
+// It is signed in with a subscription, and has used 12.5 percent of five hours and 90
+// of a week, which begin anew in three hours and in five days. Claude Code has a week
+// of its own for one model, too, with 40 percent used. Each vendor but Pi can
+// have other settings for that: "pays" is "key" for one that is paid by use, or for
+// Claude Code "key besides", when that is so in spite of the login; "refuses" is what
+// the vendor says instead of the quota; "resets" are the two times.
 //
 // The models are fake-large and fake-small, with the efforts low and high; a
 // turn with any other fails. As Pi, whose models have the name of who serves
@@ -357,6 +366,10 @@ type standing struct {
 	Model     string `json:"model"`
 	Effort    string `json:"effort"`
 	NotFree   bool   `json:"not_free"`
+
+	Pays    string      `json:"pays"`
+	Refuses string      `json:"refuses"`
+	Resets  []time.Time `json:"resets"`
 }
 
 func standingOf(vendor string) standing {
@@ -368,6 +381,28 @@ func standingOf(vendor string) standing {
 		}
 	}
 	return all[vendor]
+}
+
+// used is how much of five hours and of a week is, in percent.
+var used = [2]float64{12.5, 90}
+
+// quota notes down that a vendor was asked for it, and returns when the five hours and
+// the week begin anew.
+func (s standing) quota(vendor string) [2]time.Time {
+	err := os.MkdirAll(keepAt(), 0o700)
+	f, openErr := os.OpenFile(keepAt("quotas"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err = errors.Join(err, openErr); err == nil {
+		_, err = fmt.Fprintln(f, vendor)
+		err = errors.Join(err, f.Close())
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake:", err)
+		os.Exit(2)
+	}
+	now := time.Now().Truncate(time.Second)
+	resets := [2]time.Time{now.Add(3 * time.Hour), now.Add(5 * 24 * time.Hour)}
+	copy(resets[:], s.Resets)
+	return resets
 }
 
 // load reads a session into v, and says whether there is one.

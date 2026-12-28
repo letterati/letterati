@@ -853,3 +853,17 @@ func (pi) Look(run Run) (Standing, error) {
 	}
 	return st, nil
 }
+
+// Quota has nobody to ask: whoever serves the models is paid by a key or by a
+// subscription, and Pi tells of neither.
+func (p pi) Quota(run Run) Account {
+	st, err := p.Look(run)
+	if err != nil {
+		return Account{Installed: st.Installed, Failure: reasonIn(err.Error())}
+	}
+	a := Account{Installed: st.Installed, SignedIn: st.SignedIn}
+	if a.SignedIn {
+		a.Unknown = ReasonNoWay
+	}
+	return a
+}

@@ -7,13 +7,64 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/command"
 	"github.com/letterati/letterati/internal/im"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/tests3"
+	"github.com/letterati/letterati/internal/timeline"
 )
+
+// thinks writes down a step of an agent.
+func (b *bench) thinks(agent, member uuid.UUID, step timeline.Step) {
+	b.t.Helper()
+	ctx := b.t.Context()
+	if err := pgx.BeginFunc(ctx, b.Pool, func(tx pgx.Tx) error {
+		w, err := timeline.Write(ctx, tx, agent, member, time.Now())
+		if err != nil {
+			return err
+		}
+		in, err := w.Begin(ctx, "", "", "", "", skills.Standing{}, nil, nil)
+		if err != nil {
+			return err
+		}
+		_, err = w.Record(ctx, in.ID, timeline.KindStep, 0, step)
+		return err
+	}); err != nil {
+		b.t.Fatal(err)
+	}
+}
+
+// TestSelf: an agent is told of the model that answers where it is, and not of one that it
+// has elsewhere or was to have. Whoever says it is this agent reads nothing of who it is.
+func TestSelf(t *testing.T) {
+	b := newBench(t)
+	ada := b.somebody("Ada", "ada")
+	b.exec("UPDATE agents SET about = 'You are afraid of deep water.' WHERE person_id = $1", ada.ID)
+	b.Attach()
+	b.Give(b.ID, ada.ID, space.Authorized)
+	_, there := b.room(false, ada)
+	_, silent := b.room(false, ada)
+	b.commands.Handle("self", command.Self(command.Selves{Pool: b.Pool, Agents: b.agents, Spaces: b.Manager, IM: im.New(im.Options{Pool: b.Pool, Clock: clock.Real{}, Bell: b.Bell})}))
+	b.thinks(ada.ID, there[0], timeline.Step{Provider: "openai", Model: "m-2", For: &timeline.Absent{Provider: "anthropic", Model: "m-1", Kind: llm.KindAuth}})
+	b.thinks(ada.ID, ada.Member, timeline.Step{Provider: "anthropic", Model: "m-3"})
+	for _, r := range []struct {
+		where string
+		uuid.UUID
+		is string
+	}{{"the room", there[0], "m-2 (OpenAI), standing in for m-1 (Anthropic)\n"}, {"the main conversation", ada.Member, "m-3 (Anthropic)\n"}, {"a room it never thought in", silent[0], "m-3 (Anthropic)\n"}} {
+		if c := b.runs(ada, r.UUID, "letterati self"); c.ExitCode != 0 || !strings.Contains(c.Output, r.is) || strings.Contains(c.Output, "deep water") {
+			t.Errorf("in %s it says %d %q", r.where, c.ExitCode, c.Output)
+		}
+	}
+}
 
 // TestSelfAvatar: an agent changes its avatar with a picture in its Space, goes back, and
 // looks at its own and the user's. What is no picture changes nothing.

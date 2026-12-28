@@ -982,7 +982,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{- else if eq .Why "not_put_back"}}存着，但无法放回这台机器，之后会再试
 {{- else}}有读不了的{{if .Detail}}：{{plain .Detail}}{{else}}内容{{end}}{{end}}{{end}}
 
-{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会醒来看到结果，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去；要用图片或视频做贴纸，用 letterati sticker add{{if .Draws}}；画图用 letterati draw{{end}}。用法见 letterati help，换头像也是。{{end}}
+{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait 秒还没结束的，转到后台接着跑，这时给你编号和到那时为止的输出；结束时你会醒来看到结果，不用反复去看。要跑很久的程序直接运行就行，不用加 nohup 或 &。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去；要用图片或视频做贴纸，用 letterati sticker add{{if .Draws}}；画图用 letterati draw{{end}}。用法见 letterati help，换头像{{if .MeetsCoders}}、查 Coding Agent 的额度{{end}}也是。{{end}}
 {{define "run_command_command"}}要运行的命令或脚本。{{end}}
 {{define "begins"}}{{if .Works.Name}}这个聊天室的目录（别的 Space 上是家目录）{{else}}家目录{{end}}{{end}}
 {{define "run_command_directory"}}在哪个目录里运行，相对路径从{{template "begins" .}}算；null 就是那里。{{end}}

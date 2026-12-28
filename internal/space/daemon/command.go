@@ -83,6 +83,7 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + 
 // One that asks the core (cli.ask) has somebody there who answers to the same name
 // (internal/command).
 var subcommands = []subcommand{
+	{"coding-agent", (*cli).codingAgent},
 	{"draw", (*cli).draw},
 	{"event", (*cli).event},
 	{"forward", (*cli).forward},

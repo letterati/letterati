@@ -63,8 +63,9 @@ type acpVendor struct {
 	// End is a command for a shell that ends one of its commands, by the name of
 	// the tool call, for the protocol has no way to; empty when there is none.
 	End func(call string) string
-	// Stands is Driver's Look.
+	// Stands is Driver's Look, and Counts its Quota.
 	Stands func(run Run) (Standing, error)
+	Counts func(run Run) Account
 }
 
 // acp is the driver of one vendor.
@@ -103,6 +104,8 @@ func (d acp) Load(state json.RawMessage) (Session, error) {
 }
 
 func (d acp) Look(run Run) (Standing, error) { return d.Stands(run) }
+
+func (d acp) Quota(run Run) Account { return d.Counts(run) }
 
 type acpSession struct {
 	vendor acpVendor

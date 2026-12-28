@@ -1,11 +1,14 @@
 {{define "help"}}Usage: letterati [--agent <handle or name>] <subcommand> [arguments]
 
+  letterati coding-agent status
+                          shows the coding agents in each of your Spaces: whether they are installed
+                          and signed in, and how much of their quota is used
   letterati draw "..."    has a model draw a picture, and saves it in this Space
   letterati event "..."   tells you something, and wakes you for it: for programs that you write
                           to watch for something. Without words it reads them from its input
   letterati forward ...   makes a link by which the user can open a port, a file or a directory of this
                           Space; you send the link yourself
-  letterati self ...      changes your avatar
+  letterati self ...      shows your profile and the model you run on, and changes your avatar
   letterati sticker ...   puts your sticker library in order: takes in pictures and videos of this Space,
                           and shows all that you have at once
   letterati help          this text; each subcommand has more: letterati <subcommand> help
@@ -13,6 +16,15 @@
 Exit status: 0 done; 1 not done; 2 nobody knows whether it was done.
 
 {{template "help_agent" .}}{{end}}
+
+{{define "help_coding-agent"}}Usage: letterati coding-agent status
+
+Lists the coding agents in each of your Spaces, which are Codex, Claude Code, Antigravity and Pi: whether they are installed and signed in, whether they are paid by a subscription or by use, and how much of a subscription's quota is used and in how long it starts anew. What could not be found out says why.
+
+It only looks: it asks no model and starts no machine that is stopped. Of one that is stopped or cannot be reached you see what was found before, and when that was. Once a quota was asked for, it is not asked for again within five minutes.
+
+--agent as for every subcommand, see letterati help{{end}}
+{{define "coding_agent_how"}}Nothing was looked up: say letterati coding-agent status. See: letterati coding-agent help{{end}}
 
 {{define "help_draw"}}Usage: letterati draw "description" [--ref <picture>]... [--aspect 3:4] [--out <path>] [--model <model>]
        some-program | letterati draw
@@ -71,12 +83,15 @@ A link works until you or the user close it, or this Space is taken back.{{end}}
 {{define "forward_how"}}Nothing was done: say open <port>, serve <file or directory>, list or close <name>. See: letterati forward help{{end}}
 {{define "forward_port"}}Nothing was done: {{printf "%q" .Detail}} is no port. For a file or directory, use letterati forward serve.{{end}}
 
-{{define "help_self"}}Usage: letterati self avatar set <picture>
+{{define "help_self"}}Usage: letterati self
+       letterati self avatar set <picture>
        letterati self avatar list
        letterati self avatar restore <version>
        letterati self avatar show [<version> | user] [--to <file>]
 
-Changes your avatar, the picture that stands for you everywhere in Letterati. While you have none, that is the first letter of your name. The user can change it as well; then you are told, with the picture.
+With nothing behind it, it shows your profile: your name and handle, what you call the user, which version the words on who you are and your avatar have and who made it, your colour, the model you run on and its provider, and what your bots on messaging platforms are called and whether they have your newest name and avatar. Your name, what you call the user, those words and your colour are not changed here, but with tools, in your main conversation: change_self also shows the earlier versions, with 0 for restore. Your bots get a new name and avatar by themselves, a little later.
+
+avatar changes your avatar, the picture that stands for you everywhere in Letterati. While you have none, that is the first letter of your name. The user can change it as well; then you are told, with the picture.
 
 set     A PNG, JPEG or WebP file in this Space, of at most 20 MB. The square in its middle is used, and shown as a circle, often a small one. Nothing else of the file is kept.
 list    All versions, who made them, and whether your bots on messaging platforms have the newest. They get it by themselves, a little later, and keep their own picture while you have none.
@@ -85,7 +100,7 @@ show    Puts a version, or the newest, into a JPEG file. With user it is the use
 
 --to    Where show puts the file. Without it that is avatar-<version>.jpg or user.jpg, where you are. A file that is there already is not overwritten.
 --agent as for every subcommand, see letterati help{{end}}
-{{define "self_how"}}Nothing was done: say avatar set <picture>, avatar list, avatar restore <version> or avatar show. See: letterati self help{{end}}
+{{define "self_how"}}Nothing was done: say nothing more to see your profile, or for your avatar say avatar set <picture>, avatar list, avatar restore <version> or avatar show. See: letterati self help{{end}}
 {{define "self_version"}}Nothing was done: {{printf "%q" .Detail}} is no version; that is a number. See: letterati self avatar list{{end}}
 
 {{define "help_sticker"}}Usage: letterati sticker list [<word> ...] [--recent] [--fav] [--sheet [--out <directory>]]

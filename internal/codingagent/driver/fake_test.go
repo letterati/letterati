@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -658,23 +659,28 @@ func TestNotFree(t *testing.T) {
 	}
 }
 
+// runs runs short commands, as a machine does for the core.
+func (h *host) runs(env []string) driver.Run {
+	return func(command, input string) (string, int, error) {
+		ctx, cancel := context.WithTimeout(h.t.Context(), patience)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "/bin/bash", "-c", command) //nolint:gosec // that is what is tested
+		cmd.Env, cmd.Dir, cmd.Stdin = env, h.home, strings.NewReader(input)
+		out, err := cmd.Output()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return string(out), exit.ExitCode(), nil
+		}
+		return string(out), 0, err
+	}
+}
+
 func TestLook(t *testing.T) {
 	t.Parallel()
 	each(t, func(t *testing.T, h *host) {
 		look := func(env []string) driver.Standing {
 			t.Helper()
-			st, err := h.d.Look(func(command, input string) (string, int, error) {
-				ctx, cancel := context.WithTimeout(t.Context(), patience)
-				defer cancel()
-				cmd := exec.CommandContext(ctx, "/bin/bash", "-c", command) //nolint:gosec // that is what is tested
-				cmd.Env, cmd.Dir, cmd.Stdin = env, h.home, strings.NewReader(input)
-				out, err := cmd.Output()
-				var exit *exec.ExitError
-				if errors.As(err, &exit) {
-					return string(out), exit.ExitCode(), nil
-				}
-				return string(out), 0, err
-			})
+			st, err := h.d.Look(h.runs(env))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -704,6 +710,77 @@ func TestLook(t *testing.T) {
 		}
 		if st := look([]string{"HOME=" + h.home, "PATH=" + empty}); st.Installed {
 			t.Errorf("without the program it stands %+v", st)
+		}
+	})
+}
+
+// TestQuota compares all of what is returned: there is nothing in it of whose account
+// it is, which the programs do say.
+func TestQuota(t *testing.T) {
+	t.Parallel()
+	each(t, func(t *testing.T, h *host) {
+		first, second := time.Date(2030, 1, 1, 5, 0, 0, 0, time.UTC), time.Date(2030, 1, 8, 0, 0, 0, 0, time.UTC)
+		asked := func(how map[string]any) (driver.Account, int) {
+			t.Helper()
+			h.stands(how)
+			a := h.d.Quota(h.runs(h.env))
+			for i := range a.Windows {
+				a.Windows[i].Resets = a.Windows[i].Resets.UTC()
+			}
+			counted := filepath.Join(h.home, ".fake-coding", "quotas")
+			times, err := os.ReadFile(counted) //nolint:gosec // in the test's own directory
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			_ = os.Remove(counted)
+			return a, strings.Count(string(times), h.name)
+		}
+		signedIn := driver.Account{Installed: true, SignedIn: true, Paid: driver.BySubscription}
+		hours := driver.Window{Minutes: 300, Used: 12.5, Resets: first}
+		week := driver.Window{Minutes: 10080, Used: 90, Resets: second}
+		want, times := signedIn, 1
+		switch h.name {
+		case "codex":
+			want.Plan, want.Windows = "pro", []driver.Window{hours, week}
+		case "claude":
+			large := week
+			large.Group, large.Used = "Fake Large", 40
+			want.Plan, want.Windows = "max", []driver.Window{hours, week, large}
+		case "antigravity":
+			others := week
+			hours.Group, week.Group, others.Group = "Fake models", "Fake models", "Other models"
+			want.Windows = []driver.Window{hours, week, others}
+		case "pi": // which has none to ask for
+			want.Paid, want.Unknown, times = "", driver.ReasonNoWay, 0
+		}
+		if a, n := asked(map[string]any{"resets": []time.Time{first, second}}); !reflect.DeepEqual(a, want) || n != times {
+			t.Errorf("asked %d times, it has %+v, want %+v", n, a, want)
+		}
+		if a, n := asked(map[string]any{"signed_out": true}); !reflect.DeepEqual(a, driver.Account{Installed: true}) || n != 0 {
+			t.Errorf("signed out and asked %d times, it has %+v", n, a)
+		}
+		if h.name == "pi" {
+			return
+		}
+		byUse := driver.Account{Installed: true, SignedIn: true, Paid: driver.ByUse}
+		if a, n := asked(map[string]any{"pays": "key"}); !reflect.DeepEqual(a, byUse) || n != 0 {
+			t.Errorf("paid by use and asked %d times, it has %+v", n, a)
+		}
+		if h.name == "claude" {
+			if a, _ := asked(map[string]any{"pays": "key besides"}); !reflect.DeepEqual(a, byUse) {
+				t.Errorf("with a key besides the login it has %+v", a)
+			}
+		}
+		for said, why := range map[string]driver.Reason{
+			"429 Too Many Requests, someone@example.com":        driver.ReasonTooOften,
+			"401 Unauthorized: the token of someone is expired": driver.ReasonSignedOut,
+			"something else about someone@example.com":          driver.ReasonOther,
+		} {
+			want := signedIn
+			want.Plan, want.Unknown = map[string]string{"codex": "pro", "claude": "max"}[h.name], why
+			if a, _ := asked(map[string]any{"refuses": said}); !reflect.DeepEqual(a, want) {
+				t.Errorf("when the vendor says %q it has %+v, want %+v", said, a, want)
+			}
 		}
 	})
 }

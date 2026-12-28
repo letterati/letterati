@@ -3,6 +3,7 @@ package codingagent_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -365,4 +366,48 @@ func TestAVendorsProgramFails(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Agents may ask in a loop, and the vendors count how often they are asked.
+func TestAQuotaIsNotAskedForAgain(t *testing.T) {
+	d := withVendors(t, "claude")
+	d.Give(d.ID, d.Agent, space.Authorized)
+	home := d.Machine.Home + "/.fake-coding"
+	stands := func(settings string) {
+		d.Machine.Root("mkdir -p " + home + " && echo '" + settings + "' > " + home + "/settings.json && chown -R " + d.Machine.User + " " + home)
+	}
+	ask := func() (time.Time, driver.Account) {
+		t.Helper()
+		all, err := d.host.Accounts(t.Context(), d.Agent)
+		if err != nil || len(all) != 1 || len(all[0].Found) != len(codingagent.Vendors) {
+			t.Fatalf("there is %+v %v", all, err)
+		}
+		return all[0].Found[1].At, all[0].Found[1].Account
+	}
+	asked := func(times int) {
+		t.Helper()
+		if n := strings.Count(d.Machine.Root("cat "+home+"/quotas"), "claude"); n != times {
+			t.Errorf("Claude Code was asked %d times, not %d", n, times)
+		}
+	}
+	stands("{}")
+	first, a := ask()
+	if len(a.Windows) != 3 || a.Plan != "max" {
+		t.Errorf("it has %+v", a)
+	}
+	d.clock.Advance(4 * time.Minute)
+	if at, again := ask(); !at.Equal(first) || !reflect.DeepEqual(again, a) {
+		t.Errorf("asked again it has %+v of %s", again, at)
+	}
+	asked(1)
+
+	stands(`{"claude": {"refuses": "429 Too Many Requests"}}`)
+	d.clock.Advance(2 * time.Minute)
+	for range 2 {
+		if at, a := ask(); a.Unknown != driver.ReasonTooOften || !at.Equal(start.Add(6*time.Minute)) {
+			t.Errorf("refused it has %+v of %s", a, at)
+		}
+		d.clock.Advance(time.Minute)
+	}
+	asked(2)
 }

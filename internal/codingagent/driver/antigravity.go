@@ -65,6 +65,7 @@ func Antigravity() Driver {
 		Idle:   "/usage",
 		End:    agyEnd,
 		Stands: agyStands,
+		Counts: agyCounts,
 	}}
 }
 
@@ -127,11 +128,11 @@ kill -9 $found`
 // file only, and elsewhere in the system's keyring only. The user signs in over
 // SSH as a rule, and the daemon's environment says nothing of that, so that is
 // looked at first. With an API key it is not signed in, and works. What it
-// prints names the account, and goes nowhere.
-const agySignedIn = `agy_in() { agy login --status </dev/null >/dev/null 2>&1; }
+// prints names the account, and goes nowhere but into the variable how.
+const agySignedIn = `agy_in() { how=$(agy login --status </dev/null 2>/dev/null); }
+agy_key() { [ -n "$GEMINI_API_KEY" ] && grep -qE '"modelProvider": *"gemini"' "$HOME/.gemini/antigravity-cli/settings.json" 2>/dev/null; }
 export SSH_CONNECTION="${SSH_CONNECTION:-127.0.0.1 0 127.0.0.1 22}"
-agy_in || { unset SSH_CONNECTION SSH_CLIENT SSH_TTY; agy_in; } ||
-	{ [ -n "$GEMINI_API_KEY" ] && grep -qE '"modelProvider": *"gemini"' "$HOME/.gemini/antigravity-cli/settings.json" 2>/dev/null; }`
+agy_in || { unset SSH_CONNECTION SSH_CLIENT SSH_TTY; agy_in; } || agy_key`
 
 // agyConfigured prints the model of its configuration, without asking one. In a
 // conversation over the protocol it would begin with another.
@@ -294,4 +295,73 @@ func agyStands(run Run) (Standing, error) {
 		}
 	}
 	return st, nil
+}
+
+// agyQuota tells how it is signed in, in words of its own, and then what is used. The
+// key of its settings is used in spite of a login. Antigravity says how it is signed in
+// behind the name of the account.
+const agyQuota = `command -v agy >/dev/null || exit 127
+` + agySignedIn + ` || exit 0
+if agy_key; then how="API key"; fi
+case $how in
+*[Aa][Pp][Ii]\ [Kk][Ee][Yy]*) echo by use; exit;;
+*"(Google OAuth)"*) echo by subscription;;
+*) echo signed in;;
+esac
+agy usage --json </dev/null 2>&1`
+
+func agyCounts(run Run) Account {
+	out, code, err := run(agyQuota, "")
+	if err != nil {
+		return Account{Failure: reasonIn(err.Error())}
+	}
+	if code == 127 {
+		return Account{}
+	}
+	a := Account{Installed: true}
+	for line := range strings.Lines(out) {
+		switch strings.TrimSpace(line) {
+		case "signed in":
+			a.SignedIn = true
+		case "by subscription":
+			a.SignedIn, a.Paid = true, BySubscription
+		case "by use":
+			a.SignedIn, a.Paid = true, ByUse
+		}
+	}
+	if !a.SignedIn || a.Paid == ByUse {
+		return a
+	}
+	var usage struct {
+		Command struct {
+			Data struct {
+				Groups []struct {
+					Name    string `json:"name"`
+					Buckets []struct {
+						Window string   `json:"window"`
+						Left   *float64 `json:"remaining_fraction"`
+						Resets string   `json:"reset_time"`
+					} `json:"buckets"`
+				} `json:"groups"`
+			} `json:"data"`
+		} `json:"command"`
+	}
+	if code != 0 || !jsonIn(out, &usage) {
+		return a.counted(reasonIn(out))
+	}
+	for _, g := range usage.Command.Data.Groups {
+		// It lists the longer one first.
+		for _, w := range []struct {
+			name    string
+			minutes int
+		}{{"5h", 5 * 60}, {"weekly", 7 * 24 * 60}} {
+			for _, b := range g.Buckets {
+				if b.Window == w.name && b.Left != nil {
+					used := (1 - *b.Left) * 100
+					a.count(g.Name, w.minutes, &used, moment(b.Resets))
+				}
+			}
+		}
+	}
+	return a.counted("")
 }

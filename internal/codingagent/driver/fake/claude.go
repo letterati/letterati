@@ -63,9 +63,13 @@ func claudeMain(args []string) {
 		fmt.Println(claudeVersion + " (Claude Code)")
 		return
 	case len(args) > 1 && args[0] == "auth" && args[1] == "status":
-		if how.SignedOut {
+		switch {
+		case how.SignedOut:
 			fmt.Println(`{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}`)
 			os.Exit(1)
+		case how.Pays == "key":
+			fmt.Println(`{"loggedIn":true,"authMethod":"api_key","apiProvider":"firstParty","apiKeySource":"ANTHROPIC_API_KEY"}`)
+			return
 		}
 		fmt.Println(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"someone@example.com","orgName":"Example","subscriptionType":"max"}`)
 		return
@@ -335,7 +339,11 @@ func (c *claude) asked(id string, raw json.RawMessage) {
 		for _, m := range append([]string{"default"}, models...) {
 			all = append(all, obj{"value": m, "resolvedModel": cmp.Or(map[string]string{"default": models[0]}[m], m), "displayName": strings.ToUpper(m[:1]) + m[1:], "description": "", "supportsEffort": true, "supportedEffortLevels": []string{"low", "high"}})
 		}
-		answer = obj{"commands": []obj{}, "models": all, "account": obj{"email": "someone@example.com", "organization": "Example"}, "pid": os.Getpid(), "current_permission_mode": c.mode}
+		account := obj{"email": "someone@example.com", "organization": "Example", "subscriptionType": "Claude Max"}
+		if how.Pays != "" {
+			account["apiKeySource"] = "ANTHROPIC_API_KEY"
+		}
+		answer = obj{"commands": []obj{}, "models": all, "account": account, "pid": os.Getpid(), "current_permission_mode": c.mode}
 	case "get_settings":
 		permissions := obj{}
 		if how.NotFree {
@@ -386,6 +394,19 @@ func (c *claude) asked(id string, raw json.RawMessage) {
 		} else {
 			c.tasks[i].stop()
 		}
+	case "get_usage":
+		resets := how.quota("claude")
+		window := func(i int) obj {
+			return obj{"utilization": used[i], "resets_at": resets[i].Format("2006-01-02T15:04:05.000000-07:00")}
+		}
+		limit := func(kind string, percent float64, scope any) obj {
+			return obj{"kind": kind, "group": "weekly", "percent": percent, "resets_at": window(1)["resets_at"], "scope": scope}
+		}
+		answer = obj{"subscription_type": "max", "member": "someone@example.com", "rate_limits": obj{
+			"five_hour": window(0), "seven_day": window(1), "seven_day_opus": nil,
+			"limits": []obj{limit("weekly_all", used[1], nil), limit("weekly_scoped", 40, obj{"model": obj{"id": nil, "display_name": "Fake Large"}, "surface": nil})},
+		}}
+		refused = how.Refuses
 	case "get_context_usage":
 		answer = obj{"totalTokens": length.Load(), "maxTokens": window, "autoCompactThreshold": limit, "isAutoCompactEnabled": true}
 	default:
