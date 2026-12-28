@@ -65,9 +65,8 @@ func Sticker(s Stickers) Handler {
 		call.Name = strings.TrimSpace(call.Name)
 		told := prompt.Library{Name: call.Name, Path: call.Path}
 		done, err := s.do(ctx, by, call, &told)
-		voice := prompt.Voice{Language: by.Language}
 		if err == nil {
-			return space.Answer{Text: voice.Library(done, told), Paths: told.Paths}, nil
+			return space.Answer{Text: prompt.Command.Library(done, told), Paths: told.Paths}, nil
 		}
 		for why, name := range map[error]string{
 			errUsage:              "library_what",
@@ -91,16 +90,16 @@ func Sticker(s Stickers) Handler {
 			space.ErrNotFound:     "library_no_space",
 		} {
 			if errors.Is(err, why) {
-				return space.Answer{Text: voice.Library(name, told), Failed: true}, nil
+				return space.Answer{Text: prompt.Command.Library(name, told), Failed: true}, nil
 			}
 		}
 		if wrong, ok := errors.AsType[*stickers.FileError](err); ok {
 			told.Wrong = *wrong
-			return space.Answer{Text: voice.Library("library_wrong", told), Failed: true}, nil
+			return space.Answer{Text: prompt.Command.Library("library_wrong", told), Failed: true}, nil
 		}
 		if said, ok := errors.AsType[*space.InvalidError](err); ok {
 			told.Reason = said.Reason
-			return space.Answer{Text: voice.Library("library_unreadable", told), Failed: true}, nil
+			return space.Answer{Text: prompt.Command.Library("library_unreadable", told), Failed: true}, nil
 		}
 		return space.Answer{}, fmt.Errorf("letterati sticker %s: %w", call.Action, err)
 	}
@@ -206,9 +205,9 @@ func (s Stickers) used(ctx context.Context, by Caller) (map[string]prompt.Librar
 	if err != nil {
 		return nil, fmt.Errorf("where the user is: %w", err)
 	}
-	voice, out := prompt.Voice{Language: by.Language}, map[string]prompt.LibraryItem{}
+	out := map[string]prompt.LibraryItem{}
 	for id, u := range uses {
-		out[id.String()] = prompt.LibraryItem{Times: u.Times, Last: u.At, When: voice.Time(u.At, zone)}
+		out[id.String()] = prompt.LibraryItem{Times: u.Times, Last: u.At, When: prompt.Command.Time(u.At, zone)}
 	}
 	return out, nil
 }

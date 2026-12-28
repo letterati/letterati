@@ -59,8 +59,8 @@ func TestSelf(t *testing.T) {
 		where string
 		uuid.UUID
 		is string
-	}{{"the room", there[0], "m-2 (OpenAI), standing in for m-1 (Anthropic)\n"}, {"the main conversation", ada.Member, "m-3 (Anthropic)\n"}, {"a room it never thought in", silent[0], "m-3 (Anthropic)\n"}} {
-		if c := b.runs(ada, r.UUID, "letterati self"); c.ExitCode != 0 || !strings.Contains(c.Output, r.is) || strings.Contains(c.Output, "deep water") {
+	}{{"the room", there[0], "\nModel|m-2 (OpenAI)\nBots|none"}, {"the main conversation", ada.Member, "\nModel|m-3 (Anthropic)\n"}, {"a room it never thought in", silent[0], "\nModel|m-3 (Anthropic)\n"}} {
+		if c := b.runs(ada, r.UUID, "letterati self"); c.ExitCode != 0 || !strings.Contains(cells(c.Output), r.is) || strings.Contains(c.Output, "deep water") {
 			t.Errorf("in %s it says %d %q", r.where, c.ExitCode, c.Output)
 		}
 	}
@@ -95,7 +95,7 @@ func TestSelfAvatar(t *testing.T) {
 		{"letterati self avatar set notes.png", 1, "is no PNG, JPEG or WebP picture"},
 		{"letterati self avatar set big.png", 1, "too big"},
 		{"letterati self avatar set none.png", 1, "there is no " + b.Machine.Home + "/none.png in this Space"},
-		{"letterati self avatar list", 0, "- 3: yours, version 1 again\n- 2: yours\n- 1: yours"},
+		{"letterati self avatar list", 0, "Version|By|Picture of\n3|yourself|version 1\n2|yourself\n1|yourself"},
 		{"letterati self avatar show 2", 0, b.Machine.Home + "/avatar-2.jpg"},
 		{"letterati self avatar show 2", 1, "is there already"},
 		{"od -An -tx1 -N2 avatar-2.jpg", 0, "ff d8"},
@@ -103,7 +103,7 @@ func TestSelfAvatar(t *testing.T) {
 		{"letterati --agent eve self avatar set me.png", 1, "eve"},
 	} {
 		c := b.runs(ada, there[0], step.line)
-		if c.ExitCode != step.code || !strings.Contains(c.Output, step.want) {
+		if c.ExitCode != step.code || !strings.Contains(cells(c.Output), step.want) {
 			t.Errorf("%s: %d %q", step.line, c.ExitCode, c.Output)
 		}
 	}

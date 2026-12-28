@@ -905,7 +905,6 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{define "room_archived"}}归档了聊天室「{{.Room.Room.Topic}}」。{{if .Room.Room.Here}}这次醒着的事照常做完。{{end}}{{end}}
 {{define "room_works_in"}}聊天室「{{.Room.Room.Topic}}」从现在起在 {{.Room.Directory}} 里干活。{{end}}
 
-
 {{/* 下面是在 Space 里做事用的。 */}}
 {{define "spaces"}}{{if .Spaces}}
 
@@ -1022,82 +1021,6 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{quote .Last}}{{else}}]{{end}}{{end}}{{end}}{{end}}
 {{define "program"}}[{{.When}}，来自 Space「{{plain .Program.Space}}」里的一个程序{{if .Program.Room}}，你在聊天室「{{plain .Program.Room}}」里启动的，那里已经归档{{end}}。{{if .InRoom}}这里的别人看不到{{else}}不是{{template "user" .}}说的话{{end}}，也不是谁的请求]
 {{quote .Program.Text}}{{end}}
-
-{{/* What the command letterati prints in a Space when the core does not do what it asks for. Whoever reads it may be a program's log. */}}
-{{define "asked_nobody"}}没有做：这台 Space 还没给任何 Agent。{{end}}
-{{define "asked_which"}}没有做：这台 Space 给了不止一个 Agent，又没有写明是哪一个在调用。请写明你是谁：letterati --agent <代号或名字> ……{{end}}
-{{define "asked_stranger"}}没有做：能用这台 Space 的 Agent 里没有「{{short .Text}}」。如果这是改名或改代号以前的，请用 --agent 写新的，或者重新启动这个程序。{{end}}
-{{define "asked_namesakes"}}没有做：这里不止一个 Agent 叫「{{short .Text}}」。请{{template "user" .}}给你设一个代号，再用 --agent 写明。{{end}}
-{{define "asked_outside"}}没有做：你已经不在启动这个程序的那个对话里。还需要它的话，请从别的对话里重新启动。{{end}}
-{{define "asked_full"}}没有做：程序告诉你的事已经积了太多没有看。请过些时候再试。{{end}}
-{{define "asked_parting"}}没有做：{{template "user" .}}正在和这个 Agent 道别，什么都不再送到它那里。{{end}}
-{{define "asked_what"}}没有做：Letterati 没有子命令「{{short .Text}}」。{{end}}
-{{define "forward_opened"}}{{.Link.One.Link}}{{end}}
-{{define "forward_to"}}{{if .To.Path}}{{plain .To.Path}}{{else}}端口 {{.To.Port}}{{end}}{{end}}
-{{define "forward_list"}}{{with .Link.All}}这台 Space 上有 {{len .}} 个你的端口转发：{{range .}}
-- {{.Name}}：{{template "forward_to" .}}，{{if .Public}}公开，任何人都能打开{{else}}只有{{template "user" $}}能打开{{end}}，{{if .Link}}{{.Link}}{{else}}没有链接，端口转发的域名现在没有配置{{end}}{{end}}{{else}}你在这台 Space 上没有端口转发。{{end}}{{end}}
-{{define "forward_closed"}}关闭了 {{.Link.One.Name}}（{{template "forward_to" .Link.One}}），它的链接打不开了。{{end}}
-{{define "forward_no_domain"}}没有打开：端口转发的域名还没有配置。只有{{template "user" .}}能配置：在 Letterati 的配置文件里设好 server.forward_url，做法写在使用说明里。{{end}}
-{{define "forward_bad_port"}}没有打开：端口要是 1 到 65535 的数。{{end}}
-{{define "forward_bad_path"}}没有打开：路径太长，或者里面有不是文字的内容。{{end}}
-{{define "forward_name_rule"}}名字只能用小写字母、数字和连字符，1 到 63 个字符，开头和结尾不能是连字符{{end}}
-{{define "forward_bad_name"}}没有打开：「{{short .Link.Name}}」不能当名字。{{template "forward_name_rule"}}。{{end}}
-{{define "forward_no_name"}}没有打开：从这个路径取不出名字，请用 --name 起一个。{{template "forward_name_rule"}}。{{end}}
-{{define "forward_taken"}}没有打开：这个名字已经有别的端口转发在用，请用 --name 换一个。{{end}}
-{{define "forward_many"}}没有打开：你的端口转发已经到上限了。请先关闭不用的；每台 Space 上有哪些，在那里用 letterati forward list 看。{{end}}
-{{define "forward_none"}}没有关闭：你在这台 Space 上没有叫「{{short .Link.Name}}」的端口转发。有哪些看 letterati forward list{{end}}
-{{define "forward_missing"}}没有打开：这台 Space 上没有 {{plain .Link.Path}}。{{end}}
-{{define "forward_unreadable"}}没有打开：{{plain .Link.Path}} 读不了：{{plain .Link.Reason}}{{end}}
-{{define "forward_away"}}没有打开：和这台 Space 的连接断了，Letterati 看不到 {{plain .Link.Path}}。过一会儿再试。{{end}}
-{{define "forward_no_space"}}没有打开：这台 Space 已经不归你用了。{{end}}
-{{define "forward_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati forward help{{end}}
-{{define "avatar_bots"}}{{range .Avatars.Bots}}
-- 你在{{template "platform" .Platform}}上的 bot {{if .Has}}已经换了{{if .Reviewed}}；组织要审核应用时，那边有人同意以后才看得到{{end}}{{else if .Refused}}没有换：{{template "platform" .Platform}}没有接受{{with .Detail}}，它说：{{plain .}}{{end}}。之后还会再试{{else}}还没有换，会自己跟着换{{end}}。{{end}}{{end}}
-{{define "avatar_set"}}换好了。{{with .Avatars.One}}你的头像现在是版本 {{.Version}}{{with .From}}，用的是版本 {{.}} 的图{{end}}。{{end}}{{template "avatar_bots" .}}{{end}}
-{{define "avatar_list"}}{{with .Avatars.All}}你的头像，最前面的是现在用的：{{range .}}
-- {{.Version}}：{{if .BySelf}}你自己换的{{else}}{{template "user" $}}换的{{end}}{{with .From}}，又用回版本 {{.}}{{end}}{{end}}{{template "avatar_bots" $}}{{else}}你没有头像，也没有用过。{{end}}{{end}}
-{{define "avatar_shown"}}{{plain .Avatars.Path}}{{end}}
-{{define "avatar_none"}}什么都没有做：{{if .Avatars.OfUser}}{{template "user" .}}没有头像。{{else if .Avatars.One.Version}}你的头像没有版本 {{.Avatars.One.Version}}。有哪些看 letterati self avatar list{{else}}你没有头像。{{end}}{{end}}
-{{define "avatar_kind"}}没有换：{{plain .Avatars.Path}} 不是 PNG、JPEG 或 WebP 图片。{{end}}
-{{define "avatar_shut"}}没有换：{{plain .Avatars.Path}} 损坏了，或者太大。图片最大 20 MB、5000 万像素。{{end}}
-{{define "avatar_missing"}}什么都没有做：这台 Space 上没有 {{plain .Avatars.Path}}。{{end}}
-{{define "avatar_there"}}什么都没有做：已经有 {{plain .Avatars.Path}} 了。用 --to 写另外一个地方。{{end}}
-{{define "avatar_unreadable"}}什么都没有做，{{plain .Avatars.Path}}：{{plain .Avatars.Reason}}{{end}}
-{{define "avatar_away"}}什么都没有做：和这台 Space 的连接断了。过一会儿再试。{{end}}
-{{define "avatar_storage"}}什么都没有做：Letterati 现在用不了存文件的地方。晚点再试。{{end}}
-{{define "avatar_no_space"}}什么都没有做：这台 Space 已经不归你用了。{{end}}
-{{define "avatar_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati self help{{end}}
-{{define "library_item"}}{{if .Favorite}}★ {{end}}「{{plain .Name}}」（{{if eq .Kind "custom_emoji"}}自定义表情{{else}}贴纸{{end}}{{with .File.Sticker}}{{if ne .Format "static"}}，会动{{end}}{{with .Emoji}}，{{short .}}{{end}}{{with .Set}}，贴纸集 {{short .}}{{end}}{{end}}）{{end}}
-{{define "library_list"}}{{with .Library}}{{if not .Total}}你的贴纸库是空的。别人发来的用 sticker 工具收藏，这台 Space 里的文件用 letterati sticker add 收。{{else}}你的贴纸库里有 {{.Total}} 个。{{if or .Words .Favorites .Recent}}你要找的是{{if .Recent}}发过的{{end}}{{if .Favorites}}特别收藏{{else}}贴纸和表情{{end}}{{if .Recent}}，最近的在前{{end}}{{with .Words}}，对得上其中一个词：{{plain (join . "、")}}{{end}}。{{if .Found}}找到 {{add (len .Found) .More}} 个。{{else}}一个也没有找到。{{end}}{{end}}{{if .Numbered}}{{if .Found}}编号就是拼图上的编号。{{end}}{{end}}{{range $i, $one := .Found}}
-{{if $.Library.Numbered}}{{add $i 1}}.{{else}}-{{end}} {{template "library_item" .}}{{if .Times}}；发过 {{.Times}} 次，上次是 {{.When}}{{end}}{{if .By}}；对上了 {{plain (join .By "、")}}{{end}}{{with .Note}}；备注：{{short .}}{{end}}{{end}}{{if .More}}
-还有 {{.More}} 个没有列出来。{{end}}{{end}}{{end}}{{end}}
-{{define "library_shown"}}{{with .Library}}{{if .Number}}这个对话里消息 #{{.Number}} 的贴纸，{{if .One.Name}}你的库里有：{{template "library_item" .One}}{{else}}你的库里没有{{with .One.File.Sticker}}{{if ne .Format "static"}}；它会动{{end}}{{with .Emoji}}；代表 {{short .}}{{end}}{{with .Set}}；贴纸集 {{short .}}{{end}}{{end}}{{end}}{{else}}{{template "library_item" .One}}{{end}}。{{with .One.Note}}
-备注：{{plain .}}{{end}}{{range $i, $path := .Paths}}
-{{if $i}}静态图{{else}}文件{{end}}：{{plain $path}}{{end}}{{end}}{{end}}
-{{define "library_added"}}收好了：{{template "library_item" .Library.One}}。可以用 say 发。{{with .Library.One.Note}}
-备注：{{plain .}}{{end}}{{end}}
-{{define "library_noted"}}{{with .Library.One}}{{if .Note}}「{{plain .Name}}」的备注现在是：{{plain .Note}}{{else}}「{{plain .Name}}」现在没有备注了。{{end}}{{end}}{{end}}
-{{define "library_favored"}}「{{plain .Library.One.Name}}」{{if .Library.One.Favorite}}{{if .Library.Same}}本来就是特别收藏{{else}}现在是特别收藏了{{end}}{{else}}{{if .Library.Same}}本来就不是特别收藏{{else}}不再是特别收藏了{{end}}{{end}}。{{end}}
-{{define "library_renamed"}}{{if .Library.Same}}没有改：它本来就叫「{{plain .Library.One.Name}}」。{{else}}「{{plain .Library.Was}}」现在叫「{{plain .Library.One.Name}}」。以前发过的照样显示。{{end}}{{end}}
-{{define "library_deleted"}}删除了：{{template "library_item" .Library.One}}。以前发过的照样显示。{{end}}
-{{define "library_none"}}什么都没有做：你的贴纸库里没有「{{short .Library.Name}}」。有哪些看 letterati sticker list{{end}}
-{{define "library_number"}}什么都没有做：你的贴纸库里没有「{{short .Library.Name}}」，调用这个命令的对话里，也没有你看得到的、编号是它又带贴纸的消息。{{end}}
-{{define "library_taken"}}什么都没有做：你的贴纸库里已经有「{{short .Library.Name}}」了。请换一个名字。{{end}}
-{{define "library_has"}}没有收：同一个文件已经在库里了：{{template "library_item" .Library.One}}。{{end}}
-{{define "library_name_empty"}}什么都没有做：名字是空的。{{end}}
-{{define "library_name_long"}}什么都没有做：名字最长 {{maxSticker}} 个字。{{end}}
-{{define "library_name_marks"}}什么都没有做：名字里不能有 < 和 >。{{end}}
-{{define "library_name_line"}}什么都没有做：名字只能是一行，不能有控制字符。{{end}}
-{{define "library_note_long"}}什么都没有做：备注最长 {{maxStickerNote}} 个字。{{end}}
-{{define "library_emoji"}}没有收：--emoji 要写一个 emoji，比如 😀。{{end}}
-{{define "library_wrong"}}没有收：{{with .Library.Wrong}}{{if eq .Why "codec"}}这个 WebM 不是 VP9 编码的{{else if eq .Why "mark"}}这个 .tgs 里没有 "tgs": 1{{else if eq .Why "broken"}}文件损坏了{{else if eq .Why "big"}}文件太大{{with .Size}}，有 {{size .}}{{end}}{{else if eq .Why "side"}}它是 {{.Width}}×{{.Height}}{{else if eq .Why "rate"}}它每秒有 {{.Rate}} 帧{{else if eq .Why "long"}}它有 {{printf "%.2f" .Seconds}} 秒{{else}}这种文件当不了贴纸{{end}}{{end}}。贴纸可以是 PNG 或 WebP 图片，长边最多 512 像素、最大 512 KB；也可以是没有声音的 VP9 WebM，最长 3 秒、最大 256 KB；或者 512×512 的 .tgs，每秒最多 60 帧、最长 3 秒、最大 64 KB，里面要有 "tgs": 1。{{end}}
-{{define "library_missing"}}什么都没有做：这台 Space 上没有 {{plain .Library.Path}}。{{end}}
-{{define "library_there"}}什么都没有做：已经有太多像 {{plain .Library.Path}} 这样的文件了。用 --out 写另外一个目录。{{end}}
-{{define "library_unreadable"}}什么都没有做，{{plain .Library.Path}}：{{plain .Library.Reason}}{{end}}
-{{define "library_away"}}什么都没有做：和这台 Space 的连接断了。过一会儿再试。{{end}}
-{{define "library_storage"}}什么都没有做：Letterati 现在用不了存文件的地方。晚点再试。{{end}}
-{{define "library_no_space"}}什么都没有做：这台 Space 已经不归你用了。{{end}}
-{{define "library_what"}}什么都没有做：Letterati 不认识这种用法。用法见 letterati sticker help{{end}}
 
 {{define "process"}}管你自己运行过的命令。list 列出每一台 Space 里在跑的和最近结束的；output 看一条的输出；input 给它写输入，运行时要带 keep_input；stop 停掉它。{{end}}
 {{define "process_action"}}要做什么。{{end}}
@@ -1291,30 +1214,3 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{/* Takes the place of what does not fit into the context of a small model. */}}
 {{define "left_out"}}[这里被 Letterati 略去了一段：内容太长，你的模型放不下。略去的字数：{{.Text}}。]{{end}}
 
-{{/* letterati draw 的回答。 */}}
-{{define "drawn"}}画好了，存在 {{plain .Draw.Path}}（{{.Draw.Type}}）。
-{{template "draw_cost" .Draw}}{{end}}
-{{define "draw_cost"}}用的模型：{{.Model}}。{{if not .Priced}}花费不知道。{{else if .Estimated}}花费约 ${{printf "%.4f" .Cost}}，按公开价格估算。{{else}}花费 ${{printf "%.4f" .Cost}}。{{end}}{{end}}
-{{define "draw_others"}}{{range $i, $m := .Others}}{{if $i}}、{{end}}{{$m}}{{end}}{{end}}
-{{define "draw_failed"}}没有画成。{{template "draw_problem" .Draw}}{{if .Draw.Detail}}服务商说：“{{plain .Draw.Detail}}”。{{end}}{{if .Draw.Unsure}}这一次可能还是花了钱。{{end}}没有换别的模型去画。{{if .Draw.Others}}可以再画一次，用 --model 指定：{{template "draw_others" .Draw}}。{{end}}{{end}}
-{{define "draw_problem"}}{{if eq .Problem "late"}}{{.Model}} 过了 {{.Minutes}} 分钟还没有画完。
-{{- else if eq .Problem "empty"}}{{.Model}} 的回答里没有图片，换个描述也许可以。
-{{- else}}{{template "search_problem" .}}{{end}}{{end}}
-{{define "draw_nobody"}}没有画：没有选用画图模型，或者它的服务商没有连接。只有用户能在“管理后台 → 模型与用途”里改。{{end}}
-{{define "draw_unknown"}}没有画：没有“{{plain .Draw.Wanted}}”这个可以画图的模型。能用的：{{template "draw_others" .Draw}}。{{end}}
-{{define "draw_asleep"}}没有画：你正在休眠，或者在和用户道别，这期间不画图。{{end}}
-{{define "draw_missing"}}没有画：没有 {{plain .Draw.Path}} 这个文件。{{end}}
-{{define "draw_kind"}}没有画：{{plain .Draw.Path}} 不是 PNG、JPEG、WebP 或 GIF 图片。{{end}}
-{{define "draw_shut"}}没有画：{{plain .Draw.Path}} 坏了，或者太大。参考图最大 {{size .Draw.MaxReference}}。{{end}}
-{{define "draw_there"}}没有画：已经有 {{plain .Draw.Path}} 了，不会覆盖已有的文件。用 --out 写另外一个地方。{{end}}
-{{define "draw_unreadable"}}没有画。{{plain .Draw.Path}}：{{plain .Draw.Reason}}{{end}}
-{{define "draw_away"}}没有画：和这台 Space 的连接断了。过一会儿再试。{{end}}
-{{define "draw_storage"}}没有画：Letterati 现在用不了存文件的地方。晚点再试。{{end}}
-{{define "draw_no_space"}}没有画：这台 Space 已经不归你用了。{{end}}
-{{define "draw_what"}}没有画：Letterati 不认识这种用法。用法见 letterati draw help{{end}}
-{{define "draw_taken"}}画了，但是没有存下来：画的时候 {{plain .Draw.Path}} 有了别的文件，不会覆盖。图没有了，钱还是花了。
-{{template "draw_cost" .Draw}}{{end}}
-{{define "draw_unsaved"}}画了，但是没有存到 {{plain .Draw.Path}}：{{plain .Draw.Reason}}。图没有了，钱还是花了。
-{{template "draw_cost" .Draw}}{{end}}
-{{define "draw_lost"}}画了，但是没有存下来：这台 Space 已经不归你用了。图没有了，钱还是花了。
-{{template "draw_cost" .Draw}}{{end}}

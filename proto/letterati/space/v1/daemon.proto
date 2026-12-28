@@ -184,8 +184,9 @@ message Caller {
   string agent = 1;
   // The id of the conversation that it was started in.
   string conversation = 2;
-  // The language that the agent reads, as the Web UI names it.
-  string language = 3;
+  // The language that the agent reads. Nobody says it any more: the command speaks English
+  // alone, and so does an older one that is told of none.
+  string language = 3 [deprecated = true];
 }
 
 message StartProcessResponse {

@@ -42,7 +42,7 @@ func (q *Queries) AddContainerCleanup(ctx context.Context, arg AddContainerClean
 }
 
 const agentsIn = `-- name: AgentsIn :many
-SELECT p.id, p.name, COALESCE(a.handle, '')::text AS handle, a.language, a.main_conversation_id, (a.goodbye_at IS NOT NULL)::boolean AS parting, (a.dormant_since IS NOT NULL)::boolean AS dormant, s.name AS space
+SELECT p.id, p.name, COALESCE(a.handle, '')::text AS handle, a.main_conversation_id, (a.goodbye_at IS NOT NULL)::boolean AS parting, (a.dormant_since IS NOT NULL)::boolean AS dormant, s.name AS space
 FROM space_grants g
 JOIN spaces s ON s.id = g.space_id
 JOIN agents a ON a.person_id = g.agent_id
@@ -55,7 +55,6 @@ type AgentsInRow struct {
 	ID                 uuid.UUID
 	Name               string
 	Handle             string
-	Language           string
 	MainConversationID uuid.UUID
 	Parting            bool
 	Dormant            bool
@@ -76,7 +75,6 @@ func (q *Queries) AgentsIn(ctx context.Context, spaceID uuid.UUID) ([]AgentsInRo
 			&i.ID,
 			&i.Name,
 			&i.Handle,
-			&i.Language,
 			&i.MainConversationID,
 			&i.Parting,
 			&i.Dormant,

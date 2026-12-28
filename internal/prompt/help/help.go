@@ -1,30 +1,20 @@
-// Package help holds what the command `letterati` says by itself in a Space, in
-// each of the Web UI's languages: how it is used, and what is wrong when it could
-// not ask the core. What the core answers is in internal/prompt. The two are apart
-// since this goes along to the machines of agents, within their daemon, which has
+// Package help holds what the command `letterati` says by itself in a Space: how it
+// is used, and what is wrong when it could not ask the core. It speaks English alone,
+// as other commands there do. What the core answers is in internal/prompt. The two are
+// apart since this goes along to the machines of agents, within their daemon, which has
 // use for nothing else of the core's.
 package help
 
 import (
-	"embed"
+	_ "embed"
 	"strings"
 	"text/template"
 )
 
-// Languages are those there are texts in. Whoever reads none of them gets the
-// first.
-var Languages = []string{"en", "zh-Hans"}
+//go:embed help.tmpl
+var written string
 
-//go:embed text/*.tmpl
-var written embed.FS
-
-var texts = func() map[string]*template.Template {
-	out := map[string]*template.Template{}
-	for _, l := range Languages {
-		out[l] = template.Must(template.New(l).Option("missingkey=error").ParseFS(written, "text/"+l+".tmpl"))
-	}
-	return out
-}()
+var texts = template.Must(template.New("help.tmpl").Option("missingkey=error").Parse(written))
 
 // File is what the texts of `letterati sticker` speak of: a file, and what is wrong
 // with it, as far as that is a number.
@@ -40,13 +30,9 @@ type File struct {
 }
 
 // Say writes one of the texts, with what it speaks of.
-func Say(language, name string, about any) string {
-	t := texts[language]
-	if t == nil {
-		t = texts[Languages[0]]
-	}
+func Say(name string, about any) string {
 	var b strings.Builder
-	if err := t.ExecuteTemplate(&b, name, about); err != nil {
+	if err := texts.ExecuteTemplate(&b, name, about); err != nil {
 		panic("letterati: " + err.Error()) // the tests write each of them
 	}
 	return b.String()

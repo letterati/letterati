@@ -424,7 +424,6 @@ type Caller struct {
 	Agent string
 	// Conversation is the one the command was started in.
 	Conversation uuid.UUID
-	Language     string
 }
 
 var idPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -460,7 +459,7 @@ func (a Agent) Start(ctx context.Context, space uuid.UUID, c Command) (Process, 
 		req.Timeout = durationpb.New(c.Timeout)
 	}
 	if by := c.Caller; by != nil {
-		req.Caller = &spacev1.Caller{Agent: by.Agent, Conversation: by.Conversation.String(), Language: by.Language}
+		req.Caller = &spacev1.Caller{Agent: by.Agent, Conversation: by.Conversation.String()}
 	}
 	var p Process
 	// With one id for every try, an answer lost on the way does not start

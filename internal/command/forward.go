@@ -23,10 +23,9 @@ func Forward(links *forward.Service) Handler {
 		if err := json.Unmarshal(arguments, &call); err != nil {
 			call.Action = "" // which is none
 		}
-		voice := prompt.Voice{Language: by.Language}
 		told := prompt.Links{Name: call.Name, Path: call.Path}
 		not := func(name string) (space.Answer, error) {
-			return space.Answer{Text: voice.Link(name, told), Failed: true}, nil
+			return space.Answer{Text: prompt.Command.Link(name, told), Failed: true}, nil
 		}
 		var one forward.Forward
 		var err error
@@ -51,7 +50,7 @@ func Forward(links *forward.Service) Handler {
 		}
 		if err == nil {
 			told.One = one
-			return space.Answer{Text: voice.Link(done, told)}, nil
+			return space.Answer{Text: prompt.Command.Link(done, told)}, nil
 		}
 		for why, name := range map[error]string{
 			forward.ErrNoDomain:   "forward_no_domain",

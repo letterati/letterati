@@ -34,7 +34,6 @@ func newStickers(t *testing.T) *stickers {
 	s.c, _ = s.start(0)
 	t.Setenv("HOME", s.home)
 	t.Setenv("LETTERATI_AGENT", "Ada")
-	t.Setenv("LETTERATI_LANGUAGE", "")
 	t.Chdir(s.home)
 	calls, stop := core(t, s.c)
 	t.Cleanup(stop)

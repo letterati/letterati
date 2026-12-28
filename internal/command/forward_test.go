@@ -49,12 +49,12 @@ func TestForward(t *testing.T) {
 		{"letterati --agent eve forward open 4000 --name p3000", 1, "has that name already"},
 		{"letterati --agent eve forward close p3000", 1, "you have no port forward “p3000” in this Space"},
 		{"letterati --agent eve forward list", 0, "You have no port forwards in this Space."},
-		{"letterati forward list", 0, "3 port forwards in this Space:\n- p3000: port 3000, only the user can open it"},
-		{"letterati forward close p3000", 0, "Closed p3000 (port 3000)"},
+		{"letterati forward list", 0, "Name|Target|Open to|Link\np3000|localhost:3000|the user|https://p3000.links.example/\n"},
+		{"letterati forward close p3000", 0, "Closed p3000 (localhost:3000)"},
 		{"letterati forward close p3000", 1, "Not closed"},
 	} {
 		c := b.runs(ada, there[0], step.line)
-		if int32(c.ExitCode) != step.code || !strings.Contains(c.Output, step.want) { //nolint:gosec // an exit code
+		if int32(c.ExitCode) != step.code || !strings.Contains(cells(c.Output), step.want) { //nolint:gosec // an exit code
 			t.Errorf("%s: %d %q", step.line, c.ExitCode, c.Output)
 		}
 	}
@@ -65,7 +65,7 @@ func TestForward(t *testing.T) {
 	if err := ready.SetPublic(t.Context(), all[0].ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if c := b.runs(ada, there[0], "letterati forward list"); !strings.Contains(c.Output, "public: anybody can open it, https://my-page") || !strings.Contains(c.Output, "only the user can open it, https://notes") {
+	if c := b.runs(ada, there[0], "letterati forward list"); !strings.Contains(cells(c.Output), "|anybody|https://my-page") || !strings.Contains(cells(c.Output), "|the user|https://notes") {
 		t.Errorf("it lists %q", c.Output)
 	}
 	// Eve can say here that she is Ada, and learns nothing of a Space she does not have.

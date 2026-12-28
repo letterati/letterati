@@ -77,9 +77,8 @@ func Draw(d Drawings) Handler {
 		if json.Unmarshal(arguments, &call) == nil && call.Valid() {
 			err = d.draw(ctx, by, call, &told)
 		}
-		voice := prompt.Voice{Language: by.Language}
 		if err == nil {
-			return space.Answer{Text: voice.Drawing("drawn", told)}, nil
+			return space.Answer{Text: prompt.Command.Drawing("drawn", told)}, nil
 		}
 		name := ""
 		if why, ok := errors.AsType[unfit](err); ok {
@@ -104,7 +103,7 @@ func Draw(d Drawings) Handler {
 			// Whether a picture that was drawn is in the Space is not known.
 			return space.Answer{}, fmt.Errorf("letterati draw: %w", err)
 		}
-		return space.Answer{Text: voice.Drawing(name, told), Failed: true}, nil
+		return space.Answer{Text: prompt.Command.Drawing(name, told), Failed: true}, nil
 	}
 }
 

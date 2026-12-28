@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,9 @@ func (b *bench) answer() {
 	b.tools = spacetools.New(spacetools.Options{Pool: b.Pool, Clock: clock.Real{}, Log: log, Bell: b.Bell, Spaces: b.Manager})
 	b.commands = command.New(command.Options{Pool: b.Pool, Clock: clock.Real{}, Bell: b.Bell, Spaces: b.Manager})
 }
+
+// cells is what a command printed, with a bar between two cells of a table.
+func cells(printed string) string { return regexp.MustCompile(` {2,}`).ReplaceAllString(printed, "|") }
 
 func (b *bench) exec(query string, args ...any) {
 	b.t.Helper()
@@ -173,6 +177,7 @@ func TestWhoAsks(t *testing.T) {
 		row{"", "", "look", done, ada.ID, ada.Member},
 		row{"ada-1", "", "look", done, ada.ID, ada.Member},
 		row{"ADA", "", "look", done, ada.ID, ada.Member},
+		row{"@ada-1", "", "look", done, ada.ID, ada.Member},
 		row{"ada-1", harbour.String(), "look", done, ada.ID, there[0]},
 		row{"ada-1", old.String(), "look", done, ada.ID, ada.Member},
 		row{"ada-1", others.String(), "look", "not in the conversation", uuid.Nil, uuid.Nil},
@@ -188,6 +193,7 @@ func TestWhoAsks(t *testing.T) {
 	check(
 		row{"", "", "look", "more than one agent", uuid.Nil, uuid.Nil},
 		row{"kim", "", "look", done, kim.ID, kim.Member},
+		row{"@", "", "look", "is no agent that may use this Space", uuid.Nil, uuid.Nil},
 		row{"Eve", "", "look", "is no agent that may use this Space", uuid.Nil, uuid.Nil},
 	)
 	// From before names had to be unique.
@@ -213,7 +219,7 @@ func TestTheEnvironmentOfACommand(t *testing.T) {
 	b.Give(b.ID, ada.ID, space.Authorized)
 	b.Give(b.ID, kim.ID, space.Authorized)
 	harbour, there := b.room(false, ada)
-	const say = `sh -c 'echo "$LETTERATI_AGENT|$LETTERATI_CONVERSATION|$LETTERATI_LANGUAGE"'; command -v letterati`
+	const say = `sh -c 'echo "$LETTERATI_AGENT|$LETTERATI_CONVERSATION"'; command -v letterati`
 	for _, r := range []struct {
 		who    agents.Agent
 		member uuid.UUID
@@ -223,7 +229,7 @@ func TestTheEnvironmentOfACommand(t *testing.T) {
 		{ada, there[0], "ada-1|" + harbour.String()},
 		{kim, kim.Member, "Kim van der Berg|" + kim.Conversation.String()},
 	} {
-		if c := b.runs(r.who, r.member, say); !strings.HasPrefix(c.Output, r.want+"|en\n") || !strings.HasSuffix(c.Output, "/.letterati/bin/letterati") {
+		if c := b.runs(r.who, r.member, say); !strings.HasPrefix(c.Output, r.want+"\n") || !strings.HasSuffix(c.Output, "/.letterati/bin/letterati") {
 			t.Errorf("the environment is %q, want %q", c.Output, r.want)
 		}
 	}
@@ -234,7 +240,7 @@ func TestTheEnvironmentOfACommand(t *testing.T) {
 	if p, err = b.ForUser().Wait(t.Context(), b.ID, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := b.ForUser().Output(t.Context(), b.ID, p.ID, 0, 1000); err != nil || string(out) != "||\n" {
+	if out, err := b.ForUser().Output(t.Context(), b.ID, p.ID, 0, 1000); err != nil || string(out) != "|\n" {
 		t.Errorf("a coding agent's command has %q (%v)", out, err)
 	}
 }

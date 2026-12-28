@@ -49,7 +49,7 @@ func (s *service) StartProcess(ctx context.Context, req *connect.Request[spacev1
 		return nil, invalid("the command is empty")
 	case strings.ContainsRune(m.GetCommand(), 0):
 		return nil, invalid("the command has a NUL in it")
-	case strings.ContainsRune(m.GetCaller().GetAgent()+m.GetCaller().GetConversation()+m.GetCaller().GetLanguage(), 0):
+	case strings.ContainsRune(m.GetCaller().GetAgent()+m.GetCaller().GetConversation(), 0):
 		return nil, invalid("the caller has a NUL in it")
 	}
 	dir := s.l.process(m.GetId())

@@ -73,9 +73,8 @@ func Self(s Selves) Handler {
 			done = "avatar_what"
 			err = errUsage
 		}
-		voice := prompt.Voice{Language: by.Language}
 		if err == nil {
-			return space.Answer{Text: voice.Avatar(done, told)}, nil
+			return space.Answer{Text: prompt.Command.Avatar(done, told)}, nil
 		}
 		for why, name := range map[error]string{
 			errUsage:              "avatar_what",
@@ -92,12 +91,12 @@ func Self(s Selves) Handler {
 			space.ErrNotFound:     "avatar_no_space",
 		} {
 			if errors.Is(err, why) {
-				return space.Answer{Text: voice.Avatar(name, told), Failed: true}, nil
+				return space.Answer{Text: prompt.Command.Avatar(name, told), Failed: true}, nil
 			}
 		}
 		if said, ok := errors.AsType[*space.InvalidError](err); ok {
 			told.Reason = said.Reason
-			return space.Answer{Text: voice.Avatar("avatar_unreadable", told), Failed: true}, nil
+			return space.Answer{Text: prompt.Command.Avatar("avatar_unreadable", told), Failed: true}, nil
 		}
 		return space.Answer{}, fmt.Errorf("letterati self %s: %w", call.Action, err)
 	}
@@ -111,10 +110,6 @@ func (s Selves) profile(ctx context.Context, by Caller) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	versions, err := s.Agents.Versions(ctx, by.Agent)
-	if err != nil {
-		return "", err
-	}
 	avatars, err := s.Agents.Avatars(ctx, by.Agent)
 	if err != nil {
 		return "", err
@@ -123,21 +118,14 @@ func (s Selves) profile(ctx context.Context, by Caller) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	zone, err := dbq.New(s.Pool).UserZone(ctx)
-	if err != nil {
-		return "", fmt.Errorf("read the user's time zone: %w", err)
-	}
-	voice, now := prompt.Command, versions[0] // the first letter brought one
+	voice := prompt.Command
 	voice.Name = a.Name
 	out := prompt.Self{
 		Handle: a.Handle, Calls: a.Calls(), Unsaid: a.UserName == "", Hue: a.Hue,
-		Version: prompt.Version{Number: now.Version, When: voice.Time(now.At, zone), BySelf: now.BySelf, Restored: now.Restored},
+		Avatar: len(avatars) > 0 && avatars[0].File != nil,
 	}
-	if out.Runs, out.Instead, err = s.model(ctx, by); err != nil {
+	if out.Runs, err = s.model(ctx, by); err != nil {
 		return "", fmt.Errorf("the model of agent %s: %w", by.Agent, err)
-	}
-	if len(avatars) > 0 && avatars[0].File != nil {
-		out.Avatar = version(avatars[0])
 	}
 	for _, p := range on {
 		if p.Account == nil {
@@ -146,7 +134,7 @@ func (s Selves) profile(ctx context.Context, by Caller) (string, error) {
 		bot := prompt.SelfBot{Called: p.Account.Bot(), Name: prompt.AvatarBot{
 			Platform: p.Name, Has: p.Account.Name == a.Name, Refused: p.Account.Misnamed, Detail: p.Account.NameDetail,
 		}, Reviewed: reviewed(p)}
-		if out.Avatar.Version > 0 {
+		if out.Avatar {
 			has := avatarOn(p, avatars[0])
 			has.Reviewed = false // which is said of both together
 			bot.Avatar = &has
@@ -157,10 +145,10 @@ func (s Selves) profile(ctx context.Context, by Caller) (string, error) {
 }
 
 // model is what the agent runs on where it called from: the model of its newest step there,
-// which is the one that runs this command when the agent does so itself. Where it has not
-// thought yet, it is that of its main conversation. When another model answers for the one
-// it was to be, instead is that one.
-func (s Selves) model(ctx context.Context, by Caller) (runs, instead prompt.SelfModel, err error) {
+// which is the one that runs this command when the agent does so itself, be it the one it was
+// given or another that answers for that one. Where it has not thought yet, it is that of its
+// main conversation.
+func (s Selves) model(ctx context.Context, by Caller) (prompt.SelfModel, error) {
 	q := dbq.New(s.Pool)
 	body, err := q.LatestStepOf(ctx, by.started)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -170,29 +158,24 @@ func (s Selves) model(ctx context.Context, by Caller) (runs, instead prompt.Self
 		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		return runs, instead, nil
+		return prompt.SelfModel{}, nil
 	}
 	var step timeline.Step
 	if err == nil {
 		err = json.Unmarshal(body, &step)
 	}
 	if err != nil {
-		return runs, instead, err
+		return prompt.SelfModel{}, err
 	}
-	runs = prompt.SelfModel{Model: step.Model, Provider: step.Provider}
-	if step.For != nil {
-		instead = prompt.SelfModel{Model: step.For.Model, Provider: step.For.Provider}
-	}
-	for _, m := range []*prompt.SelfModel{&runs, &instead} {
-		if llm.IsCompatible(m.Provider) {
-			p, err := q.GetProvider(ctx, m.Provider)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return runs, instead, err
-			}
-			m.Named = p.Name // nothing when it is not connected any more
+	runs := prompt.SelfModel{Model: step.Model, Provider: step.Provider}
+	if llm.IsCompatible(runs.Provider) {
+		p, err := q.GetProvider(ctx, runs.Provider)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return prompt.SelfModel{}, err
 		}
+		runs.Named = p.Name // nothing when it is not connected any more
 	}
-	return runs, instead, nil
+	return runs, nil
 }
 
 func version(a agents.Avatar) prompt.AvatarVersion {

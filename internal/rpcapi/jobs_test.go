@@ -149,7 +149,7 @@ func TestAPageHasTheJobsOfAnAgent(t *testing.T) {
 		Models: func(context.Context, uuid.UUID) ([]llm.Target, error) {
 			return []llm.Target{{Provider: llm.ProviderOpenAI, Model: "gpt-image-2"}}, nil
 		},
-	})(ctx, command.Caller{Agent: ada, Language: "en"}, json.RawMessage(`{"prompt":"A boat.","directory":"/"}`)); !got.Failed || err != nil {
+	})(ctx, command.Caller{Agent: ada}, json.RawMessage(`{"prompt":"A boat.","directory":"/"}`)); !got.Failed || err != nil {
 		t.Errorf("she was told %q %v", got.Text, err)
 	}
 	// A core that was killed has left this one.

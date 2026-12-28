@@ -136,12 +136,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		Bots: []AvatarBot{{Platform: "Telegram", Has: true}, {Platform: "Feishu", Has: true, Reviewed: true}, {Platform: "Lark", Refused: true}, {Platform: "Carrier", Refused: true, Detail: "too\nlarge"}, {Platform: "Pigeon"}},
 	}, {OfUser: true, Path: "/a", Reason: "no"}}
 	bots := avatars[1].Bots
-	selves := []Self{{Version: been[2]}, {
-		Handle: "ferney", Calls: "Kim", Unsaid: true, Version: been[0], Avatar: avatars[1].One, Hue: &hue, Runs: SelfModel{Model: "m-1", Provider: "chatgpt"}, Instead: SelfModel{Model: "m-2", Named: "My\nown"},
+	selves := []Self{{}, {
+		Handle: "ferney", Calls: "Kim", Unsaid: true, Avatar: true, Hue: &hue, Runs: SelfModel{Model: "m-2", Named: "My\nown"},
 		Bots: []SelfBot{{Called: "Ferney (@ferney_bot)", Name: bots[0], Avatar: &bots[1]}, {Called: "Wren", Name: bots[3], Avatar: &bots[4]}, {Called: "Wren", Name: bots[4], Reviewed: true}},
-	}, {Calls: "Kim", Version: been[1], Avatar: AvatarVersion{Version: 2}}}
-	for _, provider := range []string{"anthropic", "openai", "gemini", "openrouter", "gone"} {
-		selves = append(selves, Self{Calls: "Kim", Version: been[1], Runs: SelfModel{Model: "m-1", Provider: provider}})
+	}}
+	for _, provider := range []string{"chatgpt", "anthropic", "openai", "gemini", "openrouter", "gone"} {
+		selves = append(selves, Self{Calls: "Kim", Runs: SelfModel{Model: "m-1", Provider: provider}})
 	}
 	stands := []CodingAccount{
 		{Name: "Pi"}, {Name: "Pi", Account: driver.Account{Installed: true}}, {Name: "Pi", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.ByUse}, Ago: time.Hour},
@@ -263,7 +263,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "provider", "self_model", "bot_has", "coding_account", "coding_window", "coding_ago", "quota_unknown"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
