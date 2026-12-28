@@ -89,7 +89,7 @@ describe("states", () => {
     .tokens as { name: string; value: Record<string, string> }[]
   it.each([...states, "on-waiting"])("%s says what it means and borrows its colour", (n) => {
     for (const v of Object.values(source.find((t) => t.name === n)!.value))
-      expect(v).toMatch(/^\{(on-)?(rubric|sienna|verdigris)\}$/)
+      expect(v).toMatch(/^\{(cinnabar|on-rubric|sienna|verdigris)\}$/)
   })
 })
 
