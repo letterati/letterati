@@ -599,7 +599,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("they said %s", got)
 	}
 	bea := h.asked("Bea")
-	if got := regexp.MustCompile(`#\d+, `).ReplaceAllString(all(bea[1]), ""); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00, Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00, Ada: Hello.") {
+	if got := regexp.MustCompile(`message_\d+, `).ReplaceAllString(all(bea[1]), ""); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00, Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00, Ada: Hello.") {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")

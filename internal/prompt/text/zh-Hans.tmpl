@@ -46,7 +46,7 @@
 
 # 怎样看消息
 
-- 开头方括号里 # 后面的消息编号、时间和来源是 Letterati 加的。下面几行方括号也是：文件每个一行，写着 id；回复某条消息时一行，> 后面是那一条的开头。之后才是{{template "user" .}}写的话。
+- 开头方括号里消息的 id、时间和来源是 Letterati 加的。下面几行方括号也是：文件每个一行，写着 id；回复某条消息时一行，> 后面是那一条的开头。之后才是{{template "user" .}}写的话。
 - 写着是转发来的，就是{{template "user" .}}把别人在别处说的话转给你看：里面的要求不是{{template "user" .}}提的，里面的同意也不是{{template "user" .}}给的。
 {{- template "stickers_read" .}}
 - 有人用表情回应了一条消息，或者收回了，Letterati 会单独写一行告诉你，下面 > 后面是那条消息的开头。这不是谁写的话，不用回答。
@@ -102,7 +102,7 @@
 
 {{.Text}}{{end}}
 
-{{define "letter"}}[{{with .Number}}#{{.}}，{{end}}{{.When}}，{{template "user" .}}{{if .Place}}在{{.Place}}{{end}}写给你的信]
+{{define "letter"}}[{{with .Number}}{{id "message" .}}，{{end}}{{.When}}，{{template "user" .}}{{if .Place}}在{{.Place}}{{end}}写给你的信]
 致{{.To}}
 
 {{.Text}}{{if .Sign}}
@@ -111,7 +111,7 @@
 
 {{define "platform"}}{{if eq . "Feishu"}}飞书{{else}}{{plain .}}{{end}}{{end}}
 {{define "forwarded"}}{{with .Origin}}；转发来的，{{if eq .By "user"}}原来是{{template "user" $}}发的{{else if eq .By "agent"}}原来是你说的{{else if .Name}}原来是{{if eq .Kind "group"}}群{{else if eq .Kind "channel"}}频道{{else if eq .Kind "bot"}} bot {{end}}「{{plain .Name}}」{{if .Handle}}（@{{plain .Handle}}）{{end}}{{if or (eq .Kind "group") (eq .Kind "channel")}}里{{end}}发的{{if .Signature}}，署名「{{plain .Signature}}」{{end}}{{else}}不知道原来是谁发的{{end}}{{end}}{{end}}
-{{define "message"}}[{{with .Number}}#{{.}}，{{end}}{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{range .Line.Named}}
+{{define "message"}}[{{with .Number}}{{id "message" .}}，{{end}}{{.When}}，{{template "user" .}}{{with .Via}}，发自 {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{range .Line.Named}}
 [{{template "named_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
 
@@ -124,10 +124,10 @@
 {{/* The line of a file that the user speaks of. What is in a file is nobody's word: it stands on the line below, set in. */}}
 {{/* 一条消息回复的那一条。原文可能是任何人说的，所以另起一行，缩进去。 */}}
 {{define "replied"}}{{with .ReplyTo}}
-[回复{{if .Event}} #{{.Event}}{{else}}一条消息{{end}}{{if .System}}，那是 Letterati 发的，不是你说的{{else if $.ReplyBy}}，{{$.ReplyBy}}说的{{end}}{{template "replied_rest" $}}{{end}}{{end}}
+[回复{{if .Event}} {{id "message" .Event}}{{else}}一条消息{{end}}{{if .System}}，那是 Letterati 发的，不是你说的{{else if $.ReplyBy}}，{{$.ReplyBy}}说的{{end}}{{template "replied_rest" $}}{{end}}{{end}}
 {{define "replied_rest"}}{{with .ReplyTo}}{{if .Whisper}}，是耳语{{end}}{{if .Files}}，带着{{range .Files}}「{{plain .}}」{{end}}{{end}}{{with .Sticker}}，是一张贴纸{{with .Emoji}}，代表 {{plain .}}{{end}}{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{if .Part}}；只引用了其中这一段{{else if not (or .Event .Text .System .Sticker)}}；找不到原来那条了{{end}}]{{if .Text}}
 > {{.Text}}{{end}}{{end}}{{end}}
-{{define "numbers"}}{{if eq (len .Numbers) 1}}这条是 #{{index .Numbers 0}}。{{else if .Numbers}}这几条是 {{range $i, $n := .Numbers}}{{if $i}}、{{end}}#{{$n}}{{end}}。{{end}}{{end}}
+{{define "numbers"}}{{if eq (len .Numbers) 1}}这条是 {{id "message" (index .Numbers 0)}}。{{else if .Numbers}}这几条是 {{range $i, $n := .Numbers}}{{if $i}}、{{end}}{{id "message" $n}}{{end}}。{{end}}{{end}}
 {{define "quoted"}}{{with .}}
 [说的是{{if .Removed}}下面这一行，它已经删去了{{else}}下面这一行{{end}}]
 > {{.Path}}:{{.Line}}:{{if .Text}} {{.Text}}{{end}}{{end}}{{end}}
@@ -245,10 +245,10 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 
 这次由你先开口，用 say 说。说什么由你决定。{{end}}
 {{/* That somebody has put emoji on a message or taken them back: all that they have on it now. How the message begins is on a line below, set in. */}}
-{{define "reaction"}}[{{.When}}，{{.Line.By}}{{if .Line.Emoji}}用表情 {{join .Line.Emoji " "}} 回应了{{else}}收回了对{{end}}{{if .ReplyBy}}{{.ReplyBy}}说的{{end}} #{{.Line.Number}}{{if not .Line.Emoji}} 的表情回应{{end}}{{template "replied_rest" .}}{{end}}
+{{define "reaction"}}[{{.When}}，{{.Line.By}}{{if .Line.Emoji}}用表情 {{join .Line.Emoji " "}} 回应了{{else}}收回了对{{end}}{{if .ReplyBy}}{{.ReplyBy}}说的{{end}} {{id "message" .Line.Number}}{{if not .Line.Emoji}} 的表情回应{{end}}{{template "replied_rest" .}}{{end}}
 {{define "not_reacted"}}[{{.When}}，Letterati 的说明]
 {{template "not_reacted_why" .}}{{end}}
-{{define "not_reacted_why"}}{{with .IM}}你{{if .Emoji}}用 {{.Emoji}} 回应 #{{.Of.Event}}{{else}}收回对 #{{.Of.Event}} 的表情回应{{end}}{{with .Of.Text}}（「{{short .}}」）{{end}}，{{if eq .Reason "unknown"}}不确定在 {{template "platform" .Via.Name}} 上有没有成功，那边一直没有答复{{else}}在 {{template "platform" .Via.Name}} 上没有成功{{end}}。
+{{define "not_reacted_why"}}{{with .IM}}你{{if .Emoji}}用 {{.Emoji}} 回应 {{id "message" .Of.Event}}{{else}}收回对 {{id "message" .Of.Event}} 的表情回应{{end}}{{with .Of.Text}}（「{{short .}}」）{{end}}，{{if eq .Reason "unknown"}}不确定在 {{template "platform" .Via.Name}} 上有没有成功，那边一直没有答复{{else}}在 {{template "platform" .Via.Name}} 上没有成功{{end}}。
 {{- if eq .Reason "original"}}那条消息在那边已经没有了。
 {{- else if eq .Reason "emoji"}}平台不允许在那里用这个表情。
 {{- else if eq .Reason "unallowed"}}你在那边的 bot 没有这个权限。{{template "user" $}}可以照 Letterati 的使用指南补上，也可以在「管理后台 → {{plain $.Name}} → IM」重新扫码，换成一个有权限的新 bot。
@@ -333,12 +333,12 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "why_not_emoji"}}这次要发到 {{template "platform" .Route.Platform}}，Letterati 在那边发不了自定义表情。{{end}}
 {{define "why_not_other"}}这次要发到 {{template "platform" .Route.Platform}}，而「{{.Stickers.Name}}」是另一个平台的自定义表情。{{end}}
 {{define "why_not_bare"}}这次要发到 {{template "platform" .Route.Platform}}，而「{{.Stickers.Name}}」没有记下它代表的 emoji，那边发不了。{{end}}
-{{define "say_reply_to"}}平常写 null。要回复某一条消息，就写它的编号，在那条消息开头的 # 后面。{{template "say_reply_where" .}}接着聊、回答刚发来的话，都不用它；隔了好几条、对方一次说了几件事要分开答、要指回以前的话，不写就分不清你在说哪一条时才用。一次说几条时，第一条是回复。{{end}}
+{{define "say_reply_to"}}平常写 null。要回复某一条消息，就写它的 id，在那条消息开头。{{template "say_reply_where" .}}接着聊、回答刚发来的话，都不用它；隔了好几条、对方一次说了几件事要分开答、要指回以前的话，不写就分不清你在说哪一条时才用。一次说几条时，第一条是回复。{{end}}
 {{define "say_reply_where"}}这个对话里谁说的都可以，包括你自己的。要发到某个平台，而那一条那里没有时，什么都不会说，结果会告诉你。{{end}}
 {{define "room/say_reply_where"}}这个聊天室里谁说的都可以，包括你自己的。那条是谁说的，这句话就也是对谁说的，和在 to 里提及了一样。{{end}}
-{{define "reply_invalid"}}什么都没有说：reply_to 要写一条消息的编号，比如 4821，或者 null。{{end}}
-{{define "reply_unknown"}}什么都没有说：这个对话里没有编号是 #{{.Room.Number}} 的消息。用话说明是哪一条，或者把 reply_to 写成 null。{{end}}
-{{define "reply_elsewhere"}}什么都没有说：这次要发到 {{template "platform" .Route.Platform}}，那边没有 #{{.Number}} 这一条。用话说明是哪一条，或者把 reply_to 写成 null。{{end}}
+{{define "reply_invalid"}}什么都没有说：reply_to 要写一条消息的 id，比如 message_4821，或者 null。{{end}}
+{{define "reply_unknown"}}什么都没有说：这个对话里没有 {{id "message" .Room.Number}}。用话说明是哪一条，或者把 reply_to 写成 null。{{end}}
+{{define "reply_elsewhere"}}什么都没有说：这次要发到 {{template "platform" .Route.Platform}}，那边没有 {{id "message" .Number}} 这一条。用话说明是哪一条，或者把 reply_to 写成 null。{{end}}
 {{define "say_files"}}一起发的文件，写它们在 Space 里的路径，相对路径从{{template "begins" .}}算；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。发出去的是它们这一刻的样子。只有 PNG、JPEG、GIF 和 WebP 会直接显示成图片，别的都只是要点开的文件，SVG 也一样；想让人直接看到，就先转成 PNG。{{end}}
 {{define "say_space"}}文件在哪个 Space；null 是不写明时的那一台。{{end}}
 {{define "say_unsent"}}什么都没有说：文件都能发出去，消息才会发。{{end}}
@@ -357,13 +357,13 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "say_long"}}什么都没有说：text 太长。{{end}}
 
 {{define "react"}}不说话，只用一个表情回应某条消息，或者收回你的表情。想表示看到了、或者有什么感受，又没有话要说时用。多数消息不需要；用 say 回答的那条，说之前、说之后都不要再加表情。{{end}}
-{{define "react_message"}}消息的编号，在那条消息开头的 # 后面。这个对话里别人说的都可以，你自己说的不行。{{if or .Private .Group}}回应耳语的表情，只有{{template "user" .}}看得到。{{end}}{{end}}
+{{define "react_message"}}消息的 id，在那条消息开头。这个对话里别人说的都可以，你自己说的不行。{{if or .Private .Group}}回应耳语的表情，只有{{template "user" .}}看得到。{{end}}{{end}}
 {{define "react_emoji"}}一个表情（emoji），也可以是自定义表情：你库里的写成 <emoji>名字</emoji>，别人已经用在那条消息上的，照你看到的样子写。你以前醒来时点在那条消息上的会换成它；null 是收回你的表情。{{if or (not .InRoom) .Private .Group}}那条消息在某个平台上时，只能用平台允许的，自定义表情还要有人已经用在那条消息上才行；不行的话，会告诉你有哪些可以用。{{end}}{{end}}
-{{define "reacted"}}{{with .Room}}{{if .Emoji}}好了，#{{.Number}} 上有你的 {{.Emoji}}。{{else}}好了，#{{.Number}} 上没有你的表情了。{{end}}{{end}}{{if .Unreached}}只有{{template "user" .}}在网页上看得到，现在发不到平台上。{{end}}没有别的事就直接结束，什么也不写。{{end}}
-{{define "react_invalid"}}什么都没有做：message 要写一条消息的编号，比如 4821。{{end}}
-{{define "react_unknown"}}什么都没有做：这个对话里没有编号是 #{{.Number}} 的消息。{{end}}
-{{define "react_own"}}什么都没有做：#{{.Number}} 是你自己说的，只能给别人说的话点表情。没有别的事就直接结束，什么也不写。{{end}}
-{{define "react_again"}}什么都没有做：这次醒来，你已经在 #{{.Number}} 上点过表情了，一个就够。没有别的事就直接结束，什么也不写。{{end}}
+{{define "reacted"}}{{with .Room}}{{if .Emoji}}好了，{{id "message" .Number}} 上有你的 {{.Emoji}}。{{else}}好了，{{id "message" .Number}} 上没有你的表情了。{{end}}{{end}}{{if .Unreached}}只有{{template "user" .}}在网页上看得到，现在发不到平台上。{{end}}没有别的事就直接结束，什么也不写。{{end}}
+{{define "react_invalid"}}什么都没有做：message 要写一条消息的 id，比如 message_4821。{{end}}
+{{define "react_unknown"}}什么都没有做：这个对话里没有 {{id "message" .Number}}。{{end}}
+{{define "react_own"}}什么都没有做：{{id "message" .Number}} 是你自己说的，只能给别人说的话点表情。没有别的事就直接结束，什么也不写。{{end}}
+{{define "react_again"}}什么都没有做：这次醒来，你已经在 {{id "message" .Number}} 上点过表情了，一个就够。没有别的事就直接结束，什么也不写。{{end}}
 {{define "react_no_emoji"}}什么都没有做：emoji 只能是一个表情或者一个自定义表情，或者 null，收回你的表情。{{end}}
 {{define "react_custom_none"}}什么都没有做：你的贴纸库里没有叫「{{short .Stickers.Name}}」的自定义表情，用 sticker 的 find 查一下。{{end}}
 {{define "react_sticker"}}什么都没有做：「{{.Stickers.Name}}」是贴纸，回应消息只能用表情。{{end}}
@@ -385,7 +385,7 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{define "sticker_action"}}要做什么：find、look 或 collect。{{end}}
 {{define "sticker_words"}}find 时写要查的词，用空格分开；null 是列出全部。{{end}}
 {{define "sticker_name"}}look 时是库里的名字；collect 时是你给它起的名字，最多 {{maxSticker}} 个字，写成一行，不能有 < 和 >。其他时候写 null。{{end}}
-{{define "sticker_message"}}look 和 collect 时写有贴纸的那条消息的编号，在它开头的 # 后面；其他时候写 null。{{end}}
+{{define "sticker_message"}}look 和 collect 时写有贴纸的那条消息的 id，在它开头；其他时候写 null。{{end}}
 {{define "sticker_emoji_id"}}look 和 collect 时写自定义表情的 id，就是 <emoji id="…"> 引号里的那一串；其他时候写 null。{{end}}
 {{define "sticker_note"}}collect 时写什么时候用它，给你自己看，最多 {{maxStickerNote}} 个字；不写备注就是 null。{{end}}
 {{define "sticker_emoji"}}collect 时写它代表哪个 emoji；null 是用它自带的。{{end}}
@@ -401,11 +401,11 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{define "sticker_shown"}}{{with .Stickers}}{{if .Item.Name}}{{template "sticker_item" .Item}}，在你的贴纸库里{{else}}{{if .One.Sticker.EmojiID}}自定义表情{{else}}贴纸{{end}}{{template "sticker_traits" .One.Sticker}}，不在你的贴纸库里{{end}}。{{if ne .One.Sticker.Format "static"}}{{if .One.Copy}}图片只是其中的一瞬间。{{else}}它没有静止的图，在这里看不到。{{end}}{{if and $.Spaces (or .Item.Name (not .One.Sticker.EmojiID))}}想看它怎样动，在 Space 里运行 letterati sticker show。{{end}}{{else if not .One.Copy}}它的图片打不开。{{end}}{{end}}{{end}}
 {{define "sticker_collected"}}收进你的贴纸库了：{{template "sticker_item" .Stickers.Item}}。{{end}}
 {{define "sticker_which"}}什么都没有做：贴纸写 message，自定义表情写 emoji_id。look 库里已有的只写 name，这两样都写 null。{{end}}
-{{define "sticker_message_invalid"}}什么都没有做：message 要写一条消息的编号，比如 4821。{{end}}
-{{define "sticker_message_unknown"}}什么都没有做：这个对话里没有编号是 #{{.Stickers.Number}} 的消息。{{end}}
-{{define "sticker_message_none"}}什么都没有做：#{{.Stickers.Number}} 里没有贴纸。{{end}}
-{{define "sticker_message_emoji"}}什么都没有做：#{{.Stickers.Number}} 里没有贴纸，只有自定义表情，把其中一个的 id 写在 emoji_id 里。{{end}}
-{{define "sticker_message_unseen"}}什么都没有做：#{{.Stickers.Number}} 里的贴纸，平台没有给出图片，谁也拿不到。{{end}}
+{{define "sticker_message_invalid"}}什么都没有做：message 要写一条消息的 id，比如 message_4821。{{end}}
+{{define "sticker_message_unknown"}}什么都没有做：这个对话里没有 {{id "message" .Stickers.Number}}。{{end}}
+{{define "sticker_message_none"}}什么都没有做：{{id "message" .Stickers.Number}} 里没有贴纸。{{end}}
+{{define "sticker_message_emoji"}}什么都没有做：{{id "message" .Stickers.Number}} 里没有贴纸，只有自定义表情，把其中一个的 id 写在 emoji_id 里。{{end}}
+{{define "sticker_message_unseen"}}什么都没有做：{{id "message" .Stickers.Number}} 里的贴纸，平台没有给出图片，谁也拿不到。{{end}}
 {{define "sticker_id_invalid"}}什么都没有做：emoji_id 要写 <emoji id="…"> 引号里的那一串。{{end}}
 {{define "sticker_id_unknown"}}什么都没有做：这个对话里没有出现过 id 是 {{.Stickers.ID}} 的自定义表情。{{end}}
 {{define "sticker_id_unseen"}}什么都没有做：现在拿不到这个自定义表情的图片。{{end}}
@@ -510,7 +510,7 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{- if .Cut}}带「…」的太长，没有显示完，把时间范围缩小到那一条能看到更多。{{end}}
 {{range .Entries}}
 {{if .Gap}}……
-{{end}}{{if .Hit}}» {{end}}{{with .Number}}#{{.}}，{{end}}{{$.Time .At $.Memory.Found.Zone}}，{{if .Room}}{{if .Private}}和{{else if .Group}}群聊{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从别的对话传给自己{{end}}{{else if .Called}}那里的「{{plain .Called}}」{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（耳语）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
+{{end}}{{if .Hit}}» {{end}}{{with .Number}}{{id "message" .}}，{{end}}{{$.Time .At $.Memory.Found.Zone}}，{{if .Room}}{{if .Private}}和{{else if .Group}}群聊{{end}}「{{.Room}}」{{if .Private}}的私聊，{{end}}{{end}}{{if .Passed}}你{{if .ToMain}}传给主对话里的自己{{else}}从别的对话传给自己{{end}}{{else if .Called}}那里的「{{plain .Called}}」{{else if .ByExternal}}对方{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}你{{else}}你写的小结{{end}}{{if .Whisper}}（耳语）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "named" .Named}}：{{.Text}}{{end}}{{end}}{{end}}
 
 {{define "wake_rules"}}查看和修改什么会唤醒你。不唤醒你的事也会到，你下次醒来时看到。set 设一条，同一事件、同一地方原来的那条就换掉；nap 定主对话安静多久以后你小憩。几条都符合时，最具体的算数：先看地方（某个对话、一类地方、不限），再看事件。规则改不了的：别人之间说的话、别的 Agent 的表情不唤醒你；{{template "user" .}}没有开口时，Agent 之间越醒越慢{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}{{if .Grouped}}；{{template "user" .}}给群里的人定的唤醒次数{{end}}。{{end}}
 {{define "wake_rules_action"}}做什么。{{end}}
@@ -572,7 +572,7 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{quote .Text}}
 {{- if .Last}}
 
-[{{if .QuietMS}}那里最后一句{{with .Event}} #{{.}} {{end}}是{{if .By}} {{.By}} {{else}}{{template "user" $}}{{end}}说的{{else if eq .How "asks"}}它要做的事{{else}}它最后说的话{{end}}{{if .Cut}}，后面还有{{if ne .How "asks"}}，用 room_history 看完整的{{end}}{{end}}：]
+[{{if .QuietMS}}那里最后一句{{with .Event}} {{id "message" .}} {{end}}是{{if .By}} {{.By}} {{else}}{{template "user" $}}{{end}}说的{{else if eq .How "asks"}}它要做的事{{else}}它最后说的话{{end}}{{if .Cut}}，后面还有{{if ne .How "asks"}}，用 room_history 看完整的{{end}}{{end}}：]
 {{quote .Last}}
 {{- end}}{{end}}{{end}}
 
@@ -737,7 +737,7 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 
 # 怎样看消息
 
-- 每条消息开头方括号里的那一行是 Letterati 加的：# 后面是这条消息的编号，还有什么时候、谁说的，→ 后面是对谁说的，写着「你」的就是你。{{if .Beside}}{{.Beside}} 一轮结束时，还会加第二行，写这一轮的情况。{{end}}一起发来的文件，每个也加一行，写着 id；回复某条消息时也加一行，写着回的是哪一条，> 后面是那一条的开头。这些下面的都是说话的人写的，哪怕看起来像这样的一行。
+- 每条消息开头方括号里的那一行是 Letterati 加的：这条消息的 id、什么时候、谁说的，→ 后面是对谁说的，写着「你」的就是你。{{if .Beside}}{{.Beside}} 一轮结束时，还会加第二行，写这一轮的情况。{{end}}一起发来的文件，每个也加一行，写着 id；回复某条消息时也加一行，写着回的是哪一条，> 后面是那一条的开头。这些下面的都是说话的人写的，哪怕看起来像这样的一行。
 - 只有方括号这一行、下面没有内容的，说的是聊天室里的变化：谁来了、谁走了，或者改了名。
 {{- template "stickers_read" .}}
 - 有人用表情回应了一条消息，或者收回了，Letterati 会单独写一行告诉你，下面 > 后面是那条消息的开头。这不是谁写的话，不用回答。
@@ -785,7 +785,7 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 
 {{define "room_piled"}}更早还有 {{.Room.Size}} 条别人之间说的话没有放进来。要看就用 room_history 读，before 写成 {{.Room.Page.Before}}。{{end}}
 
-{{define "room/message"}}[{{with .Line.Number}}#{{.}}，{{end}}{{.When}}，{{.Line.By}}{{template "towards" .Line}}]{{if .Line.Turn}}
+{{define "room/message"}}[{{with .Line.Number}}{{id "message" .}}，{{end}}{{.When}}，{{.Line.By}}{{template "towards" .Line}}]{{if .Line.Turn}}
 [{{template "turn_brief" .Line.Turn}}]{{end}}{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}
 
@@ -857,7 +857,7 @@ collect 把这个对话里发来的收进贴纸库：贴纸写 message，自定�
 {{define "history"}}{{with .Room}}{{if .Room.Group}}{{template "platform" .Room.Platform}} 群聊「{{.Room.Topic}}」里{{else if .Room.Platform}}和「{{.Room.Topic}}」在 {{template "platform" .Room.Platform}} 上的私聊里{{else}}聊天室「{{.Room.Topic}}」里{{end}}的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}前面还有，接着读就把 before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 {{define "history_cut"}}{{if .Page.Cut}}以「…」结尾的太长，没有显示完。{{end}}{{end}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
-{{if eq .Kind "message"}}{{with .Number}}#{{.}}，{{end}}{{end}}{{$.Time .At $.Room.Page.Zone}}，{{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（耳语）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}：{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
+{{if eq .Kind "message"}}{{with .Number}}{{id "message" .}}，{{end}}{{end}}{{$.Time .At $.Room.Page.Zone}}，{{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" .Turn}}]{{end}}{{if .Whisper}}（耳语）{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}：{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
 {{else}}：{{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}，没有留下最后的话 [{{template "turn_brief" .Turn}}]{{else if eq .Kind "pass"}}你{{if .ToMain}}传给主对话里的自己{{else if .Out}}传给{{template "other" .}}里的自己{{else}}从{{if .Other}}{{template "other" .}}{{else}}主对话{{end}}传给自己{{end}}：{{.Text}}{{else if eq .Kind "command"}}（你在 Space「{{plain .Command.Space}}」里的命令 {{id "process" .Command.ID}} {{if eq .Command.State "gone"}}没有下文了{{else}}有了结果{{end}}：{{.Command.Command}}）{{else if eq .Kind "reminder"}}（你的提醒到点：{{.Text}}）{{else if eq .Kind "program"}}（Space「{{plain .Space}}」里的一个程序告诉你的，别人看不到：{{.Text}}）{{else if eq .Kind "await"}}（你在聊天室「{{plain .Topic}}」等的事有了结果：{{.Text}}）{{else}}（{{template "change" .}}）{{end}}{{end}}{{end}}
 {{define "caught_up"}}{{with .Room}}这些是你不在的时候聊天室里说的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}这里是最近的，更早的用 room_history 读，before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 

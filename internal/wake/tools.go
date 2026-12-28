@@ -62,7 +62,6 @@ type param struct{ name, kind string }
 
 const (
 	typeText         = `"string"`
-	typeNumber       = `"integer"`
 	typeTextOrNull   = `["string","null"]`
 	typeNumberOrNull = `["integer","null"]`
 	typeTexts        = `"array","items":{"type":"string"}`
@@ -90,7 +89,7 @@ func (w *wake) tool(name string, params ...param) llm.Tool {
 
 // sayParams are the parameters that say has everywhere.
 func (w *wake) sayParams() []param {
-	out := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeNumberOrNull}}
+	out := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeTextOrNull}}
 	if w.voice.Speaks {
 		out = append(out, param{"voice", typeYesOrNull})
 	}
@@ -612,19 +611,18 @@ func (w *wake) reply(tx pgx.Tx, call rooms.Call, all []rooms.Saying, raw json.Ra
 	return "", false, nil
 }
 
-// numberOf reads the number of a message as models write it: also as a string, with the
-// sign before it, or 0 when they mean none.
+// numberOf reads the id of a message as models write it, also as a number; 0 when they
+// mean none.
 func numberOf(raw json.RawMessage) (int64, bool) {
 	text := strings.TrimSpace(string(raw))
 	var s string
 	if json.Unmarshal(raw, &s) == nil { // so it does for null
-		text = strings.TrimPrefix(strings.TrimSpace(s), "#")
+		text = strings.TrimSpace(s)
 	}
 	if text == "" {
 		return 0, true
 	}
-	n, err := strconv.ParseInt(text, 10, 64)
-	return n, err == nil && n >= 0
+	return notation.ReadMessage(text)
 }
 
 // number is that of the message which some are a reply to.
@@ -667,7 +665,7 @@ func (w *wake) send(tx pgx.Tx, t *timeline.Writer, route im.Route, said []int64,
 }
 
 func (w *wake) reactTool() llm.Tool {
-	return w.tool(toolReact, param{"message", typeNumber}, param{"emoji", typeTextOrNull})
+	return w.tool(toolReact, param{"message", typeText}, param{"emoji", typeTextOrNull})
 }
 
 // react puts an emoji on a message, or takes back the one that the agent has there. It goes

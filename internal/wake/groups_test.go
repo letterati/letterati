@@ -171,7 +171,7 @@ func TestAWhisperInAGroup(t *testing.T) {
 	m.mind("Ada", "chat: harbour xyzzy-more", call("react", map[string]any{"message": m.event("harbour xyzzy-to-ada"), "emoji": "👍"}))
 	m.tells(group, "harbour xyzzy-more", "Ada")
 	m.settled()
-	if got := m.insight("Ada"); !strings.Contains(got, "Done: 👍 is on message #") || m.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction'") != 0 || m.count("SELECT count(*) FROM im_outgoing WHERE reaction IS NOT NULL") != 0 {
+	if got := m.insight("Ada"); !strings.Contains(got, "Done: 👍 is on message_") || m.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction'") != 0 || m.count("SELECT count(*) FROM im_outgoing WHERE reaction IS NOT NULL") != 0 {
 		t.Errorf("Ada reads %s", got)
 	}
 

@@ -30,6 +30,14 @@ func TestIDsAreReadBack(t *testing.T) {
 			t.Errorf("%s: %q, %v", raw, got, err)
 		}
 	}
+	for given, want := range map[string]int64{"message_4821": 4821, "4821": 4821, "#4821": 4821, "file_7": -1, "four": -1, "-4": -1, "": -1} {
+		if got, ok := notation.ReadMessage(given); ok != (want >= 0) || ok && got != want {
+			t.Errorf("%q: %d, %v", given, got, ok)
+		}
+	}
+	if m, is := notation.Mistake(json.RawMessage(`{"reply_to":"file_7"}`)); !is || m.Kind != notation.Message {
+		t.Errorf("a file to reply to: %+v", m)
+	}
 	if m, is := notation.Mistake(json.RawMessage(`{"file":"reminder_2","text":"room_0123abcd"}`)); !is || m != (notation.Mistaken{Field: "file", Kind: "file", Given: "reminder_2"}) {
 		t.Errorf("a reminder for a file: %+v", m)
 	}

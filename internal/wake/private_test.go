@@ -335,7 +335,7 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	m.settled()
 	c := m.chat("Ada", mira)
 	taken := func() int { return m.count("SELECT count(*) FROM private_wakes") }
-	if got := m.insight("Ada"); !strings.Contains(got, "reacted with 👍 to message #") || !strings.Contains(got, "\n> The first.") {
+	if got := m.insight("Ada"); !strings.Contains(got, "reacted with 👍 to message_") || !strings.Contains(got, "\n> The first.") {
 		t.Errorf("she reads %s", got)
 	}
 	if taken() != 1 || strings.Contains(m.insight("Ada"), "this was the last") {

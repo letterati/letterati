@@ -38,7 +38,7 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	which, blue := h.event("Which colour?"), h.event("Blue.")
 	raw := func(req llm.Request) string { return req.Messages[req.History-1].Result.Text }
 	asked := h.asked("Ada")
-	if got := raw(asked[len(asked)-1]); !strings.Contains(got, fmt.Sprintf(" It is message #%d. ", blue)) {
+	if got := raw(asked[len(asked)-1]); !strings.Contains(got, fmt.Sprintf(" It is message_%d. ", blue)) {
 		t.Errorf("told %q", got)
 	}
 
@@ -55,16 +55,16 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	}
 
 	// The user replies to it, and it to what was said before.
-	h.mind("Ada", "home: Why?", sayReply(fmt.Sprintf("#%d", which), "It is calm.", "And it was there."))
+	h.mind("Ada", "home: Why?", sayReply(fmt.Sprintf("message_%d", which), "It is calm.", "And it was there."))
 	if err := h.agents.Say(t.Context(), agents.Said{Conversation: home, ID: uuid.New(), Text: "Why?", TZ: "Asia/Shanghai", ReplyTo: &rooms.ReplyTo{Event: blue}}); err != nil {
 		t.Fatal(err)
 	}
 	h.passed()
 	asked = h.asked("Ada")
-	if got, want := asked[len(asked)-2].Messages[asked[len(asked)-2].History-1].Text, fmt.Sprintf("[#%d, 2026-12-23 Wed 17:00, Kim]\n[In reply to #%d, by you]\n> Blue.\nWhy?", h.event("Why?"), blue); got != want {
+	if got, want := asked[len(asked)-2].Messages[asked[len(asked)-2].History-1].Text, fmt.Sprintf("[message_%d, 2026-12-23 Wed 17:00, Kim]\n[In reply to message_%d, by you]\n> Blue.\nWhy?", h.event("Why?"), blue); got != want {
 		t.Errorf("she hears %q, not %q", got, want)
 	}
-	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf("These are messages #%d, #%d. ", h.event("It is calm."), h.event("And it was there.")); !strings.Contains(got, want) {
+	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf("These are message_%d, message_%d. ", h.event("It is calm."), h.event("And it was there.")); !strings.Contains(got, want) {
 		t.Errorf("told %q", got)
 	}
 	var to, second *int64
@@ -79,7 +79,7 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	for i, c := range []struct {
 		to   any
 		want string
-	}{{h.event("Elsewhere."), "Nothing was said: there is no message #"}, {"the first", "Nothing was said: reply_to is the number of a message"}} {
+	}{{h.event("Elsewhere."), "Nothing was said: there is no message_"}, {"the first", "Nothing was said: reply_to is the id of a message"}} {
 		text := fmt.Sprintf("Try %d.", i)
 		h.mind("Ada", "home: "+text, sayReply(c.to, "No."))
 		h.tells(home, text)
@@ -104,7 +104,7 @@ func TestAReplyOnAPlatform(t *testing.T) {
 	m.carrier.Write("Ada", im.Incoming{ID: "7", From: there, Text: "From afar.", At: m.clock.Now()})
 	m.until("it is heard", func() bool { return strings.Contains(m.talk(home), "From afar.") })
 	m.passed()
-	if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, "Nothing was said: it would go to Carrier, and message #") {
+	if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, "Nothing was said: it would go to Carrier, and message_") {
 		t.Errorf("told %q", got)
 	}
 	m.mind("Ada", "home: Well?", sayReply(m.event("From afar."), "Hello, Kim."))

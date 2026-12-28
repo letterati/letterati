@@ -17,8 +17,9 @@ import (
 
 // The kinds of things that have an id. An id is written with its kind before it, as in
 // file_7, so that it says by itself what it is of and in which parameter it goes: that is
-// called the same. Only a message has a sign of its own, as in #4821.
+// called the same.
 const (
+	Message  = "message"
 	File     = "file"
 	Reminder = "reminder"
 	Await    = "await"
@@ -29,7 +30,7 @@ const (
 
 // ids is what comes after the kind.
 var ids = map[string]*regexp.Regexp{
-	File: number, Reminder: number, Await: number,
+	Message: number, File: number, Reminder: number, Await: number,
 	Process: regexp.MustCompile(`^[a-z0-9]{8}$`),
 	Room:    part, Turn: part,
 }
@@ -39,11 +40,12 @@ var (
 	part   = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]*$`) // as much of a UUID as an agent is told, or more
 )
 
-// fields are the parameters of tools that take an id, with the kind it has to be of. In the
-// last two an agent may also write a name or a word.
+// fields are the parameters of tools that take an id, with the kind it has to be of. In
+// place and about an agent may also write a name or a word.
 var fields = map[string]string{
-	File: File, Reminder: Reminder, Await: Await, Process: Process, Room: Room, Turn: Turn,
-	"place": Room, "about": Room,
+	Message: Message, File: File, Reminder: Reminder, Await: Await, Process: Process, Room: Room, Turn: Turn,
+	"reply_to": Message,
+	"place":    Room, "about": Room,
 }
 
 // ID writes an id with its kind, unless it has that already.
@@ -86,6 +88,16 @@ func Mistake(args json.RawMessage) (Mistaken, bool) {
 		}
 	}
 	return first, first.Field != ""
+}
+
+// ReadMessage reads the id of a message, also as it was written before: 4821 or #4821.
+func ReadMessage(s string) (int64, bool) {
+	kind, id := split(s)
+	if kind != "" && kind != Message {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(strings.TrimPrefix(id, "#"), 10, 64)
+	return n, err == nil && n >= 0
 }
 
 // Number is an id that is a number, as an argument of a call: with its kind or without,

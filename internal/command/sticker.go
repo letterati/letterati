@@ -19,6 +19,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/daemon"
@@ -297,8 +298,8 @@ func (s Stickers) show(ctx context.Context, by Caller, call daemon.StickerCall, 
 	one, err := stickers.Named(ctx, s.Pool, by.Agent, call.Name)
 	stem := one.Name
 	if errors.Is(err, stickers.ErrNone) {
-		number, bad := strconv.ParseInt(call.Name, 10, 64)
-		if bad != nil || number <= 0 {
+		number, ok := notation.ReadMessage(call.Name)
+		if !ok || number == 0 {
 			return err
 		}
 		if told.Number = number; !by.within {
@@ -308,7 +309,7 @@ func (s Stickers) show(ctx context.Context, by Caller, call daemon.StickerCall, 
 		if err != nil {
 			return err
 		}
-		stem = "sticker-" + call.Name
+		stem = "sticker-" + strconv.FormatInt(number, 10)
 		if one, err = stickers.Same(ctx, s.Pool, by.Agent, f); err != nil && !errors.Is(err, stickers.ErrNone) {
 			return err
 		}

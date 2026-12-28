@@ -25,7 +25,12 @@ test("what an agent is reminded of is shown to the owner", async ({ page }) => {
       ],
     },
     { calls: [reminder({ action: "set", time: "+3d", text: "Water the plants." })] },
-    { calls: [reminder({ action: "cancel", reminder: "reminder_3" }), ["say", { text: "I will ask." }]] },
+    {
+      calls: [
+        reminder({ action: "cancel", reminder: "reminder_3" }),
+        ["say", { text: "I will ask." }],
+      ],
+    },
   )
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
   await page.getByRole("textbox").fill("The exam is on Friday.")
