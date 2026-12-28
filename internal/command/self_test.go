@@ -59,7 +59,7 @@ func TestSelf(t *testing.T) {
 		where string
 		uuid.UUID
 		is string
-	}{{"the room", there[0], "m-2 (OpenAI), a stand-in that answers instead of m-1 (Anthropic)\n"}, {"the main conversation", ada.Member, "m-3 (Anthropic)\n"}, {"a room it never thought in", silent[0], "m-3 (Anthropic)\n"}} {
+	}{{"the room", there[0], "m-2 (OpenAI), standing in for m-1 (Anthropic)\n"}, {"the main conversation", ada.Member, "m-3 (Anthropic)\n"}, {"a room it never thought in", silent[0], "m-3 (Anthropic)\n"}} {
 		if c := b.runs(ada, r.UUID, "letterati self"); c.ExitCode != 0 || !strings.Contains(c.Output, r.is) || strings.Contains(c.Output, "deep water") {
 			t.Errorf("in %s it says %d %q", r.where, c.ExitCode, c.Output)
 		}

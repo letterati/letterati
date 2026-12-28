@@ -1,0 +1,35 @@
+{{define "self_shown"}}{{with .Self}}Name	{{plain $.Name}}{{with .Handle}}, handle {{plain .}}{{end}}
+User	{{if .Calls}}you call them “{{plain .Calls}}”{{if .Unsaid}}, which is their own name; you settled on no other{{end}}{{else}}you have not settled on what to call them, and they did not give their name{{end}}
+Who you are	version {{.Version.Number}}, {{.Version.When}}, {{template "version_by" ($.By .Version)}}{{with .Version.Restored}}, going back to version {{.}}{{end}}
+Avatar	{{with .Avatar}}{{if .Version}}version {{.Version}}, by {{if .BySelf}}yourself{{else}}{{template "user" $}}{{end}}{{with .From}}, going back to version {{.}}{{end}}{{else}}none{{end}}{{end}}{{with .Hue}}
+Colour	hue {{.}} (OKLCH){{end}}
+Model	{{if .Runs.Model}}{{template "self_model" .Runs}}{{if .Instead.Model}}, standing in for {{template "self_model" .Instead}}{{end}}{{else}}not known before you have thought for the first time{{end}}{{if .Bots}}
+
+Platform	Bot	Name	Avatar{{range .Bots}}
+{{plain .Name.Platform}}	{{plain .Called}}	{{template "bot_has" .Name}}	{{with .Avatar}}{{template "bot_has" .}}{{end}}{{end}}
+{{range .Bots}}{{if .Name.Refused}}
+{{plain .Name.Platform}} refused your name{{with .Name.Detail}}, and said: {{plain .}}{{end}}. It is asked again from time to time.{{end}}{{with .Avatar}}{{if .Refused}}
+{{plain .Platform}} refused your avatar{{with .Detail}}, and said: {{plain .}}{{end}}. It is asked again from time to time.{{end}}{{end}}{{if .Reviewed}}
+Where the organisation on {{plain .Name.Platform}} reviews its apps, a change is seen once somebody there has allowed it.{{end}}{{end}}{{else}}
+Bots	none{{end}}{{end}}{{end}}
+{{define "bot_has"}}{{if .Has}}up to date{{else if .Refused}}refused{{else}}updates soon{{end}}{{end}}
+{{define "self_model"}}{{plain .Model}} ({{with .Named}}{{plain .}}{{else}}{{template "provider" .Provider}}{{end}}){{end}}
+{{define "provider"}}{{if eq . "chatgpt"}}ChatGPT subscription{{else if eq . "anthropic"}}Anthropic{{else if eq . "openai"}}OpenAI{{else if eq . "gemini"}}Gemini{{else if eq . "openrouter"}}OpenRouter{{else}}a provider that is not connected any more{{end}}{{end}}
+
+{{define "coding_status"}}{{range $i, $one := .CodingSpaces}}{{if $i}}
+
+{{end}}“{{plain .Name}}” ({{if .Own}}your own{{else}}{{template "user" $}}’s machine{{end}}){{if .State}} cannot be asked now: {{template "space_state" ($.At .Name .State)}}. {{if .Programs}}What was found before:{{else}}Nothing is known from before, either.{{end}}{{end}}{{if .Programs}}
+Program	Status	Quota	Models	Used	Resets	Asked{{range .Programs}}
+{{.Name}}	{{template "coding_account" .}}{{end}}{{end}}{{else}}You have no Space now.{{end}}{{end}}
+{{define "coding_account"}}{{if .Failure}}unknown: {{if eq .Failure "late"}}that machine did not answer in time{{else}}it could not be asked on that machine{{end}}
+{{- else if not .Installed}}not installed
+{{- else if not .SignedIn}}not signed in
+{{- else if eq .Paid "subscription"}}subscription{{with .Plan}} ({{plain .}}){{end}}
+{{- else if eq .Paid "use"}}billed by use
+{{- else}}signed in{{end}}
+{{- if .Unknown}}	{{template "quota_unknown" .Unknown}}
+{{- else}}{{range $i, $one := .Windows}}{{if $i}}
+	{{end}}	{{template "coding_window" .}}{{if not $i}}	{{template "coding_ago" $}}{{end}}{{else}}					{{template "coding_ago" .}}{{end}}{{end}}{{end}}
+{{define "coding_window"}}{{if .Long}}{{template "in_time" (duration .Long)}}{{else}}—{{end}}	{{with .Group}}{{plain .}}{{else}}all{{end}}	{{.Used}}%	{{if .Over}}has reset{{else if .In}}in {{template "in_time" (duration .In)}}{{else}}—{{end}}{{end}}
+{{define "coding_ago"}}{{with .Ago}}{{template "in_time" (duration .)}} ago{{end}}{{end}}
+{{define "quota_unknown"}}{{if eq . "no_way"}}not available{{else}}unknown: {{if eq . "too_often"}}the vendor was asked too often, and is not asked again within five minutes{{else if eq . "signed_out"}}the login does not hold any more, and somebody has to sign in again{{else if eq . "not_allowed"}}the vendor does not let this account ask{{else if eq . "late"}}there was no answer in time{{else if eq . "network"}}that machine could not reach the vendor{{else}}nobody can say why{{end}}{{end}}{{end}}

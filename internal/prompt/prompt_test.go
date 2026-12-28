@@ -144,14 +144,14 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		selves = append(selves, Self{Calls: "Kim", Version: been[1], Runs: SelfModel{Model: "m-1", Provider: provider}})
 	}
 	stands := []CodingAccount{
-		{Name: "Pi"}, {Name: "Pi", Account: driver.Account{Installed: true}}, {Name: "Pi", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.ByUse}, When: "now"},
+		{Name: "Pi"}, {Name: "Pi", Account: driver.Account{Installed: true}}, {Name: "Pi", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.ByUse}, Ago: time.Hour},
 		{Name: "Pi", Account: driver.Account{Failure: driver.ReasonLate}}, {Name: "Pi", Account: driver.Account{Failure: driver.ReasonOther}},
-		{Name: "Codex", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.BySubscription, Plan: "pro"}, When: "now", Windows: []CodingWindow{
+		{Name: "Codex", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.BySubscription, Plan: "pro"}, Ago: time.Hour, Windows: []CodingWindow{
 			{Used: 13, Long: 5 * time.Hour, In: 185 * time.Minute}, {Group: "Large", Used: 90, Long: 7 * 24 * time.Hour, Over: true}, {Used: 0},
 		}},
 	}
 	for _, why := range []driver.Reason{driver.ReasonNoWay, driver.ReasonTooOften, driver.ReasonSignedOut, driver.ReasonNotAllowed, driver.ReasonLate, driver.ReasonNetwork, driver.ReasonOther} {
-		stands = append(stands, CodingAccount{Name: "Codex", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.BySubscription, Unknown: why}, When: "now"})
+		stands = append(stands, CodingAccount{Name: "Codex", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.BySubscription, Unknown: why}})
 	}
 	status := [][]CodingSpace{nil, {{Name: "Laptop", Programs: stands}, {Name: "Atelier", Own: true, State: space.StateStopped, Programs: stands[2:3]}, {Name: "Attic", State: space.StateFailed}}}
 	cat := stickers.Item{Kind: stickers.Sticker, Name: "cat", File: events.File{Type: "image/png", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽"}}}
@@ -232,8 +232,11 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Text, w.Memory, w.Room, w.Line = "hello", little, few, some[0].Line
 		}
 	}
-	for _, l := range Languages {
-		if got := names(l); !slices.Equal(got, want) {
+	for _, l := range append(slices.Clone(Languages), Command.Language) {
+		want := want
+		if got := names(l); l == Command.Language { // which has some of its own beside those of English
+			want = slices.DeleteFunc(got, func(n string) bool { return slices.Contains(want, n) })
+		} else if !slices.Equal(got, want) {
 			t.Errorf("%s has %v, %s has %v", l, got, Languages[0], want)
 		}
 		for i, v := range []Voice{
@@ -260,7 +263,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "bot_lacks", "avatar_bots", "provider", "self_model", "coding_account", "quota_unknown"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "stickers_read", "say_emoji", "library_item", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "provider", "self_model", "bot_has", "coding_account", "coding_window", "coding_ago", "quota_unknown"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

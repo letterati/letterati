@@ -232,7 +232,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	})
 	commands := command.New(command.Options{Pool: pool, Clock: clk, Bell: ring, Spaces: spaces})
 	commands.Handle("forward", command.Forward(links))
-	commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Pool: pool, Clock: clk, Host: coding}))
+	commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Clock: clk, Host: coding}))
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, InUse: time.Duration(inst.AwayMinutes) * time.Minute})
 	at, _ := auth.PlaceAt(cfg.Server.PublicURL)

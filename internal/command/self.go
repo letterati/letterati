@@ -127,7 +127,8 @@ func (s Selves) profile(ctx context.Context, by Caller) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read the user's time zone: %w", err)
 	}
-	voice, now := prompt.Voice{Language: by.Language, Name: a.Name}, versions[0] // the first letter brought one
+	voice, now := prompt.Command, versions[0] // the first letter brought one
+	voice.Name = a.Name
 	out := prompt.Self{
 		Handle: a.Handle, Calls: a.Calls(), Unsaid: a.UserName == "", Hue: a.Hue,
 		Version: prompt.Version{Number: now.Version, When: voice.Time(now.At, zone), BySelf: now.BySelf, Restored: now.Restored},

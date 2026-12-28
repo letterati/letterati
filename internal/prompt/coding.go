@@ -327,16 +327,15 @@ type CodingAccount struct {
 	Name string
 	// Windows are those of the quota as they are told.
 	Windows []CodingWindow
-	// When is when that was asked; empty when it was just now.
-	When string
+	// Ago is how long ago that was asked, or 0 when it was just now.
+	Ago time.Duration
 }
 
 // CodingWindow is a time for which there is a quota, of which Used percent are used. Long is
 // how long it is, and In how long it is until it begins anew; each is 0 when it is not
 // known. Over says that it did so after that was asked.
 type CodingWindow struct {
-	// Group is what the models are called that count. It is said only once for several
-	// windows.
+	// Group is what the models are called that count; empty when all do.
 	Group    string
 	Used     int
 	Long, In time.Duration

@@ -1,6 +1,7 @@
 package command_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -24,19 +25,20 @@ func TestCodingAgentStatus(t *testing.T) {
 	b.Give(own.ID, ada.ID, space.Exclusive)
 	b.Give(others.ID, eve.ID, space.Exclusive)
 	host := codingagent.New(codingagent.Options{Pool: b.Pool, Clock: clock.Real{}, Bell: b.Bell, Spaces: b.Manager, Drivers: codingtest.Vendors})
-	b.commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Pool: b.Pool, Clock: clock.Real{}, Host: host}))
+	b.commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Clock: clock.Real{}, Host: host}))
 
 	c := b.runs(ada, ada.Member, "letterati --agent ada coding-agent status")
 	if c.ExitCode != 0 || strings.Contains(c.Output, "Attic") {
 		t.Errorf("it says %d %q", c.ExitCode, c.Output)
 	}
-	for _, line := range []string{
-		"“Test” (the user’s machine):\n- Codex: signed in, by subscription (pro); 13% of the quota for 5 h used, starts anew in ",
-		"\n- Claude Code: signed in, by subscription (max); 13% of the quota for 5 h used, starts anew in ",
-		"“Atelier” (your own):\n- Codex: not installed\n- Claude Code: not installed\n- Antigravity: not installed\n- Pi: not installed",
+	said := regexp.MustCompile(` {2,}`).ReplaceAllString(c.Output, "|")
+	for _, rows := range []string{
+		"“Test” (the user’s machine)\nProgram|Status|Quota|Models|Used|Resets\nCodex|subscription (pro)|5 h|all|13%|in ",
+		"\nClaude Code|subscription (max)|5 h|all|13%|in ",
+		"“Atelier” (your own)\nProgram|Status\nCodex|not installed\nClaude Code|not installed\nAntigravity|not installed\nPi|not installed",
 	} {
-		if !strings.Contains(c.Output, line) {
-			t.Errorf("it does not say %q, but %q", line, c.Output)
+		if !strings.Contains(said, rows) {
+			t.Errorf("it does not say %q, but %q", rows, said)
 		}
 	}
 }

@@ -131,9 +131,13 @@ func indent(s string) string {
 
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
-	for _, l := range Languages {
-		out[l] = template.Must(template.New(l).Option("missingkey=error").Funcs(functions).ParseFS(written, "text/"+l+".tmpl", "text/private."+l+".tmpl", "text/group."+l+".tmpl"))
+	read := func(name string, from ...string) {
+		out[name] = template.Must(template.New(name).Option("missingkey=error").Funcs(functions).ParseFS(written, from...))
 	}
+	for _, l := range Languages {
+		read(l, "text/"+l+".tmpl", "text/private."+l+".tmpl", "text/group."+l+".tmpl")
+	}
+	read(Command.Language, "text/en.tmpl", "text/command.tmpl")
 	return out
 }()
 
@@ -519,6 +523,11 @@ func (v Voice) Space(r spacetools.Result) string {
 	return v.write(r.Say, words{Space: r, Command: r.Command, Files: r.Files})
 }
 
+// Command is the voice of what `letterati` prints in a Space. It speaks English alone, as
+// other programs there do. Its own texts are in text/command.tmpl, where a tab is the end of
+// a cell of a table; the others are those of English.
+var Command = Voice{Language: "command"}
+
 // Asked tells whoever called `letterati` in a Space why nothing was done. said is
 // the part of what they said that this is about.
 func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
@@ -748,6 +757,9 @@ func (v Voice) write(name string, w words) string {
 	var b strings.Builder
 	if err := t.ExecuteTemplate(&b, name, w); err != nil {
 		panic(err) // the tests write every text there is
+	}
+	if v.Language == Command.Language {
+		return aligned(b.String())
 	}
 	return b.String()
 }

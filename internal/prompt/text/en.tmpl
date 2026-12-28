@@ -1051,9 +1051,8 @@ Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq 
 {{define "forward_away"}}Not opened: Letterati could not look for {{plain .Link.Path}}, since the connection to this Space broke off. Try again in a moment.{{end}}
 {{define "forward_no_space"}}Not opened: this Space is not yours any more.{{end}}
 {{define "forward_what"}}Nothing was done: Letterati does not know this use of letterati forward. See: letterati forward help{{end}}
-{{define "bot_lacks"}}{{if .Refused}}: {{template "platform" .Platform}} did not take it{{with .Detail}}, and said: {{plain .}}{{end}}. It is asked again from time to time{{else}} yet, and gets it by itself{{end}}{{end}}
 {{define "avatar_bots"}}{{range .Avatars.Bots}}
-- Your bot on {{template "platform" .Platform}} {{if .Has}}was given it{{if .Reviewed}}; where the organisation reviews its apps, it is seen once somebody there has allowed it{{end}}{{else if .Refused}}does not have it{{template "bot_lacks" .}}{{else}}gets it by itself, and does not have it yet{{end}}.{{end}}{{end}}
+- Your bot on {{template "platform" .Platform}} {{if .Has}}was given it{{if .Reviewed}}; where the organisation reviews its apps, it is seen once somebody there has allowed it{{end}}{{else if .Refused}}does not have it: {{template "platform" .Platform}} did not take it{{with .Detail}}, and said: {{plain .}}{{end}}. It is asked again from time to time{{else}}gets it by itself, and does not have it yet{{end}}.{{end}}{{end}}
 {{define "avatar_set"}}Done. {{with .Avatars.One}}Your avatar is version {{.Version}} now{{with .From}}, with the picture of version {{.}}{{end}}.{{end}}{{template "avatar_bots" .}}{{end}}
 {{define "avatar_list"}}{{with .Avatars.All}}Your avatars, the one you have first:{{range .}}
 - {{.Version}}: {{if .BySelf}}yours{{else}}by {{template "user" $}}{{end}}{{with .From}}, version {{.}} again{{end}}{{end}}{{template "avatar_bots" $}}{{else}}You have no avatar, and never had one.{{end}}{{end}}
@@ -1068,16 +1067,6 @@ Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq 
 {{define "avatar_storage"}}Nothing was done: Letterati cannot get at its file storage now. Try again later.{{end}}
 {{define "avatar_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
 {{define "avatar_what"}}Nothing was done: Letterati does not know this use of letterati self. See: letterati self help{{end}}
-{{define "provider"}}{{if eq . "chatgpt"}}ChatGPT subscription{{else if eq . "anthropic"}}Anthropic{{else if eq . "openai"}}OpenAI{{else if eq . "gemini"}}Gemini{{else if eq . "openrouter"}}OpenRouter{{else}}a provider that is not connected any more{{end}}{{end}}
-{{define "self_model"}}{{plain .Model}} ({{with .Named}}{{plain .}}{{else}}{{template "provider" .Provider}}{{end}}){{end}}
-{{define "self_shown"}}{{with .Self}}Name: {{plain $.Name}}{{with .Handle}}, handle {{plain .}}{{end}}
-What you call the user: {{if .Calls}}“{{plain .Calls}}”{{if .Unsaid}}, which is their own name; you settled on no other{{end}}{{else}}you have not settled on anything, and they did not give their name{{end}}
-Who you are: version {{.Version.Number}}, {{.Version.When}}, {{template "version_by" ($.By .Version)}}{{with .Version.Restored}}, going back to version {{.}}{{end}} (your name and what you call the user count with it; change_self shows all versions in your main conversation, with 0 for restore)
-Avatar: {{with .Avatar}}{{if .Version}}version {{.Version}}, {{if .BySelf}}yours{{else}}by {{template "user" $}}{{end}}{{with .From}}, version {{.}} again{{end}}{{else}}none{{end}}{{end}}{{with .Hue}}
-Colour: hue {{.}} (OKLCH){{end}}
-Model you run on, and its provider: {{if .Runs.Model}}{{template "self_model" .Runs}}{{if .Instead.Model}}, a stand-in that answers instead of {{template "self_model" .Instead}}{{end}}{{else}}not known before you have thought for the first time{{end}}{{range .Bots}}
-Your bot on {{template "platform" .Name.Platform}}: {{.Called}}. {{if .Name.Has}}It has your name{{else}}It does not have your name{{template "bot_lacks" .Name}}{{end}}.{{with .Avatar}} {{if .Has}}It has your avatar{{else}}It does not have your avatar{{template "bot_lacks" .}}{{end}}.{{end}}{{if .Reviewed}} Where the organisation reviews its apps, a change is seen once somebody there has allowed it.{{end}}{{else}}
-Bots on messaging platforms: none{{end}}{{end}}{{end}}
 {{define "library_item"}}{{if .Favorite}}★ {{end}}“{{plain .Name}}” ({{if eq .Kind "custom_emoji"}}custom emoji{{else}}sticker{{end}}{{with .File.Sticker}}{{if ne .Format "static"}}, moves{{end}}{{with .Emoji}}, {{short .}}{{end}}{{with .Set}}, of the set {{short .}}{{end}}{{end}}){{end}}
 {{define "library_list"}}{{with .Library}}{{if not .Total}}Your sticker library is empty. You collect what somebody sent with the tool sticker, and files of this Space with letterati sticker add.{{else}}Your sticker library has {{.Total}}.{{if or .Words .Favorites .Recent}} You asked for{{if .Favorites}} favorites{{else}} those{{end}}{{if .Recent}} that you have sent, the latest first{{end}}{{with .Words}}{{if $.Library.Recent}},{{end}} with one of: {{plain (join . ", ")}}{{end}}. Found: {{if .Found}}{{add (len .Found) .More}}{{else}}none{{end}}.{{end}}{{if .Numbered}}{{if .Found}} The numbers are those on the sheet.{{end}}{{end}}{{range $i, $one := .Found}}
 {{if $.Library.Numbered}}{{add $i 1}}.{{else}}-{{end}} {{template "library_item" .}}{{if .Times}}; sent {{if eq .Times 1}}once{{else}}{{.Times}} times{{end}}, last {{.When}}{{end}}{{if .By}}; found by {{plain (join .By ", ")}}{{end}}{{with .Note}}; note: {{short .}}{{end}}{{end}}{{if .More}}
@@ -1257,17 +1246,6 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "coding_signed_out"}}Nothing done: in “{{.Coding.Space}}”, {{.Coding.Name}} is not signed in. Only {{template "user" .}} can do that, by running this command {{if .Coding.Outside}}on the computer Letterati runs on{{else if .Coding.Cloud}}on any computer where Kibotos Cloud’s kibo is installed and signed in{{else}}there{{end}}{{if eq .Coding.Name "Pi"}} and then typing /login{{end}}. Tell {{template "user" .}} so, and try again once it is done: {{.Coding.Command}}{{end}}
 {{define "coding_unclear"}}Nothing done: it could not be found out whether {{.Coding.Name}} can work in “{{.Coding.Space}}”: {{.Coding.Reason}}{{end}}
 {{define "coding_with_others"}}Nothing done: beside a coding agent there can be no other agent in a room, nor a second coding agent. Name one coding agent alone, or only other agents.{{end}}
-
-{{define "coding_status"}}{{range $i, $one := .CodingSpaces}}{{if $i}}
-{{end}}“{{.Name}}” ({{if .Own}}your own{{else}}{{template "user" $}}’s machine{{end}}){{if .State}} cannot be asked now: {{template "space_state" ($.At .Name .State)}}. {{if .Programs}}What was found before:{{else}}Nothing is known from before, either.{{end}}{{else}}:{{end}}{{range .Programs}}
-- {{.Name}}: {{template "coding_account" .}}{{end}}{{else}}You have no Space now.{{end}}{{end}}
-{{define "coding_account"}}{{if .Failure}}not found out, because {{if eq .Failure "late"}}that machine did not answer in time{{else}}it could not be asked on that machine{{end}}
-{{- else if not .Installed}}not installed
-{{- else if not .SignedIn}}installed, not signed in
-{{- else}}signed in{{if eq .Paid "subscription"}}, by subscription{{with .Plan}} ({{.}}){{end}}{{else if eq .Paid "use"}}, billed by use{{end}}
-{{- range .Windows}}; {{with .Group}}{{.}}: {{end}}{{.Used}}% of the quota{{if .Long}} for {{template "in_time" (duration .Long)}}{{end}} used{{if .Over}}, but it has started anew since{{else if .In}}, starts anew in {{template "in_time" (duration .In)}}{{end}}{{end}}
-{{- with .Unknown}}; {{template "quota_unknown" .}}{{end}}{{end}}{{with .When}}. Asked {{.}}{{end}}{{end}}
-{{define "quota_unknown"}}{{if eq . "no_way"}}it cannot be asked for its quota{{else}}quota not known: {{if eq . "too_often"}}the vendor was asked too often, and is not asked again within five minutes{{else if eq . "signed_out"}}the login does not hold any more, and somebody has to sign in again{{else if eq . "not_allowed"}}the vendor does not let this account ask{{else if eq . "late"}}there was no answer in time{{else if eq . "network"}}that machine could not reach the vendor{{else}}nobody can say why{{end}}{{end}}{{end}}
 
 {{define "coding_now"}}{{with .Coding}}{{if .Turn.ID}}{{.Name}} is at work now: turn {{.Turn.ID}}, begun {{$.Time .Began .Zone}}, under way for {{span .Turn.TookMS}}.{{if and .Step.Kind (not .Asked)}} The last step: {{template "coding_step" $}}{{end}}{{else if .Waits}}{{.Name}} has not begun yet with what was last said to it.{{else}}{{.Name}} is not at work now.{{end}}{{if .Away}} Its machine is not connected now.{{end}}{{range .Asked}}
 Waits until {{template "user" $}} approves it: {{template "coding_request" .}}{{end}}{{end}}{{end}}

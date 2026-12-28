@@ -7,12 +7,9 @@ import (
 	"math"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/codingagent/driver"
-	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
@@ -22,7 +19,6 @@ import (
 
 // CodingAgents is what CodingAgent needs.
 type CodingAgents struct {
-	Pool  *pgxpool.Pool
 	Clock clock.Clock
 	Host  *codingagent.Host
 }
@@ -34,14 +30,9 @@ type CodingAgents struct {
 // stand there.
 func CodingAgent(c CodingAgents) Handler {
 	return func(ctx context.Context, by Caller, arguments json.RawMessage) (space.Answer, error) {
-		voice := prompt.Voice{Language: by.Language}
 		var call daemon.CodingAgentCall
 		if json.Unmarshal(arguments, &call) != nil || call.Action != daemon.CodingAgentStatus {
-			return space.Answer{Text: voice.Asked("asked_what", "coding-agent "+call.Action), Failed: true}, nil
-		}
-		zone, err := dbq.New(c.Pool).UserZone(ctx)
-		if err != nil {
-			return space.Answer{}, fmt.Errorf("letterati coding-agent status: read the user's time zone: %w", err)
+			return space.Answer{Text: prompt.Voice{Language: by.Language}.Asked("asked_what", "coding-agent "+call.Action), Failed: true}, nil
 		}
 		all, err := c.Host.Accounts(ctx, by.Agent)
 		if err != nil {
@@ -55,14 +46,14 @@ func CodingAgent(c CodingAgents) Handler {
 			}
 			for _, a := range in.Found {
 				told := prompt.CodingAccount{Account: a.Account, Name: rooms.CodingNames[a.Vendor], Windows: windows(a.Windows, now)}
-				if a.SignedIn || one.State != "" { // whatever else there is was asked just now
-					told.When = voice.Time(a.At, zone)
+				if ago := now.Sub(a.At); ago >= time.Minute {
+					told.Ago = ago
 				}
 				one.Programs = append(one.Programs, told)
 			}
 			out[i] = one
 		}
-		return space.Answer{Text: voice.CodingStatus(out)}, nil
+		return space.Answer{Text: prompt.Command.CodingStatus(out)}, nil
 	}
 }
 
@@ -70,12 +61,8 @@ func CodingAgent(c CodingAgents) Handler {
 // they were asked for.
 func windows(all []driver.Window, now time.Time) []prompt.CodingWindow {
 	var out []prompt.CodingWindow
-	group := ""
 	for _, w := range all {
-		one := prompt.CodingWindow{Used: int(math.Round(w.Used)), Long: time.Duration(w.Minutes) * time.Minute}
-		if w.Group != group {
-			one.Group, group = w.Group, w.Group
-		}
+		one := prompt.CodingWindow{Group: w.Group, Used: int(math.Round(w.Used)), Long: time.Duration(w.Minutes) * time.Minute}
 		if !w.Resets.IsZero() {
 			one.In, one.Over = w.Resets.Sub(now), !w.Resets.After(now)
 		}
