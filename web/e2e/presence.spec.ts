@@ -1,7 +1,8 @@
 import { setTimeout } from "node:timers/promises"
 
-import { type BrowserContext, expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 
+import { pagesLeave, type Report, toldOf } from "./leaving"
 import { connected } from "./openrouter"
 import { countNotes, notes } from "./sound"
 import { telegram } from "./telegram"
@@ -10,23 +11,6 @@ import { telegram } from "./telegram"
 // of a test has the focus, so opening one is doing something there, unless the test
 // says that the user looks elsewhere.
 test.describe.configure({ mode: "serial" })
-
-interface Report {
-  pageId: string
-  visible?: boolean
-  uses?: string
-  idleMs?: string
-  messageSounds?: boolean
-}
-
-/** What the pages of a browser tell the core of themselves, the latest last. */
-function reports(context: BrowserContext) {
-  const all: Report[] = []
-  context.on("request", (r) => {
-    if (r.url().endsWith("/ReportPage")) all.push(r.postDataJSON() as Report)
-  })
-  return all
-}
 
 const row = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Main" }).getByRole("link", { name })
@@ -38,30 +22,10 @@ async function write(page: Page, text: string) {
   await box(page).press("Enter")
 }
 
-const reported = new WeakMap<BrowserContext, Report[]>()
-test.beforeEach(({ context }) => {
-  reported.set(context, reports(context))
-})
-// A browser that is closed says nothing of its pages any more. For 15 seconds the core
-// would take the user to be at them in the next test, so what they would have said is
-// said for them. The last page of several.spec.ts, the file before, is of the
-// administration, where nobody counts as being there.
-test.afterEach(async ({ context, request, baseURL }) => {
-  await Promise.all(context.pages().map((page) => page.close()))
-  const pages = new Set(reported.get(context)!.map((r) => r.pageId))
-  await Promise.all(
-    [...pages].map(async (pageId) => {
-      const res = await request.post("/rpc/letterati.v1.SystemService/ReportPage", {
-        data: { pageId, number: 1_000_000 },
-        headers: { origin: baseURL! },
-      })
-      expect(res.status(), await res.text()).toBe(200)
-    }),
-  )
-})
+pagesLeave()
 
 test("a page tells when it is used, and not that it is open", async ({ page, context }) => {
-  const told = reported.get(context)!
+  const told = toldOf(context)
   await page.clock.install()
   await page.goto("/settings")
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
@@ -87,18 +51,25 @@ test("a page tells when it is used, and not that it is open", async ({ page, con
 })
 
 /** Has the pages of a browser believe that the user went to another window, or came
- * back. */
-const looks = (page: Page, away: boolean) =>
-  page.evaluate((yes) => {
+ * back, and waits until the core knows: what an agent says before that makes no sound,
+ * since somebody still seems to look. */
+async function looks(page: Page, away: boolean) {
+  const known = page.waitForResponse((r) => {
+    if (!r.url().endsWith("/ReportPage")) return false
+    return ((r.request().postDataJSON() as Report).focused ?? false) === !away
+  })
+  await page.evaluate((yes) => {
     document.hasFocus = () => !yes
     window.dispatchEvent(new Event(yes ? "blur" : "focus"))
   }, away)
+  await known
+}
 
 test("what comes while nobody looks makes one page sound, and is unread until somebody does", async ({
   page,
   context,
 }) => {
-  const told = reported.get(context)!
+  const told = toldOf(context)
   await countNotes(context)
   const provider = await connected(page)
   const other = await context.newPage()
