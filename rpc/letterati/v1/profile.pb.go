@@ -23,11 +23,15 @@ const (
 
 type Profile struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// May be empty. An agent that has no name of its own for the user calls them this.
+	// May be empty. Agents are told of the user by it, and one that has no name of its own
+	// for them calls them this.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// The IANA name of the zone the user lives in, by which times are told to the agents.
 	// Until they have said it, it is empty, and times go by where they last were.
-	HomeTimeZone  string `protobuf:"bytes,2,opt,name=home_time_zone,json=homeTimeZone,proto3" json:"home_time_zone,omitempty"`
+	HomeTimeZone string `protobuf:"bytes,2,opt,name=home_time_zone,json=homeTimeZone,proto3" json:"home_time_zone,omitempty"`
+	// What the user wrote about themselves for everybody; may be empty. Agents may tell it
+	// to anybody they talk with.
+	Bio           string `protobuf:"bytes,3,opt,name=bio,proto3" json:"bio,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -76,11 +80,19 @@ func (x *Profile) GetHomeTimeZone() string {
 	return ""
 }
 
+func (x *Profile) GetBio() string {
+	if x != nil {
+		return x.Bio
+	}
+	return ""
+}
+
 type ChangeProfileRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  *string                `protobuf:"bytes,1,opt,name=name,proto3,oneof" json:"name,omitempty"`
 	// It can be another one, but not taken back.
 	HomeTimeZone  *string `protobuf:"bytes,2,opt,name=home_time_zone,json=homeTimeZone,proto3,oneof" json:"home_time_zone,omitempty"`
+	Bio           *string `protobuf:"bytes,3,opt,name=bio,proto3,oneof" json:"bio,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -129,6 +141,13 @@ func (x *ChangeProfileRequest) GetHomeTimeZone() string {
 	return ""
 }
 
+func (x *ChangeProfileRequest) GetBio() string {
+	if x != nil && x.Bio != nil {
+		return *x.Bio
+	}
+	return ""
+}
+
 type ChangeProfileResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -169,15 +188,18 @@ var File_letterati_v1_profile_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_profile_proto_rawDesc = "" +
 	"\n" +
-	"\x1aletterati/v1/profile.proto\x12\fletterati.v1\"C\n" +
+	"\x1aletterati/v1/profile.proto\x12\fletterati.v1\"U\n" +
 	"\aProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12$\n" +
-	"\x0ehome_time_zone\x18\x02 \x01(\tR\fhomeTimeZone\"v\n" +
+	"\x0ehome_time_zone\x18\x02 \x01(\tR\fhomeTimeZone\x12\x10\n" +
+	"\x03bio\x18\x03 \x01(\tR\x03bio\"\x95\x01\n" +
 	"\x14ChangeProfileRequest\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12)\n" +
-	"\x0ehome_time_zone\x18\x02 \x01(\tH\x01R\fhomeTimeZone\x88\x01\x01B\a\n" +
+	"\x0ehome_time_zone\x18\x02 \x01(\tH\x01R\fhomeTimeZone\x88\x01\x01\x12\x15\n" +
+	"\x03bio\x18\x03 \x01(\tH\x02R\x03bio\x88\x01\x01B\a\n" +
 	"\x05_nameB\x11\n" +
-	"\x0f_home_time_zone\"\x17\n" +
+	"\x0f_home_time_zoneB\x06\n" +
+	"\x04_bio\"\x17\n" +
 	"\x15ChangeProfileResponse2j\n" +
 	"\x0eProfileService\x12X\n" +
 	"\rChangeProfile\x12\".letterati.v1.ChangeProfileRequest\x1a#.letterati.v1.ChangeProfileResponseB\xae\x01\n" +

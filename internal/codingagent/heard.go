@@ -48,7 +48,7 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 	shared := func(m dbq.CodingInboxRow) bool { return m.Shared }
 	remembered := slices.ContainsFunc(before, func(e events.Event) bool { return !e.ByUser && e.Author != w.id }) // by an agent
 	user, self := prompt.CodingNames(w.row.CodingAgent.Language)
-	called, err := rooms.Names(ctx, w.Pool, w.row.ConversationID, w.id, user, self)
+	called, err := rooms.Names(ctx, w.Pool, w.row.ConversationID, w.id, user, self, "")
 	if err != nil {
 		return nil, err
 	}

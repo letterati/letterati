@@ -199,7 +199,7 @@ func (r *timelineReader) voice(ctx context.Context, conversation uuid.UUID) (pro
 		return v, nil
 	}
 	a := r.agent
-	v := prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), RoomsAt: roomsAt(r.Runner), InRoom: conversation != a.Conversation}
+	v := prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserCalled(), Address: a.Address(), RoomsAt: roomsAt(r.Runner), InRoom: conversation != a.Conversation}
 	switch _, err := dbq.New(r.Pool).GroupChat(ctx, conversation); {
 	case err == nil:
 		v.Group = &rooms.GroupHere{}
@@ -207,7 +207,7 @@ func (r *timelineReader) voice(ctx context.Context, conversation uuid.UUID) (pro
 		return v, err
 	}
 	var err error
-	v.Names, err = rooms.Names(ctx, r.Pool, conversation, a.ID, v.Say("user"), v.Say("you"))
+	v.Names, err = rooms.Names(ctx, r.Pool, conversation, a.ID, v.Say("user"), v.Say("you"), v.Address)
 	r.voices[conversation] = v
 	return v, err
 }

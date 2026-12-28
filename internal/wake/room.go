@@ -20,7 +20,7 @@ func (w *wake) call(step int64, i int) rooms.Call {
 	return rooms.Call{
 		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation,
 		ID: fmt.Sprintf("%s:%d:%d", w.agent.ID, step, i), Now: w.r.Clock.Now(),
-		User: w.voice.Say("user"), Self: w.voice.Say("you"), Coding: w.voice.Coders,
+		User: w.voice.Say("user"), Self: w.voice.Say("you"), Address: w.voice.Address, Coding: w.voice.Coders,
 		Rooms: w.voice.RoomsAt,
 	}
 }

@@ -201,7 +201,7 @@ func Awaited(ctx context.Context, tx pgx.Tx, d AwaitDue, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		called, err := Names(ctx, tx, a.ConversationID, a.AgentID, "", "")
+		called, err := Names(ctx, tx, a.ConversationID, a.AgentID, "", "", "")
 		if err != nil {
 			return err
 		}

@@ -228,7 +228,7 @@ func usage(a agents.Agent) string {
 }
 
 func voice(a agents.Agent) prompt.Voice {
-	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.Calls(), UserFullName: a.User.Name, HomeZone: a.User.TimeZone, InRoom: a.Room, SeesAgentless: a.SeesAgentless && a.Outside == ""}
+	return prompt.Voice{Language: a.Language, Name: a.Name, About: a.About, User: a.UserCalled(), Address: a.Address(), Bio: a.User.Bio, HomeZone: a.User.TimeZone, InRoom: a.Room, SeesAgentless: a.SeesAgentless && a.Outside == ""}
 }
 
 func taken(all []agents.Agent, but agents.Agent) string {
@@ -272,7 +272,7 @@ func (w *wake) look() error {
 		if w.zone, err = q.UserZone(w.ctx); err != nil {
 			return err
 		}
-		if w.voice.Names, err = rooms.Names(w.ctx, tx, w.agent.Conversation, w.agent.ID, w.voice.Say("user"), w.voice.Say("you")); err != nil {
+		if w.voice.Names, err = rooms.Names(w.ctx, tx, w.agent.Conversation, w.agent.ID, w.voice.Say("user"), w.voice.Say("you"), w.voice.Address); err != nil {
 			return err
 		}
 		if err := w.open(tx, t); err != nil {

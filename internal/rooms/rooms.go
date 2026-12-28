@@ -927,8 +927,9 @@ func Find(people []Person, name string) *Person {
 }
 
 // Names are what everybody is called, by their id as a person or a coding agent
-// and as a member of a conversation. self is the word for the one that asks.
-func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, self string) (map[uuid.UUID]string, error) {
+// and as a member of a conversation. self is the word for the one that asks, and address
+// what that calls the user besides, if it does: nobody from outside is called so either.
+func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, self, address string) (map[uuid.UUID]string, error) {
 	there, err := members(ctx, q, conversation)
 	if err != nil {
 		return nil, err
@@ -948,7 +949,7 @@ func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, s
 		}
 		if m.Kind == kindExternal {
 			// They call themselves what they want, and may want to pass for the user.
-			out[m.Who] = unlike(outsider(m, people), slices.Collect(maps.Values(out)))
+			out[m.Who] = unlike(outsider(m, people, address), slices.Collect(maps.Values(out)))
 		}
 		out[m.ID] = out[m.Who]
 	}
@@ -958,8 +959,11 @@ func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, s
 // outsider is what somebody from outside is called, so that they pass for nobody else: not
 // for the user or an agent, by a name or by what stands behind one. In a group, where there
 // are many and any two may have the same name, the platform's own name for them does.
-func outsider(m dbq.MembersOfRow, people []Person) string {
+func outsider(m dbq.MembersOfRow, people []Person, address string) string {
 	taken := slices.Collect(maps.Values(CodingNames))
+	if address != "" {
+		taken = append(taken, Plain(address, maxShown))
+	}
 	for _, p := range people {
 		taken = append(taken, p.Name)
 		if p.Handle != "" {

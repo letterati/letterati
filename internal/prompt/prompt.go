@@ -144,12 +144,14 @@ var texts = func() map[string]*template.Template {
 // Voice speaks to one agent, in its language and with its names.
 type Voice struct {
 	Language string
-	// Name and About are the agent's. User is what it calls the user;
-	// empty when they did not say.
+	// Name and About are the agent's. User is what the user is called, which is their own
+	// name; empty when there is none.
 	Name, About, User string
-	// UserFullName and HomeZone are what the user says of themselves; each is empty until
-	// they do.
-	UserFullName, HomeZone string
+	// Address is what the agent itself calls the user, where that is not User.
+	Address string
+	// Bio and HomeZone are what the user says of themselves; each is empty until they do.
+	// The bio is for everybody to read.
+	Bio, HomeZone string
 	// Taken are the hues others use, as a list.
 	Taken string
 

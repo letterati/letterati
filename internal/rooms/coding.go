@@ -100,7 +100,7 @@ func (c CodingCall) History(ctx context.Context, tx pgx.Tx, before int64) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	called, err := Names(ctx, tx, p.ID, c.Coding, c.User, c.Self)
+	called, err := Names(ctx, tx, p.ID, c.Coding, c.User, c.Self, "")
 	if err != nil {
 		return Result{}, err
 	}

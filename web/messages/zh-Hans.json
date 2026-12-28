@@ -15,6 +15,8 @@
   "core_migration": "数据库迁移版本",
   "core_since": "启动时间",
   "profile_name": "名字",
+  "profile_bio": "简介",
+  "profile_bio_note": "所有 Agent 均可看到，也可能告知他人。",
   "profile_zone": "常住时区",
   "profile_no_zone": "没有匹配的时区",
   "settings_appearance": "外观",

@@ -78,7 +78,7 @@ func TestTheUserChangesAnAgent(t *testing.T) {
 	if got := ada[i].System; !strings.HasPrefix(got, "You are Ferney.\n\n# Who you are\n\nDry wit.") {
 		t.Errorf("at home it is told %.200s", got)
 	}
-	const note = "Wren has changed this about you:\n- You were called Ada and are called Ferney now.\n- The words on who you are, which stand at the very beginning, were written anew.\n- You call the user Wren now."
+	const note = "Kim has changed this about you:\n- You were called Ada and are called Ferney now.\n- The words on who you are, which stand at the very beginning, were written anew.\n- Kim wants to be called “Wren” by you."
 	if got := all(ada[i]); strings.Count(got, note) != 1 || strings.Count(got, "Dry wit") != 1 {
 		t.Errorf("at home it sees %s", got)
 	}
@@ -99,7 +99,7 @@ func TestTheUserChangesAnAgent(t *testing.T) {
 	h.changes("Ada", agents.Self{Name: "Ferney"})
 	h.tells(home, "Once more.")
 	h.passed()
-	if got := latest(h.asked("Ada")); strings.Contains(got.System, "# Who you are") || !strings.Contains(all(got), "- The words on who you are were taken out.\n- You have no name for the user any more.") {
+	if got := latest(h.asked("Ada")); strings.Contains(got.System, "# Who you are") || !strings.Contains(all(got), "- The words on who you are were taken out.\n- You have no other name for Kim any more.") {
 		t.Errorf("it is told %.200s and sees %s", got.System, all(got))
 	}
 }
@@ -275,7 +275,7 @@ func TestAnAgentIsWhatItWas(t *testing.T) {
 	h.tells(home, "Who were you?")
 	h.passed()
 	req := latest(h.asked("Ada"))
-	if got := all(req); !strings.Contains(got, "Kim has changed this about you, by going back to version 1:\n- The words on who you are changed here:\n  - Taken out: I like rain.\n- You call the user Kim now. It was Wren before.") {
+	if got := all(req); !strings.Contains(got, "Kim has changed this about you, by going back to version 1:\n- The words on who you are changed here:\n  - Taken out: I like rain.\n- Kim wants to be called “Kim” by you. It was “Wren” before.") {
 		t.Errorf("she sees %s", got)
 	}
 	got := results(req, "change_self")
@@ -352,14 +352,18 @@ func TestTheUserSaysWhoTheyAre(t *testing.T) {
 		return at
 	}
 	before, daily := asked(), due()
-	name, zone := "Kim Lee", "Europe/Berlin"
+	name, zone, bio := "Kim Lee", "Europe/Berlin", "Gardener.\nHas a cat [Biscuit]."
 	for _, bad := range []string{"", "Local", "Atlantis/Port"} {
-		if err := h.agents.ChangeProfile(t.Context(), nil, &bad); !errors.Is(err, agents.ErrZone) {
+		if err := h.agents.ChangeProfile(t.Context(), agents.ProfileChange{TimeZone: &bad}); !errors.Is(err, agents.ErrZone) {
 			t.Errorf("zone %q: %v", bad, err)
 		}
 	}
+	long := strings.Repeat("ü", agents.MaxBio+1)
+	if err := h.agents.ChangeProfile(t.Context(), agents.ProfileChange{Bio: &long}); !errors.Is(err, agents.ErrInvalid) {
+		t.Errorf("a long bio: %v", err)
+	}
 	for range 2 {
-		if err := h.agents.ChangeProfile(t.Context(), &name, &zone); err != nil {
+		if err := h.agents.ChangeProfile(t.Context(), agents.ProfileChange{Name: &name, TimeZone: &zone, Bio: &bio}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -374,7 +378,7 @@ func TestTheUserSaysWhoTheyAre(t *testing.T) {
 	if got := all(bea); strings.Count(got, "has changed their profile:\n- Their name is “Kim Lee” now. It was “Kim” before.\n- They live in the time zone Europe/Berlin.") != 1 || !strings.Contains(got, "2026-12-23 Wed 10:") {
 		t.Errorf("Bea sees %s", got)
 	}
-	if !strings.Contains(bea.System, "their name is “Kim Lee”, and they live in the time zone Europe/Berlin") || !strings.Contains(bea.System, "set up by Kim Lee") {
+	if !strings.Contains(bea.System, "Kim Lee lives in the time zone Europe/Berlin") || !strings.Contains(bea.System, "The public bio of Kim Lee: “Gardener. Has a cat (Biscuit).”") || !strings.Contains(bea.System, "set up by Kim Lee") {
 		t.Errorf("Bea is told %.600s", bea.System)
 	}
 	clock := func(in string) string { return daily.In(reminders.Place(in)).Format("15:04") }

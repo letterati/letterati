@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,7 +25,16 @@ type Profile struct {
 	Name string
 	// TimeZone is the IANA name of the zone they live in; empty until they say it.
 	TimeZone string
+	// Bio is what they wrote about themselves for everybody; may be empty. Agents may tell
+	// it to anybody they talk with.
+	Bio string
 }
+
+// MaxBio is how many characters a bio may have. Every wake of every agent carries it.
+const MaxBio = 160
+
+// ProfileChange is what the user changes about themselves; nil stays.
+type ProfileChange struct{ Name, TimeZone, Bio *string }
 
 // Profile returns what the user says of themselves.
 func (s *Store) Profile(ctx context.Context) (Profile, error) { return profile(ctx, s.pool) }
@@ -34,12 +44,13 @@ func profile(ctx context.Context, db dbq.DBTX) (Profile, error) {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Profile{}, fmt.Errorf("read the user's profile: %w", err)
 	}
-	return Profile{Name: r.Name, TimeZone: r.HomeTimeZone}, nil
+	return Profile{Name: r.Name, TimeZone: r.HomeTimeZone, Bio: r.Bio}, nil
 }
 
-// ChangeProfile changes what the user says of themselves; nil stays. Every agent that is
+// ChangeProfile changes what the user says of themselves. Every agent that is
 // awake is told, and none wakes for it. A zone cannot be taken back, only be another one.
-func (s *Store) ChangeProfile(ctx context.Context, name, zone *string) error {
+func (s *Store) ChangeProfile(ctx context.Context, c ProfileChange) error {
+	name, zone, bio := c.Name, c.TimeZone, c.Bio
 	if name != nil {
 		clean := events.Clean(*name)
 		if name = &clean; !isName(clean) {
@@ -50,6 +61,12 @@ func (s *Store) ChangeProfile(ctx context.Context, name, zone *string) error {
 		// These two are the machine's, and nobody's home.
 		if _, err := time.LoadLocation(*zone); err != nil || *zone == "" || *zone == time.Local.String() {
 			return ErrZone
+		}
+	}
+	if bio != nil {
+		clean := events.Clean(*bio)
+		if bio = &clean; utf8.RuneCountInString(clean) > MaxBio {
+			return ErrInvalid
 		}
 	}
 	now := s.clock.Now()
@@ -73,10 +90,13 @@ func (s *Store) ChangeProfile(ctx context.Context, name, zone *string) error {
 		if zone != nil && *zone != to.TimeZone {
 			told.TimeZone, to.TimeZone = &events.Edit{Was: to.TimeZone, Now: *zone}, *zone
 		}
+		if bio != nil && *bio != to.Bio {
+			told.Bio, to.Bio = &events.Edit{Was: to.Bio, Now: *bio}, *bio
+		}
 		if told == (events.Profile{}) {
 			return nil
 		}
-		if err := q.PutProfile(ctx, dbq.PutProfileParams{Name: to.Name, HomeTimeZone: to.TimeZone}); err != nil {
+		if err := q.PutProfile(ctx, dbq.PutProfileParams{Name: to.Name, HomeTimeZone: to.TimeZone, Bio: to.Bio}); err != nil {
 			return err
 		}
 		all, err := list(ctx, tx)

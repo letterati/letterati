@@ -244,9 +244,9 @@ type Call struct {
 	// ID makes what the call does count once.
 	ID  string
 	Now time.Time
-	// User is what the agent calls the user, and Self what it is called itself
-	// in what it reads.
-	User, Self string
+	// User is what the user is called and Self what the agent is called itself in what it
+	// reads. Address is what it calls the user besides; empty when that is nothing else.
+	User, Self, Address string
 	// Coding says that it can bring a coding agent into a room.
 	Coding bool
 	// Rooms is what the address of a room begins with, before its id.
@@ -1055,7 +1055,7 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 	if !found {
 		return noRoom, nil
 	}
-	called, err := Names(ctx, tx, in.ID, c.Agent, c.User, c.Self)
+	called, err := Names(ctx, tx, in.ID, c.Agent, c.User, c.Self, c.Address)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1113,7 +1113,7 @@ func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID,
 // Before is what was said last in the agent's room before an event and
 // without it, for one that comes in then.
 func (c Call) Before(ctx context.Context, tx pgx.Tx, event int64) (Result, error) {
-	called, err := Names(ctx, tx, c.Conversation, c.Agent, c.User, c.Self)
+	called, err := Names(ctx, tx, c.Conversation, c.Agent, c.User, c.Self, c.Address)
 	if err != nil {
 		return Result{}, err
 	}
