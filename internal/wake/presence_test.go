@@ -1,7 +1,6 @@
 package wake_test
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
-	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -23,36 +21,41 @@ func (m *messaging) tx(fn func(tx pgx.Tx) error) {
 	m.bell.Ring()
 }
 
-// Whatever an agent wakes for, what it says goes where the user is.
+// reminds has a reminder of an agent come due. Nothing that the user said is behind it.
+func (m *messaging) reminds(name, text string, preset bool) {
+	m.t.Helper()
+	m.tx(func(tx pgx.Tx) error {
+		return rooms.Reminded(m.t.Context(), tx, m.home(name).Member, events.Reminder{Number: 7, Text: text, Preset: preset, SetAt: start}, m.clock.Now(), m.clock.Now())
+	})
+}
+
+// What the user said is answered where they said it, and only there. Whatever else an
+// agent wakes for, what it says goes where the user is.
 func TestWhereItGoesForEachReasonToWake(t *testing.T) {
 	t.Parallel()
 	const words = "Here I am."
 	due := func(preset bool) func(m *messaging) {
-		return func(m *messaging) {
-			m.tx(func(tx pgx.Tx) error {
-				return rooms.Reminded(m.t.Context(), tx, m.home("Ada").Member, events.Reminder{Number: 7, Text: "The reason.", Preset: preset, SetAt: start}, m.clock.Now(), m.clock.Now())
-			})
-		}
+		return func(m *messaging) { m.reminds("Ada", "The reason.", preset) }
 	}
 	for name, c := range map[string]struct {
 		heard  string
 		happen func(m *messaging)
-		// there says that the user spoke on the platform.
-		there bool
+		// there says that the user spoke on the platform, and web that they did on the web.
+		there, web bool
 	}{
-		"a message on the platform": {"The reason.", func(m *messaging) { m.carrier.Write("Ada", incoming("1", "The reason.")) }, true},
-		"a message on the web":      {"The reason.", func(m *messaging) { m.tells(m.home("Ada").Conversation, "The reason.") }, false},
-		"a reminder":                {"The reason.", due(false), false},
-		"the daily wake":            {"The reason.", due(true), false},
+		"a message on the platform": {"The reason.", func(m *messaging) { m.carrier.Write("Ada", incoming("1", "The reason.")) }, true, false},
+		"a message on the web":      {"The reason.", func(m *messaging) { m.tells(m.home("Ada").Conversation, "The reason.") }, false, true},
+		"a reminder":                {"The reason.", due(false), false, false},
+		"the daily wake":            {"The reason.", due(true), false, false},
 		"the end of a command": {"make reason", func(m *messaging) {
 			m.tx(func(tx pgx.Tx) error {
 				return rooms.Ended(m.t.Context(), tx, m.home("Ada").Member, events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make reason", State: "exited"}, false, m.clock.Now(), m.clock.Now())
 			})
-		}, false},
+		}, false, false},
 		"a passage from a room": {"The reason.", func(m *messaging) {
 			m.mind("Ada", "room: Go home.", call("pass_on", map[string]any{"text": "The reason."}))
 			m.open("Go home.", "Ada", "Bea")
-		}, false},
+		}, false, false},
 	} {
 		for _, present := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s, present %v", name, present), func(t *testing.T) {
@@ -71,6 +74,8 @@ func TestWhereItGoesForEachReasonToWake(t *testing.T) {
 				switch {
 				case c.there:
 					want, told = words, "Said. It is being sent to Kim on Carrier, and stands on the web as well. Do not"
+				case c.web:
+					told = "Said, on the web only, since that is where Kim wrote to you. Do not"
 				case !present:
 					want, told = words, "Said. Since Kim is not at the web now, it is being sent to Carrier too. Do not"
 				}
@@ -82,31 +87,6 @@ func TestWhereItGoesForEachReasonToWake(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// The user asks on the web and leaves before the answer is there.
-func TestTheUserLeavesBeforeTheAnswer(t *testing.T) {
-	m := newMessaging(t, "Ada")
-	m.connect("Ada", "carrier", &there)
-	m.mind("Ada", "home: How long?", say("An hour."))
-	m.mind("Ada", "home: And then?", say("Then it is done."))
-	m.present()
-	m.before = func(_ context.Context, _ string, req llm.Request) error {
-		if strings.HasSuffix(last(req), "How long?") {
-			m.clock.Advance(time.Minute) // the page is gone, and nobody said so
-		}
-		return nil
-	}
-	m.tells(m.home("Ada").Conversation, "How long?")
-	m.passed()
-	m.until("it is sent", func() bool { return sent(m.carrier.Sent("Ada")) == "An hour." })
-	// Back again, they are answered here.
-	m.before = func(context.Context, string, llm.Request) error { m.present(); return nil }
-	m.tells(m.home("Ada").Conversation, "And then?")
-	m.passed()
-	if got := sent(m.carrier.Sent("Ada")); got != "An hour." {
-		t.Errorf("sent %s", got)
 	}
 }
 
@@ -124,15 +104,15 @@ func TestACoreThatJustStartedWaitsForThePages(t *testing.T) {
 			m.run()
 			began := m.clock.Now()
 			said := func(name string) bool {
-				return strings.Contains(m.talk(m.home(name).Conversation), "|"+name+": ")
+				return strings.Contains(m.talk(m.home(name).Conversation), name+": ")
 			}
-			m.tells(m.home("Bea").Conversation, "Hello.")
-			m.tells(m.home("Ada").Conversation, "Hello.")
+			m.reminds("Bea", "Hello.", false)
+			m.reminds("Ada", "Hello.", false)
 			m.until("they wake", func() bool {
 				if m.clock.Now().Sub(began) < 5*time.Second {
 					m.clock.Advance(100 * time.Millisecond)
 				}
-				return len(m.asked("Ada")) > 0 && strings.HasSuffix(last(m.asked("Ada")[len(m.asked("Ada"))-1]), "Hello.") && said("Bea")
+				return len(m.asked("Ada")) > 0 && strings.Contains(last(m.asked("Ada")[len(m.asked("Ada"))-1]), "Hello.") && said("Bea")
 			})
 			// Bea has nowhere else to say it, and does not wait.
 			time.Sleep(50 * time.Millisecond)
@@ -164,7 +144,7 @@ func TestNothingIsRecalled(t *testing.T) {
 	m.connect("Ada", "carrier", &there)
 	m.carrier.Answer(im.Answer{Outcome: im.NotNow})
 	m.mind("Ada", "home: Hello.", say("Hello yourself."))
-	m.tells(m.home("Ada").Conversation, "Hello.")
+	m.reminds("Ada", "Hello.", false)
 	m.until("a try", func() bool { m.clock.Advance(100 * time.Millisecond); return m.carrier.Tried() == 1 })
 	m.until("it is sent", func() bool {
 		m.present()

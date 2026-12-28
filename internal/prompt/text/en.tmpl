@@ -145,7 +145,7 @@ To {{.To}}
 {{template "messaging_rules" .}}{{end}}
 {{define "messaging_rules"}}It is all one conversation, this one:
 - What {{template "user" .}} writes there comes here, and is marked with where it was written.
-- All you say stands on the web. Letterati decides where else it goes, and the result of say tells you. If the latest message you are answering was written on a platform, it goes there. Anything else, also what you say of your own accord, is on the web only while {{template "user" .}} is there; otherwise it goes to one platform too: the one {{template "user" .}} chose for that, or else wrote on last, or was paired on last.
+- All you say stands on the web. Letterati decides where else it goes, and the result of say tells you. It goes where the latest message was written that you are answering: to that platform, or, if that was the web, nowhere else. What you say of your own accord is on the web only while {{template "user" .}} is there; otherwise it goes to one platform too: the one {{template "user" .}} chose for that, or else wrote on last, or was paired on last.
 - Pictures and files get across too, in both directions. Files that are too big for the platform are on the web only, and Letterati says so there. If something of what you said does not arrive, you are told. What is said in rooms stays on the web.{{end}}
 
 {{define "im"}}[{{.When}}, a note from Letterati, not something {{template "user" .}} said]
@@ -342,6 +342,7 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "said_where"}}{{with .Route}}
 {{- if .Via}}Said. {{if .Away}}Since {{template "user" $}} is not at the web now, it is being sent to {{template "platform" .Platform}} too.{{else}}It is being sent to {{template "user" $}} on {{template "platform" .Platform}}, and stands on the web as well.{{end}}{{if $.Files}} {{template "platform" .Platform}} does not take {{range $i, $f := $.Files}}{{if $i}}, {{end}}“{{plain $f.Name}}”{{end}}: that is on the web only, and Letterati says so there.{{end}}{{if .Stuck}} Nothing gets through to {{template "platform" .Platform}} at the moment. It is tried again for a day, and you are told if it does not arrive.{{end}}
 {{- else if eq .Why "web"}}Said, on the web only, since {{template "user" $}} is there now.
+{{- else if eq .Why "asked"}}Said, on the web only, since that is where {{template "user" $}} wrote to you.
 {{- else if eq .Why "unpaired"}}Said, on the web only: {{template "user" $}} is not paired with your bot on {{template "platform" .Platform}}.
 {{- else}}Said, on the web only: you have no bot on {{template "platform" .Platform}} any more.
 {{- end}}{{end}} {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
