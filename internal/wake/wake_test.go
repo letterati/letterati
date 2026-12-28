@@ -185,7 +185,7 @@ func (w *world) run() {
 	}
 	var aloud *voices.Service
 	if w.speaks {
-		aloud = voices.New(voices.Options{Pool: pool, Log: log, Models: models.New(pool, w.secrets, w.clock, log), Files: kept})
+		aloud = voices.New(voices.Options{Pool: pool, Clock: w.clock, Log: log, Models: models.New(pool, w.secrets, w.clock, log), Files: kept})
 	}
 	var tells *push.Service
 	if w.notifies {

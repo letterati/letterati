@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/timeline"
@@ -104,8 +105,12 @@ func (w *wake) find(question, name string) (prompt.Found, error) {
 	others = slices.DeleteFunc(others, func(o string) bool { return o == target.String() })
 	ctx, cancel := context.WithTimeout(w.ctx, searchTimeout)
 	defer cancel()
-	res, err := w.generate(ctx, target, w.voice.Question(question))
-	if w.ctx.Err() != nil || errors.Is(err, errHalted) {
+	res, err := jobs.Do(ctx, jobs.Store{Pool: w.r.Pool, Clock: w.r.Clock, Log: w.r.Log}, jobs.Job{Agent: w.agent.ID, Purpose: jobs.Search, Model: target},
+		func() (llm.Result, jobs.Outcome, error) {
+			res, err := w.generate(ctx, target, w.voice.Question(question))
+			return res, jobs.Outcome{Usage: res.Usage, Empty: events.Clean(res.Text) == ""}, err
+		})
+	if w.ctx.Err() != nil || errors.Is(err, errHalted) || errors.Is(err, jobs.ErrUnwritten) {
 		return prompt.Found{}, errors.Join(err, w.ctx.Err())
 	}
 	found := prompt.Found{Model: target.Model, Others: others}

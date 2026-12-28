@@ -49,26 +49,43 @@ func Voices(ctx context.Context, provider string, access Access) ([]Voice, error
 	return voices, nil
 }
 
-// Speak has a voice say something, and returns that as an MP3 or a WAV file. It is paid for,
-// also when nobody waits for the answer any more. An error never has the words in it.
-func (c *Client) Speak(ctx context.Context, t Target, words string) ([]byte, error) {
+// Speaker is the model that speaks with a voice: that is what is paid for.
+func (t Target) Speaker() Target {
+	t.Model = vocuModel
+	if t.Provider == ProviderGemini {
+		t.Model = geminiSpeaker
+	}
+	return t
+}
+
+// Spoken is what a voice said.
+type Spoken struct {
+	// Sound is an MP3 or a WAV file.
+	Sound []byte
+	// Usage is what the provider counted, as far as it says that.
+	Usage Usage
+}
+
+// Speak has a voice say something. It is paid for, also when nobody waits for the answer any
+// more. An error never has the words in it.
+func (c *Client) Speak(ctx context.Context, t Target, words string) (Spoken, error) {
 	speak := c.vocu
 	switch t.Provider {
 	case ProviderVocu:
 	case ProviderGemini:
 		speak = c.geminiSpeech
 	default:
-		return nil, &Error{Kind: KindBadRequest, Provider: t.Provider, Err: errors.New("this provider makes no speech")}
+		return Spoken{}, &Error{Kind: KindBadRequest, Provider: t.Provider, Err: errors.New("this provider makes no speech")}
 	}
 	access, err := c.access(ctx, t.Provider)
 	if err != nil {
-		return nil, classify(t.Provider, err)
+		return Spoken{}, classify(t.Provider, err)
 	}
-	sound, err := speak(ctx, access, t.Model, words)
+	said, err := speak(ctx, access, t.Model, words)
 	if err != nil {
-		return nil, access.classify(t.Provider, err)
+		return Spoken{}, access.classify(t.Provider, err)
 	}
-	return sound, nil
+	return said, nil
 }
 
 // spoken posts a request for speech, and returns the answer if that is of a kind and has no
@@ -112,17 +129,17 @@ func (c *Client) spoken(ctx context.Context, url string, header map[string]strin
 // vocuModel is the one that all voices there speak with.
 const vocuModel = "v4.0"
 
-func (c *Client) vocu(ctx context.Context, access Access, voice, words string) ([]byte, error) {
+func (c *Client) vocu(ctx context.Context, access Access, voice, words string) (Spoken, error) {
 	ask := object{"wait": "done", "contents": []object{{"type": "text", "voiceId": voice, "text": words, "model": vocuModel}}}
 	// If it was not asked for sound, the answer would be about the task.
 	sound, err := c.spoken(ctx, access.base(ProviderVocu)+"/api/generations", access.header(ProviderVocu), ask, "audio/mpeg", "audio/", maxSpeech)
-	return sound, vocuRefusal(err)
+	return Spoken{Sound: sound}, vocuRefusal(err)
 }
 
 // geminiSpeaker is the model that says things with Gemini's voices.
 const geminiSpeaker = "gemini-3.8-flash-tts"
 
-func (c *Client) geminiSpeech(ctx context.Context, access Access, voice, words string) ([]byte, error) {
+func (c *Client) geminiSpeech(ctx context.Context, access Access, voice, words string) (Spoken, error) {
 	ask := object{
 		"model":             geminiSpeaker,
 		"input":             []object{{"type": "user_input", "content": []object{{"type": "text", "text": words}}}},
@@ -133,11 +150,18 @@ func (c *Client) geminiSpeech(ctx context.Context, access Access, voice, words s
 	}
 	answer, err := c.spoken(ctx, access.base(ProviderGemini)+"/interactions", access.header(ProviderGemini), ask, "application/json", "application/json", maxSpeech/3*4+(1<<20))
 	if err != nil {
-		return nil, geminiSilence(err)
+		return Spoken{}, geminiSilence(err)
 	}
 	var said struct {
 		Status string `json:"status"`
-		Steps  []struct {
+		// Its reference does not say whether speech comes with this.
+		Usage struct {
+			Input    count `json:"total_input_tokens"`
+			Cached   count `json:"total_cached_tokens"`
+			Output   count `json:"total_output_tokens"`
+			Thoughts count `json:"total_thought_tokens"`
+		} `json:"usage"`
+		Steps []struct {
 			Type    string `json:"type"`
 			Content []struct {
 				Type string `json:"type"`
@@ -146,24 +170,27 @@ func (c *Client) geminiSpeech(ctx context.Context, access Access, voice, words s
 		} `json:"steps"`
 	}
 	if json.Unmarshal(answer, &said) != nil {
-		return nil, &Error{Kind: KindUnavailable, Err: errors.New("the answer cannot be read")}
+		return Spoken{}, &Error{Kind: KindUnavailable, Err: errors.New("the answer cannot be read")}
 	}
 	// Of an answer that is not complete some of the words would be missing.
 	if said.Status != "" && said.Status != "completed" {
-		return nil, &Error{Kind: KindUnavailable, Err: errors.New("the speech is not complete")}
+		return Spoken{}, &Error{Kind: KindUnavailable, Err: errors.New("the speech is not complete")}
 	}
-	var sound []byte
+	u := said.Usage
+	out := Spoken{Usage: Usage{
+		Input: u.Input.n, Cached: u.Cached.n, CachedUnreported: !u.Cached.reported, Output: u.Output.n + u.Thoughts.n, Reasoning: u.Thoughts.n,
+	}}
 	for _, step := range said.Steps {
 		for _, one := range step.Content {
 			if step.Type == "model_output" && one.Type == "audio" {
-				sound = one.Data
+				out.Sound = one.Data
 			}
 		}
 	}
-	if len(sound) == 0 {
-		return nil, &Error{Kind: KindUnavailable, Err: errors.New("the answer has no sound in it")}
+	if len(out.Sound) == 0 {
+		return Spoken{}, &Error{Kind: KindUnavailable, Err: errors.New("the answer has no sound in it")}
 	}
-	return sound, nil
+	return out, nil
 }
 
 // geminiSilence leaves out what Gemini says of a request that it refuses, which may repeat

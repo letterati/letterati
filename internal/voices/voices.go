@@ -24,9 +24,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/prompt"
@@ -74,6 +76,7 @@ func (v Voice) target() llm.Target { return llm.Target{Provider: v.Provider, Mod
 // Options configures a Service.
 type Options struct {
 	Pool   *pgxpool.Pool
+	Clock  clock.Clock
 	Log    *slog.Logger
 	Models *models.Service
 	// Files keeps what was said.
@@ -208,7 +211,7 @@ func (s *Service) Try(ctx context.Context, v Voice, words string) (sound []byte,
 	}
 	limited, cancel := context.WithTimeout(ctx, s.Within)
 	defer cancel()
-	sound, err = s.ask(limited, v, words)
+	said, err := s.ask(limited, v, words)
 	if err != nil {
 		if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
 			err = late(v)
@@ -216,10 +219,10 @@ func (s *Service) Try(ctx context.Context, v Voice, words string) (sound []byte,
 		return nil, "", err
 	}
 	kind = "audio/mpeg"
-	if bytes.HasPrefix(sound, []byte("RIFF")) {
+	if bytes.HasPrefix(said.Sound, []byte("RIFF")) {
 		kind = "audio/wav"
 	}
-	return sound, kind, nil
+	return said.Sound, kind, nil
 }
 
 func late(v Voice) error {
@@ -227,14 +230,14 @@ func late(v Voice) error {
 }
 
 // ask has one voice speak, and notes whether it could.
-func (s *Service) ask(ctx context.Context, v Voice, words string) ([]byte, error) {
-	sound, err := s.client.Speak(ctx, v.target(), words)
+func (s *Service) ask(ctx context.Context, v Voice, words string) (llm.Spoken, error) {
+	said, err := s.client.Speak(ctx, v.target(), words)
 	if err == nil {
 		s.Models.Outages.Worked(v.target())
 	} else if e, ok := errors.AsType[*llm.Error](err); ok && e.Elsewhere() {
 		s.Models.Outages.Failed(v.target(), e)
 	}
-	return sound, err
+	return said, err
 }
 
 // Speech is something that was said aloud.
@@ -266,7 +269,7 @@ func (s *Service) Speak(ctx context.Context, agent uuid.UUID, words string) (out
 		if i > 0 && s.sameTrouble(v, line[:i]) {
 			continue
 		}
-		ogg, length, failed := s.make(limited, v, words, len(line)-i)
+		ogg, length, failed := s.make(limited, agent, v, words, len(line)-i)
 		if ctx.Err() != nil {
 			return out, "", ctx.Err()
 		}
@@ -320,14 +323,18 @@ func (s *Service) sameTrouble(v Voice, before []Voice) bool {
 	return is && trouble.Model == "" && slices.ContainsFunc(before, func(o Voice) bool { return o.Provider == v.Provider })
 }
 
-// make has one voice say something and turns that into Opus. Each of several has an even
-// part of the time that is left, so that one that never answers leaves some for the others.
-// An error is an *llm.Error where it is about the voice.
-func (s *Service) make(ctx context.Context, v Voice, words string, left int) ([]byte, time.Duration, error) {
+// make has one of an agent's voices say something and turns that into Opus. Each of several has
+// an even part of the time that is left, so that one that never answers leaves some for the
+// others. An error is an *llm.Error where it is about the voice.
+func (s *Service) make(ctx context.Context, agent uuid.UUID, v Voice, words string, left int) ([]byte, time.Duration, error) {
 	until, _ := ctx.Deadline()
 	part, cancel := context.WithTimeout(ctx, time.Until(until)/time.Duration(left)) //nolint:forbidigo // of a deadline
 	defer cancel()
-	sound, err := s.ask(part, v, words)
+	said, err := jobs.Do(part, jobs.Store{Pool: s.Pool, Clock: s.Clock, Log: s.Log}, jobs.Job{Agent: agent, Purpose: jobs.Speak, Model: v.target().Speaker()},
+		func() (llm.Spoken, jobs.Outcome, error) {
+			said, err := s.ask(part, v, words)
+			return said, jobs.Outcome{Usage: said.Usage}, err
+		})
 	if errors.Is(err, context.DeadlineExceeded) {
 		e := &llm.Error{Kind: llm.KindUnavailable, Provider: v.Provider, Err: err}
 		s.Models.Outages.Failed(v.target(), e)
@@ -336,7 +343,7 @@ func (s *Service) make(ctx context.Context, v Voice, words string, left int) ([]
 	if err != nil {
 		return nil, 0, err
 	}
-	ogg, length, err := opus.Encode(ctx, sound)
+	ogg, length, err := opus.Encode(ctx, said.Sound)
 	switch {
 	case errors.Is(err, opus.ErrSound), err == nil && length <= 0:
 		return nil, 0, &llm.Error{Kind: llm.KindUnavailable, Provider: v.Provider, Err: opus.ErrSound}
