@@ -138,7 +138,10 @@ test("what comes while nobody looks makes one page sound, and is unread until so
   provider.close()
 })
 
-test("an answer stays on the web though the page was closed meanwhile", async ({ page, context }) => {
+test("an answer stays on the web though the page was closed meanwhile", async ({
+  page,
+  context,
+}) => {
   const provider = await connected(page)
   const token = "654321:made-up-for-this-test"
   const there = await telegram(token, { id: 654321, name: "Ferney", user: "ferney_other_bot" })
