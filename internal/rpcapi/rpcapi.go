@@ -24,6 +24,7 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/push"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
@@ -65,6 +66,8 @@ type Options struct {
 	Lark *lark.Scans
 	// Presence is told by the pages whether the user is there.
 	Presence *presence.Service
+	// Push has the user's browsers tell of what agents say.
+	Push *push.Service
 	// Notices are what went wrong.
 	Notices *notices.Box
 	// Bell rings when there is something new for the pages that watch.
@@ -73,7 +76,7 @@ type Options struct {
 	// cores on one machine must not share a name.
 	CookieName string
 	// PublicURL is where the user's browser finds the Web UI; empty when nobody said.
-	// Passkeys work there alone.
+	// Passkeys and notifications work there alone.
 	PublicURL string
 	// Port is the core's own. ChatGPT sends the browser there.
 	Port    int
@@ -102,6 +105,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewMemoryServiceHandler(&memoryService{o}, with))
 	mux.Handle(letterativ1connect.NewSkillServiceHandler(&skillService{o}, with))
 	mux.Handle(letterativ1connect.NewNoticeServiceHandler(&noticeService{o}, with))
+	mux.Handle(letterativ1connect.NewNotificationServiceHandler(&notificationService{o}, with))
 	mux.Handle(letterativ1connect.NewReminderServiceHandler(&reminderService{o}, with))
 	mux.Handle(letterativ1connect.NewModelServiceHandler(&modelService{o}, with))
 	mux.Handle(letterativ1connect.NewPasskeyServiceHandler(&passkeyService{o}, with))

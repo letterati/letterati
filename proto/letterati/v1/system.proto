@@ -66,6 +66,8 @@ message WatchResponse {
   ArchivedStanding archived = 13;
   NoticesStanding notices = 14;
   Profile profile = 15;
+  // How long the user may do nothing at a page before they count as away.
+  int32 away_minutes = 16;
 }
 
 // NoticesStanding is how it stands with what NoticeService shows.

@@ -30,6 +30,7 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/push"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
@@ -90,8 +91,9 @@ type world struct {
 	pages    *presence.Service
 	adapters map[string]im.Adapter
 	secrets  *vault.Vault
-	// speaks says that agents may have voices, which takes secrets.
-	speaks bool
+	// speaks says that agents may have voices, and notifies that browsers may show
+	// notifications; both take secrets.
+	speaks, notifies bool
 	// first is whom a letter is to that names nobody.
 	first uuid.UUID
 
@@ -185,8 +187,15 @@ func (w *world) run() {
 	if w.speaks {
 		aloud = voices.New(voices.Options{Pool: pool, Log: log, Models: models.New(pool, w.secrets, w.clock, log), Files: kept})
 	}
+	var tells *push.Service
+	if w.notifies {
+		if tells, err = push.New(ctx, push.Options{Pool: pool, Vault: w.secrets, Clock: w.clock, Log: log, Bell: w.bell, Presence: w.pages, Origin: "https://letterati.example"}); err != nil {
+			w.t.Fatal(err)
+		}
+	}
 	w.runner = wake.New(wake.Options{
 		Voices:  aloud,
+		Push:    tells,
 		Notices: notices.New(pool, w.clock, log, w.bell),
 		Pool:    pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Presence: w.pages, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
 		Outages: w.outages,

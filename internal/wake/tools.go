@@ -415,8 +415,12 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if err != nil {
 			return "", false, err
 		}
+		reminds := route.Via == nil && !w.agent.Room && w.r.Push != nil && w.r.Push.Queue(w.ctx, tx, w.agent.ID, res.Events)
 		if route.Via != nil || route.Why != "" {
-			return w.voice.Sent(route, res.Events, left), true, nil
+			return w.voice.Sent(route, res.Events, left, reminds), true, nil
+		}
+		if reminds {
+			return w.voice.Reminds(res), true, nil
 		}
 		return told(res, nil)
 	case toolReact:

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +57,27 @@ var (
 // them, and its whole origin, the only one that is accepted. A page of a port forward may
 // be below that host and ask a browser for the same ones; its origin is another.
 type Place struct{ Host, Origin string }
+
+// PlaceAt is the place at a public URL. It reports false where a browser would have neither
+// passkeys nor notifications: without HTTPS, but for a name of this machine's own, or with
+// an IP address.
+func PlaceAt(publicURL string) (Place, bool) {
+	u, err := url.Parse(publicURL)
+	if err != nil {
+		return Place{}, false
+	}
+	host, port := strings.ToLower(u.Hostname()), u.Port()
+	local := host == "localhost" || strings.HasSuffix(host, ".localhost")
+	if host == "" || net.ParseIP(host) != nil || u.Scheme != "https" && !local {
+		return Place{}, false
+	}
+	// As a browser writes it, which leaves out the port that goes without saying.
+	at := Place{Host: host, Origin: u.Scheme + "://" + host}
+	if port != "" && port != map[string]string{"https": "443", "http": "80"}[u.Scheme] {
+		at.Origin += ":" + port
+	}
+	return at, true
+}
 
 // Challenge is what a browser is to sign.
 type Challenge struct {

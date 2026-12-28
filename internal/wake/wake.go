@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/models"
@@ -393,7 +394,8 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 }
 
 // begin opens a context that shows some entries. In a room it tells of that as
-// it is now, and in a main conversation of where else the user can speak there.
+// it is now, and in a main conversation of where else the user can speak there, and whether
+// a device of theirs tells them of what they have not read.
 // What changes of these is told as it does, so that the context stays the same.
 //
 // The agent's memory list stands in all of them but where people from outside speak: there
@@ -413,13 +415,21 @@ func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.T
 			return err
 		}
 		room = w.voice.Room(here)
-	case w.r.IM != nil:
-		there, err := w.r.IM.Standing(w.ctx, tx, w.agent.ID)
-		if err != nil {
-			return err
+	default:
+		var there []im.Platform
+		reminds := false
+		if w.r.IM != nil {
+			if there, err = w.r.IM.Standing(w.ctx, tx, w.agent.ID); err != nil {
+				return err
+			}
 		}
-		if len(there) > 0 {
-			room = w.voice.Messaging(there)
+		if w.r.Push != nil {
+			if reminds, err = w.r.Push.Receives(w.ctx, tx); err != nil {
+				return err
+			}
+		}
+		if len(there) > 0 || reminds {
+			room = w.voice.Messaging(there, reminds)
 		}
 	}
 

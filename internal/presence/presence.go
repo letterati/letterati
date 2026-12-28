@@ -8,8 +8,11 @@
 package presence
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 
@@ -18,11 +21,12 @@ import (
 
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
+	"github.com/letterati/letterati/internal/db/dbq"
 )
 
 const (
 	// inUse is how long after the user last did something at a page they still
-	// count as being there.
+	// count as being there, unless they chose otherwise.
 	inUse = 15 * time.Minute
 	// lease is how long a report holds. A page reports every five seconds, so one
 	// report may get lost.
@@ -38,6 +42,9 @@ const (
 // Report is what a page says of itself.
 type Report struct {
 	Page uuid.UUID
+	// Session is what the login is known by that the page has: auth.SessionKey. All tabs of
+	// a browser have one.
+	Session string
 	// Number counts the page's reports. One that arrives behind a later one says
 	// nothing any more.
 	Number int64
@@ -64,12 +71,18 @@ type page struct {
 	at, used time.Time
 }
 
+// shows says whether what agents say can be seen on the page, though perhaps nobody looks.
+func (p page) shows() bool { return p.Visible && !p.InAdministration }
+
 // Options configures a Service.
 type Options struct {
 	Pool  *pgxpool.Pool
 	Clock clock.Clock
 	Log   *slog.Logger
 	Bell  *bell.Bell
+	// InUse is how long after the user last did something at a page they still count as
+	// being there; 15 minutes when it is not set.
+	InUse time.Duration
 }
 
 // Service knows the pages.
@@ -84,7 +97,9 @@ type Service struct {
 	// elsewhere is when the user last spoke on a messaging platform, and seen when a page
 	// last reported that they are there.
 	elsewhere, seen time.Time
-	sound           Sound
+	// shown is when a page last reported that it can be seen, by its session.
+	shown map[string]time.Time
+	sound Sound
 	// sounded is when the last sound of a message was made.
 	sounded time.Time
 	coding  codingSounds
@@ -92,7 +107,32 @@ type Service struct {
 
 // New returns a service that knows of no page yet.
 func New(o Options) *Service {
-	return &Service{Options: o, since: o.Clock.Now(), pages: map[uuid.UUID]page{}}
+	o.InUse = cmp.Or(o.InUse, inUse)
+	return &Service{Options: o, since: o.Clock.Now(), pages: map[uuid.UUID]page{}, shown: map[string]time.Time{}}
+}
+
+// AwayAfter is how long after the user last did something at a page they still count as
+// being there.
+func (s *Service) AwayAfter() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.InUse
+}
+
+// SetAwayAfter makes that 10 or 15 minutes, for all pages and for whatever goes by it.
+func (s *Service) SetAwayAfter(ctx context.Context, d time.Duration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := dbq.New(s.Pool).SetAwayMinutes(ctx, int32(d/time.Minute)); err != nil { //nolint:gosec // 10 or 15
+		return fmt.Errorf("set when the user counts as away: %w", err)
+	}
+	s.InUse = d
+	if len(s.present()) > 0 {
+		s.seen = s.Clock.Now()
+	}
+	s.came.Ring()
+	s.Bell.Ring()
+	return nil
 }
 
 // Report takes in what a page says of itself.
@@ -102,10 +142,11 @@ func (s *Service) Report(r Report) {
 	now := s.Clock.Now()
 	for id, p := range s.pages {
 		// By then its last use is too long ago, whatever it still says.
-		if now.Sub(p.at) >= inUse {
+		if now.Sub(p.at) >= s.InUse {
 			delete(s.pages, id)
 		}
 	}
+	maps.DeleteFunc(s.shown, func(_ string, at time.Time) bool { return now.Sub(at) >= inUse })
 	old, known := s.pages[r.Page]
 	if known && r.Number <= old.Number {
 		return
@@ -120,6 +161,9 @@ func (s *Service) Report(r Report) {
 		}
 	}
 	s.pages[r.Page] = p
+	if p.shows() {
+		s.shown[r.Session] = now
+	}
 	if len(s.present()) > 0 {
 		s.seen = now
 	}
@@ -153,11 +197,37 @@ func (s *Service) PresentSince(at time.Time) bool {
 	return len(s.present()) > 0 || s.seen.After(at)
 }
 
+// Seen is when a page last reported that the user is there, and when one last reported that
+// it can be seen, by its session. Both only go forward, and nobody knows of what was before
+// the core started.
+func (s *Service) Seen() (at time.Time, shown map[string]time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.seen, maps.Clone(s.shown)
+}
+
+// Showing are the sessions of the pages that can be seen now, whether or not the user does
+// anything there.
+func (s *Service) Showing() [][]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now, out := s.Clock.Now(), [][]byte{}
+	for _, p := range s.pages {
+		if p.shows() && now.Sub(p.at) < lease {
+			out = append(out, []byte(p.Session))
+		}
+	}
+	return out
+}
+
+// Came returns a channel that closes with the next report of any page.
+func (s *Service) Came() <-chan struct{} { return s.came.Next() }
+
 func (s *Service) present() []page {
 	now := s.Clock.Now()
 	var out []page
 	for _, p := range s.pages {
-		if p.Visible && !p.InAdministration && now.Sub(p.at) < lease && p.used.After(s.elsewhere) && now.Sub(p.used) < inUse {
+		if p.shows() && now.Sub(p.at) < lease && p.used.After(s.elsewhere) && now.Sub(p.used) < s.InUse {
 			out = append(out, p)
 		}
 	}

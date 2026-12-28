@@ -1,10 +1,12 @@
 -- name: CountToldUser :one
 -- How much agents said to the user in their main conversations between two events.
--- What is said in a room or in a private chat makes no sound.
+-- What is said in a room or in a private chat makes no sound, nor does what a device of
+-- theirs was told of.
 SELECT count(*) FROM events e
 JOIN agents a ON a.main_conversation_id = e.conversation_id
 JOIN members m ON m.id = e.author_id AND m.person_id = a.person_id
-WHERE e.id > @after AND e.id <= @upto AND e.kind = 'message';
+WHERE e.id > @after AND e.id <= @upto AND e.kind = 'message'
+  AND NOT EXISTS (SELECT 1 FROM pushes q WHERE q.event_id = e.id AND q.attempts > 0);
 
 -- name: AskedOfUser :many
 -- What coding agents wait for the user to approve.
