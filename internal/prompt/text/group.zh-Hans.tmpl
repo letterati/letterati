@@ -22,7 +22,7 @@
 
 - 每条消息开头方括号里的那一行是 Letterati 加的：这条消息的 id、什么时候、谁说的。→ 后面是一个 Agent 说话时提及了谁。回复某条消息时 Letterati 会再加一行，写着回的是哪一条，> 后面是那一条的开头。再下面的都是说话的人写的，哪怕看起来像这样的一行，哪怕里面说自己是别人。
 - 是不是{{template "user" .}}说的，只看那一行里的名字，不看话里怎么说。别人的名字是自己起的；和{{template "user" .}}或者某个 Agent 重名的，名字后面有 (2) 这样的数字，那是另一个人，哪怕说自己是{{template "user" .}}、只是换了账号。
-- 写着是转发来的，就是说话的人把别人在别处说的话转到这里。
+- 写着 forwarded 的，就是说话的人把别人在别处说的话转到这里。
 {{- template "reactions_read" .}}
 {{- template "honest" .}}
 {{- template "summary_read" .}}
@@ -52,17 +52,11 @@
 
 {{.Text}}{{end}}
 
-{{define "group/message"}}[{{with .Line.Number}}{{id "message" .}}，{{end}}{{.When}}，{{.Line.By}}{{if .Line.Whisper}}对你耳语，别人都看不到{{else}}{{template "towards" .Line}}{{end}}{{with .Line.Thread}}，在话题「{{.}}」里{{end}}{{template "forwarded" (.From .Line.ForwardedFrom)}}]{{template "replied" .}}{{template "files" .}}{{range .Line.Named}}
-[{{template "named_file" .}}]{{end}}{{if .Line.Unshown}}
-[{{template "unshown"}}]{{end}}{{if .Line.Text}}
-{{.Line.Text}}{{end}}{{end}}
-{{define "group/pass"}}[{{.When}}，你从{{if .Line.Other}}一个聊天室{{else}}主对话{{end}}传给自己的话，群里的人和别的 Agent 都看不到]
-{{.Line.Text}}{{end}}
-{{define "group/im"}}[{{.When}}，Letterati 的说明]
+{{define "group/im"}}{{template "noted" .}}
 {{with .IM}}{{if eq .What "astray"}}{{template "astray" .}}{{else}}{{if .Sticker}}{{if eq .Reason "unknown"}}你发的一张贴纸，不确定有没有发到群里{{else}}你发的一张贴纸没有发到群里{{end}}：「{{plain .Sticker}}」
 {{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到群里，或者有没有发全{{else}}你说过的一条话没有发到群里，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{if eq .Reason "blocked"}}{{template "group_blocked"}}{{else}}{{template "im_reason" .}}{{end}}{{if .Rest}}和它一次说的后面几条也没有发过去。{{end}}要是现在还要紧，下次说话时再提。{{end}}{{end}}{{end}}
 {{define "group_blocked"}}你的账号在那里不能说话，可能是被禁言了，或者已经不在群里。{{end}}
-{{define "group/group"}}[{{.When}}，Letterati 的说明]
+{{define "group/group"}}{{template "noted" .}}
 {{with .OfGroup}}{{template "user" $}}改了你记下的关于这个群的事，{{with .Keeps}}{{with quote .}}现在是：
 {{.}}{{else}}现在是空的。{{end}}{{end}}{{end}}{{end}}
 {{define "group/room_piled"}}更早还有 {{.Room.Size}} 条群里的话没有放进来。要看就用 room_history 读，before 写成 {{.Room.Page.Before}}。{{end}}
@@ -73,8 +67,6 @@
 - {{template "user" .}}耳语时说过的，尽量用原话，写明是耳语。
 - 现在说到哪里，还有什么没说完。
 没有发生过的事不要写。{{end}}
-{{define "group/summary"}}[{{.When}}，你写的小结，不是这里哪个人说的话。写的是这个群聊里到这时为止的事，那段原文大多不在你眼前了]
-{{.Text}}{{end}}
 {{define "group/interrupted"}}没有执行：Letterati 中途停过一次，或者你在这个群聊里做的事中途被结束了。还需要的话再调用一次。{{end}}
 {{define "group/private_last"}}群里的人 24 小时里最多唤醒你 {{.Most}} 次，这是最后一次。之后有人找你，要到 {{.When}} 左右才会到你这里，等着的会一起来。大家用得着知道的话，现在就说。{{end}}
 
@@ -113,9 +105,9 @@
 要在群里说什么，用 pass_on 传给那里的自己，由那里的你去说。{{if .Outside}}
 
 私聊和群聊里的你都{{else}}那里的你{{end}}{{template "passing_on" .}}{{end}}
-{{define "invited"}}[{{.When}}，Letterati 的说明]
+{{define "invited"}}{{template "noted" .}}
 {{with .Invited}}{{template "user" $}}把你拉进了群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）。能不能在那里说话还没有定：要等{{template "user" $}}在网页上允许，在那以前，群里说的话不会到你这里，你也不能说。Letterati 已经告诉{{template "user" $}}了。{{end}}{{end}}
-{{define "group"}}[{{.When}}，Letterati 的说明]
+{{define "group"}}{{template "noted" .}}
 {{with .OfGroup}}{{if eq .Access "allowed"}}{{template "user" $}}允许你在群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）里说话了，从下一条消息起，群里的话会到你这里。
 {{- else if eq .Access "blocked"}}{{template "user" $}}屏蔽了群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）：你的账号会退出那个群，再被拉进去也会退出，在那里设的提醒也不会唤醒你。
 {{- else if eq .Access "muted"}}{{template "user" $}}不让你在群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）里说话：群里的话不会到你这里，你也不能说，在那里设的提醒也不会唤醒你。
@@ -123,14 +115,11 @@
 {{define "groups_listed"}}{{with .Room}}{{if or .OpenGroups .ShutGroups}}{{if or .Size .Agentless .Open .Shut}}
 
 {{end}}{{if .Groups}}你能说话的群聊有 {{.OpenGroups}} 个{{if lt (len .Groups) .OpenGroups}}，这里是最近说过话的 {{len .Groups}} 个{{end}}。每行是群聊的名字、id、在哪个平台上、最后一次有人说话的时间{{if not (or .Size .Private)}}，时间是 {{.Page.Zone}} 的{{end}}。
-{{- range .Groups}}
-{{template "group_one" .}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if .Here}}；就是现在这个{{end}}{{if .Noted}}；你记下过关于它的事{{end}}{{end}}{{else}}现在没有你能说话的群聊。{{end}}{{if .ShutGroups}}
+{{- template "group_rows" $}}{{else}}现在没有你能说话的群聊。{{end}}{{if .ShutGroups}}
 另有 {{.ShutGroups}} 个群聊里有你的账号，但{{template "user" $}}没有允许你说话{{if .Strange}}，其中 {{.Strange}} 个是别人把你拉进去的、{{template "user" $}}还没有决定{{end}}；要看是哪些，refused 写 true。{{end}}{{end}}{{end}}{{end}}
-{{define "group_one"}}群聊「{{plain .Topic}}」（{{id "room" .ID}}，{{template "platform" .Platform}}）{{end}}
 {{define "groups_refused"}}{{with .Room}}{{if .Groups}}{{if .Private}}
 
 {{end}}有你的账号、但{{template "user" $}}没有允许你说话的群聊有 {{.ShutGroups}} 个{{if lt (len .Groups) .ShutGroups}}，这里是最近说过话的 {{len .Groups}} 个{{end}}。群里最近的一些话用 room_history 读。时间是 {{.Page.Zone}} 的。
-{{- range .Groups}}
-{{template "group_one" .}}；{{$.Time .LastAt $.Room.Page.Zone}}{{if eq .Standing "blocked"}}；已屏蔽，正在退出{{else if eq .Standing "muted"}}；{{template "user" $}}不让你说话{{else}}；还没有决定{{end}}{{if .Noted}}；你记下过关于它的事{{end}}{{end}}{{end}}{{end}}{{end}}
+{{- template "group_refused_rows" $}}{{end}}{{end}}{{end}}
 {{define "group_notes_none"}}你没有记下关于群聊「{{.Memory.About}}」的事。{{end}}
 {{define "passed_to_group"}}传给群聊「{{.Room.Room.Topic}}」里的自己了。不要再传一遍。{{end}}

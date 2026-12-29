@@ -1,0 +1,214 @@
+{{/* What is written the same for every agent, whatever its language, and in English: the lines
+in square brackets that Letterati adds, and the rows of a list, of what was said before
+and of what was found. An agent does not read these as something said to it, so they are
+written once, and a new language has nothing to translate here. What stands below such a
+line, or around such a list, is in the agent's own language and in that language's files.
+Only names differ within them: see "user", "platform" and "models_page" there. */}}
+
+{{/* The first line of what somebody said. */}}
+{{define "you"}}you{{end}}
+{{define "letter_head"}}[{{with .Number}}{{id "message" .}}, {{end}}{{.When}}, {{template "user" .}} wrote you this letter{{if .Place}}; place: {{.Place}}{{end}}]{{end}}
+{{define "message"}}[{{with .Number}}{{id "message" .}}, {{end}}{{.When}}, {{template "user" .}}{{with .Via}}, on {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{range .Line.Named}}
+[{{template "named_file" .}}]{{end}}{{if .Text}}
+{{.Text}}{{end}}{{end}}
+{{define "room/message"}}[{{with .Line.Number}}{{id "message" .}}, {{end}}{{.When}}, {{.Line.By}}{{template "towards" .Line}}]{{if .Line.Turn}}
+[{{template "turn_brief" .}}]{{end}}{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{if .Line.Text}}
+{{.Line.Text}}{{end}}{{end}}
+{{define "private/message"}}[{{with .Line.Number}}{{id "message" .}}, {{end}}{{.When}}, {{.Line.By}}{{if .Line.Whisper}} whispers to you; the other does not see it{{end}}{{template "forwarded" (.From .Line.ForwardedFrom)}}]{{template "replied" .}}{{template "files" .}}{{range .Line.Named}}
+[{{template "named_file" .}}]{{end}}{{if .Line.Unshown}}
+[{{template "unshown"}}]{{end}}{{if .Line.Text}}
+{{.Line.Text}}{{end}}{{end}}
+{{define "group/message"}}[{{with .Line.Number}}{{id "message" .}}, {{end}}{{.When}}, {{.Line.By}}{{if .Line.Whisper}} whispers to you; nobody else sees it{{else}}{{template "towards" .Line}}{{end}}{{with .Line.Thread}}, in the topic “{{.}}”{{end}}{{template "forwarded" (.From .Line.ForwardedFrom)}}]{{template "replied" .}}{{template "files" .}}{{range .Line.Named}}
+[{{template "named_file" .}}]{{end}}{{if .Line.Unshown}}
+[{{template "unshown"}}]{{end}}{{if .Line.Text}}
+{{.Line.Text}}{{end}}{{end}}
+{{define "towards"}}{{if .All}} → everyone{{else if .To}} → {{join .To ", "}}{{end}}{{end}}
+{{define "forwarded"}}{{with .Origin}}; forwarded, {{if eq .By "user"}}first sent by {{template "user" $}}{{else if eq .By "agent"}}first said by you{{else if .Name}}first sent {{if eq .Kind "group"}}in the group{{else if eq .Kind "channel"}}in the channel{{else if eq .Kind "bot"}}by the bot{{else}}by{{end}} “{{plain .Name}}{{if .Handle}} (@{{plain .Handle}}){{end}}”{{if .Signature}}, signed “{{plain .Signature}}”{{end}}{{else}}and nobody knows who sent it first{{end}}{{end}}{{end}}
+{{define "nudge"}}[{{.When}}, {{.Line.By}} nudged you, without saying anything: look at what was said here before that you have not seen. If something there is for you to do or to answer, do it. If not, end at once and write nothing: a nudge itself needs no answer.]{{end}}
+
+{{/* The lines below it: what it is a reply to, what it is about, and its files. The words of a
+message that another one is a reply to, and of a line in a file, may be anybody's, or
+nobody's: they stand on a line of their own, set in. */}}
+{{define "replied"}}{{with .ReplyTo}}
+[In reply to {{if .Event}}{{id "message" .Event}}{{else}}a message{{end}}{{if .System}} from Letterati, not something you said{{else if $.ReplyBy}}{{if .Event}},{{end}} by {{$.ReplyBy}}{{end}}{{template "replied_rest" $}}{{end}}{{end}}
+{{define "replied_rest"}}{{with .ReplyTo}}{{if .Whisper}}, whispered{{end}}{{if .Files}}, with {{range $i, $f := .Files}}{{if $i}}, {{end}}“{{plain $f}}”{{end}}{{end}}{{with .Sticker}}, a sticker{{with .Emoji}} that stands for {{plain .}}{{end}}{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{if .Part}}; this part of it was picked out{{else if not (or .Event .Text .System .Sticker)}}; it cannot be found{{end}}]{{if .Text}}
+> {{.Text}}{{end}}{{end}}{{end}}
+{{define "quoted"}}{{with .}}
+[About {{if .Removed}}this line, which was removed{{else}}this line{{end}}]
+> {{.Path}}:{{.Line}}:{{if .Text}} {{.Text}}{{end}}{{end}}{{end}}
+{{define "files"}}{{range .Files}}
+[{{template "file" ($.Attached .)}}{{if or .Width .Sticker}}; {{if not ($.Shows .)}}you cannot see it{{else if and .Sticker (ne .Sticker.Format "static")}}you see one moment of it with this message{{else}}you see it with this message{{end}}{{end}}]{{end}}{{end}}
+{{define "file"}}{{if .Sticker}}{{template "sticker_line" .}}{{else if eq .Voice "said"}}said aloud{{else}}{{id "file" .Number}}: {{plain .Name}}, {{template "file_kind" .}}{{with .Voice}}. {{template "voice" .}}{{end}}{{end}}{{end}}
+{{define "file_kind"}}{{if .Width}}picture, {{.Width}} × {{.Height}}{{else}}{{kind .Type}}{{end}}, {{size .Size}}{{end}}
+{{define "sticker_line"}}{{if .Own}}sticker “{{.Own}}”, which is in your library{{else}}sticker{{with .Sticker.Name}}, called “{{plain .}}” by whoever sent it{{end}}{{end}}{{with .Sticker.Emoji}}, stands for {{plain .}}{{end}}{{if ne .Sticker.Format "static"}}, moves{{end}}, {{id "file" .Number}}{{end}}
+{{define "voice"}}{{if eq . "heard"}}Voice message, transcribed; some words may be misheard{{else if eq . "silent"}}Voice message in which nothing could be heard{{else}}Voice message, not transcribed: {{if eq . "long"}}it is too long{{else if eq . "not_connected"}}no service for that is connected or chosen ({{template "models_page"}}){{else if eq . "auth"}}the service refused the key{{else if eq . "limit"}}the credit with the service is used up{{else if or (eq . "late") (eq . "unavailable") (eq . "rate_limited")}}the service gave no answer in time{{else}}something went wrong{{end}}{{end}}{{end}}
+{{define "named_file"}}{{if .Sticker}}sticker{{with .Emoji}}, stands for {{plain .}}{{end}}; its picture cannot be had, so you cannot see it{{else if .Voice}}voice message; not downloaded, so you cannot hear it{{else}}file{{if .Name}} “{{plain .Name}}”{{end}}; not downloaded, so you cannot open it{{end}}{{end}}
+{{define "named"}}{{range .}} [{{template "named_file" .}}]{{end}}{{end}}
+{{define "unshown"}}something that is neither words nor a file, and cannot be shown here{{end}}
+{{define "unfetched"}}{{template "named" .Named}}{{if .Unshown}} [{{template "unshown"}}]{{end}}{{end}}
+{{define "picture_unseen"}}[You cannot see the picture.]{{end}}
+{{define "pictures_lead"}}[The pictures that the tools above answered with. Nobody said this.]{{end}}
+
+{{/* What happened in a conversation. A reaction tells of all the emoji that somebody has on a
+message now. */}}
+{{define "happened"}}[{{.When}}, {{template "change" .Line}}]{{end}}
+{{define "change"}}{{if eq .Kind "joined"}}{{if eq .By .Whom}}{{.By}} came into the room{{else}}{{.By}} brought {{.Whom}} into the room{{end}}{{else if eq .Kind "removed"}}{{.By}} took {{.Whom}} out of the room{{else if eq .Kind "renamed"}}{{.By}} changed what the room is about to “{{.Text}}”{{else if eq .Kind "named"}}{{.Whom}} is now called {{.Text}}{{else if eq .Kind "paused"}}{{.By}} paused {{.Whom}}{{else if eq .Kind "resumed"}}{{.By}} had {{.Whom}} go on{{else if eq .Kind "parted"}}{{.By}} and {{.Whom}} said goodbye{{else if eq .Kind "met"}}{{.By}} and {{.Whom}} met again{{else if .Blocked}}{{.By}} blocked them, and what was still to be sent then is not sent any more{{else if .Private}}{{.By}} had you stop here{{else if .Group}}{{.By}} had all agents stop in this group{{else}}{{.By}} stopped the room{{end}}{{end}}
+{{define "stopped"}}[{{.When}}, {{template "user" .}} stopped you. What you were doing here ended where it was, and does not go on by itself. What {{template "user" .}} said before that and you see only now still holds.{{if .Spaces}} A command you were waiting for was ended too; those in the background go on.{{end}}]{{end}}
+{{define "reaction"}}[{{.When}}, {{.Line.By}} {{if .Line.Emoji}}reacted with {{join .Line.Emoji " "}} to{{else}}took back their reaction to{{end}} {{id "message" .Line.Number}}{{if .ReplyBy}}, by {{.ReplyBy}}{{end}}{{template "replied_rest" .}}{{end}}
+
+{{/* What the agent told itself or asked to be told, and Letterati's own notes. The words
+themselves stand below, set in where they are not the agent's. */}}
+{{define "noted"}}[{{.When}}, a note from Letterati]{{end}}
+{{define "note"}}[A note from Letterati]
+{{.Text}}{{end}}
+{{define "summary"}}[{{.When}}, a summary you wrote, not something {{template "user" .}} said. It tells what happened until then; most of the original is out of your sight]
+{{.Text}}{{end}}
+{{define "room/summary"}}[{{.When}}, a summary you wrote, not something anybody here said. It tells what happened in this room until then; most of the original is out of your sight]
+{{.Text}}{{end}}
+{{define "private/summary"}}[{{.When}}, a summary you wrote, not something anybody here said. It tells what happened in this private chat until then; most of the words themselves are out of your sight now]
+{{.Text}}{{end}}
+{{define "group/summary"}}[{{.When}}, a summary you wrote, not something anybody here said. It tells what happened in this group until then; most of the words themselves are out of your sight now]
+{{.Text}}{{end}}
+{{define "pass"}}[{{.When}}, {{if .Line.ToMain}}passed on by yourself from {{if .Line.Private}}the private chat with{{else if .Line.Group}}the group{{else}}the room{{end}} “{{.Line.Topic}}” ({{id "room" .To}}{{template "linked" .}}), not something {{template "user" .}} said{{if or .Line.Private .Line.Group}}. What {{template "user" .}} has to decide, only {{template "user" .}} can answer: ask them with say, then end. Pass nothing back until they answer, and then only the answer, without a word on what they left out{{end}}{{else}}passed on by yourself from {{if .Line.Other}}{{template "other" .Line}} ({{id "room" .To}}{{template "linked" .}}){{else}}your main conversation{{end}}; the other agents do not see it{{end}}]
+{{.Line.Text}}{{end}}
+{{define "private/pass"}}[{{.When}}, passed on by yourself from {{if .Line.Other}}a room{{else}}your main conversation{{end}}; the other does not see it]
+{{.Line.Text}}{{end}}
+{{define "group/pass"}}[{{.When}}, passed on by yourself from {{if .Line.Other}}a room{{else}}your main conversation{{end}}; neither the people in the group nor other agents see it]
+{{.Line.Text}}{{end}}
+{{define "other"}}{{if .OtherPrivate}}the private chat with{{else if .OtherGroup}}the group{{else}}the room{{end}} “{{.Other}}”{{end}}
+{{define "linked"}}{{with .RoomLink}}, link {{.}}{{end}}{{end}}
+{{define "reminder_due"}}[{{.When}}{{if .There}} ({{.There}} in {{.Due.Zone}}){{end}}, {{id "reminder" .Due.Number}}, {{if .Due.Preset}}which was there from the start{{else}}which you set for yourself on {{.Time .Due.SetAt .Zone}}{{if .Due.Room}} in the room “{{plain .Due.Room}}”; that is archived now, or you are not in it any more{{end}}{{end}}; {{if .InRoom}}nobody else here sees it{{else}}not something {{template "user" .}} said{{end}}]
+{{- if .Due.Repeat}}
+[It comes {{template "every" .Due}}. {{if .Due.Next.IsZero}}This is the last time.{{else}}Next: {{.Time .Due.Next .Zone}}. Once it is of no more use, cancel it.{{end}}]
+{{- end}}
+{{- if .Due.LateMS}}
+[It is {{length .Late}} late, since Letterati was not running when it was due, or you were paused.{{if .Due.Repeat}} What was missed does not come again.{{end}}]
+{{- end}}
+{{quote .Due.Text}}{{end}}
+{{define "every"}}{{if eq .Repeat "daily"}}every day{{else if eq .Repeat "weekdays"}}Monday to Friday{{else if eq .Repeat "weekly"}}every week{{else}}every month{{end}}{{if .Until}} until {{.Until}}{{end}}{{end}}
+{{define "await_due"}}{{with .Await}}[{{$.When}}, {{id "await" .Number}}, which you set for yourself on {{$.Time .SetAt $.Zone}}{{if .Room}} in the room “{{plain .Room}}”; that is archived now, or you are not in it any more{{end}}; {{if $.InRoom}}nobody else here sees it{{else}}not something {{template "user" $}} said{{end}}]
+[In the room “{{plain .Topic}}” ({{id "room" .ID}}) {{if eq .How "expired"}}it has not happened in the time you gave it. You do not wait for it any more.{{else if .QuietMS}}nobody else has said anything for {{length $.Still}}.{{else}}the coding agent {{if eq .How "done"}}is done with its turn{{else if eq .How "stopped"}}was stopped{{else if eq .How "asks"}}waits for {{template "user" $}} to approve something, which only {{template "user" $}} can do{{else if eq .How "unbegun"}}could not begin{{else}}failed{{end}}.{{end}}]
+{{- if .Every}}
+[You wait on for the next time. Once it is of no more use, cancel it.]
+{{- end}}
+{{quote .Text}}
+{{- if .Last}}
+
+[{{if .QuietMS}}Said last there by {{if .By}}{{.By}}{{else}}{{template "user" $}}{{end}}{{else if eq .How "asks"}}What it asks for{{else}}What it said last{{end}}{{if .Cut}}; it goes on{{if ne .How "asks"}}, and room_history shows all of it{{end}}{{end}}:]
+{{quote .Last}}
+{{- end}}{{end}}{{end}}
+{{define "command_head"}}[{{.When}}, your command {{id "process" .Command.ID}} in the background of the Space “{{plain .Command.Space}}”{{if .Command.Room}}, which you ran from the room “{{plain .Command.Room}}”{{end}}]{{end}}
+{{define "program"}}[{{.When}}, from a program in the Space “{{plain .Program.Space}}”{{if .Program.Room}}, which you started from the room “{{plain .Program.Room}}”; that is archived now{{end}}; {{if .InRoom}}nobody else here sees it{{else}}not something {{template "user" .}} said{{end}}, and no request of anybody’s]
+{{quote .Program.Text}}{{end}}
+{{define "waits"}}{{range .Waits}}
+
+[In the room “{{plain .Topic}}” ({{id "room" .ID}}{{with .Link}}, link {{.}}{{end}}), since {{$.Time .Since $.Zone}}: 
+{{- if .Asks}} {{.By}} waits for {{template "user" $}} to approve something. Only {{template "user" $}} can approve it, and only there; you cannot do it for them.{{if .Cut}} It is too long to stand here in full; all of it is on the page of that room.{{end}} What is to be approved:]
+- {{template "coding_request" .Asks}}
+{{- else}} what {{template "user" $}} gave {{.By}} to do has come to an end. {{template "turn_brief" ($.Turned .Turn)}}{{if .Last}} What it said last{{if .Cut}}; it goes on, and room_history shows all of it{{end}}:]
+{{quote .Last}}{{else}}]{{end}}{{end}}{{end}}{{end}}
+{{define "left_out"}}[Letterati left something out here: this is too long for your model. Characters left out: {{.Text}}.]{{end}}
+
+{{/* What a coding agent did in a turn, on one line that is set in brackets, and its steps
+one by one. */}}
+{{define "turn"}}[{{.When}}, {{.Line.By}}, without a last word]
+[{{template "turn_brief" .}}]{{end}}
+{{define "turn_brief"}}{{with .Line.Turn}}{{if eq .State "unbegun"}}It could not begin{{else}}{{id "turn" .ID}}, {{if eq .State "running"}}under way for {{span .TookMS}}{{else}}{{if eq .State "done"}}done{{else if eq .State "stopped"}}stopped{{else}}failed{{end}} after {{span .TookMS}}{{end}}{{end}}{{if .Problem}}: {{template "turn_problem" ($.Stopped .Problem)}}{{end}}{{if .Detail}} (“{{plain .Detail}}”){{end}}.{{if .Commands}} Commands run: {{.Commands}}{{if .Failed}}, failed: {{.Failed}}{{end}}.{{end}}{{if .Files}} Files changed: {{range $i, $f := .Files}}{{if $i}}, {{end}}{{$f.Path}} ({{if eq $f.Kind "create"}}new, {{else if eq $f.Kind "delete"}}deleted, {{end}}+{{$f.Added}} −{{$f.Removed}}){{end}}{{if .More}}, and {{.More}} more{{end}}.{{end}}{{end}}{{end}}
+{{define "turn_problem"}}{{if eq .Room.Problem "signed_out"}}it is not signed in on its machine; {{template "user" $}} sees in this room how to do that{{else if eq .Room.Problem "missing"}}its program is not on the machine{{else if eq .Room.Problem "limit"}}what its account may use is used up{{else if eq .Room.Problem "model"}}the model it is set to is not there, or not for its account; only {{template "user" $}} can choose another{{else if eq .Room.Problem "busy"}}its vendor could not answer{{else if eq .Room.Problem "directory"}}its directory is not there{{else if eq .Room.Problem "not_free"}}it may not work without asking on this machine; in an agent’s own Space it asks from now on, so say it again, and elsewhere only {{template "user" $}} can change that setting{{else if eq .Room.Problem "ended"}}its program ended in the middle of it{{else if eq .Room.Problem "exclusive"}}its Space was given to one agent alone{{else if eq .Room.Problem "left"}}the agent whose own Space it works in is not in this room{{else if eq .Room.Problem "taken"}}its Space is not an agent’s own any more{{else if eq .Room.Problem "gone"}}its Space was deleted{{else if eq .Room.Problem "removed"}}it was taken out of the room{{else}}something went wrong{{end}}{{end}}
+{{define "coding_step"}}{{with .Coding.Step}}{{if .Inner}}(a subagent) {{end}}
+{{- if eq .Kind "words"}}it said: {{indent .Text}}
+{{- else if eq .Kind "command"}}command: {{indent .Command}}{{if .Directory}}
+  in {{.Directory}}{{end}}
+  {{template "coding_state" .}}{{if .Output}}; it printed{{if .Cut}}, at the end{{end}}:
+  {{indent .Output}}{{end}}
+{{- else if eq .Kind "edit"}}files{{if ne .State "done"}} ({{template "coding_state" .}}){{end}}:{{template "coding_files" .}}
+{{- else if eq .Kind "look"}}looked at files: {{.Name}}{{if .Detail}} {{.Detail}}{{end}}
+{{- else if eq .Kind "web"}}looked at the web: {{.Name}}{{if .Detail}} {{.Detail}}{{end}}
+{{- else if eq .Kind "agent"}}subagent {{.Name}}, {{template "coding_state" .}}{{if .Text}}; it was told: {{indent .Text}}{{end}}{{if .Output}}
+  It reported: {{indent .Output}}{{end}}
+{{- else if eq .Kind "plan"}}its plan:{{range .Items}}
+  - ({{if eq .State "done"}}done{{else if eq .State "doing"}}under way{{else}}open{{end}}) {{.Text}}{{end}}
+{{- else if eq .Kind "compact"}}its own record was summed up, since it had grown too long
+{{- else if eq .Kind "notice"}}notice: {{indent .Text}}
+{{- else if eq .Kind "heard"}}something said to it in the room came in here
+{{- else if eq .Kind "asked"}}it asked for approval{{if .Asked}} of this: {{template "coding_request" .Asked}}{{end}}
+  {{if eq .Answer "waiting"}}It still waits for the answer{{else if eq .Answer "denied"}}It was refused{{if .Reason}}: {{indent .Reason}}{{end}}{{else if eq .Answer "gone"}}It was withdrawn before there was an answer{{else}}It was approved{{end}}
+{{- else}}tool {{.Name}}, {{template "coding_state" .}}{{if .Given}}; it was given: {{indent .Given}}{{end}}{{if .Output}}
+  It gave back: {{indent .Output}}{{end}}
+{{- end}}{{end}}{{end}}
+{{define "coding_state"}}{{if .ExitCode}}exit code {{.ExitCode}}{{else if eq .State "running"}}still running{{else if eq .State "done"}}done{{else if eq .State "failed"}}failed{{else if eq .State "stopped"}}stopped{{else}}nobody knows how it ended{{end}}{{end}}
+{{define "coding_files"}}{{range .Files}}
+  {{.Path}} ({{if eq .Kind "create"}}new, {{else if eq .Kind "delete"}}deleted, {{end}}+{{.Added}} −{{.Removed}}){{if .From}}, before that {{.From}}{{end}}{{if .Diff}}
+  {{indent .Diff}}{{end}}{{end}}{{if .More}}
+  and {{.More}} more{{end}}{{end}}
+{{define "coding_request"}}{{if eq .Kind "command"}}to run {{indent .Command}}{{else if eq .Kind "edit"}}to change files:{{template "coding_files" .}}{{else}}to use the tool {{.Name}}{{end}}{{if .Given}}
+  With: {{indent .Given}}{{end}}{{if .Why}}
+  It says: {{indent .Why}}{{end}}{{end}}
+
+{{/* What a coding agent itself is told. */}}
+{{define "coding_who"}}{{.By}}{{template "towards" .}}{{end}}
+{{define "coding_file"}}{{if .Sticker}}a sticker{{with .Sticker.Emoji}} that stands for {{plain .}}{{end}}, sent in the chat; it is not on this machine{{else}}{{if .Put}}{{if .Path}}file sent with this, on this machine: {{.Path}}{{else}}file sent with this: {{plain .Name}}; it could not be put on this machine{{with .Reason}} ({{plain .}}){{end}}{{end}}{{else}}file sent then: {{plain .Name}}{{end}}, {{template "file_kind" .File}}{{end}}{{end}}
+{{define "coding_replied"}}{{with .ReplyTo}}
+[In reply to {{if $.ReplyBy}}what {{$.ReplyBy}} said{{else}}a message{{end}}{{template "replied_rest" $}}{{end}}{{end}}
+{{define "coding_sent"}}{{if or .Quote .ReplyTo .Sent}}
+{{end}}{{template "coding_replied" .}}{{template "quoted" .Quote}}{{range .Sent}}
+[{{template "coding_file" .}}]{{end}}{{end}}
+{{define "coding_background"}}[{{if eq .Room.Say "came"}}You have just come into this room. This was said here last, in order of time, and room_history has what was said before that{{else}}You have worked in this room before, but your own record of it is gone. This was said here last, in order of time{{end}}; what ends in … was too long and is cut short]
+{{range .Lines}}
+[{{if .By}}The user{{else}}You{{end}}]{{template "coding_replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}{{range .Sent}}
+[{{template "coding_file" .}}]{{end}}{{if .Text}}
+{{.Text}}{{end}}
+{{end}}
+[That was before. This is what the user says now]
+{{.Text}}{{end}}
+{{define "coding_heard"}}{{if .Room.Page.Lines}}{{if eq .Room.Say "came"}}[You have just come into this room. This was said here last, in order of time, and room_history has what was said before that.{{else if .Room.Say}}[You have worked in this room before, but your own record of it is gone. This was said here last, in order of time.{{else}}[This was said in the room since you were last spoken to, in order of time.{{if ne .Line.Kind "nudge"}} It is here for you to know, and asks nothing of you.{{end}}{{end}}{{with .Room.Size}} These are the latest; {{.}} earlier {{if eq . 1}}message is{{else}}messages are{{end}} left out, and room_history has {{if eq . 1}}it{{else}}them{{end}}.{{end}}{{if .Room.Page.Cut}} It is not all of it, and what ends in … is cut short; room_history has the rest.{{end}}]
+{{range .Lines}}
+[{{template "coding_who" .}}]{{template "coding_replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}{{range .Sent}}
+[{{template "coding_file" .}}]{{end}}{{if .Text}}
+{{.Text}}{{end}}
+{{end}}
+[That was before. {{if eq .Line.Kind "nudge"}}{{template "coding_nudged" .}}]{{else}}This is said to you now]
+
+{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{end}}{{if ne .Line.Kind "nudge"}}[{{template "coding_who" .Line}}]{{template "coding_replied" ($.Re .Line.ReplyTo .Line.ReplyBy)}}{{template "quoted" .Line.Quote}}{{range .Sent}}
+[{{template "coding_file" .}}]{{end}}{{if .Line.Text}}
+{{.Line.Text}}{{end}}{{end}}{{end}}
+{{define "coding_nudge"}}[{{template "coding_nudged" .}}]{{end}}
+{{define "coding_nudged"}}The user nudged you now, without saying anything, so that you look at what was said in this room before that you have not seen. Do what there is for you to do about it. If there is nothing, say so in a few words and end your turn.{{end}}
+
+{{/* Rows of lists. */}}
+{{define "history_lines"}}{{range .Room.Page.Lines}}
+{{if eq .Kind "message"}}{{with .Number}}{{id "message" .}}, {{end}}{{end}}{{$.Time .At $.Room.Page.Zone}}, {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" ($.Turned .Turn)}}]{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}:{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
+{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" ($.Turned .Turn)}}]{{else if eq .Kind "pass"}}you, to yourself {{if or .ToMain .Out}}in{{else}}from{{end}} {{if .Other}}{{template "other" .}}{{else}}your main conversation{{end}}: {{.Text}}{{else if eq .Kind "command"}}(your command {{id "process" .Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
+{{define "found_lines"}}{{range .Memory.Found.Entries}}
+{{if .Gap}}…
+{{end}}{{if .Hit}}» {{end}}{{with .Number}}{{id "message" .}}, {{end}}{{$.Time .At $.Memory.Found.Zone}}, {{if .Room}}{{if .Private}}private chat with {{else if .Group}}group {{end}}“{{.Room}}”{{if .Private}},{{end}} {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from another conversation{{end}}{{else if .Called}}“{{plain .Called}}” there{{else if .ByExternal}}they{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "named" .Named}}: {{.Text}}{{end}}{{end}}
+{{define "room_rows"}}{{range .Room.Listed}}
+“{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .From}}{{if or .Main .ID}}; opened from {{if .Main}}your main conversation{{else}}the room “{{plain .Topic}}” ({{id "room" .ID}}){{end}}{{end}}{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{if .Here}}; the one you are in now{{end}}{{end}}{{end}}
+{{define "agentless_rows"}}{{range .Room.Agentless}}
+“{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{end}}{{end}}
+{{define "private_one"}}“{{plain .Topic}}” ({{id "room" .ID}}, {{template "platform" .Platform}}{{with .Handle}}, account @{{plain .}}{{end}}){{end}}
+{{define "private_rows"}}{{range .Room.Private}}
+{{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Noted}}; you keep notes on them{{end}}{{end}}{{end}}
+{{define "private_refused_rows"}}{{range .Room.Private}}
+{{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Blocked}}; blocked{{end}}{{if .Noted}}; you keep notes on them{{end}}{{end}}{{end}}
+{{define "group_one"}}group “{{plain .Topic}}” ({{id "room" .ID}}, {{template "platform" .Platform}}){{end}}
+{{define "group_rows"}}{{range .Room.Groups}}
+{{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Here}}; the one you are in now{{end}}{{if .Noted}}; you keep notes on it{{end}}{{end}}{{end}}
+{{define "group_refused_rows"}}{{range .Room.Groups}}
+{{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if eq .Standing "blocked"}}; blocked, and your account is leaving{{else if eq .Standing "muted"}}; {{template "user" $}} does not let you speak{{else}}; not decided yet{{end}}{{if .Noted}}; you keep notes on it{{end}}{{end}}{{end}}
+{{define "rule_rows"}}{{range .Room.Rules.Own}}
+- {{if .On}}{{.On}}{{else}}every event{{end}}, {{template "rule_place" .}}: {{template "rule_how" .}}{{end}}{{end}}
+{{define "default_rows"}}{{range defaults}}{{if and (or $.Outside (ne .On "outside")) (or $.Grouped (and (ne .On "group") (ne .On "group_mention") (ne .On "group_all"))) (or $.KnowsCoding (and (ne .On "coding_agent") (ne .On "away"))) (or $.Spaces (and (ne .On "command") (ne .On "program")))}}
+- {{.On}}: {{template "rule_how" .}}{{end}}{{end}}{{end}}
+{{define "rule_how"}}{{if eq .How "quiet"}}quiet, {{length .Quiet}}{{else}}{{.How}}{{end}}{{end}}
+{{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}place {{.Place}}{{else}}everywhere{{end}}{{end}}
+{{define "await_one"}}{{id "await" .Number}}: in the room “{{plain .Room.Topic}}” ({{id "room" .Room.ID}}), {{if .Quiet}}nobody else says anything for {{length .Quiet}}{{else}}the coding agent stops{{end}}{{if .Every}}, every time{{end}}{{end}}
+{{define "await_rows"}}{{range .Room.Awaits}}
+- {{template "await_one" .}}{{if not .Until.IsZero}}; until {{$.Time .Until $.Room.Zone}} at the latest{{end}}. You wrote: {{indent .Text}}{{end}}{{end}}
+{{define "reminder_when"}}{{with .Reminder}}{{if .One.Zone}}{{$.Time .One.Due .One.Zone}} in {{.One.Zone}}, which is {{$.Time .One.Due .Zone}} where {{template "user" $}} is{{else}}{{$.Time .One.Due .Zone}} ({{.Zone}}){{end}}; that is in {{length $.In}}{{if .One.Repeat}}; {{template "every" .One}}{{end}}{{end}}{{end}}
+{{define "reminder_rows"}}{{range .Reminder.Listed}}
+- {{id "reminder" .Number}}: {{template "reminder_when" ($.Of .)}}{{if .Room}}; set in {{if .Private}}the private chat with{{else if .Group}}the group{{else}}the room{{end}} “{{plain .Room}}”{{end}}. {{if .Preset}}The one that was there from the start: time of your own.{{else}}{{indent .Text}}{{end}}{{end}}{{end}}
+{{define "sticker_rows"}}{{range .Stickers.Items}}
+- {{if .Favorite}}★ {{end}}{{template "sticker_item" .}}{{if and .Note (not (or $.Private $.Group))}}; note: {{short .Note}}{{end}}{{end}}{{end}}
+{{define "sticker_item"}}“{{.Name}}”, a {{if eq .Kind "custom_emoji"}}custom emoji{{else}}sticker{{end}}{{template "sticker_traits" .File.Sticker}}{{end}}
+{{define "sticker_traits"}}{{with .Emoji}}, stands for {{plain .}}{{end}}{{if ne .Format "static"}}, moves{{end}}{{with .Set}}, from the set “{{short .}}”{{end}}{{end}}
