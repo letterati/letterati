@@ -43,27 +43,19 @@ import (
 
 // The tools, by name.
 const (
-	RunCommand = "run_command"
-	Process    = "process"
-	ReadFile   = "read_file"
-	EditFile   = "edit_file"
-	SaveFile   = "save_file"
+	RunCommand  = "run_command"
+	ReadOutput  = "read_output"
+	WriteInput  = "write_input"
+	StopProcess = "stop_process"
+	ReadFile    = "read_file"
+	EditFile    = "edit_file"
+	SaveFile    = "save_file"
 )
 
 // Is reports whether a tool is one of these.
 func Is(tool string) bool {
-	return tool == RunCommand || tool == Process || tool == ReadFile || tool == EditFile || tool == SaveFile
+	return slices.Contains([]string{RunCommand, ReadOutput, WriteInput, StopProcess, ReadFile, EditFile, SaveFile}, tool)
 }
-
-// Actions are what Process does.
-var Actions = []string{actionList, actionOutput, actionInput, actionStop}
-
-const (
-	actionList   = "list"
-	actionOutput = "output"
-	actionInput  = "input"
-	actionStop   = "stop"
-)
 
 const (
 	// DefaultWait is how long a call waits for its command before that goes on
@@ -206,7 +198,6 @@ type Result struct {
 	// the end, when what is between them is left out.
 	Command events.Command
 	End     string
-	Lists   []List
 	File    File
 	// Files are what was saved, or a picture that the agent is shown.
 	Files []events.File
@@ -239,7 +230,6 @@ type args struct {
 	Timeout   int64           `json:"timeout_seconds"`
 	Wait      *int64          `json:"wait_seconds"`
 	Space     string          `json:"space"`
-	Action    string          `json:"action"`
 	Process   notation.Text   `json:"process"`
 	Text      string          `json:"text"`
 	EndInput  bool            `json:"end_input"`
@@ -264,8 +254,12 @@ func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
 	switch c.Name {
 	case RunCommand:
 		res, err = t.run(ctx, c, a)
-	case Process:
-		res, err = t.process(ctx, c, a)
+	case ReadOutput:
+		res, err = t.output(ctx, c, a)
+	case WriteInput:
+		res, err = t.write(ctx, c, a)
+	case StopProcess:
+		res, err = t.stop(ctx, c, a)
 	case ReadFile:
 		res, err = t.read(ctx, c, a)
 	case EditFile:
@@ -351,11 +345,8 @@ func (t *Tools) Interrupted(ctx context.Context, tx pgx.Tx, c Call) (Result, err
 			t.goesOn(ctx, q, command{id, was.SpaceID, was.Name, line(a.Command, maxCommand), c.Member})
 	case EditFile, SaveFile:
 		return Result{Say: "edit_uncertain", Refused: true}, nil
-	case Process:
-		var a args
-		if json.Unmarshal(c.Args, &a) == nil && (a.Action == actionInput || a.Action == actionStop) {
-			return Result{Say: "process_uncertain", Refused: true}, nil
-		}
+	case WriteInput, StopProcess:
+		return Result{Say: "process_uncertain", Refused: true}, nil
 	}
 	return Result{Say: "interrupted", Refused: true}, nil
 }
@@ -467,22 +458,24 @@ func (t *Tools) in(c Call, s space.Granted) (here, error) {
 	return h, nil
 }
 
-// holding finds the Space that has a command of the agent's.
-func (t *Tools) holding(ctx context.Context, c Call, id string) (here, error) {
+// holding finds the command that a call names, by its id, and the Space that has it.
+func (t *Tools) holding(ctx context.Context, c Call, a args) (here, string, error) {
+	id := strings.ToLower(strings.TrimSpace(string(a.Process)))
 	was, err := dbq.New(t.Pool).ProcessOf(ctx, dbq.ProcessOfParams{ProcessID: id, AgentID: c.Agent})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return here{}, fmt.Errorf("look up a command: %w", err)
+		return here{}, "", fmt.Errorf("look up a command: %w", err)
 	}
 	if err == nil && !was.Ending {
 		all, err := t.Spaces.As(c.Agent).Spaces(ctx)
 		if err != nil {
-			return here{}, err
+			return here{}, "", err
 		}
 		if i := slices.IndexFunc(all, func(s space.Granted) bool { return s.ID == was.SpaceID }); i >= 0 {
-			return t.start(ctx, c, all[i])
+			h, err := t.start(ctx, c, all[i])
+			return h, id, err
 		}
 	}
-	return here{}, no(Result{Say: "process_unknown", Command: events.Command{ID: rooms.Plain(id, 60)}})
+	return here{}, "", no(Result{Say: "process_unknown", Command: events.Command{ID: rooms.Plain(id, 60)}})
 }
 
 // state is how a Space stands after a call to it failed; empty when the agent

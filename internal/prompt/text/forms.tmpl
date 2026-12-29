@@ -209,6 +209,6 @@ one by one. */}}
 {{define "reminder_rows"}}{{range .Reminder.Listed}}
 - {{id "reminder" .Number}}: {{template "reminder_when" ($.Of .)}}{{if .Room}}; set in {{if .Private}}the private chat with{{else if .Group}}the group{{else}}the room{{end}} “{{plain .Room}}”{{end}}. {{if .Preset}}The one that was there from the start: time of your own.{{else}}{{indent .Text}}{{end}}{{end}}{{end}}
 {{define "sticker_rows"}}{{range .Stickers.Items}}
-- {{if .Favorite}}★ {{end}}{{template "sticker_item" .}}{{if and .Note (not (or $.Private $.Group))}}; note: {{short .Note}}{{end}}{{end}}{{end}}
+- {{if .Favorite}}★ {{end}}{{template "sticker_item" .}}, {{id "file" .File.Number}}{{if and .Note (not (or $.Private $.Group))}}; note: {{short .Note}}{{end}}{{end}}{{end}}
 {{define "sticker_item"}}“{{.Name}}”, a {{if eq .Kind "custom_emoji"}}custom emoji{{else}}sticker{{end}}{{template "sticker_traits" .File.Sticker}}{{end}}
 {{define "sticker_traits"}}{{with .Emoji}}, stands for {{plain .}}{{end}}{{if ne .Format "static"}}, moves{{end}}{{with .Set}}, from the set “{{short .}}”{{end}}{{end}}

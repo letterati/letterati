@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
@@ -15,6 +16,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/memory"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/stickers"
@@ -199,90 +201,71 @@ func (w *wake) reacting(tx pgx.Tx, written string, on []events.Standing) (emoji 
 	return "", nil, w.voice.Say("react_custom_unknown"), nil
 }
 
-const (
-	stickerFind    = "find"
-	stickerLook    = "look"
-	stickerCollect = "collect"
+// maxItems is how many of its library an agent is shown at once.
+const maxItems = 30
 
-	// maxItems is how many of its library an agent is shown at once.
-	maxItems = 30
-)
-
-func (w *wake) stickerTool() llm.Tool {
-	return w.tool(toolSticker, param{"action", `"string","enum":["` + strings.Join([]string{stickerFind, stickerLook, stickerCollect}, `","`) + `"]`},
-		param{"words", typeTextOrNull}, param{"name", typeTextOrNull}, param{"message", typeTextOrNull}, param{"emoji_id", typeTextOrNull},
-		param{"note", typeTextOrNull}, param{"emoji", typeTextOrNull})
+// pictureTools are those for what an agent sees and collects. They are the same in every
+// kind of conversation.
+func (w *wake) pictureTools() []llm.Tool {
+	return []llm.Tool{
+		w.tool(toolViewPicture, param{"id", typeText}),
+		w.tool(toolFindStickers, param{"words", typeTextOrNull}),
+		w.tool(toolCollectSticker, param{"id", typeText}, param{"name", typeText}, param{"note", typeTextOrNull}, param{"emoji", typeTextOrNull}),
+	}
 }
 
-// refused is why a call of sticker does nothing, by the name of the text that says so.
+// ofPictures reports whether a call is one of these, and can be read.
+func (w *wake) ofPictures(c llm.ToolCall) bool {
+	return slices.Contains([]string{toolViewPicture, toolFindStickers, toolCollectSticker}, c.Name) && w.offered(c.Name) && c.Raw == ""
+}
+
+// refused is why a call of these tools does nothing, by the name of the text that says so.
 type refused string
 
 func (r refused) Error() string { return string(r) }
 
-// useStickers finds something in the agent's library, shows it, or puts something into it
-// that came up in this conversation. It is the same in every kind of conversation, and goes
-// no further than that one and the agent's own library. A picture may have to be fetched
-// from a platform and read from the storage, so that comes first, without a transaction.
-func (w *wake) useStickers(step int64, c llm.ToolCall) error {
+// usePictures shows the agent a picture, finds something in its library, or puts something
+// into it. A picture may have to be fetched from a platform and read from the storage, so
+// that comes first, without a transaction.
+func (w *wake) usePictures(step int64, c llm.ToolCall) error {
 	var args struct {
-		Action  string          `json:"action"`
-		Words   string          `json:"words"`
-		Name    string          `json:"name"`
-		Message json.RawMessage `json:"message"`
-		EmojiID string          `json:"emoji_id"`
-		Note    string          `json:"note"`
-		Emoji   string          `json:"emoji"`
-	}
-	say := func(name string) error {
-		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.Say(name), false, nil })
+		ID    string `json:"id"`
+		Words string `json:"words"`
+		Name  string `json:"name"`
+		Note  string `json:"note"`
+		Emoji string `json:"emoji"`
 	}
 	if json.Unmarshal(c.Args, &args) != nil {
-		return say("bad_arguments")
+		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.Say("bad_arguments"), false, nil })
 	}
 	// What it thought of before it was stopped has no effect.
 	if err := w.stands(w.r.Pool); err != nil {
 		return err
 	}
-	told := prompt.Stickers{Name: strings.TrimSpace(args.Name), ID: strings.TrimSpace(args.EmojiID)}
-	var err error
-	switch args.Action {
-	case stickerFind:
+	if c.Name == toolFindStickers {
 		return w.answer(c, func(tx pgx.Tx, _ *timeline.Writer) (string, bool, error) { return w.findStickers(tx, args.Words) })
-	case stickerLook, stickerCollect:
-		var ok bool
-		if told.Number, ok = numberOf(args.Message); !ok {
-			return say("sticker_message_invalid")
-		}
-		if ids := events.EmojiIDs(told.ID); len(ids) == 1 {
-			told.ID = ids[0] // the tag, and not only what is in it
-		}
-	default:
-		return say("bad_arguments")
 	}
+	told := prompt.Stickers{Name: strings.TrimSpace(args.Name)}
 	n := stickers.New{Name: told.Name, Note: strings.TrimSpace(args.Note)}
-	if args.Action == stickerLook {
-		err = w.lookedAt(&told)
+	var err error
+	if c.Name == toolViewPicture {
+		err = w.meant(&told, args.ID)
 	} else {
 		n.Is.Emoji = args.Emoji
-		err = w.collected(&told, &n)
+		err = w.collected(&told, &n, args.ID)
 	}
 	no, isNo := errors.AsType[refused](err)
 	if err != nil && !isNo {
 		return err
 	}
 	return w.answer(c, func(tx pgx.Tx, _ *timeline.Writer) (string, bool, error) {
-		if isNo {
+		switch {
+		case no == "file_unknown":
+			return w.voice.File(string(no), told.One), false, nil
+		case isNo:
 			return w.voice.Stickers(string(no), told), false, nil
-		}
-		if args.Action == stickerLook {
-			told.Item, err = stickers.Same(w.ctx, tx, w.agent.ID, told.One)
-			if err != nil && !errors.Is(err, stickers.ErrNone) {
-				return "", false, err
-			}
-			if told.One.Copy != "" {
-				w.pictures = []events.File{told.One}
-			}
-			return w.voice.Stickers("sticker_shown", told), told.One.Copy != "", nil
+		case c.Name == toolViewPicture:
+			return w.viewed(tx, told)
 		}
 		library := stickers.Library{Clock: w.r.Clock}
 		told.Item, err = library.Add(w.ctx, tx, w.agent.ID, n, step)
@@ -302,6 +285,25 @@ func (w *wake) useStickers(step int64, c llm.ToolCall) error {
 		}
 		return w.voice.Stickers(name, told), name == "sticker_collected", nil
 	})
+}
+
+// viewed shows the agent the picture that it asked for.
+func (w *wake) viewed(tx pgx.Tx, told prompt.Stickers) (string, bool, error) {
+	f := told.One
+	if f.Copy != "" {
+		w.pictures = []events.File{f}
+	}
+	if f.Sticker != nil {
+		var err error
+		if told.Item, err = stickers.Same(w.ctx, tx, w.agent.ID, f); err != nil && !errors.Is(err, stickers.ErrNone) {
+			return "", false, err
+		}
+		return w.voice.Stickers("sticker_shown", told), f.Copy != "", nil
+	}
+	if f.Copy == "" {
+		return w.voice.File("picture_none", f), false, nil
+	}
+	return w.voice.File("picture_shown", f), true, nil
 }
 
 func (w *wake) findStickers(tx pgx.Tx, words string) (string, bool, error) {
@@ -331,27 +333,9 @@ func (w *wake) findStickers(tx pgx.Tx, words string) (string, bool, error) {
 	return w.voice.Stickers(name, told), true, nil
 }
 
-// lookedAt finds what the agent wants to look at: something in its library, or something
-// that came up in this conversation. An error may be refused.
-func (w *wake) lookedAt(told *prompt.Stickers) (err error) {
-	switch {
-	case told.Name != "" && (told.Number != 0 || told.ID != ""):
-		return refused("sticker_which")
-	case told.Name == "":
-		told.One, err = w.cameUp(told.Number, told.ID)
-		return err
-	}
-	i, err := stickers.Named(w.ctx, w.r.Pool, w.agent.ID, told.Name)
-	if errors.Is(err, stickers.ErrNone) {
-		return refused("sticker_none")
-	}
-	told.One = i.File
-	return err
-}
-
 // collected finds what the agent wants to have in its library, and checks all of it. n has
 // what the agent said for it. An error may be refused.
-func (w *wake) collected(told *prompt.Stickers, n *stickers.New) (err error) {
+func (w *wake) collected(told *prompt.Stickers, n *stickers.New, id string) (err error) {
 	for bad, name := range map[error]refused{
 		stickers.NameEmpty: "sticker_name_empty", stickers.NameLong: "sticker_name_long", stickers.NameMarks: "sticker_name_marks", stickers.NameLine: "sticker_name_line",
 		stickers.ErrNote: "sticker_note_long",
@@ -367,8 +351,11 @@ func (w *wake) collected(told *prompt.Stickers, n *stickers.New) (err error) {
 			return refused("sticker_emoji_invalid")
 		}
 	}
-	if told.One, err = w.cameUp(told.Number, told.ID); err != nil {
+	if err = w.meant(told, id); err != nil {
 		return err
+	}
+	if told.One.Sticker == nil {
+		return refused("sticker_not_one")
 	}
 	n.File, n.Is = told.One.ID, *told.One.Sticker
 	if emoji != "" {
@@ -393,43 +380,79 @@ func (w *wake) collected(told *prompt.Stickers, n *stickers.New) (err error) {
 	return err
 }
 
-// cameUp is the sticker in a message of this conversation, or a custom emoji that came up in
-// one, with its picture. Whatever the agent may not find in it is not there. An error may be
-// refused. With an id the message says nothing more: models write the one that the emoji
-// stands in as well.
-func (w *wake) cameUp(message int64, emoji string) (events.File, error) {
-	none := events.File{}
-	if message == 0 && emoji == "" {
-		return none, refused("sticker_which")
+// meant finds the picture that an id names, as told.One: a file, a custom emoji that came up
+// in this conversation, or, by its name, one of the library. Whatever the agent may not find
+// is not there. An error may be refused.
+func (w *wake) meant(told *prompt.Stickers, id string) (err error) {
+	id = strings.TrimSpace(id)
+	if name, ok := events.NamedEmoji(id); ok {
+		i, err := stickers.Named(w.ctx, w.r.Pool, w.agent.ID, name)
+		if errors.Is(err, stickers.ErrNone) {
+			told.Name = name
+			return refused("sticker_none")
+		}
+		told.One = i.File
+		return err
 	}
-	if emoji != "" && !events.IsEmojiID(emoji) {
-		return none, refused("sticker_id_invalid")
+	tag := events.EmojiIDs(id)
+	if len(tag) == 1 {
+		id = tag[0] // not only what is in it
 	}
-	q := dbq.New(w.r.Pool)
-	if emoji != "" {
-		return w.emojiCameUp(q, emoji)
+	number, isFile := notation.ReadFile(id)
+	if len(tag) != 1 && notation.IsID(id) {
+		if !isFile {
+			return refused("picture_id_invalid")
+		}
+		told.One, err = w.fileSeen(number)
+		return err
 	}
-	raw, err := q.MessageFor(w.ctx, dbq.MessageForParams{ID: message, ConversationID: w.agent.Conversation, AgentID: w.agent.ID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return none, refused("sticker_message_unknown")
+	if !events.IsEmojiID(id) {
+		return refused("picture_id_invalid")
 	}
-	var m events.Message
-	if err == nil {
-		err = json.Unmarshal(raw, &m)
+	told.ID = id
+	told.One, err = w.emojiCameUp(dbq.New(w.r.Pool), id)
+	if isFile && len(tag) != 1 && errors.Is(err, refused("sticker_id_unknown")) {
+		told.One, err = w.fileSeen(number) // a file as it was written before
 	}
+	return err
+}
+
+// fileSeen is a file by its number, with what a message says of the sticker that it may be:
+// one of the agent's library, or one that was said where the agent is, which outside is this
+// conversation alone.
+func (w *wake) fileSeen(number int64) (events.File, error) {
+	all, err := stickers.All(w.ctx, w.r.Pool, w.agent.ID)
 	if err != nil {
-		return none, fmt.Errorf("the message of a sticker: %w", err)
+		return events.File{}, err
 	}
-	if i := slices.IndexFunc(m.Files, func(f events.File) bool { return f.Sticker != nil }); i >= 0 {
-		return m.Files[i], nil
+	if i := slices.IndexFunc(all, func(i stickers.Item) bool { return i.File.Number == number }); i >= 0 {
+		return all[i].File, nil
 	}
-	switch {
-	case slices.ContainsFunc(m.Named, func(f events.NamedFile) bool { return f.Sticker }):
-		return none, refused("sticker_message_unseen")
-	case len(m.Emoji) > 0 || len(events.EmojiIDs(m.Text)) > 0:
-		return none, refused("sticker_message_emoji")
+	var only *uuid.UUID
+	if w.outside() {
+		only = &w.agent.Conversation
 	}
-	return none, refused("sticker_message_none")
+	raw, err := dbq.New(w.r.Pool).StickerSent(w.ctx, dbq.StickerSentParams{Number: number, AgentID: w.agent.ID, ConversationID: only})
+	if err == nil {
+		var f events.File
+		if err := json.Unmarshal(raw, &f); err != nil {
+			return f, fmt.Errorf("a sticker in a message: %w", err)
+		}
+		return f, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return events.File{}, fmt.Errorf("look for a sticker: %w", err)
+	}
+	var f events.File
+	if only != nil {
+		f, err = w.r.Files.In(w.ctx, w.r.Pool, *only, w.agent.ID, number)
+	} else {
+		f, err = w.r.Files.For(w.ctx, w.r.Pool, w.agent.ID, number)
+	}
+	if errors.Is(err, files.ErrNone) {
+		return f, refused("file_unknown")
+	}
+	return f, err
 }
 
 // emojiCameUp is a custom emoji that came up in a message of this conversation, or in what was

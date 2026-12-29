@@ -2,7 +2,6 @@ package wake
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -26,36 +25,31 @@ import (
 )
 
 const (
-	toolSay         = "say"
-	toolReact       = "react"
-	toolChangeSelf  = "change_self"
-	toolEditMemory  = "edit_memory"
-	toolReadMemory  = "read_memory"
-	toolSearchPast  = "search_past"
-	toolOpenRoom    = "open_room"
-	toolListRooms   = "list_rooms"
-	toolRoomHistory = "room_history"
-	toolPassOn      = "pass_on"
-	toolInvite      = "invite"
-	toolChangeRoom  = "change_room"
-	toolSetReminder = "set_reminder"
-	toolAwait       = "await"
-	toolSetWakeRule = "set_wake_rule"
-	toolListWakes   = "list_wakes"
-	toolCancelWake  = "cancel_wake"
-	toolViewPicture = "view_picture"
-	toolSticker     = "sticker"
-	toolWebSearch   = "web_search"
+	toolSay            = "say"
+	toolReact          = "react"
+	toolChangeSelf     = "change_self"
+	toolEditMemory     = "edit_memory"
+	toolReadMemory     = "read_memory"
+	toolSearchPast     = "search_past"
+	toolOpenRoom       = "open_room"
+	toolListRooms      = "list_rooms"
+	toolRoomHistory    = "room_history"
+	toolPassOn         = "pass_on"
+	toolInvite         = "invite"
+	toolArchiveRoom    = "archive_room"
+	toolJoinRoom       = "join_room"
+	toolRemoveCoding   = "remove_coding_agent"
+	toolSetReminder    = "set_reminder"
+	toolAwait          = "await"
+	toolSetWakeRule    = "set_wake_rule"
+	toolListWakes      = "list_wakes"
+	toolCancelWake     = "cancel_wake"
+	toolViewPicture    = "view_picture"
+	toolFindStickers   = "find_stickers"
+	toolCollectSticker = "collect_sticker"
+	toolWebSearch      = "web_search"
 
 	maxSay = 20_000
-)
-
-// What change_room does.
-const (
-	roomArchive = "archive"
-	roomJoin    = "join"
-	roomRemove  = "remove"
-	roomPlace   = "place"
 )
 
 // param is a parameter of a tool: its name and the type it has. Each has to
@@ -122,14 +116,14 @@ func (w *wake) definitions() []llm.Tool {
 		there = []llm.Tool{
 			inSpace(spacetools.RunCommand, param{"command", typeText}, param{"directory", typeTextOrNull}, param{"input", typeTextOrNull},
 				param{"keep_input", typeYesOrNull}, param{"timeout_seconds", typeNumberOrNull}, param{"wait_seconds", typeNumberOrNull}),
-			tool(spacetools.Process, param{"action", `"string","enum":["` + strings.Join(spacetools.Actions, `","`) + `"]`}, param{"process", typeTextOrNull},
-				param{"text", typeTextOrNull}, param{"end_input", typeYesOrNull}),
+			tool(spacetools.ReadOutput, param{"process", typeText}),
+			tool(spacetools.WriteInput, param{"process", typeText}, param{"text", typeTextOrNull}, param{"end_input", typeYesOrNull}),
+			tool(spacetools.StopProcess, param{"process", typeText}),
 			inSpace(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
 			inSpace(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
 			inSpace(spacetools.SaveFile, param{"file", typeText}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
 		}
 	}
-	view, library, react := tool(toolViewPicture, param{"file", typeText}), w.stickerTool(), w.reactTool()
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
 	var listing []param
 	if w.voice.Outside || w.voice.Grouped {
@@ -166,46 +160,44 @@ func (w *wake) definitions() []llm.Tool {
 		works = where
 	}
 	open := tool(toolOpenRoom, append([]param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}, works...)...)
-	change := func(which ...param) llm.Tool {
-		does := []string{roomArchive}
+	change := func(which string) []llm.Tool {
+		of := []llm.Tool{tool(toolArchiveRoom, param{"room", which})}
 		if w.voice.KnowsCoding {
-			does = append(does, roomRemove)
-		}
-		if w.voice.MeetsCoders {
-			does = append(does, roomPlace)
+			of = append(of, tool(toolRemoveCoding, param{"room", which}))
 		}
 		if w.voice.SeesAgentless {
-			does = append(does, roomJoin)
+			of = append(of, tool(toolJoinRoom, param{"room", typeText}))
 		}
-		return tool(toolChangeRoom, slices.Concat([]param{{"action", `"string","enum":["` + strings.Join(does, `","`) + `"]`}}, which, works)...)
+		return of
 	}
 	if w.agent.Room {
-		tools := append([]llm.Tool{tool(toolSay, say...), react, read, search, view, library}, wakes...)
+		tools := slices.Concat([]llm.Tool{tool(toolSay, say...), w.reactTool(), read, search}, w.pictureTools(), wakes)
 		tools = append(tools, open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
-			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}), change(param{"room", typeTextOrNull}))
+			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}))
+		tools = append(tools, change(typeTextOrNull)...)
 		if len(w.voice.Others) > 0 || w.voice.Coders {
 			tools = append(tools, tool(toolInvite, append([]param{{"name", typeText}}, coding...)...))
 		}
 		return append(tools, there...)
 	}
 	tools := []llm.Tool{
-		tool(toolSay, say...), react,
+		tool(toolSay, say...), w.reactTool(),
 		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"hue", typeNumberOrNull}, param{"old_text", typeTextOrNull},
 			param{"new_text", typeTextOrNull}, param{"restore", typeNumberOrNull}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
-		read, search, view, library,
+		read, search,
 	}
-	tools = append(append(tools, wakes...), open,
+	tools = append(slices.Concat(tools, w.pictureTools(), wakes), open,
 		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
-		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}), change(param{"room", typeText}))
-	return append(tools, there...)
+		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
+	return slices.Concat(tools, change(typeText), there)
 }
 
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space, or fetched from one, is different (space.go), what has to be asked there
 // (coding.go), what is searched on the web (search.go), what is said aloud (aloud.go), and
-// the picture of a sticker or a custom emoji (stickers.go). What is called where
+// pictures and stickers (stickers.go). What is called where
 // people from outside speak goes no further than actOutside (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if wrong, is := notation.Mistake(c.Args); is && w.offered(c.Name) && c.Raw == "" {
@@ -220,12 +212,12 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if c.Name == toolWebSearch && w.offered(c.Name) && c.Raw == "" {
 		return w.searchWeb(c)
 	}
-	if c.Name == toolSticker && w.offered(c.Name) && c.Raw == "" {
-		return w.useStickers(step, c)
+	if w.ofPictures(c) {
+		return w.usePictures(step, c)
 	}
 	if w.r.Coding != nil && w.offered(c.Name) && c.Raw == "" {
 		switch c.Name {
-		case toolOpenRoom, toolInvite, toolChangeRoom:
+		case toolOpenRoom, toolInvite:
 			if done, err := w.toWork(step, i, c); done || err != nil {
 				return err
 			}
@@ -439,18 +431,14 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		call.Coding = w.voice.MeetsCoders
 		return told(call.Open(w.ctx, tx, args.Topic, args.With, text, rooms.Place{}))
-	case toolChangeRoom:
-		switch args.Action {
-		case roomArchive:
-			res, which, err := call.Archive(w.ctx, tx, string(args.Room))
-			w.archived = which
-			return told(res, err)
-		case roomRemove:
-			return told(call.Dismiss(w.ctx, tx, string(args.Room)))
-		case roomJoin:
-			return told(call.Join(w.ctx, tx, string(args.Room)))
-		}
-		return no("bad_arguments") // place is a matter of the machine (coding.go)
+	case toolArchiveRoom:
+		res, which, err := call.Archive(w.ctx, tx, string(args.Room))
+		w.archived = which
+		return told(res, err)
+	case toolRemoveCoding:
+		return told(call.Dismiss(w.ctx, tx, string(args.Room)))
+	case toolJoinRoom:
+		return told(call.Join(w.ctx, tx, string(args.Room)))
 	case toolPassOn:
 		if wordless {
 			return no("room_empty")
@@ -484,8 +472,6 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return told(call.CancelAwait(w.ctx, tx, number))
 		}
 		return w.cancelReminder(tx, args.ID)
-	case toolViewPicture:
-		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.File)))
 	case toolChangeSelf:
 		return w.changeSelf(tx, c.Args, call.Now)
 	case toolEditMemory:
@@ -752,19 +738,4 @@ func (w *wake) react(tx pgx.Tx, call rooms.Call, message json.RawMessage, emoji 
 		res.Emoji = written // the agent knows it by that, and not by its id
 	}
 	return w.voice.Reacted(res, w.outside() && aloud && route.Via == nil), true, nil
-}
-
-// picture shows the agent a file that it asked for by its number.
-func (w *wake) picture(f events.File, err error) (string, bool, error) {
-	if errors.Is(err, files.ErrNone) {
-		return w.voice.File("file_unknown", f), false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	if f.Copy == "" {
-		return w.voice.File("picture_none", f), false, nil
-	}
-	w.pictures = []events.File{f}
-	return w.voice.File("picture_shown", f), true, nil
 }

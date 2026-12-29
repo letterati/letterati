@@ -328,6 +328,8 @@ type words struct {
 	Profile  events.Profile
 	Versions []Version
 	Link     Links
+	// Processes are commands that the agent ran.
+	Processes Processes
 	// Avatar is what the user changed about its avatar or their own, and Avatars what
 	// it asked for itself.
 	Avatar  events.Avatar
@@ -373,11 +375,8 @@ type Stickers struct {
 	// when it is not there.
 	One  events.File
 	Item stickers.Item
-	// Name, Number and ID are what the call named: something in the library, a message, and a
-	// custom emoji.
-	Name   string
-	Number int64
-	ID     string
+	// Name and ID are what the call named: something in the library, and a custom emoji.
+	Name, ID string
 	// Wrong is why a file cannot be one of a sticker (stickers.FileError), and Whys are all
 	// the reasons for which nothing was said.
 	Wrong string
@@ -556,6 +555,16 @@ var Command = Voice{Language: "command"}
 // Asked tells whoever called `letterati` in a Space why nothing was done. said is
 // the part of what they said that this is about.
 func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
+
+// Processes are the commands that an agent ran in a Space: those that run and the last that
+// ended, the newest first, and how many more there are.
+type Processes struct {
+	Running, Ended []events.Command
+	More           int
+}
+
+// Processes tells whoever called `letterati process list`.
+func (v Voice) Processes(p Processes) string { return v.write("process_list", words{Processes: p}) }
 
 // Versions tells the agent what it has been, the newest first, and how many there were
 // before those.

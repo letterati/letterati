@@ -202,19 +202,10 @@ func (c Call) mine(ctx context.Context, tx pgx.Tx, room string) (place, *Result,
 	return place{}, &noRoom, nil
 }
 
-// CanPlace is why the agent cannot say where a room of its works, as a Result that is
-// Refused, or nil when it can.
-func (c Call) CanPlace(ctx context.Context, tx pgx.Tx, room string) (*Result, error) {
-	p, no, err := c.mine(ctx, tx, room)
-	if err == nil && no == nil && p.SpaceID != nil {
-		no = &Result{Say: "room_placed", Refused: true, Directory: Plain(p.Directory, maxPlace)}
-	}
-	return no, err
-}
-
-// SetPlace says where a room of the agent's works, as Store.SetPlace does for the user.
-func (c Call) SetPlace(ctx context.Context, tx pgx.Tx, room string, at Place) (Result, error) {
-	p, no, err := c.mine(ctx, tx, room)
+// SetPlace says where the room works that the agent is in, as Store.SetPlace does for the
+// user.
+func (c Call) SetPlace(ctx context.Context, tx pgx.Tx, at Place) (Result, error) {
+	p, no, err := c.mine(ctx, tx, "")
 	if err != nil {
 		return Result{}, err
 	}

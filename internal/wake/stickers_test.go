@@ -82,19 +82,18 @@ func TestStickersInAGroup(t *testing.T) {
 		t.Errorf("Ada reads %s", got)
 	}
 
-	number := func(name string) (id int64) {
-		m.must(m.pool.QueryRow(t.Context(), "SELECT id FROM events WHERE payload->'files'->0->'sticker'->>'name' = $1", name).Scan(&id))
+	file := func(name string) (id string) {
+		m.must(m.pool.QueryRow(t.Context(), "SELECT 'file_' || (payload->'files'->0->>'number') FROM events WHERE payload->'files'->0->'sticker'->>'name' = $1", name).Scan(&id))
 		return id
 	}
 	collect := func(id string, args map[string]any) llm.ToolCall {
-		args["action"] = "collect"
-		c := call("sticker", args)
+		c := call("collect_sticker", args)
 		c.ID = id
 		return c
 	}
-	m.mind("Bea", "chat: Take them.", collect("a", map[string]any{"message": number("secret"), "name": "psst"}),
-		collect("b", map[string]any{"message": number("cat"), "name": "kitten", "note": "For Mira."}), collect("c", map[string]any{"message": number("cat"), "name": "twice"}),
-		collect("d", map[string]any{"emoji_id": "7", "message": here, "name": "hello"}), collect("e", map[string]any{"emoji_id": "8", "name": "world"}))
+	m.mind("Bea", "chat: Take them.", collect("a", map[string]any{"id": file("secret"), "name": "psst"}),
+		collect("b", map[string]any{"id": file("cat"), "name": "kitten", "note": "For Mira."}), collect("c", map[string]any{"id": file("cat"), "name": "twice"}),
+		collect("d", map[string]any{"id": `<emoji id="7">👋</emoji>`, "name": "hello"}), collect("e", map[string]any{"id": "abc8", "name": "world"}))
 	m.talks(mira, "Take them.", "Bea")
 	m.settled()
 	all, err := stickers.All(t.Context(), m.pool, m.ids["Bea"])
@@ -103,7 +102,7 @@ func TestStickersInAGroup(t *testing.T) {
 		t.Errorf("Bea has %+v", all)
 	}
 	got := m.insight("Bea")
-	for _, want := range []string{fmt.Sprintf("there is no message_%d in this conversation", number("secret")), "your library has it already: “kitten”", "no custom emoji with the id 8"} {
+	for _, want := range []string{"there is no " + file("secret"), "your library has it already: “kitten”", "no custom emoji with the id abc8"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}
@@ -111,10 +110,33 @@ func TestStickersInAGroup(t *testing.T) {
 	if strings.Contains(got, "🤫") {
 		t.Errorf("Bea reads %s", got)
 	}
-	m.mind("Ada", "chat: What have you got?", call("sticker", map[string]any{"action": "find", "words": "Kim secret"}))
+	m.mind("Ada", "chat: What have you got?", call("find_stickers", map[string]any{"words": "Kim secret"}))
 	m.talks(mira, "What have you got?", "Ada")
 	m.settled()
 	if got := m.insight("Ada"); !strings.Contains(got, "“secret”, a sticker") || strings.Contains(got, "When Kim asks") {
+		t.Errorf("Ada reads %s", got)
+	}
+
+	// What was said at home she looks at there, and nowhere among others.
+	only, err := library.Add(t.Context(), m.pool, m.ids["Ada"], stickers.New{Name: "only", File: m.stores("sticker.png", tests3.PNG(8, 30)).ID, Is: events.Sticker{Format: events.StickerStatic, Emoji: "🏠"}}, 0)
+	m.must(err)
+	m.mind("Ada", "home: Just us.", says(map[string]any{"text": nil, "sticker": "only"}))
+	m.tells(home, "Just us.")
+	m.settled()
+	m.must(library.Delete(t.Context(), m.pool, m.ids["Ada"], "only", 0))
+	look := call("view_picture", map[string]any{"id": fmt.Sprintf("file_%d", only.File.Number)})
+	m.mind("Ada", "home: Look.", look, call("view_picture", map[string]any{"id": "<emoji>wave</emoji>"}), call("view_picture", map[string]any{"id": "message_1"}))
+	m.tells(home, "Look.")
+	m.settled()
+	for _, want := range []string{"A sticker, stands for 🏠, which is not in your library", "“wave”, a custom emoji, stands for 👋, which is in your library", "Nothing done: id is that of a picture"} {
+		if got := m.sees("Ada", ""); !strings.Contains(got, want) {
+			t.Errorf("no %q in %s", want, got)
+		}
+	}
+	m.mind("Ada", "chat: Show us.", look, call("collect_sticker", map[string]any{"id": fmt.Sprint(only.File.Number), "name": "mine"}))
+	m.talks(mira, "Show us.", "Ada")
+	m.settled()
+	if got := m.insight("Ada"); strings.Contains(got, "🏠") || !strings.Contains(got, fmt.Sprintf("there is no file_%d", only.File.Number)) {
 		t.Errorf("Ada reads %s", got)
 	}
 

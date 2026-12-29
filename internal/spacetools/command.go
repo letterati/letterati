@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
@@ -222,59 +223,56 @@ func cut(s string, most int) string {
 	return s
 }
 
-// List is the commands of one Space.
-type List struct {
-	Space string
-	// State says why it could not be reached; empty when it was.
-	State          space.State
-	Running, Ended []events.Command
-	// More is how many are left out.
-	More int
-}
-
-func (t *Tools) process(ctx context.Context, c Call, a args) (Result, error) {
-	id := strings.ToLower(strings.TrimSpace(string(a.Process)))
-	switch {
-	case !slices.Contains(Actions, a.Action):
-		return Result{}, no(Result{Say: "bad_arguments"})
-	case a.Action == actionList:
-		return t.list(ctx, c)
-	case a.Action == actionInput && a.Text == "" && !a.EndInput:
-		return Result{}, no(Result{Say: "input_empty"})
-	case len(a.Text) > maxInput:
-		return Result{}, no(Result{Say: "input_too_long"})
-	}
-	h, err := t.holding(ctx, c, id)
+// output shows what a command has said so far, or all of it.
+func (t *Tools) output(ctx context.Context, c Call, a args) (Result, error) {
+	h, id, err := t.holding(ctx, c, a)
 	if err != nil {
 		return Result{}, err
 	}
 	limited, over := within(ctx, answerWithin)
 	defer over()
-	switch a.Action {
-	case actionOutput:
-		p, err := h.Process(limited, h.id, id)
-		if err != nil {
-			return Result{}, h.refused(limited, err, "space_away")
-		}
-		res := Result{Say: "command_state", Space: h.name}
-		res.Command, res.End = h.tell(limited, p)
-		return res, ctx.Err()
-	case actionInput:
-		// A command that does not read takes no more than its pipe holds.
-		writing, wrote := within(ctx, DefaultWait)
-		defer wrote()
-		if err := h.WriteInput(writing, h.id, id, []byte(a.Text), a.EndInput); err != nil {
-			if errors.Is(context.Cause(writing), errNoAnswer) {
-				return Result{}, no(Result{Say: "input_partly", Space: h.name, Command: events.Command{ID: id}})
-			}
-			return Result{}, h.refused(writing, err, "process_uncertain")
-		}
-		say := "input_written"
-		if a.EndInput {
-			say = "input_ended"
-		}
-		return Result{Say: say}, nil
+	p, err := h.Process(limited, h.id, id)
+	if err != nil {
+		return Result{}, h.refused(limited, err, "space_away")
 	}
+	res := Result{Say: "command_state", Space: h.name}
+	res.Command, res.End = h.tell(limited, p)
+	return res, ctx.Err()
+}
+
+func (t *Tools) write(ctx context.Context, c Call, a args) (Result, error) {
+	if a.Text == "" && !a.EndInput {
+		return Result{}, no(Result{Say: "input_empty"})
+	}
+	if len(a.Text) > maxInput {
+		return Result{}, no(Result{Say: "input_too_long"})
+	}
+	h, id, err := t.holding(ctx, c, a)
+	if err != nil {
+		return Result{}, err
+	}
+	// A command that does not read takes no more than its pipe holds.
+	writing, over := within(ctx, DefaultWait)
+	defer over()
+	if err := h.WriteInput(writing, h.id, id, []byte(a.Text), a.EndInput); err != nil {
+		if errors.Is(context.Cause(writing), errNoAnswer) {
+			return Result{}, no(Result{Say: "input_partly", Space: h.name, Command: events.Command{ID: id}})
+		}
+		return Result{}, h.refused(writing, err, "process_uncertain")
+	}
+	if a.EndInput {
+		return Result{Say: "input_ended"}, nil
+	}
+	return Result{Say: "input_written"}, nil
+}
+
+func (t *Tools) stop(ctx context.Context, c Call, a args) (Result, error) {
+	h, id, err := t.holding(ctx, c, a)
+	if err != nil {
+		return Result{}, err
+	}
+	limited, over := within(ctx, answerWithin)
+	defer over()
 	p, err := h.Stop(limited, h.id, id)
 	if err != nil {
 		return Result{}, h.refused(limited, err, "process_uncertain")
@@ -284,54 +282,30 @@ func (t *Tools) process(ctx context.Context, c Call, a args) (Result, error) {
 	return res, err
 }
 
-// list goes over all Spaces of the agent. One that cannot be reached does not
-// hide the others.
-func (t *Tools) list(ctx context.Context, c Call) (Result, error) {
-	all, err := t.Spaces.As(c.Agent).Spaces(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	if len(all) == 0 {
-		return Result{}, no(Result{Say: "space_none"})
-	}
-	res := Result{Say: "process_listed"}
-	for _, s := range all {
-		l, err := t.listIn(ctx, c, s)
-		if r, ok := errors.AsType[refusal](err); ok {
-			if r.Say == "space_gone" {
-				continue
-			}
-			l = List{Space: Called(s), State: r.State}
-		} else if err != nil {
-			return Result{}, err
-		}
-		res.Lists = append(res.Lists, l)
-	}
-	return res, nil
-}
-
-func (t *Tools) listIn(ctx context.Context, c Call, s space.Granted) (List, error) {
-	h, err := t.in(c, s)
-	if err != nil {
-		return List{}, err
-	}
+// Commands are those that an agent ran in a Space: the ones that run, and the last that
+// ended. More is how many are left out. The error is one of the package space.
+func (t *Tools) Commands(ctx context.Context, agent, in uuid.UUID) (running, ended []events.Command, more int, err error) {
 	limited, over := within(ctx, answerWithin)
 	defer over()
-	ps, err := h.Processes(limited, h.id)
+	as := t.Spaces.As(agent)
+	ps, err := as.Processes(limited, in)
 	if err != nil {
-		return List{}, h.refused(limited, err, "space_away")
+		if errors.Is(context.Cause(limited), errNoAnswer) {
+			err = space.ErrNotConnected
+		}
+		return nil, nil, 0, err
 	}
-	l := List{Space: h.name}
+	h := here{Agent: as, t: t, id: in}
 	for _, p := range ps {
-		to, most := &l.Running, maxRunning
+		to, most := &running, maxRunning
 		if p.Ended() {
-			to, most = &l.Ended, maxEnded
+			to, most = &ended, maxEnded
 		}
 		if len(*to) == most {
-			l.More++
+			more++
 			continue
 		}
 		*to = append(*to, h.about(p, maxListed))
 	}
-	return l, nil
+	return running, ended, more, nil
 }

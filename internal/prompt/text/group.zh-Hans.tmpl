@@ -92,7 +92,6 @@
 {{define "group/list_wakes"}}{{template "private/list_wakes" .}}{{end}}
 {{define "group/reminder_text_long"}}{{template "private/reminder_text_long" .}}{{end}}
 {{define "group/reminder_full"}}{{template "private/reminder_full" .}}{{end}}
-{{define "group/view_picture"}}再看一次这个群聊里发过的图片，在它已经不在你眼前的时候用。id 用 search_past 或 room_history 找。{{end}}
 {{define "group/file_unknown"}}什么都没有做：这个群聊里没有 {{range .Files}}{{id "file" .Number}}{{end}}。{{end}}
 {{define "group/room_history"}}读这个群聊里说过的原话，先给最近的一段。你还不能在这里说话的时候，别人说的也有一些。{{end}}
 {{define "group/history"}}{{template "private/history" .}}{{end}}

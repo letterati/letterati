@@ -190,6 +190,7 @@ func TestAsking(t *testing.T) {
 		{nil, 1, "Usage: letterati"},
 		{[]string{"help"}, 0, "/.letterati/bin/letterati --agent \"Ada\" <subcommand>"},
 		{[]string{"--help"}, 0, "Usage: letterati"},
+		{[]string{"room", "place", "--help"}, 0, "Usage: letterati room place"},
 		{[]string{"serve"}, 1, "There is no subcommand \"serve\""},
 		{[]string{"--quietly", "event"}, 1, "-quietly"},
 		{[]string{daemon.Try, strings.Repeat("a", daemon.MaxArguments)}, 1, "too long"},

@@ -75,7 +75,7 @@ func TestAGroup(t *testing.T) {
 	m.settled()
 	m.until("both are sent", func() bool { return m.spoken("Ada") == "@Bea Bea knows." && m.spoken("Bea") == "@Ada Water them." })
 	first := m.inside("Ada")[0]
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture sticker room_history pass_on set_reminder list_wakes cancel_wake" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake" {
 		t.Errorf("her tools: %s", got)
 	}
 	got := all(first)

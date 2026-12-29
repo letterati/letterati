@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,6 +86,8 @@ var subcommands = []subcommand{
 	{"draw", (*cli).draw},
 	{"event", (*cli).event},
 	{"forward", (*cli).forward},
+	{"process", (*cli).process},
+	{"room", (*cli).room},
 	{"self", (*cli).self},
 	{"sticker", (*cli).sticker},
 }
@@ -116,7 +119,7 @@ func command(args []string, in io.Reader, out, errs io.Writer) int {
 	if !ok {
 		return exitNotDone
 	}
-	if len(args) == 0 || isHelp(args) {
+	if len(args) == 0 || isHelp(args[:1]) {
 		c.print(c.out, c.say("help"))
 		if len(args) == 0 {
 			return exitNotDone
@@ -137,14 +140,17 @@ func command(args []string, in io.Reader, out, errs io.Writer) int {
 	return c.refuse("no_command", args[0])
 }
 
-// isHelp says that somebody wants to read how it is used, and nothing else.
+// isHelp says that somebody wants to read how it is used, and nothing else. The flag may
+// come after other words, as in `letterati room place --help`, which must do nothing.
 func isHelp(args []string) bool {
-	if len(args) != 1 {
+	if len(args) == 0 || slices.Contains(args, "--") {
 		return false
 	}
-	switch args[0] {
-	case "help", "-h", "-help", "--help":
+	switch args[len(args)-1] {
+	case "-h", "-help", "--help":
 		return true
+	case "help":
+		return len(args) == 1
 	}
 	return false
 }
