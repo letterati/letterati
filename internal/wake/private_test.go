@@ -174,7 +174,7 @@ func TestAPrivateChat(t *testing.T) {
 		t.Errorf("sent to %s", to)
 	}
 	first := m.inside("Ada")[0]
-	for _, want := range []string{"You are Ada.", "About Ada.", "This is your private chat with “Mira” on Carrier, whose account there is @mira_m.", "They are not Kim, but somebody Kim lets talk with you in private."} {
+	for _, want := range []string{"You are Ada.", "About Ada.", "This is your private chat with “Mira” on Carrier, whose account there is @mira_m.", "They are somebody Kim lets talk with you in private."} {
 		if !strings.Contains(first.System, want) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
