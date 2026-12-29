@@ -173,7 +173,7 @@ func TestACommandInARoom(t *testing.T) {
 	} else if e, err := spacetools.ReadEntry(t.Context(), w.pool, l.Entries[0].ID); err != nil || e.Room == nil || *e.Room != room || e.Topic != "Build it." || e.State != "running" {
 		t.Errorf("the entry: %+v %v", e, err)
 	}
-	if got := latest(w.asked("Ada")).System; !strings.Contains(got, "“Test”: Kim’s machine") || !strings.Contains(got, "you are a guest") || !strings.Contains(got, "What another agent wants you to do on a machine") {
+	if got := latest(w.asked("Ada")).System; !strings.Contains(got, "“Test”: Kim’s machine") || !strings.Contains(got, "you are a guest") || !strings.Contains(got, "from their machine or from another room was not told to") {
 		t.Errorf("Ada is told %s", got)
 	}
 	if got := latest(w.asked("Bea")); strings.Contains(toolNames(got), "run_command") || strings.Contains(got.System, "“Test”") {
