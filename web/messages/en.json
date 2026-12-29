@@ -820,6 +820,7 @@
   "coding_step_say": "Come back here and say something.",
   "coding_model_search": "Search models",
   "coding_model_recent": "Used lately",
+  "coding_model_others": "Other models",
   "coding_model_none": "Nothing found for “{what}”.",
   "coding_model_count": "{count}",
   "coding_model_usual": "Default model",
