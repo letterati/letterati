@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 
 import { giveModel } from "./admin"
-import { inviting, open, shut } from "./aside"
+import { inviting, member, open, shut } from "./aside"
 import { connected, type Step } from "./openrouter"
 
 // Ferney and Voltaire are there and awake. Each gets a model of its own, so
@@ -67,7 +67,7 @@ test("a room is opened with one agent, and another is invited there", async ({ p
   const details = await open(page)
   await inviting(page)
   await details.getByRole("button", { name: "Invite Voltaire" }).click()
-  await expect(details.getByRole("button", { name: "Remove Voltaire" })).toBeVisible()
+  await expect(member(page, "Voltaire")).toBeVisible()
   await shut(page)
   await expect(said(page, "Voltaire").getByText("To the garden.")).toBeVisible()
   await expect(page.getByText("is writing")).toBeHidden()

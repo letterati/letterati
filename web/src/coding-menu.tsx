@@ -5,12 +5,14 @@ import { type ReactNode, useState } from "react"
 
 import { Button } from "@/ui/button"
 
-/** A word at the foot of the box one writes in, and what opens from it. */
+/** A word that says what is chosen, at the foot of the box one writes in or in the pane
+ * beside a room, and what opens from it to choose something else. */
 export function Menu({
   label,
   shows,
   gives,
   below,
+  align = "start",
   open: asked,
   onOpenChange,
   className,
@@ -23,6 +25,8 @@ export function Menu({
   /** It opens downwards where there is this much room below the box, in
    * pixels, and leaves free what stands above. */
   below?: number
+  /** Which of its edges what opens stands at. */
+  align?: "start" | "end"
   /** For a page that opens it by itself. */
   open?: boolean
   onOpenChange?(open: boolean): void
@@ -66,7 +70,7 @@ export function Menu({
       <Popover.Portal>
         <Popover.Positioner
           side={down ? "bottom" : "top"}
-          align="start"
+          align={align}
           sideOffset={down ? foot - from + 4 : 6}
           collisionPadding={10}
           collisionAvoidance={{ side: "none" }}

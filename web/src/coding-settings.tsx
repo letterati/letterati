@@ -1,7 +1,8 @@
 import { Radio } from "@base-ui/react/radio"
 import { RadioGroup } from "@base-ui/react/radio-group"
+import { cn } from "cn"
 import { Check } from "lucide-react"
-import { useId } from "react"
+import { type ComponentProps, type ReactNode, useId } from "react"
 
 import { Menu } from "@/coding-menu"
 import { Models } from "@/coding-models"
@@ -47,16 +48,7 @@ interface Choosing {
 }
 
 /** The model, and how hard it is to think. */
-export function ModelChoice({
-  vendor,
-  settings,
-  choose,
-  offer,
-  open = false,
-}: Choosing & {
-  /** It stands on a page, and not in something that was opened for it. */
-  open?: boolean
-}) {
+function ModelChoice({ vendor, settings, choose, offer }: Choosing) {
   const all = useModel(vendor, settings, offer)
   const { models, recent, model, usual, now, efforts, usualEffort, effort } = all
   const title = useId()
@@ -68,7 +60,6 @@ export function ModelChoice({
         chosen={model}
         usual={usual}
         listed={!!now || !offer?.models.length}
-        open={open}
         choose={(next) => {
           chose(nameOf(vendor), next)
           choose({
@@ -112,9 +103,84 @@ export function ModelChoice({
   )
 }
 
+/** Where a menu stands. */
+type Standing = Pick<ComponentProps<typeof Menu>, "below" | "align">
+
+/** Says which model applies, and opens to change it. */
+export function ModelMenu({
+  below,
+  align,
+  whole = false,
+  children,
+  ...choosing
+}: Choosing &
+  Standing & {
+    /** There is room for all it says on a phone, too. */
+    whole?: boolean
+    /** What there is to say below them. */
+    children?: ReactNode
+  }) {
+  const { now, model, twice, effort } = useModel(choosing.vendor, choosing.settings, choosing.offer)
+  return (
+    <Menu
+      below={below}
+      align={align}
+      className="w-96"
+      label={m.coding_model()}
+      gives
+      shows={
+        <>
+          <span className="truncate">{plain(now?.name || model) || m.coding_model_usual()}</span>
+          {now && twice && (
+            <span className={cn("truncate text-muted-foreground", !whole && "max-md:hidden")}>
+              {providerName(now.provider)}
+            </span>
+          )}
+          {effort && (
+            <span className={cn("shrink-0 text-muted-foreground", !whole && "max-md:hidden")}>
+              {plain(effort)}
+            </span>
+          )}
+        </>
+      }
+    >
+      <ModelChoice {...choosing} />
+      {children}
+    </Menu>
+  )
+}
+
+/** Says whether it asks first, and opens to change it. */
+export const AskingMenu = ({
+  below,
+  align,
+  warns = false,
+  children,
+  ...asking
+}: ComponentProps<typeof Asking> &
+  Standing & {
+    /** What there is to say below them. */
+    children?: ReactNode
+    /** That it asks nobody is to be seen from afar. */
+    warns?: boolean
+  }) => (
+  <Menu
+    below={below}
+    align={align}
+    label={m.coding_asking()}
+    shows={
+      <span className={cn(warns && asking.free && "text-caution")}>
+        {asking.free ? m.coding_free() : m.coding_asks_first()}
+      </span>
+    }
+  >
+    <Asking {...asking} />
+    {children}
+  </Menu>
+)
+
 /** What a coding agent is going to work with, at the foot of the box one begins a
- * room in: the model, and whether it asks first. Each says what applies now, and
- * opens to change it. */
+ * room in: the model, and whether it asks first. */
 export function SettingsLine({
   notFree,
   user,
@@ -125,53 +191,26 @@ export function SettingsLine({
   /** Whose permissions it has on the machine. */
   user?: string
 }) {
-  const { vendor, settings, choose, offer } = choosing
-  const { now, model, twice, effort } = useModel(vendor, settings, offer)
-  const { free } = settings
+  const { vendor, settings, choose } = choosing
   return (
     // The name gives way before any of it goes to another line.
     <div className="flex min-w-44 flex-1">
-      <Menu
-        below={225}
-        className="w-96"
-        label={m.coding_model()}
-        gives
-        shows={
-          <>
-            <span className="truncate">{plain(now?.name || model) || m.coding_model_usual()}</span>
-            {now && twice && (
-              <span className="truncate text-muted-foreground max-md:hidden">
-                {providerName(now.provider)}
-              </span>
-            )}
-            {effort && (
-              <span className="shrink-0 text-muted-foreground max-md:hidden">{plain(effort)}</span>
-            )}
-          </>
-        }
-      >
-        <ModelChoice {...choosing} />
-      </Menu>
-      <Menu
+      <ModelMenu below={225} {...choosing} />
+      <AskingMenu
         below={230}
-        label={m.coding_asking()}
-        shows={<span>{free ? m.coding_free() : m.coding_asks_first()}</span>}
-      >
-        <Asking
-          vendor={vendor}
-          free={free}
-          notFree={notFree}
-          user={user}
-          choose={(to) => choose({ ...settings, free: to })}
-        />
-      </Menu>
+        vendor={vendor}
+        free={settings.free}
+        notFree={notFree}
+        user={user}
+        choose={(free) => choose({ ...settings, free })}
+      />
     </div>
   )
 }
 
 /** Whether it asks first. Both say what they mean, so that nobody has to turn
  * one on to find out what the other was. */
-export function Asking({
+function Asking({
   vendor,
   free,
   fixed = false,

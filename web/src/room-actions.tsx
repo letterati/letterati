@@ -72,8 +72,7 @@ export function ActionRow({
   function renamed(to: string | undefined, byKey: boolean) {
     back.current = byKey
     setRenaming(false)
-    const next = to?.trim().replaceAll(/\s+/g, " ")
-    if (next && next !== topic) rename.mutate(next)
+    if (to) rename.mutate(to)
   }
 
   const menu = (
@@ -117,13 +116,10 @@ export function ActionRow({
             onClickCapture={(e) => pressed && e.preventDefault()}
           >
             {renaming ? (
-              <Topic
-                of={topic}
-                portrait={portrait}
-                field={field}
-                className={className}
-                done={renamed}
-              />
+              <div className={cn(className, "bg-sidebar-accent ring-2 ring-ring ring-inset")}>
+                {portrait}
+                <Topic of={topic} field={field} done={renamed} />
+              </div>
             ) : (
               children(shown)
             )}
@@ -179,47 +175,41 @@ export function ActionRow({
 const small =
   "text-muted-foreground hover:text-foreground [&_svg]:size-4! [@media(hover:none)]:size-11"
 
-/** What a room is about, to be changed in the place of its row. It is done once: closing
- * it takes the focus from it as well. */
-function Topic({
+/** What a room is about, to be changed in the place where it stands. It is done once:
+ * closing it takes the focus from it as well. */
+export function Topic({
   of: topic,
-  portrait,
   field,
-  className,
   done,
 }: {
   of: string
-  portrait: ReactNode
   field: RefObject<HTMLInputElement | null>
-  className: string
-  /** Without words nothing is to change. */
+  /** With another topic, or without one where nothing is to change. */
   done(to: string | undefined, byKey: boolean): void
 }) {
   const over = useRef(false)
   function finish(to: string | undefined, byKey: boolean) {
     if (over.current) return
     over.current = true
-    done(to, byKey)
+    const next = to?.trim().replaceAll(/\s+/g, " ")
+    done(next === topic ? undefined : next || undefined, byKey)
   }
   return (
-    <div className={cn(className, "bg-sidebar-accent ring-2 ring-ring ring-inset")}>
-      {portrait}
-      <input
-        ref={field}
-        defaultValue={topic}
-        maxLength={longestTopic}
-        aria-label={m.room_topic()}
-        autoComplete="off"
-        spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent outline-none max-md:text-base"
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={(e) => finish(e.currentTarget.value, false)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
-          if (e.key === "Enter") finish(e.currentTarget.value, true)
-          else if (e.key === "Escape") finish(undefined, true)
-        }}
-      />
-    </div>
+    <input
+      ref={field}
+      defaultValue={topic}
+      maxLength={longestTopic}
+      aria-label={m.room_topic()}
+      autoComplete="off"
+      spellCheck={false}
+      className="min-w-0 flex-1 bg-transparent outline-none max-md:text-base"
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={(e) => finish(e.currentTarget.value, false)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return
+        if (e.key === "Enter") finish(e.currentTarget.value, true)
+        else if (e.key === "Escape") finish(undefined, true)
+      }}
+    />
   )
 }

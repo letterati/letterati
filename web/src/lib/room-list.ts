@@ -75,3 +75,14 @@ export function listed(rooms: Room[]) {
     directories,
   }
 }
+
+/** How many rooms of a group are shown before the others are folded. */
+const several = 5
+
+/** The rooms of a group that are shown while it is short, in the order they come in: the
+ * newest, and whichever else is to be seen. A line in the place of a single room would
+ * save nothing. */
+export function newest(rooms: Room[], seen: (room: Room) => boolean) {
+  const shown = rooms.filter((room, i) => i < several || seen(room))
+  return rooms.length - shown.length > 1 ? shown : rooms
+}
