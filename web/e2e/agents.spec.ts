@@ -13,6 +13,12 @@ const row = (page: Page, name: string) => side(page).getByRole("link", { name })
 const box = (page: Page) => page.locator("form textarea")
 const log = (page: Page) => page.getByRole("log")
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })
+// The public memory on the same page has a button of that name, too.
+const saving = (page: Page) =>
+  page
+    .locator("form")
+    .filter({ has: page.getByLabel("Its name") })
+    .getByRole("button", { name: "Save" })
 const say = (text: string): Step => ({ calls: [["say", { text }]] })
 
 async function begun(page: Page) {
@@ -48,7 +54,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await expect(button(page, "Remove Ferney")).toBeVisible()
 
   await visit(page, "Voltaire")
-  const save = button(page, "Save")
+  const save = saving(page)
   await expect(save).toBeDisabled()
   await expect(button(page, "All versions")).toBeHidden()
   await page.getByLabel("Its name").fill(" ")
@@ -109,7 +115,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await button(other, "All versions").click()
   await expect(other.getByRole("button", { name: "Version 3, by itself" })).toBeVisible()
   await other.getByLabel("Its name").fill("Voltaire")
-  await expect(button(other, "Save")).toBeDisabled()
+  await expect(saving(other)).toBeDisabled()
 
   // One sees what is different, goes back to what it was, and gives it a colour.
   await other.getByRole("button", { name: "Version 2, by you" }).click()
