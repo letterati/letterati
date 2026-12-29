@@ -1,13 +1,13 @@
 import { Link, useParams } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Archive, ChevronRight, Plus } from "lucide-react"
-import { type ReactNode, useId } from "react"
+import { type ReactNode, useId, useState } from "react"
 
 import { isHere, useAgents } from "@/lib/agents"
 import { nameOf, offered } from "@/lib/coding"
 import { leave, wasLeft } from "@/lib/archived"
 import { useFold } from "@/lib/folds"
-import { type Directory, listed } from "@/lib/room-list"
+import { type Directory, listed, newest } from "@/lib/room-list"
 import { useArchivedStanding, useRooms } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
 import { m } from "@/paraglide/messages"
@@ -54,7 +54,7 @@ export function Rooms() {
           <h2 className="label">{m.nav_rooms()}</h2>
           <ToArchived />
         </div>
-        {loose.map(draw)}
+        <Newest rooms={loose} draw={draw} />
         <Link to="/rooms/new" className={row}>
           <New />
           <span className="truncate">{m.nav_new_room()}</span>
@@ -62,9 +62,43 @@ export function Rooms() {
       </section>
       {directories.map((one) => (
         <Group key={one.key} of={one} opens={open.some((s) => s.id === one.spaceId)}>
-          {one.rooms.map(draw)}
+          <Newest rooms={one.rooms} draw={draw} />
         </Group>
       ))}
+    </>
+  )
+}
+
+/** The newest rooms of a group, with those where something goes on or that one is in, and
+ * a line for the others. */
+function Newest({ rooms, draw }: { rooms: Room[]; draw(room: Room): ReactNode }) {
+  const { roomId } = useParams({ strict: false })
+  const [all, setAll] = useState(false)
+  // One that was shown stays, so that nothing moves away from under the pointer as soon
+  // as it is read or its work is done.
+  const [seen, setSeen] = useState<string[]>([])
+  const now = rooms.filter((room) => {
+    const { working, waiting, stuck, unread } = standing(room)
+    return working || waiting || stuck || unread > 0 || room.id === roomId
+  })
+  if (now.some(({ id }) => !seen.includes(id)))
+    setSeen([...new Set([...seen, ...now.map(({ id }) => id)])])
+  const shown = newest(rooms, ({ id }) => seen.includes(id))
+  const others = rooms.length - shown.length
+  return (
+    <>
+      {(all ? rooms : shown).map(draw)}
+      {others > 0 && (
+        <button
+          type="button"
+          aria-expanded={all}
+          className={cn(row, "label text-left text-muted-foreground")}
+          onClick={() => setAll(!all)}
+        >
+          {/* It stands below the names, not below the portraits. */}
+          <span className="pl-8.5">{all ? m.nav_fewer() : m.nav_more({ count: others })}</span>
+        </button>
+      )}
     </>
   )
 }

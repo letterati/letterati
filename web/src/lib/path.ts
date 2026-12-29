@@ -7,6 +7,14 @@ export function split(path: string) {
 /** Whether it says by itself where it is. */
 export const whole = (path: string) => /^(\/|~(\/|$))/.test(path)
 
+/** A path as its user writes it: short where it is within their home. */
+export function fromHome(path: string, user = "") {
+  const home = (user === "root" ? ["/root"] : [`/home/${user}`, `/Users/${user}`]).find(
+    (at) => user && `${path}/`.startsWith(`${at}/`),
+  )
+  return home ? `~${path.slice(home.length)}` : path
+}
+
 /** The last part of a path. */
 export const last = (path: string) => split(path.replace(/\/+$/, "")).rest || path
 

@@ -28,3 +28,14 @@ export async function inviting(page: Page) {
   const button = pane(page).getByRole("button", { name: "Invite", exact: true }).first()
   if ((await button.getAttribute("aria-expanded")) === "false") await button.click()
 }
+
+/** What can be done with one who is in the room. */
+export const member = (page: Page, name: string) =>
+  pane(page).getByRole("button", { name: `More for ${name}`, exact: true })
+
+/** Asks to take somebody out of the room, and gives back the button that does it. */
+export async function removing(page: Page, name: string): Promise<Locator> {
+  await member(page, name).click()
+  await page.getByRole("menuitem", { name: "Remove", exact: true }).click()
+  return pane(page).getByRole("button", { name: `Remove ${name}`, exact: true })
+}

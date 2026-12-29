@@ -94,7 +94,9 @@ test("a coding agent asks, and is approved or refused", async ({ page }) => {
   )
   // All of it stands beside the room, the latest first, and leads to its step.
   const details = await aside.open(page, "Details")
-  const asked = details.getByRole("region", { name: "Approvals (3)" }).getByRole("listitem")
+  const approvals = details.getByRole("region", { name: "Approvals (3)" })
+  await approvals.getByRole("button").click()
+  const asked = approvals.getByRole("listitem")
   await expect(asked).toHaveText([
     /c\.txt.*Approved/,
     /echo cut.*Refused/,
@@ -141,9 +143,9 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   const terminal = details.getByRole("button", { name: /^End / })
   await expect(terminal).toBeVisible()
   await aside.open(page, "Details")
-  await button(page, "Remove Codex").click()
+  const remove = await aside.removing(page, "Codex")
   await expect(details.getByText("What it said and did stays here.")).toBeVisible()
-  await button(page, "Remove Codex").click()
+  await remove.click()
   await expect(log(page).getByText("You took Codex out")).toBeVisible()
   await expect(turns(page).last()).toContainText("Stopped")
   await expect(button(page, "Stop")).toHaveCount(0)
@@ -353,15 +355,17 @@ test("an agent brings one into its own Space, where it asks nobody", async ({ pa
   // The model can be changed there, and that it asks nobody cannot.
   const room = page.url()
   const details = await aside.open(page, "Details")
-  await expect(details.getByRole("radio", { name: "Asks first" })).toHaveCount(0)
-  await details.getByRole("radio", { name: /Fake-small/ }).click()
-  await expect(details.getByRole("radio", { name: /Fake-small/ })).toBeChecked()
+  await expect(details.getByRole("button", { name: /^Whether it asks first/ })).toHaveCount(0)
+  const model = details.getByRole("button", { name: /^Model/ })
+  await model.click()
+  await option(page, /Fake-small/).click()
+  await page.keyboard.press("Escape")
+  await expect(model).toContainText("Fake-small")
   await expect(details.getByText("This is Ferney’s own Space.")).toBeVisible()
   await expect(details.getByText("Nothing Codex does there needs your approval.")).toBeVisible()
 
   // It works there only while Ferney is here, and has the Space.
-  await button(page, "Remove Ferney").click()
-  await button(page, "Remove Ferney").click()
+  await (await aside.removing(page, "Ferney")).click()
   await aside.inviting(page)
   await expect(button(page, "Invite Ferney")).toBeVisible()
   await expect(page.getByText("that agent is not here")).toBeVisible()

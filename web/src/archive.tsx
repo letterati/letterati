@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router"
 import { ArchiveRestore } from "lucide-react"
 import { useState } from "react"
 
+import { pressable } from "@/aside-part"
 import { personOf } from "@/lib/coding"
 import { locale } from "@/lib/look"
 import { api, refreshArchived } from "@/lib/rooms"
@@ -54,14 +55,14 @@ export function Shelved({ room }: { room: string }) {
 }
 
 /** The same beside the room. */
-export function PutBack({ room, className }: { room: string; className: string }) {
+export function PutBack({ room }: { room: string }) {
   const { mutate, isPending, error } = useUnarchive(room)
   return (
-    <div className="grid justify-items-start gap-1.5 px-4 py-4">
-      <Button variant="outline" className={className} disabled={isPending} onClick={() => mutate()}>
-        <ArchiveRestore />
+    <div>
+      <button type="button" className={pressable} disabled={isPending} onClick={() => mutate()}>
+        <ArchiveRestore className="size-4 text-muted-foreground" />
         {m.room_unarchive()}
-      </Button>
+      </button>
       {error && <Why reason={{ text: m.models_failed() }} />}
     </div>
   )

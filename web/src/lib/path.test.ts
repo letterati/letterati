@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 
-import { last, short, split, whole, within } from "./path"
+import { fromHome, last, short, split, whole, within } from "./path"
 
 test("what is typed stands behind the last slash", () => {
   expect(split("~/code/si")).toEqual({ parent: "~/code/", rest: "si" })
@@ -19,6 +19,14 @@ test("a file in the directory of the room needs no more than its place there", (
   expect(within("/srv/site", "/srv/site/")).toBe("/srv/site/")
   expect(last("/srv/site/")).toBe("site")
   expect(last("/")).toBe("/")
+})
+
+test("a path is short within the home of its user, and nowhere else", () => {
+  expect(fromHome("/home/ferney/code", "ferney")).toBe("~/code")
+  expect(fromHome("/home/ferney", "ferney")).toBe("~")
+  expect(fromHome("/root/code", "root")).toBe("~/code")
+  expect(fromHome("/home/ferneys/code", "ferney")).toBe("/home/ferneys/code")
+  expect(fromHome("/home/ferney/code")).toBe("/home/ferney/code")
 })
 
 test("a long path is known by its end", () => {

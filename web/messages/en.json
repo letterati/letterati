@@ -495,7 +495,6 @@
   "room_invite": "Invite",
   "room_invite_name": "Invite {name}",
   "room_archive": "Archive",
-  "room_archive_note": "Everybody stops, and the room moves to the archived rooms.",
   "room_archived": "Archived rooms",
   "room_archived_none": "No room is archived.",
   "room_choose": "Who do you want to talk to?",
@@ -878,7 +877,6 @@
   "coding_taken_do": "Give it to that agent alone again, then say something.",
   "coding_other": "{name} couldn’t go on.",
   "coding_where": "Where the room works",
-  "coding_archive_note": "The work here stops, everything it runs in the background ends, and the room moves to the archived rooms.",
   "ask_command": "Run this command?",
   "ask_files": [
     {
@@ -1758,6 +1756,8 @@
   "im_lost_no_voice": "Not delivered on {platform}: the settings there do not let this bot send voice messages.",
   "nav_pinned": "Pinned",
   "nav_new_room_in": "Open a room in {place}",
+  "nav_more": "{count} more",
+  "nav_fewer": "Show fewer",
   "nav_background": [
     {
       "declarations": ["input count", "local n = count: plural"],
@@ -1771,6 +1771,7 @@
   "room_pin": "Pin",
   "room_unpin": "Unpin",
   "room_mark_read": "Mark as read",
+  "room_member_more": "More for {name}",
   "room_more": "More for “{topic}”",
   "room_archive_name": "Archive “{topic}”",
   "archive_ask": "Archive “{topic}”?",
@@ -1846,7 +1847,6 @@
   "task_stopping": "stopping",
   "task_resisted": "stop failed",
   "context_title": "Context",
-  "context_used": "{count} tokens",
   "context_left": "{count} left",
   "context_near": "Compacts soon, {count} left",
   "context_full": "Nearly full, {count} left",

@@ -1,8 +1,9 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
 import { FilePen, SquareTerminal, Wrench } from "lucide-react"
+import { useState } from "react"
 
-import { Part, StepRow, tall } from "@/aside-part"
+import { Opens, pressable, StepRow, tall } from "@/aside-part"
 import { api } from "@/lib/coding"
 import { firstLine, plain } from "@/lib/plain"
 import { asked, type StepAt } from "@/lib/steps"
@@ -17,7 +18,7 @@ import {
 import { Button } from "@/ui/button"
 
 /** What the user was asked to approve in a room, and what became of it, the latest
- * first. Each leads to where it was asked. */
+ * first, once one wants to see it. Each leads to where it was asked. */
 export function Approvals({
   room,
   waiting,
@@ -30,6 +31,7 @@ export function Approvals({
   shown: boolean
   toStep(place: StepAt): void
 }) {
+  const [open, setOpen] = useState(false)
   const { data, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ["coding", "asks", room, waiting],
     queryFn: ({ pageParam, signal }) =>
@@ -45,21 +47,35 @@ export function Approvals({
   const count = data?.pages[0]?.count ?? 0
   if (count === 0 && !error) return null
   return (
-    <Part title={count > 0 ? m.approvals_title({ count }) : m.approvals()}>
-      <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]">
-        {data?.pages.flatMap((page) =>
-          page.asks.map((ask) => (
-            <li key={ask.request!.id}>
-              <Row ask={ask} toStep={toStep} />
-            </li>
-          )),
-        )}
-      </ul>
-      {hasNextPage && (
+    <section aria-label={count > 0 ? m.approvals_title({ count }) : m.approvals()}>
+      {count > 0 && (
+        <button
+          type="button"
+          aria-expanded={open}
+          className={pressable}
+          onClick={() => setOpen(!open)}
+        >
+          <span className="flex-1">{m.approvals()}</span>
+          <span className="text-muted-foreground tabular-nums">{count}</span>
+          <Opens open={open} />
+        </button>
+      )}
+      {open && (
+        <ul className="-mx-2 grid grid-cols-[minmax(0,1fr)]">
+          {data?.pages.flatMap((page) =>
+            page.asks.map((ask) => (
+              <li key={ask.request!.id}>
+                <Row ask={ask} toStep={toStep} />
+              </li>
+            )),
+          )}
+        </ul>
+      )}
+      {open && hasNextPage && (
         <Button
           variant="outline"
           size="sm"
-          className={`justify-self-start ${tall}`}
+          className={`my-1.5 ${tall}`}
           disabled={isFetchingNextPage}
           onClick={() => void fetchNextPage()}
         >
@@ -67,7 +83,7 @@ export function Approvals({
         </Button>
       )}
       {error && <Why reason={{ text: m.step_failed_load() }} />}
-    </Part>
+    </section>
   )
 }
 

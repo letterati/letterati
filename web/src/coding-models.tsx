@@ -1,9 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox"
-import { Radio } from "@base-ui/react/radio"
-import { RadioGroup } from "@base-ui/react/radio-group"
 import { cn } from "cn"
 import { Check, ChevronRight, Search } from "lucide-react"
-import { Fragment, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 
 import { arrange, type Group, many, type Model, providerName, type Row } from "@/lib/coding-models"
 import { touch } from "@/lib/look"
@@ -19,7 +17,6 @@ export function Models({
   chosen,
   usual,
   listed,
-  open,
   choose,
 }: {
   models: Model[]
@@ -31,8 +28,6 @@ export function Models({
   usual: string
   /** Whether the one that applies is among those the machine told of. */
   listed: boolean
-  /** They stand on a page, and nobody opened them just now. */
-  open: boolean
   choose(model: Model): void
 }) {
   const [typed, setTyped] = useState("")
@@ -57,37 +52,6 @@ export function Models({
     ]
       .filter(Boolean)
       .join(" · ")
-
-  // The keys of the list below are those of the field one searches in, or of what
-  // it was opened in. On a page a short one has neither.
-  if (open && !long && !none)
-    return (
-      <RadioGroup
-        aria-label={m.coding_model()}
-        value={chosen}
-        onValueChange={(id) => choose(models.find((o) => o.id === id)!)}
-        className="grid py-1"
-      >
-        {groups.map((group) => (
-          <Fragment key={group.value}>
-            {group.label && groups.length > 1 && (
-              <span aria-hidden className="label px-3 pt-2.5 pb-1 text-muted-foreground">
-                {group.label}
-              </span>
-            )}
-            {group.items.map((o) => (
-              <Radio.Root
-                key={o.id}
-                value={o.id}
-                className={cn(line, "text-left hover:bg-accent focus-visible:bg-accent")}
-              >
-                <Inside of={o} about={about(o, false)} chosen={o.id === chosen} />
-              </Radio.Root>
-            ))}
-          </Fragment>
-        ))}
-      </RadioGroup>
-    )
 
   return (
     <Combobox.Root
@@ -121,7 +85,7 @@ export function Models({
               // One has just asked for it. With a finger the keyboard would cover
               // what one came to see.
               // oxlint-disable-next-line jsx-a11y/no-autofocus
-              autoFocus={!touch && !open}
+              autoFocus={!touch}
               placeholder={m.coding_model_search()}
               aria-label={m.coding_model_search()}
               autoCapitalize="none"

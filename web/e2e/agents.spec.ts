@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test"
 
 import { giveModel } from "./admin"
-import { inviting, open, shut } from "./aside"
+import { inviting, member, open, removing, shut } from "./aside"
 import { visit } from "./front"
 import { connected, type Step } from "./openrouter"
 
@@ -51,7 +51,7 @@ test("an agent is called otherwise, by the user and by itself", async ({ page, c
   await open(page)
   await inviting(page)
   await button(page, "Invite Ferney").click()
-  await expect(button(page, "Remove Ferney")).toBeVisible()
+  await expect(member(page, "Ferney")).toBeVisible()
 
   await visit(page, "Voltaire")
   const save = saving(page)
@@ -160,9 +160,8 @@ test("one pauses one of two, and has it go on", async ({ page }) => {
   await expect(
     details.getByRole("listitem").filter({ hasText: "Voltaire" }).getByText("Paused"),
   ).toBeVisible()
-  await button(page, "Remove Ferney").click()
-  await button(page, "Remove Ferney").click()
-  await expect(button(page, "Remove Ferney")).toHaveCount(0)
+  await (await removing(page, "Ferney")).click()
+  await expect(member(page, "Ferney")).toHaveCount(0)
   await shut(page)
   await expect(remains).toBeVisible()
 
