@@ -210,9 +210,10 @@ func (q *Queries) GetAgent(ctx context.Context, personID uuid.UUID) (Agent, erro
 }
 
 const getAgentOfMember = `-- name: GetAgentOfMember :one
-SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, a.sees_agentless_rooms, a.group_limit, m.conversation_id, m.problem,
+SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, p.bio, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, a.sees_agentless_rooms, a.group_limit, m.conversation_id, m.problem,
     COALESCE((SELECT you.name FROM persons you WHERE you.kind = 'user'), '')::text AS user_full_name,
     COALESCE((SELECT you.home_time_zone FROM persons you WHERE you.kind = 'user'), '')::text AS home_time_zone,
+    COALESCE((SELECT you.bio FROM persons you WHERE you.kind = 'user'), '')::text AS user_bio,
     outside(m.conversation_id)::text AS outside,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m
@@ -228,6 +229,7 @@ type GetAgentOfMemberRow struct {
 	Problem        []byte
 	UserFullName   string
 	HomeTimeZone   string
+	UserBio        string
 	Outside        string
 	Version        int32
 }
@@ -241,6 +243,7 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Person.Name,
 		&i.Person.CreatedAt,
 		&i.Person.HomeTimeZone,
+		&i.Person.Bio,
 		&i.Agent.PersonID,
 		&i.Agent.MainConversationID,
 		&i.Agent.About,
@@ -261,6 +264,7 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 		&i.Problem,
 		&i.UserFullName,
 		&i.HomeTimeZone,
+		&i.UserBio,
 		&i.Outside,
 		&i.Version,
 	)
@@ -268,19 +272,20 @@ func (q *Queries) GetAgentOfMember(ctx context.Context, memberID uuid.UUID) (Get
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT name, COALESCE(home_time_zone, '')::text AS home_time_zone FROM persons WHERE kind = 'user'
+SELECT name, COALESCE(home_time_zone, '')::text AS home_time_zone, bio FROM persons WHERE kind = 'user'
 `
 
 type GetProfileRow struct {
 	Name         string
 	HomeTimeZone string
+	Bio          string
 }
 
 // What the user says of themselves. There is no row before there is anybody.
 func (q *Queries) GetProfile(ctx context.Context) (GetProfileRow, error) {
 	row := q.db.QueryRow(ctx, getProfile)
 	var i GetProfileRow
-	err := row.Scan(&i.Name, &i.HomeTimeZone)
+	err := row.Scan(&i.Name, &i.HomeTimeZone, &i.Bio)
 	return i, err
 }
 
@@ -336,8 +341,8 @@ func (q *Queries) IsReplacedToo(ctx context.Context, arg IsReplacedTooParams) (b
 }
 
 const listAgents = `-- name: ListAgents :many
-SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, a.sees_agentless_rooms, a.group_limit, m.id AS member_id, m.problem,
-    you.name AS user_full_name, COALESCE(you.home_time_zone, '')::text AS home_time_zone,
+SELECT p.id, p.kind, p.name, p.created_at, p.home_time_zone, p.bio, a.person_id, a.main_conversation_id, a.about, a.user_name, a.language, a.hue, a.awake_at, a.im_platform, a.dormant_since, a.goodbye_at, a.private_open, a.private_limit, a.handle, a.nap_minutes, a.sees_agentless_rooms, a.group_limit, m.id AS member_id, m.problem,
+    you.name AS user_full_name, COALESCE(you.home_time_zone, '')::text AS home_time_zone, you.bio AS user_bio,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
     v.file_id AS avatar_file_id,
     (SELECT count(*) FROM events e
@@ -359,6 +364,7 @@ type ListAgentsRow struct {
 	Problem      []byte
 	UserFullName string
 	HomeTimeZone string
+	UserBio      string
 	Version      int32
 	AvatarFileID *uuid.UUID
 	Unread       int32
@@ -380,6 +386,7 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.Person.Name,
 			&i.Person.CreatedAt,
 			&i.Person.HomeTimeZone,
+			&i.Person.Bio,
 			&i.Agent.PersonID,
 			&i.Agent.MainConversationID,
 			&i.Agent.About,
@@ -400,6 +407,7 @@ func (q *Queries) ListAgents(ctx context.Context) ([]ListAgentsRow, error) {
 			&i.Problem,
 			&i.UserFullName,
 			&i.HomeTimeZone,
+			&i.UserBio,
 			&i.Version,
 			&i.AvatarFileID,
 			&i.Unread,
@@ -624,16 +632,17 @@ func (q *Queries) PutPerson(ctx context.Context, arg PutPersonParams) error {
 }
 
 const putProfile = `-- name: PutProfile :exec
-UPDATE persons SET name = $1, home_time_zone = NULLIF($2::text, '') WHERE kind = 'user'
+UPDATE persons SET name = $1, home_time_zone = NULLIF($2::text, ''), bio = $3 WHERE kind = 'user'
 `
 
 type PutProfileParams struct {
 	Name         string
 	HomeTimeZone string
+	Bio          string
 }
 
 func (q *Queries) PutProfile(ctx context.Context, arg PutProfileParams) error {
-	_, err := q.db.Exec(ctx, putProfile, arg.Name, arg.HomeTimeZone)
+	_, err := q.db.Exec(ctx, putProfile, arg.Name, arg.HomeTimeZone, arg.Bio)
 	return err
 }
 

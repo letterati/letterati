@@ -175,7 +175,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	access := []events.Access{{Open: true}, {}, {Name: "Mira]\n[you", Platform: "Carrier", Chat: "89ababcd", Open: true}, {Name: "Mira", Platform: "Carrier", Blocked: true}, {Name: "Mira", Platform: "Carrier"}}
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true},
 		{Restored: 1, About: events.ChangedPartly, Edits: []events.Edit{{Was: "Dry.", Now: "Dry\nwit."}, {Was: "Old."}, {Now: "New."}}, UserName: &calls, OldUserName: "Wren"}, {Hue: &events.Recoloured{To: &hue}}, {Hue: &events.Recoloured{From: &hue}}}
-	profiles := []events.Profile{{Name: &events.Edit{Now: "Kim"}, TimeZone: &events.Edit{Now: "Asia/Tokyo"}}, {Name: &events.Edit{Was: "Kim", Now: "Wren"}}, {Name: &events.Edit{Was: "Kim"}}, {TimeZone: &events.Edit{Was: "Asia/Tokyo", Now: "Europe/Berlin"}}}
+	profiles := []events.Profile{{Name: &events.Edit{Now: "Kim"}, TimeZone: &events.Edit{Now: "Asia/Tokyo"}}, {Name: &events.Edit{Was: "Kim", Now: "Wren"}}, {Name: &events.Edit{Was: "Kim"}}, {TimeZone: &events.Edit{Was: "Asia/Tokyo", Now: "Europe/Berlin"}}, {Bio: &events.Edit{Now: "Gardener."}}, {Bio: &events.Edit{Was: "Gardener."}}}
 	been := []Version{{Number: 3, When: "now", BySelf: true, Restored: 1}, {Number: 2, When: "now", Since: changed[5]}, {Number: 1, When: "now", Since: changed[0], Began: "Dry."}}
 	face := &events.File{ID: uuid.New(), Name: "avatar.jpg", Type: "image/jpeg", Size: 900, Width: 640, Height: 640, Copy: "image/jpeg"}
 	avatar := []events.Avatar{{Version: 2, File: face}, {Version: 3, RestoredFrom: 1, File: &events.File{Type: "image/jpeg"}}, {OfUser: true, Version: 1, File: face}, {OfUser: true, Version: 2}, {OfUser: true, Version: 3, RestoredFrom: 1, File: face}}
@@ -291,14 +291,14 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			// These read all there is.
 			{Language: l, Name: "Ferney"},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Taken: "250", Others: many.People, Search: true, Draws: true, Speaks: true},
-			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Private: &rooms.PrivateChat{PlatformName: "Carrier", Handle: "@mira"}},
+			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", Address: "Captain", Bio: "Gardener.", InRoom: true, Private: &rooms.PrivateChat{PlatformName: "Carrier", Handle: "@mira"}},
 			{Language: l, Name: "Ferney", About: "Dry wit.", User: "Kim", InRoom: true, Group: &rooms.GroupHere{Name: "Garden", PlatformName: "Carrier", Self: "Ferney (@ferney_bot)", Agents: many.People[1:2]}},
 			// And these only some of it: what is new with them is who speaks and where.
 			{Language: l, Name: "Ferney", InRoom: true, Private: &rooms.PrivateChat{Person: uuid.New(), PlatformName: "Feishu"}},
 			{Language: l, Name: "Ferney", InRoom: true, Group: &rooms.GroupHere{Name: "Garden", PlatformName: "Feishu"}},
-			{Language: l, Name: "Ferney", User: "Kim", Outside: true, UserFullName: "Kim Lee"},
+			{Language: l, Name: "Ferney", User: "Kim", Outside: true, Address: "Captain", Bio: "Gardener."},
 			{Language: l, Name: "Ferney", User: "Kim", Outside: true, Grouped: true},
-			{Language: l, Name: "Ferney", InRoom: true, UserFullName: "Kim Lee", HomeZone: "Asia/Tokyo"},
+			{Language: l, Name: "Ferney", InRoom: true, Bio: "Gardener.", HomeZone: "Asia/Tokyo"},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
 			{Language: l, Name: "Ferney", Spaces: []spacetools.Place{yours}, Coders: true},
@@ -311,7 +311,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "differs", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown"}, n) || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

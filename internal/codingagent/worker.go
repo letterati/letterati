@@ -436,7 +436,7 @@ func (w *worker) beside(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	user, self := prompt.CodingNames(w.row.CodingAgent.Language)
-	called, err := rooms.Names(ctx, w.Pool, w.row.ConversationID, w.id, user, self)
+	called, err := rooms.Names(ctx, w.Pool, w.row.ConversationID, w.id, user, self, "")
 	return called[w.row.AgentID], err
 }
 

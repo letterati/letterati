@@ -15,10 +15,10 @@ RETURNING id;
 
 -- name: GetProfile :one
 -- What the user says of themselves. There is no row before there is anybody.
-SELECT name, COALESCE(home_time_zone, '')::text AS home_time_zone FROM persons WHERE kind = 'user';
+SELECT name, COALESCE(home_time_zone, '')::text AS home_time_zone, bio FROM persons WHERE kind = 'user';
 
 -- name: PutProfile :exec
-UPDATE persons SET name = @name, home_time_zone = NULLIF(@home_time_zone::text, '') WHERE kind = 'user';
+UPDATE persons SET name = @name, home_time_zone = NULLIF(@home_time_zone::text, ''), bio = @bio WHERE kind = 'user';
 
 -- name: PutPerson :exec
 INSERT INTO persons (id, kind, name, created_at) VALUES (@id, 'agent', @name, @now)
@@ -76,7 +76,7 @@ SELECT * FROM agent_versions WHERE agent_id = @agent_id AND version = @version;
 -- name: ListAgents :many
 -- With how much of what was said in its main conversation the user has not read.
 SELECT sqlc.embed(p), sqlc.embed(a), m.id AS member_id, m.problem,
-    you.name AS user_full_name, COALESCE(you.home_time_zone, '')::text AS home_time_zone,
+    you.name AS user_full_name, COALESCE(you.home_time_zone, '')::text AS home_time_zone, you.bio AS user_bio,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version,
     v.file_id AS avatar_file_id,
     (SELECT count(*) FROM events e
@@ -94,6 +94,7 @@ ORDER BY p.created_at, p.id;
 SELECT sqlc.embed(p), sqlc.embed(a), m.conversation_id, m.problem,
     COALESCE((SELECT you.name FROM persons you WHERE you.kind = 'user'), '')::text AS user_full_name,
     COALESCE((SELECT you.home_time_zone FROM persons you WHERE you.kind = 'user'), '')::text AS home_time_zone,
+    COALESCE((SELECT you.bio FROM persons you WHERE you.kind = 'user'), '')::text AS user_bio,
     outside(m.conversation_id)::text AS outside,
     (SELECT max(v.version) FROM agent_versions v WHERE v.agent_id = a.person_id)::integer AS version
 FROM members m

@@ -85,7 +85,7 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	if err != nil {
 		return err
 	}
-	res.Profile = &letterativ1.Profile{Name: you.Name, HomeTimeZone: you.TimeZone}
+	res.Profile = &letterativ1.Profile{Name: you.Name, HomeTimeZone: you.TimeZone, Bio: you.Bio}
 	for _, a := range list {
 		res.Agents = append(res.Agents, s.agent(a, lists.Own[a.ID], speak[a.ID]))
 	}

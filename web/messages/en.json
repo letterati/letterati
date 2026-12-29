@@ -15,6 +15,8 @@
   "core_migration": "Database migration",
   "core_since": "Running since",
   "profile_name": "Name",
+  "profile_bio": "Bio",
+  "profile_bio_note": "Every agent can read it and may tell it to others.",
   "profile_zone": "Home time zone",
   "profile_no_zone": "No matching time zone",
   "settings_appearance": "Appearance",

@@ -11,14 +11,15 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/profile.proto.
  */
 export const file_letterati_v1_profile: GenFile = /*@__PURE__*/
-  fileDesc("ChpsZXR0ZXJhdGkvdjEvcHJvZmlsZS5wcm90bxIMbGV0dGVyYXRpLnYxIi8KB1Byb2ZpbGUSDAoEbmFtZRgBIAEoCRIWCg5ob21lX3RpbWVfem9uZRgCIAEoCSJiChRDaGFuZ2VQcm9maWxlUmVxdWVzdBIRCgRuYW1lGAEgASgJSACIAQESGwoOaG9tZV90aW1lX3pvbmUYAiABKAlIAYgBAUIHCgVfbmFtZUIRCg9faG9tZV90aW1lX3pvbmUiFwoVQ2hhbmdlUHJvZmlsZVJlc3BvbnNlMmoKDlByb2ZpbGVTZXJ2aWNlElgKDUNoYW5nZVByb2ZpbGUSIi5sZXR0ZXJhdGkudjEuQ2hhbmdlUHJvZmlsZVJlcXVlc3QaIy5sZXR0ZXJhdGkudjEuQ2hhbmdlUHJvZmlsZVJlc3BvbnNlQq4BChBjb20ubGV0dGVyYXRpLnYxQgxQcm9maWxlUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM");
+  fileDesc("ChpsZXR0ZXJhdGkvdjEvcHJvZmlsZS5wcm90bxIMbGV0dGVyYXRpLnYxIjwKB1Byb2ZpbGUSDAoEbmFtZRgBIAEoCRIWCg5ob21lX3RpbWVfem9uZRgCIAEoCRILCgNiaW8YAyABKAkifAoUQ2hhbmdlUHJvZmlsZVJlcXVlc3QSEQoEbmFtZRgBIAEoCUgAiAEBEhsKDmhvbWVfdGltZV96b25lGAIgASgJSAGIAQESEAoDYmlvGAMgASgJSAKIAQFCBwoFX25hbWVCEQoPX2hvbWVfdGltZV96b25lQgYKBF9iaW8iFwoVQ2hhbmdlUHJvZmlsZVJlc3BvbnNlMmoKDlByb2ZpbGVTZXJ2aWNlElgKDUNoYW5nZVByb2ZpbGUSIi5sZXR0ZXJhdGkudjEuQ2hhbmdlUHJvZmlsZVJlcXVlc3QaIy5sZXR0ZXJhdGkudjEuQ2hhbmdlUHJvZmlsZVJlc3BvbnNlQq4BChBjb20ubGV0dGVyYXRpLnYxQgxQcm9maWxlUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM");
 
 /**
  * @generated from message letterati.v1.Profile
  */
 export type Profile = Message<"letterati.v1.Profile"> & {
   /**
-   * May be empty. An agent that has no name of its own for the user calls them this.
+   * May be empty. Agents are told of the user by it, and one that has no name of its own
+   * for them calls them this.
    *
    * @generated from field: string name = 1;
    */
@@ -31,6 +32,14 @@ export type Profile = Message<"letterati.v1.Profile"> & {
    * @generated from field: string home_time_zone = 2;
    */
   homeTimeZone: string;
+
+  /**
+   * What the user wrote about themselves for everybody; may be empty. Agents may tell it
+   * to anybody they talk with.
+   *
+   * @generated from field: string bio = 3;
+   */
+  bio: string;
 };
 
 /**
@@ -55,6 +64,11 @@ export type ChangeProfileRequest = Message<"letterati.v1.ChangeProfileRequest"> 
    * @generated from field: optional string home_time_zone = 2;
    */
   homeTimeZone?: string | undefined;
+
+  /**
+   * @generated from field: optional string bio = 3;
+   */
+  bio?: string | undefined;
 };
 
 /**
@@ -87,7 +101,7 @@ export const ProfileService: GenService<{
   /**
    * ChangeProfile changes what is given and leaves the rest. Every agent is told, but
    * none wakes for it. It fails with InvalidArgument for a name of more than 60
-   * characters or lines, and with OutOfRange for a time zone there is none of.
+   * characters or lines or a bio of more than 160 characters, and with OutOfRange for a time zone there is none of.
    *
    * @generated from rpc letterati.v1.ProfileService.ChangeProfile
    */

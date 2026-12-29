@@ -322,7 +322,7 @@ func Rebuild(ctx context.Context, pool *pgxpool.Pool, a agents.Agent, roomsAt st
 			items = append(items, timeline.Entry{Kind: timeline.KindNote, Body: ask})
 		}
 
-		v := prompt.Voice{Language: a.Language, Name: a.Name, User: a.Calls(), RoomsAt: roomsAt, InRoom: row.ConversationID != a.Conversation}
+		v := prompt.Voice{Language: a.Language, Name: a.Name, User: a.UserCalled(), Address: a.Address(), RoomsAt: roomsAt, InRoom: row.ConversationID != a.Conversation}
 		switch row.Outside {
 		case events.OutsidePrivate:
 			v.Private = &rooms.PrivateChat{} // that there is one decides on the words
@@ -341,7 +341,7 @@ func Rebuild(ctx context.Context, pool *pgxpool.Pool, a agents.Agent, roomsAt st
 			}
 		} else {
 			r.Tells = TellsUnknown
-			if v.Names, err = rooms.Names(ctx, tx, row.ConversationID, a.ID, v.Say("user"), v.Say("you")); err != nil {
+			if v.Names, err = rooms.Names(ctx, tx, row.ConversationID, a.ID, v.Say("user"), v.Say("you"), v.Address); err != nil {
 				return err
 			}
 		}

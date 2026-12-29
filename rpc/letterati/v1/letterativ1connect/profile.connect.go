@@ -42,7 +42,7 @@ const (
 type ProfileServiceClient interface {
 	// ChangeProfile changes what is given and leaves the rest. Every agent is told, but
 	// none wakes for it. It fails with InvalidArgument for a name of more than 60
-	// characters or lines, and with OutOfRange for a time zone there is none of.
+	// characters or lines or a bio of more than 160 characters, and with OutOfRange for a time zone there is none of.
 	ChangeProfile(context.Context, *connect.Request[v1.ChangeProfileRequest]) (*connect.Response[v1.ChangeProfileResponse], error)
 }
 
@@ -80,7 +80,7 @@ func (c *profileServiceClient) ChangeProfile(ctx context.Context, req *connect.R
 type ProfileServiceHandler interface {
 	// ChangeProfile changes what is given and leaves the rest. Every agent is told, but
 	// none wakes for it. It fails with InvalidArgument for a name of more than 60
-	// characters or lines, and with OutOfRange for a time zone there is none of.
+	// characters or lines or a bio of more than 160 characters, and with OutOfRange for a time zone there is none of.
 	ChangeProfile(context.Context, *connect.Request[v1.ChangeProfileRequest]) (*connect.Response[v1.ChangeProfileResponse], error)
 }
 

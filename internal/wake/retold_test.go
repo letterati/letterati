@@ -76,7 +76,7 @@ func TestRequestsAreToldAgain(t *testing.T) {
 	room := h.open("Which colour?", "Ada", "Bea")
 	h.passed()
 	name := "Robin"
-	if err := h.agents.ChangeProfile(t.Context(), &name, nil); err != nil {
+	if err := h.agents.ChangeProfile(t.Context(), agents.ProfileChange{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
 	h.tells(room, "And now?", "Ada")

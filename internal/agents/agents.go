@@ -92,6 +92,18 @@ type Agent struct {
 // nothing where they gave none either.
 func (a Agent) Calls() string { return cmp.Or(a.UserName, a.User.Name) }
 
+// UserCalled is what the agent is told of the user as: their own name, which is the same for
+// all agents and known to others. Where they gave none it is what the agent calls them.
+func (a Agent) UserCalled() string { return cmp.Or(a.User.Name, a.UserName) }
+
+// Address is what the agent calls the user where that is not what UserCalled says.
+func (a Agent) Address() string {
+	if a.UserName == a.UserCalled() {
+		return ""
+	}
+	return a.UserName
+}
+
 // Self is who the agent is, as far as that can be changed.
 func (a Agent) Self() Self { return Self{Name: a.Name, About: a.About, UserName: a.UserName} }
 
@@ -360,7 +372,7 @@ func list(ctx context.Context, db dbq.DBTX) ([]Agent, error) {
 		if out[i], err = fromRow(r.Person, r.Agent, r.Version, r.MemberID, r.Problem); err != nil {
 			return nil, err
 		}
-		out[i].Unread, out[i].User = int(r.Unread), Profile{Name: r.UserFullName, TimeZone: r.HomeTimeZone}
+		out[i].Unread, out[i].User = int(r.Unread), Profile{Name: r.UserFullName, TimeZone: r.HomeTimeZone, Bio: r.UserBio}
 		if r.AvatarFileID != nil {
 			out[i].Avatar = *r.AvatarFileID
 		}
@@ -376,7 +388,7 @@ func (s *Store) OfMember(ctx context.Context, member uuid.UUID) (Agent, error) {
 	}
 	a, err := fromRow(r.Person, r.Agent, r.Version, member, r.Problem)
 	a.Conversation, a.Room, a.Outside = r.ConversationID, r.ConversationID != a.Conversation, r.Outside
-	a.User = Profile{Name: r.UserFullName, TimeZone: r.HomeTimeZone}
+	a.User = Profile{Name: r.UserFullName, TimeZone: r.HomeTimeZone, Bio: r.UserBio}
 	return a, err
 }
 

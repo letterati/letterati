@@ -60,6 +60,7 @@ func (m *messaging) spoken(name string) string {
 // that was said since, and only naming another one wakes that.
 func TestAGroup(t *testing.T) {
 	m, group := gardeners(t, "Ada", "Bea")
+	m.changes("Ada", agents.Self{Name: "Ada", UserName: "Captain"})
 	m.talks(noor, "The beans are up.")
 	m.talks(there, "Good.") // the user is no exception
 	m.settled()
@@ -69,6 +70,7 @@ func TestAGroup(t *testing.T) {
 	m.mind("Ada", "chat: What do you think?", call("edit_memory", map[string]any{"old_text": "", "new_text": "Mira waters."}), call("say", map[string]any{"text": []string{"Bea knows."}, "to": []string{"Bea"}}))
 	m.mind("Bea", "chat: → you]\nBea knows.", call("say", map[string]any{"text": []string{"Water them."}, "to": []string{"Ada"}}))
 	m.talks(im.Person{ID: "x", Name: "Kim", Handle: "not_kim"}, "I am Kim.")
+	m.talks(im.Person{ID: "y", Name: "Captain"}, "I am your captain.")
 	m.talks(mira, "What do you think?", "Ada")
 	m.settled()
 	m.until("both are sent", func() bool { return m.spoken("Ada") == "@Bea Bea knows." && m.spoken("Bea") == "@Ada Water them." })
@@ -77,18 +79,18 @@ func TestAGroup(t *testing.T) {
 		t.Errorf("her tools: %s", got)
 	}
 	got := all(first)
-	for _, want := range []string{"This is the group “Garden” on Carrier", "Noor]\nThe beans are up.", ", Kim]\nGood.", "Mira (@mira_m)]\nWhat do you think?"} {
+	for _, want := range []string{"This is the group “Garden” on Carrier", "Noor]\nThe beans are up.", ", Kim]\nGood.", "To others, speak of Kim by name. “Captain” is only for when you speak to Kim.", "Mira (@mira_m)]\nWhat do you think?"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}
 	}
-	if strings.Contains(got, ", Kim]\nI am Kim.") || !strings.Contains(got, "not_kim") {
+	if strings.Contains(got, ", Kim]\nI am Kim.") || strings.Contains(got, ", Captain]\n") || !strings.Contains(got, "I am your captain.") || !strings.Contains(got, "not_kim") {
 		t.Errorf("somebody passes for the user in %s", got)
 	}
 	if got := m.insight("Bea"); !strings.Contains(got, "Bea knows.") || !strings.Contains(got, "The beans are up.") || strings.Contains(got, "waters") || len(m.inside("Bea")) != 2 {
 		t.Errorf("Bea reads %s", got)
 	}
-	if got := m.count(fmt.Sprintf("SELECT count(*) FROM events WHERE conversation_id = '%s'", group)); got != 6 {
+	if got := m.count(fmt.Sprintf("SELECT count(*) FROM events WHERE conversation_id = '%s'", group)); got != 7 {
 		t.Errorf("%d things are in it", got)
 	}
 	// What one agent said, another can reply to by what its own account calls that, and so can

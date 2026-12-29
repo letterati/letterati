@@ -17,10 +17,12 @@ import {
   ComboboxList,
 } from "@/ui/combobox"
 import { Input } from "@/ui/input"
+import { Textarea } from "@/ui/textarea"
 import type { Profile as About } from "@rpc/letterati/v1/profile_pb"
 
 /** As the core counts it. */
 const longestName = 60
+const longestBio = 160
 
 /** What the user says of themselves, for every agent to read. */
 export function Profile() {
@@ -29,6 +31,7 @@ export function Profile() {
     <Card>
       <YourAvatar name={profile?.name ?? ""} />
       <Name now={profile} />
+      <Bio now={profile} />
       <Home now={profile} />
     </Card>
   )
@@ -55,6 +58,34 @@ function Name({ now }: { now?: About }) {
         disabled={!now}
         autoComplete="name"
         className="w-72 min-w-0 max-md:h-11 max-md:flex-1"
+        onChange={(e) => setText(e.target.value)}
+      />
+    </Row>
+  )
+}
+
+function Bio({ now }: { now?: About }) {
+  const id = useId()
+  const [text, setText] = useState<string>()
+  const bio = text ?? now?.bio ?? ""
+  return (
+    <Row
+      id={id}
+      label={m.profile_bio()}
+      note={m.profile_bio_note()}
+      changed={!!now && bio.trim() !== now.bio}
+      save={async () => {
+        await changeProfile({ bio })
+        setText(undefined)
+      }}
+    >
+      <Textarea
+        id={id}
+        value={bio}
+        maxLength={longestBio}
+        disabled={!now}
+        aria-describedby={`${id}-note`}
+        className="w-72 min-w-0 max-md:flex-1"
         onChange={(e) => setText(e.target.value)}
       />
     </Row>
@@ -121,12 +152,14 @@ function Home({ now }: { now?: About }) {
 function Row({
   id,
   label,
+  note,
   changed,
   save,
   children,
 }: {
   id: string
   label: string
+  note?: string
   changed: boolean
   save(): Promise<void>
   children: ReactNode
@@ -139,7 +172,14 @@ function Row({
   return (
     <form onSubmit={submit} className="border-t first:border-t-0">
       <div className={lineOf}>
-        <label htmlFor={id}>{label}</label>
+        <div className="grid min-w-0 gap-0.5">
+          <label htmlFor={id}>{label}</label>
+          {note && (
+            <span id={`${id}-note`} className="remark text-pretty text-muted-foreground">
+              {note}
+            </span>
+          )}
+        </div>
         <div className="flex min-w-0 items-center gap-2 max-md:w-full">
           {changed && (
             <Button

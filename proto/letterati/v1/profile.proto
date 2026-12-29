@@ -7,22 +7,27 @@ package letterati.v1;
 service ProfileService {
   // ChangeProfile changes what is given and leaves the rest. Every agent is told, but
   // none wakes for it. It fails with InvalidArgument for a name of more than 60
-  // characters or lines, and with OutOfRange for a time zone there is none of.
+  // characters or lines or a bio of more than 160 characters, and with OutOfRange for a time zone there is none of.
   rpc ChangeProfile(ChangeProfileRequest) returns (ChangeProfileResponse);
 }
 
 message Profile {
-  // May be empty. An agent that has no name of its own for the user calls them this.
+  // May be empty. Agents are told of the user by it, and one that has no name of its own
+  // for them calls them this.
   string name = 1;
   // The IANA name of the zone the user lives in, by which times are told to the agents.
   // Until they have said it, it is empty, and times go by where they last were.
   string home_time_zone = 2;
+  // What the user wrote about themselves for everybody; may be empty. Agents may tell it
+  // to anybody they talk with.
+  string bio = 3;
 }
 
 message ChangeProfileRequest {
   optional string name = 1;
   // It can be another one, but not taken back.
   optional string home_time_zone = 2;
+  optional string bio = 3;
 }
 
 message ChangeProfileResponse {}

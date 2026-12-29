@@ -876,6 +876,7 @@ type Recoloured struct {
 type Profile struct {
 	Name     *Edit `json:"name,omitempty"`
 	TimeZone *Edit `json:"time_zone,omitempty"`
+	Bio      *Edit `json:"bio,omitempty"`
 }
 
 // Calls is what the agent calls the user from then on, where that changed.

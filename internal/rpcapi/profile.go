@@ -13,7 +13,7 @@ import (
 type profileService struct{ Options }
 
 func (s *profileService) ChangeProfile(ctx context.Context, req *connect.Request[letterativ1.ChangeProfileRequest]) (*connect.Response[letterativ1.ChangeProfileResponse], error) {
-	err := s.Agents.ChangeProfile(ctx, req.Msg.Name, req.Msg.HomeTimeZone)
+	err := s.Agents.ChangeProfile(ctx, agents.ProfileChange{Name: req.Msg.Name, TimeZone: req.Msg.HomeTimeZone, Bio: req.Msg.Bio})
 	switch {
 	case errors.Is(err, agents.ErrZone):
 		return nil, connect.NewError(connect.CodeOutOfRange, err)

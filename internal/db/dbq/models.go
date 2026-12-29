@@ -459,6 +459,7 @@ type Person struct {
 	Name         string
 	CreatedAt    time.Time
 	HomeTimeZone *string
+	Bio          string
 }
 
 type PersonAccount struct {
