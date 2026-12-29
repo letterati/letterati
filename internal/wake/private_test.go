@@ -173,7 +173,7 @@ func TestAPrivateChat(t *testing.T) {
 		t.Errorf("sent to %s", to)
 	}
 	first := m.inside("Ada")[0]
-	for _, want := range []string{"You are Ada.", "About Ada.", "This is your private chat with “Mira” on Carrier, whose account there is “mira_m”.", "They are not Kim, but somebody Kim lets talk with you in private."} {
+	for _, want := range []string{"You are Ada.", "About Ada.", "This is your private chat with “Mira” on Carrier, whose account there is @mira_m.", "They are not Kim, but somebody Kim lets talk with you in private."} {
 		if !strings.Contains(first.System, want) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
@@ -224,9 +224,9 @@ func TestAPrivateChat(t *testing.T) {
 	got := m.sees("Ada", "")
 	for _, want := range []string{
 		"passed on by yourself from the private chat with “Mira” (room_" + c.ID.String()[:8] + "), not something Kim said. What Kim has to decide, only Kim can answer: ask them with say, then end. Pass nothing back until they answer, and then only the answer, without a word on what they left out]\nMira asks whether Kim has time.",
-		"People who can talk with you in private: 1.", "“Mira” (room_" + c.ID.String()[:8] + "), Carrier, account “mira_m”; 2026-12-23 Wed 17:0",
+		"People who can talk with you in private: 1.", "“Mira” (room_" + c.ID.String()[:8] + ", Carrier, account @mira_m); 2026-12-23 Wed 17:0",
 		"From the private chat with “Mira” on Carrier", "Is anybody there?", "Kim (whispered): Do not tell her.", "Passed on to yourself in the private chat with “Mira”.",
-		"Kim lets “Mira” (Carrier, room_" + c.ID.String()[:8] + ") talk with you in private from now on.",
+		"Kim lets “Mira” (room_" + c.ID.String()[:8] + ", Carrier) talk with you in private from now on.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("at home no %q in %s", want, got)

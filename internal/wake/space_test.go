@@ -41,7 +41,7 @@ func (w *workshop) gives(name string, mode space.Mode) {
 }
 
 func command(line string, wait any) llm.ToolCall {
-	return call("run_command", map[string]any{"command": line, "directory": nil, "input": nil, "keep_input": nil, "timeout": nil, "wait": wait, "space": nil})
+	return call("run_command", map[string]any{"command": line, "directory": nil, "input": nil, "keep_input": nil, "timeout_seconds": nil, "wait_seconds": wait, "space": nil})
 }
 
 // has waits for a file in the Space.

@@ -101,7 +101,7 @@ func TestAMachineThatStops(t *testing.T) {
 // stops all the same, since there was no core, the agent is told.
 func TestACommandKeepsTheMachine(t *testing.T) {
 	b := newCloudBench(t)
-	id := b.run("sleep 6000", args{"wait": 0}).Command.ID
+	id := b.run("sleep 6000", args{"wait_seconds": 0}).Command.ID
 	b.Pass(3 * time.Hour)
 	if n, runs := b.runs(); !runs || n != 1 {
 		t.Fatalf("with a command it runs: %v, and was started %d times", runs, n)

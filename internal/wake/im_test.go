@@ -133,7 +133,7 @@ func TestATalkOnAPlatform(t *testing.T) {
 	}
 	got := all(asked[0])
 	for _, want := range []string{
-		"You have a bot on Carrier now, Ada, so that Kim can talk with you there too.", "Kim is now paired with your bot Ada on Carrier, by the account Kim (@kim_k)", "Kim, on Carrier]\nHello from afar.",
+		"You have a bot on Carrier now, “Ada”, so that Kim can talk with you there too.", "Kim is now paired with your bot “Ada” on Carrier, by the account “Kim (@kim_k)”", "Kim, on Carrier]\nHello from afar.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("she does not read %q in %s", want, got)
@@ -268,7 +268,7 @@ func TestAContextTellsWhereElseToTalk(t *testing.T) {
 	m.passed()
 	asked := m.asked("Ada")
 	got := asked[len(asked)-1].System
-	for _, want := range []string{"# 网页以外", "- Carrier：你的 bot 是 Ada，已经和Kim配对，用的账号是 Kim (@kim_k)。", "- Pigeon：你的 bot 是 Ada，Kim还没有和它配对，两边的话都过不去。"} {
+	for _, want := range []string{"# 网页以外", "- Carrier：你的 bot 是「Ada」，已经和Kim配对，用的账号是「Kim (@kim_k)」。", "- Pigeon：你的 bot 是「Ada」，Kim还没有和它配对，两边的话都过不去。"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}

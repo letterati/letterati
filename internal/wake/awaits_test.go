@@ -14,7 +14,7 @@ func TestAnAgentDecidesWhatWakesIt(t *testing.T) {
 	h.passed()
 	h.mind("Ada", "home: Look after it.",
 		call("await", map[string]any{"action": "set", "room": "room_" + room.String()[:8], "condition": "quiet", "quiet_minutes": 30, "every": nil, "max_minutes": nil, "text": "Ask how far they are.", "await": nil}),
-		call("wake_rules", map[string]any{"action": "nap", "event": nil, "place": nil, "wake": nil, "quiet_seconds": nil, "minutes": 0}))
+		call("wake_rules", map[string]any{"action": "nap", "event": nil, "place": nil, "wake": nil, "quiet_seconds": nil, "nap_minutes": 0}))
 	h.tells(h.home("Ada").Conversation, "Look after it.")
 	h.passed()
 	if got := last(h.asked("Ada")[len(h.asked("Ada"))-1]); !strings.Contains(got, "You take no naps.") {

@@ -184,7 +184,7 @@ func TestCommands(t *testing.T) {
 	if got := b.run("true", args{"directory": "nowhere"}); !got.Refused {
 		t.Errorf("in no directory: %+v", got)
 	}
-	if got := b.run("sleep 60", args{"timeout": 1}); got.Command.State != string(space.ProcessTimedOut) {
+	if got := b.run("sleep 60", args{"timeout_seconds": 1}); got.Command.State != string(space.ProcessTimedOut) {
 		t.Errorf("beyond its time: %+v", got)
 	}
 	long := b.run("seq 1 20000; echo 尾", nil)
@@ -195,7 +195,7 @@ func TestCommands(t *testing.T) {
 	for say, a := range map[string]args{
 		"command_empty":  {"command": " "},
 		"input_too_long": {"command": "cat", "input": strings.Repeat("x", 1<<20+1)},
-		"bad_arguments":  {"command": "true", "wait": -1},
+		"bad_arguments":  {"command": "true", "wait_seconds": -1},
 	} {
 		if got := b.make(b.call(spacetools.RunCommand, a)); got.Say != say || !got.Refused {
 			t.Errorf("want %s: %+v", say, got)
@@ -204,7 +204,7 @@ func TestCommands(t *testing.T) {
 
 	// One that asks and waits for an answer.
 	b.watch()
-	asks := b.run("read a; echo got $a; cat", args{"keep_input": true, "wait": 0})
+	asks := b.run("read a; echo got $a; cat", args{"keep_input": true, "wait_seconds": 0})
 	id := asks.Command.ID
 	if asks.Say != "command_background" || asks.Refused || len(id) != 8 {
 		t.Fatalf("in the background: %+v", asks)
@@ -371,7 +371,7 @@ func TestAStopRacesWithTheEnd(t *testing.T) {
 	b.Connect()
 	b.watch()
 	for n := range 12 {
-		began := b.run(fmt.Sprintf("sleep 0.%02d", n*3), args{"wait": 0})
+		began := b.run(fmt.Sprintf("sleep 0.%02d", n*3), args{"wait_seconds": 0})
 		if began.Say != "command_background" {
 			continue // it was over at once, and that has been told
 		}
@@ -397,7 +397,7 @@ func TestAStopRacesWithTheEnd(t *testing.T) {
 func (b *bench) waits(command string) <-chan spacetools.Result {
 	b.t.Helper()
 	out, mark := make(chan spacetools.Result, 1), uuid.NewString()
-	c := b.call(spacetools.RunCommand, args{"command": "touch " + mark + "; " + command, "wait": 100})
+	c := b.call(spacetools.RunCommand, args{"command": "touch " + mark + "; " + command, "wait_seconds": 100})
 	go func() { out <- b.make(c) }()
 	b.until("it runs", func() bool {
 		return b.Machine.Root("test -e "+b.Machine.Home+"/"+mark+" && echo yes || echo no") == "yes"
@@ -435,7 +435,7 @@ func TestASpaceThatIsTakenBack(t *testing.T) {
 	b := newBench(t)
 	b.Connect()
 	b.watch()
-	behind := b.run("sleep 600", args{"wait": 0}).Command.ID
+	behind := b.run("sleep 600", args{"wait_seconds": 0}).Command.ID
 	waiting := b.waits("sleep 600")
 	if err := b.Revoke(t.Context(), b.ID, b.Agent); err != nil {
 		t.Fatal(err)
@@ -459,7 +459,7 @@ func TestASpaceThatIsTakenBack(t *testing.T) {
 
 	// The same for one that is deleted.
 	b.Give(b.ID, b.Agent, space.Authorized)
-	behind = b.run("sleep 600", args{"wait": 0}).Command.ID
+	behind = b.run("sleep 600", args{"wait_seconds": 0}).Command.ID
 	if _, err := b.Delete(t.Context(), b.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -236,8 +236,8 @@ type args struct {
 	Directory string          `json:"directory"`
 	Input     string          `json:"input"`
 	KeepInput bool            `json:"keep_input"`
-	Timeout   int64           `json:"timeout"`
-	Wait      *int64          `json:"wait"`
+	Timeout   int64           `json:"timeout_seconds"`
+	Wait      *int64          `json:"wait_seconds"`
 	Space     string          `json:"space"`
 	Action    string          `json:"action"`
 	Process   notation.Text   `json:"process"`
