@@ -16,13 +16,10 @@ import (
 var ErrLength = fmt.Errorf("a model of a compatible provider takes from %d to %d tokens", SmallestContext, maxContext)
 
 const (
-	// SmallestContext is how many tokens a model has to take. The instructions
-	// and tools of an agent with Spaces and rooms have about 7,000 and a full memory
-	// list in Chinese about 9,000. What is left has to hold a reply, the latest summaries,
-	// and enough of a conversation that it can go on for a while before it is
-	// summed up again; a test in internal/wake counts it. Models are mostly set to
-	// this or to half of it, and with half a full list would not fit.
-	SmallestContext = 32_000
+	// SmallestContext is how many tokens a model has to take. Nearly every model that can
+	// call tools takes that much, and what is said to an agent need not be cut to fit
+	// into less. Many are said to take 128,000 that take 131,072.
+	SmallestContext = 128_000
 	// maxContext is more than any model takes.
 	maxContext = 100_000_000
 	// plenty is from where on what a list says makes no difference: an agent sums up
