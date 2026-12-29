@@ -91,7 +91,7 @@
 {{define "private/edit_memory"}}改你记下的关于对方的事：{{template "replaces"}}
 它是写给以后的你的，你和对方私聊时一直在眼前：一行一件事，看见就能用。对方是什么样的人、你们约好了什么、还有什么没完；一件事变了就改掉那一行。有日子的事换算成具体日期再写。最多 {{maxDocument}} 字，超了不会存。{{end}}
 {{define "private/search_past"}}查这个私聊里以前的原文：对方说过的话、你说过的话、{{template "user" .}}的耳语，还有你在这里写过的小结。文件按名字找，贴纸也可以按它代表的 emoji 找。眼前没有的细节，先用它查，不要凭印象说。对上任何一个词就算，对上的词越多越靠前；只写时间，就按先后列出那段时间的内容。words、from、to 至少写一个，时间按{{template "user" .}}所在的时区。{{end}}
-{{define "private/reminder"}}给自己设提醒。到点会在这里唤醒你，给你看当时写下的话；那时做什么、要不要说话，由你那时决定。set 要写 time 和 text；list 列出在这里设的、还没到的；cancel 要写 reminder。想改，就取消了重新设。{{end}}
+{{define "private/reminder"}}给自己设提醒。到点会在这里唤醒你，给你看 text；那时做什么、要不要说话，由你那时决定。list 列出在这里设的、还没到的。想改，就取消了重新设。{{end}}
 {{define "private/reminder_text_long"}}没有设：text 有 {{.Reminder.Size}} 字，最多 {{maxReminder}} 字。长的内容用 edit_memory 记下来，在 text 里写清楚去哪里看。{{end}}
 {{define "private/reminder_full"}}没有设：你没到的提醒太多了，连别处设的一起最多 {{maxPending}} 条。先把用不上的取消。{{end}}
 {{define "private/view_picture"}}再看一次这个私聊里发过的图片，在它已经不在你眼前的时候用。id 用 search_past 或 room_history 找。{{end}}

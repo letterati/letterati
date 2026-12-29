@@ -56,8 +56,6 @@ var functions = template.FuncMap{
 	"minNap":         func() int { return rooms.MinNap },
 	"maxNap":         func() int { return rooms.MaxNap },
 	"maxStill":       func() int { return rooms.MaxStill },
-	"maxAwaited":     func() int { return rooms.MaxAwaited },
-	"maxAwaitText":   func() int { return rooms.MaxAwaitText },
 	"maxYears":       func() int { return reminders.MaxYears },
 	"duration":       lengthOf,
 	"maxName":        func() int { return rooms.MaxName },
