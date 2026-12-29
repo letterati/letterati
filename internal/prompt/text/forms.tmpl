@@ -85,7 +85,7 @@ themselves stand below, set in where they are not the agent's. */}}
 [It is {{length .Late}} late, since Letterati was not running when it was due, or you were paused.{{if .Due.Repeat}} What was missed does not come again.{{end}}]
 {{- end}}
 {{quote .Due.Text}}{{end}}
-{{define "every"}}{{if eq .Repeat "daily"}}every day{{else if eq .Repeat "weekdays"}}Monday to Friday{{else if eq .Repeat "weekly"}}every week{{else}}every month{{end}}{{if .Until}} until {{.Until}}{{end}}{{end}}
+{{define "every"}}{{if eq .Repeat "daily"}}every day{{else if eq .Repeat "weekdays"}}Monday to Friday{{else if eq .Repeat "weekly"}}every week{{else if eq .Repeat "monthly"}}every month{{else}}every {{.Repeat}}{{end}}{{if .Until}} until {{.Until}}{{end}}{{end}}
 {{define "await_due"}}{{with .Await}}[{{$.When}}, {{id "await" .Number}}, which you set for yourself on {{$.Time .SetAt $.Zone}}{{if .Room}} in the room “{{plain .Room}}”; that is archived now, or you are not in it any more{{end}}; {{if $.InRoom}}nobody else here sees it{{else}}not something {{template "user" $}} said{{end}}]
 [In the room “{{plain .Topic}}” ({{id "room" .ID}}) {{if eq .How "expired"}}it has not happened in the time you gave it. You do not wait for it any more.{{else if .QuietMS}}nobody else has said anything for {{length $.Still}}.{{else}}the coding agent {{if eq .How "done"}}is done with its turn{{else if eq .How "stopped"}}was stopped{{else if eq .How "asks"}}waits for {{template "user" $}} to approve something, which only {{template "user" $}} can do{{else if eq .How "unbegun"}}could not begin{{else}}failed{{end}}.{{end}}]
 {{- if .Every}}

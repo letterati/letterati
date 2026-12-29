@@ -17,6 +17,28 @@ const (
 	Monthly  = "monthly"
 )
 
+// Often is the shortest interval at which one may come. Each time wakes the agent.
+const Often = 15 * time.Minute
+
+// Interval is how long it is from one time to the next where a repeat is written as that,
+// such as 1h or 2d, and not as one of the words above.
+func Interval(repeat string) (time.Duration, bool) { return notation.ReadLength(repeat) }
+
+// days is how many days it is from one time to the next where it comes by the date and the
+// clock, and 0 for an interval that is not of whole days: the clock does not matter to that.
+func days(repeat string) int {
+	switch repeat {
+	case Daily, Weekdays:
+		return 1
+	case Weekly:
+		return 7
+	}
+	if every, _ := Interval(repeat); every%(24*time.Hour) == 0 {
+		return int(every / (24 * time.Hour))
+	}
+	return 0
+}
+
 // elsewhere is the longest the same date and clock can be apart in two zones.
 const elsewhere = 26 * time.Hour
 
@@ -27,8 +49,8 @@ func follow(r dbq.Reminder, now time.Time, zone *time.Location) (time.Time, bool
 	after := now
 	// The user may have moved to where the day it just came for is still ahead.
 	// What comes every day comes there at its hour, but nothing that comes once
-	// a week or a month comes twice for the same day.
-	if past := r.DueAt.Add(elsewhere); (r.Repeat == Weekly || r.Repeat == Monthly) && past.After(after) {
+	// in several days or a month comes twice for the same day.
+	if past := r.DueAt.Add(elsewhere); (r.Repeat == Monthly || days(r.Repeat) > 1) && past.After(after) {
 		after = past
 	}
 	return next(r, after, zone)
@@ -36,25 +58,35 @@ func follow(r dbq.Reminder, now time.Time, zone *time.Location) (time.Time, bool
 
 // next is the first time after another at which one that repeats comes.
 func next(r dbq.Reminder, after time.Time, zone *time.Location) (time.Time, bool) {
+	over := func(at time.Time) bool { return r.Until != nil && wall(at.In(zone)).After(*r.Until) }
+	// Counted from a time it had, and not from when the agent was told, it does not come
+	// later and later.
+	if every, ok := Interval(r.Repeat); ok && days(r.Repeat) == 0 {
+		at := r.DueAt
+		if gone := after.Sub(at); gone >= 0 {
+			at = at.Add((gone/every + 1) * every)
+		}
+		return at, !over(at)
+	}
 	first := day(r.FirstAt)
 	today := day(after.In(zone))
-	n := int(today.Sub(first).Hours() / 24)
-	switch r.Repeat {
-	case Weekly:
-		n /= 7
-	case Monthly:
+	var n int
+	if r.Repeat == Monthly {
 		n = (today.Year()-first.Year())*12 + int(today.Month()-first.Month())
+	} else {
+		n = int(today.Sub(first).Hours()/24) / days(r.Repeat)
 	}
 	// One before the last can still be ahead, where a day was left out.
 	for n = max(n-1, 0); ; n++ {
 		date := nth(r.Repeat, first, n)
-		if r.Until != nil && date.After(*r.Until) {
+		at := moment(date, r.FirstAt, zone)
+		if over(at) {
 			return time.Time{}, false
 		}
 		if d := date.Weekday(); r.Repeat == Weekdays && (d == time.Saturday || d == time.Sunday) {
 			continue
 		}
-		if at := moment(date, r.FirstAt, zone); at.After(after) {
+		if at.After(after) {
 			return at, true
 		}
 	}
@@ -63,15 +95,12 @@ func next(r dbq.Reminder, after time.Time, zone *time.Location) (time.Time, bool
 // nth is a date of a repeat, the first being the 0th. A month without that day
 // has its last day instead.
 func nth(repeat string, first time.Time, n int) time.Time {
-	switch repeat {
-	case Weekly:
-		return first.AddDate(0, 0, 7*n)
-	case Monthly:
+	if repeat == Monthly {
 		month := time.Date(first.Year(), first.Month()+time.Month(n), 1, 0, 0, 0, 0, time.UTC)
 		last := month.AddDate(0, 1, -1).Day()
 		return month.AddDate(0, 0, min(first.Day(), last)-1)
 	}
-	return first.AddDate(0, 0, n)
+	return first.AddDate(0, 0, days(repeat)*n)
 }
 
 // day is the date a time has in its zone, as midnight in UTC, and wall its date

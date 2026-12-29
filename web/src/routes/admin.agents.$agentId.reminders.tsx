@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { AgentPage } from "@/agent-page"
 import { date } from "@/letter"
 import { useReminders } from "@/lib/reminders"
-import { clockIn, when } from "@/lib/when"
+import { clockIn, span, when } from "@/lib/when"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import { PlaceLink } from "@/place"
@@ -111,8 +111,15 @@ const ways: Record<Repeat, (() => string) | undefined> = {
   [Repeat.MONTHLY]: m.reminder_monthly,
 }
 
-function repeated({ repeat, until }: Reminder) {
-  const how = ways[repeat]?.()
+function repeated({ repeat, every, until }: Reminder) {
+  const how = every ? m.reminder_every({ time: span(Number(every.seconds)) }) : ways[repeat]?.()
   if (!how || !until) return how
-  return m.reminder_until({ how, day: date(Date.parse(until), "UTC") })
+  return m.reminder_until({ how, day: last(until) })
+}
+
+/** The last day or minute, by the clock it goes by and not by the one here. */
+function last(until: string) {
+  if (!until.includes("T")) return date(Date.parse(until), "UTC")
+  const at = Date.parse(`${until}Z`)
+  return `${date(at, "UTC")} ${clockIn(at, "UTC", true)}`
 }

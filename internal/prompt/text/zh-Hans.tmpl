@@ -534,8 +534,8 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "set_reminder"}}给自己设提醒。到点会唤醒你，给你看 text；那时做什么、要不要说话，由你那时决定。在哪里设的，到点就回到哪里；那个聊天室归档了，或者你不在里面了，就回到主对话。想改，就取消了重新设。{{end}}
 {{define "set_reminder_time"}}什么时候：日期、星期和钟点，写成 2027-01-18 Mon 09:00；或者从现在起多久：+20m、+2h、+3d。会重复的，写第一次是什么时候。按{{template "user" .}}所在的时区算，会重复的以后也跟着{{template "user" .}}走；是别处的时间，才在后面写上时区：2027-01-18 Mon 09:00 Asia/Tokyo。{{end}}
 {{define "set_reminder_text"}}到时候做什么，为什么，要用到的细节。那时你不一定还记得现在的对话。最多 {{maxReminder}} 字。{{end}}
-{{define "set_reminder_repeat"}}daily、weekdays（周一到周五）、weekly 或 monthly（那个月没有这一天，就在最后一天）；null 是只来一次。{{end}}
-{{define "set_reminder_until"}}会重复的，最晚到哪一天，那天也算，写成 2027-03-31；null 是一直到你取消。{{end}}
+{{define "set_reminder_repeat"}}daily、weekdays（周一到周五）、weekly、monthly（那个月没有这一天，就在最后一天），或者隔多久来一次：30m、1h、2d，最短 {{length often}}；null 是只来一次。{{end}}
+{{define "set_reminder_until"}}会重复的，最晚到什么时候：2027-03-31 18:00，或者只写日期，那天也算；null 是一直到你取消。{{end}}
 
 {{define "in_time"}}{{if .Days}} {{.Days}} 天{{if .Hours}} {{.Hours}} 小时{{end}}{{else if .Hours}} {{.Hours}} 小时{{if .Minutes}} {{.Minutes}} 分钟{{end}}{{else if .Minutes}} {{.Minutes}} 分钟{{else}}不到一分钟{{end}}{{end}}
 {{define "reminder_set"}}设好了，{{id "reminder" .Reminder.One.Number}}：{{template "reminder_when" .}}。{{if .Reminder.Others}}另外还有 {{.Reminder.Others}} 条没到的。{{end}}{{end}}
@@ -565,9 +565,10 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "reminder_weekday"}}没有设：{{.Reminder.Given}} 是 {{.Reminder.Day}}。看看日期和星期哪一个写错了。{{end}}
 {{define "reminder_zone_fixed"}}没有设：会重复的要写时区的名字，比如 Asia/Tokyo，不能写 {{plain .Reminder.Given}}：一个地方和 UTC 差多少，一年里可能会变。{{end}}
 {{define "reminder_no_zone"}}没有设：没有「{{plain .Reminder.Given}}」这个时区。写 IANA 时区名，比如 2027-01-18 Mon 09:00 Asia/Tokyo，只来一次的也可以写 +09:00；{{template "user" .}}所在的时区不用写。{{end}}
-{{define "reminder_no_repeat"}}没有设：repeat 不能是「{{plain .Reminder.Given}}」，只有 daily、weekdays、weekly、monthly；只要一次就写 null。{{end}}
+{{define "reminder_no_repeat"}}没有设：repeat 不能是「{{plain .Reminder.Given}}」，只有 daily、weekdays、weekly、monthly，或者 30m、1h、2d 这样的间隔；只要一次就写 null。{{end}}
+{{define "reminder_often"}}没有设：repeat 写的是 {{length .Reminder.Every}}，最短 {{length often}}。{{end}}
 {{define "reminder_until_alone"}}没有设：until 只给会重复的用。把 repeat 也写上，或者 until 写 null。{{end}}
-{{define "reminder_no_until"}}没有设：until 写的「{{plain .Reminder.Given}}」看不懂。只写日期，比如 2027-03-31。{{end}}
+{{define "reminder_no_until"}}没有设：until 写的「{{plain .Reminder.Given}}」看不懂。写成 2027-03-31 18:00，或者只写日期。{{end}}
 {{define "reminder_never"}}没有设：到 {{.Reminder.Given}} 为止，一次也不会来。把 until 写晚一点，或者把 time 写早一点。{{end}}
 {{define "reminder_full"}}没有设：已经有 {{.Reminder.Others}} 条没到的提醒，最多 {{maxPending}} 条。先用 list_wakes 看一遍，把用不上的取消。{{end}}
 {{define "reminder_preset"}}现在没有人找你，这是留给你自己的时间，每天一次。可以做点自己的事，可以和{{template "user" .}}说说话，也可以接着休息。没有要说的，就不用说。你也可以自己设提醒，安排自己的日子。这个钟点不合适，就取消这一条，换个时间另设；取消以后，它不会自己回来。{{end}}

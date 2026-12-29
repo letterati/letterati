@@ -150,7 +150,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	own := soon
 	own.Repeat, own.Until, own.Zone, own.Room, own.State = reminders.Weekly, "2027-03-31", "Asia/Tokyo", "Paint", reminders.Cancelled
 	some[0].Reminder = reminders.Result{Now: soon.Due.Add(-26 * time.Hour), Zone: "Asia/Shanghai", One: soon, Listed: []reminders.Reminder{soon}}
-	some[1].Reminder = reminders.Result{Now: soon.Due.Add(-time.Second), Zone: "UTC", One: own, Listed: []reminders.Reminder{own, {Number: 1, Preset: true, Repeat: reminders.Daily}}, Others: 2, Cut: true, Given: "so", Size: 1_001}
+	some[1].Reminder = reminders.Result{Now: soon.Due.Add(-time.Second), Zone: "UTC", One: own, Listed: []reminders.Reminder{own, {Number: 1, Preset: true, Repeat: reminders.Daily}, {Number: 3, Text: "Look.", Repeat: "1h", Until: "2027-01-18 Mon 18:00"}}, Others: 2, Cut: true, Given: "so", Size: 1_001}
 	some[0].Due, some[1].Due = events.Reminder{Number: 2, Text: "Go."}, events.Reminder{Number: 2, Text: "Go.", Repeat: reminders.Monthly, Until: "2027-03-31", Zone: "Asia/Tokyo", Room: "Paint", LateMS: 7_200_000}
 	some[1].Via = &events.Via{Platform: "carrier", Name: "Carrier"}
 	routes := []im.Route{{Why: im.WhyWeb}, {Why: im.WhyAsked}, {Via: some[1].Via, Platform: "Carrier"}, {Via: some[1].Via, Platform: "Carrier", Stuck: true}, {Via: some[1].Via, Platform: "Carrier", Away: true}, {Why: im.WhyUnpaired, Platform: "Carrier"}, {Why: im.WhyDisconnected, Platform: "Carrier"}}

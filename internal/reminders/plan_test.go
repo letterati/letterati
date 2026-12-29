@@ -27,9 +27,9 @@ func TestWhatRepeats(t *testing.T) {
 		steps                            []step
 	}{
 		{"every day", Daily, "2026-12-30 09:00", "", "Asia/Shanghai", []step{{want: "2026-12-31 09:00"}, {want: "2027-01-01 09:00"}}},
-		{"to its last day", Daily, "2026-12-30 09:00", "2027-01-01", "Asia/Shanghai", []step{{want: "2026-12-31 09:00"}, {want: "2027-01-01 09:00"}, {}}},
+		{"to its last day", Daily, "2026-12-30 09:00", "2027-01-01 23:59", "Asia/Shanghai", []step{{want: "2026-12-31 09:00"}, {want: "2027-01-01 09:00"}, {}}},
 		{"over the weekend", Weekdays, "2026-12-24 08:00", "", "Europe/Berlin", []step{{want: "2026-12-25 08:00"}, {want: "2026-12-28 08:00"}}},
-		{"no weekday is left", Weekdays, "2026-12-25 08:00", "2026-12-27", "Europe/Berlin", []step{{}}},
+		{"no weekday is left", Weekdays, "2026-12-25 08:00", "2026-12-27 23:59", "Europe/Berlin", []step{{}}},
 		{"every week", Weekly, "2026-12-28 20:30", "", "America/New_York", []step{{want: "2027-01-04 20:30"}, {want: "2027-01-11 20:30"}}},
 		// The last day of a month without a 31st, and the 31st again after it.
 		{"the 31st", Monthly, "2027-01-31 10:00", "", "UTC", []step{{want: "2027-02-28 10:00"}, {want: "2027-03-31 10:00"}, {want: "2027-04-30 10:00"}}},
@@ -39,23 +39,30 @@ func TestWhatRepeats(t *testing.T) {
 		{"a time that is left out", Daily, "2027-03-27 02:30", "", "Europe/Berlin", []step{{want: "2027-03-28 03:30"}, {want: "2027-03-29 02:30"}}},
 		{"a time that comes twice", Daily, "2027-10-30 02:30", "", "Europe/Berlin", []step{{want: "2027-10-31 02:30"}, {want: "2027-11-01 02:30"}}},
 		{"the same clock in summer", Weekly, "2027-03-22 09:00", "", "Europe/Berlin", []step{{want: "2027-03-29 09:00"}}},
+		{"every other day in summer", "2d", "2027-03-27 09:00", "", "Europe/Berlin", []step{{want: "2027-03-29 09:00"}}},
+		// An interval counts from its first time, however late the agent is told.
+		{"every hour", "1h", "2026-12-30 09:00", "", "Asia/Shanghai", []step{{now: "2026-12-30 01:00", want: "2026-12-30 10:00"}, {now: "2026-12-30 02:07", want: "2026-12-30 11:00"}, {want: "2026-12-30 12:00"}}},
+		{"every hour, missed", "1h", "2026-12-30 09:00", "", "UTC", []step{{now: "2026-12-31 11:30", want: "2026-12-31 12:00"}}},
+		{"every hour over a change of clocks", "1h", "2027-03-28 01:00", "", "Europe/Berlin", []step{{want: "2027-03-28 03:00"}}},
+		{"every hour to its last minute", "1h", "2026-12-30 16:00", "2026-12-30 18:00", "Asia/Shanghai", []step{{want: "2026-12-30 17:00"}, {want: "2026-12-30 18:00"}, {}}},
 		// The core was away: what was missed is not made up for.
 		{"from now on", Daily, "2026-12-01 09:00", "", "UTC", []step{{now: "2026-12-20 09:01", want: "2026-12-21 09:00"}}},
 		{"later the same day", Daily, "2026-12-01 09:00", "", "UTC", []step{{now: "2026-12-20 08:00", want: "2026-12-20 09:00"}}},
-		{"over meanwhile", Weekly, "2026-12-01 09:00", "2026-12-15", "UTC", []step{{now: "2026-12-20 09:01"}}},
+		{"over meanwhile", Weekly, "2026-12-01 09:00", "2026-12-15 23:59", "UTC", []step{{now: "2026-12-20 09:01"}}},
 		{"a month later", Monthly, "2026-08-31 09:00", "", "UTC", []step{{now: "2026-11-30 08:00", want: "2026-11-30 09:00"}}},
 		// The user moves: the next comes at the same clock there.
 		{"to the west", Daily, "2026-12-24 09:00", "", "Asia/Shanghai", []step{{zone: "America/New_York", want: "2026-12-24 09:00"}, {zone: "America/New_York", want: "2026-12-25 09:00"}}},
 		{"to the east", Daily, "2026-12-24 09:00", "", "America/New_York", []step{{zone: "Asia/Shanghai", want: "2026-12-25 09:00"}}},
 		{"to the west, once a week", Weekly, "2026-12-24 09:00", "", "Asia/Shanghai", []step{{zone: "America/New_York", want: "2026-12-31 09:00"}}},
 		{"to the west, once a month", Monthly, "2026-12-24 09:00", "", "Pacific/Kiritimati", []step{{zone: "Pacific/Pago_Pago", want: "2027-01-24 09:00"}}},
+		{"to the west, every other day", "2d", "2026-12-24 09:00", "", "Asia/Shanghai", []step{{zone: "America/New_York", want: "2026-12-26 09:00"}}},
 		{"to the east, once a week", Weekly, "2026-12-24 09:00", "", "Pacific/Pago_Pago", []step{{zone: "Pacific/Kiritimati", want: "2026-12-31 09:00"}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			first := at(t, c.first)
 			r := dbq.Reminder{Repeat: c.repeat, FirstAt: first, DueAt: moment(first, first, Place(c.zone))}
 			if c.until != "" {
-				until := at(t, c.until+" 00:00")
+				until := at(t, c.until)
 				r.Until = &until
 			}
 			for i, s := range c.steps {

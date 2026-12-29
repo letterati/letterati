@@ -347,6 +347,7 @@
   "reminder_weekdays": "周一到周五",
   "reminder_weekly": "每周",
   "reminder_monthly": "每月",
+  "reminder_every": "每{time}",
   "reminder_until": "{how}，至{day}",
   "reminder_there": "{zone}的{time}",
   "reminder_preset": "系统为每个Agent预设的提醒：每天唤醒一次，时间由Agent自行支配。",
