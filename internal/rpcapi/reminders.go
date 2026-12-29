@@ -7,9 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
@@ -92,6 +94,12 @@ func reminder(r reminders.Reminder, now time.Time) *letterativ1.Reminder {
 	out := &letterativ1.Reminder{
 		Number: r.Number, Preset: r.Preset, Text: r.Text, DueAt: timestamppb.New(r.Due), Repeat: repeats[r.Repeat], Until: r.Until, TimeZone: r.Zone,
 		Overdue: r.State == reminders.Pending && now.Sub(r.Due) > reminders.Grace, Cancelled: r.State == reminders.Cancelled, RoomTopic: r.Room, Private: r.Private, Group: r.Group,
+	}
+	if every, ok := reminders.Interval(r.Repeat); ok {
+		out.Every = durationpb.New(every)
+	}
+	if last, clock, err := notation.ReadTime(r.Until); err == nil && clock {
+		out.Until = last.Format("2006-01-02T15:04")
 	}
 	if r.Room != "" {
 		out.RoomId = r.Conversation.String()

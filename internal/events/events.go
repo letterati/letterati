@@ -649,8 +649,9 @@ type Reminder struct {
 	Preset bool      `json:"preset,omitempty"`
 	Text   string    `json:"text"`
 	SetAt  time.Time `json:"set_at"`
-	// Repeat is one of internal/reminders', and Until the last day it may come,
-	// as 2027-01-31; both may be empty.
+	// Repeat is one of internal/reminders', or an interval such as 1h, and Until the last
+	// day it may come, as 2027-01-31, or the last minute, as 2027-01-31 Sun 18:00; both may
+	// be empty.
 	Repeat string `json:"repeat,omitempty"`
 	Until  string `json:"until,omitempty"`
 	// Next is when it comes again. One that repeats and has none came for the

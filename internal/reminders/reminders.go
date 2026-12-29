@@ -62,8 +62,8 @@ type Reminder struct {
 	Text   string
 	// Due is when it comes next, or when it was to come last.
 	Due time.Time
-	// Repeat is empty when it comes only once, and Until, a date, when there is
-	// no last day.
+	// Repeat is empty when it comes only once, and Until, a date with or without a
+	// clock, when it goes on.
 	Repeat, Until string
 	// Zone is the one it stays with; empty when it goes by the user's.
 	Zone  string
@@ -81,7 +81,7 @@ type Reminder struct {
 
 func from(r dbq.Reminder) Reminder {
 	out := Reminder{
-		Number: r.Number, Preset: r.Preset, Text: r.Text, Due: r.DueAt, Repeat: r.Repeat, Until: date(r.Until), Zone: r.TimeZone, State: r.State, Set: r.SetAt, member: r.MemberID,
+		Number: r.Number, Preset: r.Preset, Text: r.Text, Due: r.DueAt, Repeat: r.Repeat, Until: until(r.Until), Zone: r.TimeZone, State: r.State, Set: r.SetAt, member: r.MemberID,
 	}
 	if r.EndedAt != nil {
 		out.Ended = *r.EndedAt
@@ -89,11 +89,17 @@ func from(r dbq.Reminder) Reminder {
 	return out
 }
 
-func date(t *time.Time) string {
-	if t == nil {
+// dayEnds is the last minute of a day: one that comes until a day comes on it, too.
+const dayEnds = 23*time.Hour + 59*time.Minute
+
+func until(t *time.Time) string {
+	switch {
+	case t == nil:
 		return ""
+	case t.Equal(day(*t).Add(dayEnds)):
+		return t.Format(time.DateOnly)
 	}
-	return t.Format(time.DateOnly)
+	return notation.Time(*t, time.UTC)
 }
 
 // List returns an agent's reminders: those that are pending, the next one
@@ -146,6 +152,8 @@ type Result struct {
 	Given string
 	Day   string
 	Size  int
+	// Every is the interval that was asked for.
+	Every time.Duration
 }
 
 // Call is what an agent does about its reminders, in the conversation it is a
@@ -170,7 +178,7 @@ type New struct {
 func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 	at, in := notation.CutZone(n.Time)
 	p := dbq.AddReminderParams{
-		AgentID: c.Agent, MemberID: c.Member, Text: events.Clean(n.Text), Repeat: strings.TrimSpace(n.Repeat), TimeZone: in, Now: c.Now,
+		AgentID: c.Agent, MemberID: c.Member, Text: events.Clean(n.Text), Repeat: strings.ToLower(strings.TrimSpace(n.Repeat)), TimeZone: in, Now: c.Now,
 	}
 	res := Result{Refused: true, Now: c.Now, Zone: Place(c.Zone).String()}
 	no := func(say, given string) (Result, error) {
@@ -183,20 +191,27 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 	if res.Size = utf8.RuneCountInString(p.Text); res.Size > MaxText {
 		return no("reminder_text_long", "")
 	}
-	if !slices.Contains([]string{"", Daily, Weekdays, Weekly, Monthly}, p.Repeat) {
+	var interval bool
+	if res.Every, interval = Interval(p.Repeat); interval && res.Every < Often {
+		return no("reminder_often", "")
+	}
+	if !interval && !slices.Contains([]string{"", Daily, Weekdays, Weekly, Monthly}, p.Repeat) {
 		return no("reminder_no_repeat", p.Repeat)
 	}
-	if until := strings.TrimSpace(n.Until); until != "" {
+	if end := strings.TrimSpace(n.Until); end != "" {
 		if p.Repeat == "" {
 			return no("reminder_until_alone", "")
 		}
-		last, clock, err := notation.ReadTime(until)
+		last, clock, err := notation.ReadTime(end)
 		if wrong, ok := errors.AsType[*notation.WeekdayError](err); ok {
 			res.Day = wrong.Day()
 			return no("reminder_weekday", wrong.Date)
 		}
-		if err != nil || clock {
-			return no("reminder_no_until", until)
+		if err != nil {
+			return no("reminder_no_until", end)
+		}
+		if !clock {
+			last = last.Add(dayEnds)
 		}
 		p.Until = &last
 	}
@@ -235,8 +250,8 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 	p.FirstAt, p.DueAt = wall(due.In(zone)), due
 	if p.Repeat != "" {
 		var ok bool
-		if p.DueAt, ok = next(dbq.Reminder{Repeat: p.Repeat, FirstAt: p.FirstAt, Until: p.Until}, now, zone); !ok {
-			return no("reminder_never", date(p.Until))
+		if p.DueAt, ok = next(dbq.Reminder{Repeat: p.Repeat, FirstAt: p.FirstAt, Until: p.Until, DueAt: due.Truncate(time.Minute)}, now, zone); !ok {
+			return no("reminder_never", until(p.Until))
 		}
 	}
 	pending, err := List(ctx, tx, c.Agent, false)
@@ -253,7 +268,7 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("set a reminder: %w", err)
 	}
-	res.One = Reminder{Number: number, Text: p.Text, Due: p.DueAt, Repeat: p.Repeat, Until: date(p.Until)}
+	res.One = Reminder{Number: number, Text: p.Text, Due: p.DueAt, Repeat: p.Repeat, Until: until(p.Until)}
 	if in != "" {
 		res.One.Zone = res.Zone
 	}
@@ -334,7 +349,7 @@ func SkipMissed(ctx context.Context, tx pgx.Tx, agent uuid.UUID, now time.Time) 
 	if err != nil {
 		return err
 	}
-	due, _ := follow(r, now, Place(tz)) // it has no last day
+	due, _ := follow(r, now, Place(tz)) // it has no end
 	return q.MoveReminder(ctx, dbq.MoveReminderParams{AgentID: agent, Number: r.Number, DueAt: due})
 }
 
@@ -397,7 +412,7 @@ func Tell(ctx context.Context, tx pgx.Tx, d Due, preset string, now time.Time) e
 			zone = own
 		}
 	}
-	told := events.Reminder{Number: r.Number, Preset: r.Preset, Text: r.Text, SetAt: r.SetAt, Repeat: r.Repeat, Until: date(r.Until), Zone: r.TimeZone}
+	told := events.Reminder{Number: r.Number, Preset: r.Preset, Text: r.Text, SetAt: r.SetAt, Repeat: r.Repeat, Until: until(r.Until), Zone: r.TimeZone}
 	if r.Preset {
 		told.Text = preset
 	}

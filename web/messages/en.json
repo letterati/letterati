@@ -347,6 +347,7 @@
   "reminder_weekdays": "Monday to Friday",
   "reminder_weekly": "Every week",
   "reminder_monthly": "Every month",
+  "reminder_every": "Every {time}",
   "reminder_until": "{how}, until {day}",
   "reminder_there": "{time} in {zone}",
   "reminder_preset": "Every agent has this one from the start: it wakes once a day and has that time to itself.",

@@ -9,6 +9,7 @@ package letterativ1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -25,7 +26,7 @@ const (
 type Repeat int32
 
 const (
-	// It comes only once.
+	// It comes only once, or at an interval.
 	Repeat_REPEAT_UNSPECIFIED Repeat = 0
 	Repeat_REPEAT_DAILY       Repeat = 1
 	// Monday to Friday.
@@ -392,7 +393,8 @@ type Reminder struct {
 	// When it comes next, or when it came last.
 	DueAt  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=due_at,json=dueAt,proto3" json:"due_at,omitempty"`
 	Repeat Repeat                 `protobuf:"varint,5,opt,name=repeat,proto3,enum=letterati.v1.Repeat" json:"repeat,omitempty"`
-	// The last day it may come, as 2027-03-31; empty when there is none.
+	// The last day it may come, as 2027-03-31, or the last minute, as 2027-03-31T18:00, by the
+	// clock it goes by; empty when it goes on.
 	Until string `protobuf:"bytes,6,opt,name=until,proto3" json:"until,omitempty"`
 	// The IANA name of the zone it stays with; empty when it goes by the one the
 	// user is in.
@@ -410,7 +412,9 @@ type Reminder struct {
 	// It is no room but a private chat, and room_topic what the external person is called.
 	Private bool `protobuf:"varint,13,opt,name=private,proto3" json:"private,omitempty"`
 	// It is a group on a messaging platform, and room_topic what the group is called.
-	Group         bool `protobuf:"varint,14,opt,name=group,proto3" json:"group,omitempty"`
+	Group bool `protobuf:"varint,14,opt,name=group,proto3" json:"group,omitempty"`
+	// How long it is from one time to the next, where it repeats and has no repeat.
+	Every         *durationpb.Duration `protobuf:"bytes,15,opt,name=every,proto3" json:"every,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -541,6 +545,13 @@ func (x *Reminder) GetGroup() bool {
 		return x.Group
 	}
 	return false
+}
+
+func (x *Reminder) GetEvery() *durationpb.Duration {
+	if x != nil {
+		return x.Every
+	}
+	return nil
 }
 
 type GetWakeRulesRequest struct {
@@ -752,12 +763,12 @@ var File_letterati_v1_reminders_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\n" +
-	"\x1cletterati/v1/reminders.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"1\n" +
+	"\x1cletterati/v1/reminders.proto\x12\fletterati.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"1\n" +
 	"\x14ListRemindersRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"w\n" +
 	"\x15ListRemindersResponse\x120\n" +
 	"\apending\x18\x01 \x03(\v2\x16.letterati.v1.ReminderR\apending\x12,\n" +
-	"\x05ended\x18\x02 \x03(\v2\x16.letterati.v1.ReminderR\x05ended\"\xb9\x03\n" +
+	"\x05ended\x18\x02 \x03(\v2\x16.letterati.v1.ReminderR\x05ended\"\xea\x03\n" +
 	"\bReminder\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x05R\x06number\x12\x16\n" +
 	"\x06preset\x18\x02 \x01(\bR\x06preset\x12\x12\n" +
@@ -774,7 +785,8 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\bended_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x1c\n" +
 	"\tcancelled\x18\f \x01(\bR\tcancelled\x12\x18\n" +
 	"\aprivate\x18\r \x01(\bR\aprivate\x12\x14\n" +
-	"\x05group\x18\x0e \x01(\bR\x05group\"0\n" +
+	"\x05group\x18\x0e \x01(\bR\x05group\x12/\n" +
+	"\x05every\x18\x0f \x01(\v2\x19.google.protobuf.DurationR\x05every\"0\n" +
 	"\x13GetWakeRulesRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"a\n" +
 	"\x14GetWakeRulesResponse\x12(\n" +
@@ -856,6 +868,7 @@ var file_letterati_v1_reminders_proto_goTypes = []any{
 	(*GetWakeRulesResponse)(nil),  // 8: letterati.v1.GetWakeRulesResponse
 	(*WakeRule)(nil),              // 9: letterati.v1.WakeRule
 	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 11: google.protobuf.Duration
 }
 var file_letterati_v1_reminders_proto_depIdxs = []int32{
 	6,  // 0: letterati.v1.ListRemindersResponse.pending:type_name -> letterati.v1.Reminder
@@ -863,19 +876,20 @@ var file_letterati_v1_reminders_proto_depIdxs = []int32{
 	10, // 2: letterati.v1.Reminder.due_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: letterati.v1.Reminder.repeat:type_name -> letterati.v1.Repeat
 	10, // 4: letterati.v1.Reminder.ended_at:type_name -> google.protobuf.Timestamp
-	9,  // 5: letterati.v1.GetWakeRulesResponse.own:type_name -> letterati.v1.WakeRule
-	1,  // 6: letterati.v1.WakeRule.event:type_name -> letterati.v1.WakeEvent
-	2,  // 7: letterati.v1.WakeRule.place:type_name -> letterati.v1.WakePlace
-	3,  // 8: letterati.v1.WakeRule.waking:type_name -> letterati.v1.Waking
-	4,  // 9: letterati.v1.ReminderService.ListReminders:input_type -> letterati.v1.ListRemindersRequest
-	7,  // 10: letterati.v1.ReminderService.GetWakeRules:input_type -> letterati.v1.GetWakeRulesRequest
-	5,  // 11: letterati.v1.ReminderService.ListReminders:output_type -> letterati.v1.ListRemindersResponse
-	8,  // 12: letterati.v1.ReminderService.GetWakeRules:output_type -> letterati.v1.GetWakeRulesResponse
-	11, // [11:13] is the sub-list for method output_type
-	9,  // [9:11] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	11, // 5: letterati.v1.Reminder.every:type_name -> google.protobuf.Duration
+	9,  // 6: letterati.v1.GetWakeRulesResponse.own:type_name -> letterati.v1.WakeRule
+	1,  // 7: letterati.v1.WakeRule.event:type_name -> letterati.v1.WakeEvent
+	2,  // 8: letterati.v1.WakeRule.place:type_name -> letterati.v1.WakePlace
+	3,  // 9: letterati.v1.WakeRule.waking:type_name -> letterati.v1.Waking
+	4,  // 10: letterati.v1.ReminderService.ListReminders:input_type -> letterati.v1.ListRemindersRequest
+	7,  // 11: letterati.v1.ReminderService.GetWakeRules:input_type -> letterati.v1.GetWakeRulesRequest
+	5,  // 12: letterati.v1.ReminderService.ListReminders:output_type -> letterati.v1.ListRemindersResponse
+	8,  // 13: letterati.v1.ReminderService.GetWakeRules:output_type -> letterati.v1.GetWakeRulesResponse
+	12, // [12:14] is the sub-list for method output_type
+	10, // [10:12] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_reminders_proto_init() }

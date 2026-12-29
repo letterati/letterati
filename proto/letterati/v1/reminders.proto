@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package letterati.v1;
 
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
 // ReminderService shows what the agents want to be woken for, and when. They
@@ -31,7 +32,8 @@ message Reminder {
   // When it comes next, or when it came last.
   google.protobuf.Timestamp due_at = 4;
   Repeat repeat = 5;
-  // The last day it may come, as 2027-03-31; empty when there is none.
+  // The last day it may come, as 2027-03-31, or the last minute, as 2027-03-31T18:00, by the
+  // clock it goes by; empty when it goes on.
   string until = 6;
   // The IANA name of the zone it stays with; empty when it goes by the one the
   // user is in.
@@ -50,10 +52,12 @@ message Reminder {
   bool private = 13;
   // It is a group on a messaging platform, and room_topic what the group is called.
   bool group = 14;
+  // How long it is from one time to the next, where it repeats and has no repeat.
+  google.protobuf.Duration every = 15;
 }
 
 enum Repeat {
-  // It comes only once.
+  // It comes only once, or at an interval.
   REPEAT_UNSPECIFIED = 0;
   REPEAT_DAILY = 1;
   // Monday to Friday.

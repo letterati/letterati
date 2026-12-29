@@ -534,8 +534,8 @@ Where none of yours matches:{{template "default_rows" $}}
 {{define "set_reminder"}}Set a reminder for yourself. When it is due, it wakes you and shows you what you wrote; what you do then, and whether you say anything, you decide then. It comes in the conversation where you set it, or in your main conversation if that room is archived by then or you are not in it any more. To change one, cancel it and set another.{{end}}
 {{define "set_reminder_time"}}When: the date, the weekday and the clock, as 2027-01-18 Mon 09:00, or how long from now: +20m, +2h, +3d. If it repeats, when it comes first. It goes by the time zone {{template "user" .}} is in, and one that repeats goes along when {{template "user" .}} moves; only for a time somewhere else, write the zone behind: 2027-01-18 Mon 09:00 Asia/Tokyo.{{end}}
 {{define "set_reminder_text"}}What to do then, why, and the details it takes. You may not remember this conversation then. At most {{maxReminder}} characters.{{end}}
-{{define "set_reminder_repeat"}}daily, weekdays (Monday to Friday), weekly or monthly (in a month without that day, on its last day); null for only once.{{end}}
-{{define "set_reminder_until"}}If it repeats: the last day on which it may come, as 2027-03-31; null to go on until you cancel it.{{end}}
+{{define "set_reminder_repeat"}}daily, weekdays (Monday to Friday), weekly, monthly (in a month without that day, on its last day), or how long from one time to the next: 30m, 1h, 2d, at least {{length often}}. null for only once.{{end}}
+{{define "set_reminder_until"}}If it repeats, until when it may come: 2027-03-31 18:00, or the date alone, that day included; null to go on until you cancel it.{{end}}
 
 {{define "in_time"}}{{if .Days}}{{.Days}} day{{if gt .Days 1}}s{{end}}{{if .Hours}} {{.Hours}} h{{end}}{{else if .Hours}}{{.Hours}} h{{if .Minutes}} {{.Minutes}} min{{end}}{{else if .Minutes}}{{.Minutes}} min{{else}}less than a minute{{end}}{{end}}
 {{define "reminder_set"}}Set: {{id "reminder" .Reminder.One.Number}}, for {{template "reminder_when" .}}.{{if .Reminder.Others}} Others still to come: {{.Reminder.Others}}.{{end}}{{end}}
@@ -565,9 +565,10 @@ No rule changes these: what others say to each other does not wake you, nor what
 {{define "reminder_weekday"}}Not set: {{.Reminder.Given}} is a {{.Reminder.Day}}. See which of the two is meant, the date or the weekday.{{end}}
 {{define "reminder_zone_fixed"}}Not set: one that repeats needs the name of a zone, such as Asia/Tokyo, and not {{plain .Reminder.Given}}: how far a place is from UTC may change in the course of a year.{{end}}
 {{define "reminder_no_zone"}}Not set: there is no time zone “{{plain .Reminder.Given}}”. Give an IANA name, as in 2027-01-18 Mon 09:00 Asia/Tokyo, or an offset such as +09:00 for one that comes once; where {{template "user" .}} is, no zone is needed.{{end}}
-{{define "reminder_no_repeat"}}Not set: repeat cannot be “{{plain .Reminder.Given}}”. It is daily, weekdays, weekly or monthly, or null for only once.{{end}}
+{{define "reminder_no_repeat"}}Not set: repeat cannot be “{{plain .Reminder.Given}}”. It is daily, weekdays, weekly, monthly, or a length such as 30m, 1h or 2d; or null for only once.{{end}}
+{{define "reminder_often"}}Not set: repeat is {{length .Reminder.Every}}, and {{length often}} is the shortest.{{end}}
 {{define "reminder_until_alone"}}Not set: until is only for one that repeats. Give repeat too, or null for until.{{end}}
-{{define "reminder_no_until"}}Not set: until cannot be read (“{{plain .Reminder.Given}}”). Write a date alone, as 2027-03-31.{{end}}
+{{define "reminder_no_until"}}Not set: until cannot be read (“{{plain .Reminder.Given}}”). Write it as 2027-03-31 18:00, or the date alone.{{end}}
 {{define "reminder_never"}}Not set: until {{.Reminder.Given}} it would not come even once. Give a later until, or an earlier time.{{end}}
 {{define "reminder_full"}}Not set: {{.Reminder.Others}} of your reminders are still to come, and {{maxPending}} is the most. Look at them with list_wakes, and cancel what is of no more use.{{end}}
 {{define "reminder_preset"}}Nobody wants anything of you now: this is time of your own, once a day. Do something of your own, say something to {{template "user" .}}, or go on resting. When there is nothing to say, say nothing. With reminders you can arrange your days yourself. If this hour does not suit you, cancel this reminder and set another; once cancelled, it does not come back on its own.{{end}}
