@@ -22,7 +22,7 @@ func TestHowMuchAModelTakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	lists := func(length string) {
-		list := fmt.Sprintf(`{"data":[{"id":"calls","context_length":%s},{"id":"other","context_length":64000}]}`, length)
+		list := fmt.Sprintf(`{"data":[{"id":"calls","context_length":%s},{"id":"other","context_length":128000}]}`, length)
 		o.list.Store(&list)
 	}
 	choose := func() error { // as if it were new to the list each time
@@ -44,11 +44,11 @@ func TestHowMuchAModelTakes(t *testing.T) {
 	}
 
 	// What the list says is written down with the choice.
-	lists("64000")
+	lists("128000")
 	if err := choose(); err != nil {
 		t.Fatal(err)
 	}
-	expect("as listed", 64_000, 0, 64_000)
+	expect("as listed", 128_000, 0, 128_000)
 
 	// With a long one the model is used as if nothing were known, unless the user
 	// says it too.
@@ -118,9 +118,9 @@ func TestHowMuchAModelTakes(t *testing.T) {
 		"too little":            {id, "calls", models.SmallestContext - 1, models.ErrLength},
 		"less than nothing":     {id, "calls", -1, models.ErrLength},
 		"more than there is":    {id, "calls", 100_000_001, models.ErrLength},
-		"no model":              {id, "", 64_000, models.ErrUnknown},
-		"another's":             {llm.ProviderOpenAI, "m-1", 64_000, models.ErrUnknown},
-		"what is not there":     {llm.NewCompatible(), "calls", 64_000, nil},
+		"no model":              {id, "", 128_000, models.ErrUnknown},
+		"another's":             {llm.ProviderOpenAI, "m-1", 128_000, models.ErrUnknown},
+		"what is not there":     {llm.NewCompatible(), "calls", 128_000, nil},
 		"taken back, of nobody": {llm.NewCompatible(), "calls", 0, nil},
 	} {
 		if err := s.SetLength(ctx, c.provider, c.model, c.said); c.want != nil && !errors.Is(err, c.want) || c.want == nil && kind(err) != llm.KindNotConnected {
@@ -142,7 +142,7 @@ func TestTheLengthOfAModelOfItsOwn(t *testing.T) {
 	pool := testpg.Pool(t)
 	ctx, s, o, agent := t.Context(), service(t, pool), newOllama(t, ""), uuid.New()
 	close(o.loaded)
-	list := `[{"id":"calls","max_model_len":40000}]`
+	list := `[{"id":"calls","max_model_len":130000}]`
 	o.list.Store(&list)
 	id, err := s.ConnectCompatible(ctx, models.Compatible{Name: "Rack", BaseURL: o.URL + "/v1"})
 	if err != nil {
@@ -166,7 +166,7 @@ func TestTheLengthOfAModelOfItsOwn(t *testing.T) {
 		if err := choose(); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := s.Line(ctx, agent, models.Chat); err != nil || len(got) != 1 || got[0].Context != 40_000 {
+		if got, err := s.Line(ctx, agent, models.Chat); err != nil || len(got) != 1 || got[0].Context != 130_000 {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
 		// Changing the provider has the next one tried again.

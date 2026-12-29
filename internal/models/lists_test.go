@@ -253,7 +253,7 @@ func TestACompatibleModelIsTriedOnce(t *testing.T) {
 	t.Parallel()
 	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
 	s, ada := service(t, pool), somebody(t, pool)
-	o, list := newOllama(t, ""), `{"data":[{"id":"calls","context_length":64000},{"id":"speaks"}]}`
+	o, list := newOllama(t, ""), `{"data":[{"id":"calls","context_length":128000},{"id":"speaks"}]}`
 	close(o.loaded)
 	o.list.Store(&list)
 	id, err := s.ConnectCompatible(ctx, models.Compatible{Name: "Rack", BaseURL: o.URL + "/v1"})
@@ -276,7 +276,7 @@ func TestACompatibleModelIsTriedOnce(t *testing.T) {
 			t.Errorf("tried %d times, before %d (%v)", o.asked.Load(), tried, err)
 		}
 	}
-	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !reflect.DeepEqual(got, []llm.Target{{Provider: id, Model: "calls", Context: 64_000}, gpt}) {
+	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !reflect.DeepEqual(got, []llm.Target{{Provider: id, Model: "calls", Context: 128_000}, gpt}) {
 		t.Errorf("asks %+v %v", got, err)
 	}
 }
