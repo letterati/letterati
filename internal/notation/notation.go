@@ -43,7 +43,7 @@ var (
 // fields are the parameters of tools that take an id, with the kind it has to be of. In
 // place and about an agent may also write a name or a word.
 var fields = map[string]string{
-	Message: Message, File: File, Reminder: Reminder, Await: Await, Process: Process, Room: Room, Turn: Turn,
+	Message: Message, File: File, Process: Process, Room: Room, Turn: Turn,
 	"reply_to": Message,
 	"place":    Room, "about": Room,
 }
@@ -88,6 +88,17 @@ func Mistake(args json.RawMessage) (Mistaken, bool) {
 		}
 	}
 	return first, first.Field != ""
+}
+
+// ReadWake reads the id of something that is to wake an agent, a reminder or a wait. It
+// needs its kind, for both are counted from 1.
+func ReadWake(s string) (kind string, number int32, ok bool) {
+	kind, id := split(s)
+	if kind != Reminder && kind != Await {
+		return "", 0, false
+	}
+	n, err := strconv.ParseInt(id, 10, 32)
+	return kind, int32(n), err == nil
 }
 
 // ReadMessage reads the id of a message, also as it was written before: 4821 or #4821.
@@ -203,6 +214,19 @@ func ReadTime(s string) (at time.Time, clock bool, err error) {
 	return at, clock, nil
 }
 
+var zoned = regexp.MustCompile(`^(\+\d+[a-z]|\d{4}-\d{2}-\d{2}(?:\s+\p{L}+)?[\sT]+\d{2}:\d{2}(?::\d{2})?)\s*([^\s\d:].*)$`)
+
+// CutZone splits a time from the zone that may be written after it, as in 2027-01-18 Mon
+// 09:00 Asia/Tokyo. What an agent is told has some in brackets, so that is read, too.
+func CutZone(s string) (at, zone string) {
+	s = strings.TrimSpace(s)
+	m := zoned.FindStringSubmatch(s)
+	if m == nil {
+		return s, ""
+	}
+	return m[1], strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(m[2], "("), ")"))
+}
+
 var offset = regexp.MustCompile(`^(?:UTC|GMT)?([+-])(\d{2}):?(\d{2})$`)
 
 // Zone finds a time zone by its IANA name, or by how far it is from UTC, as in +09:00. The
@@ -227,6 +251,22 @@ func Zone(s string) (zone *time.Location, fixed bool, err error) {
 		seconds = -seconds
 	}
 	return time.FixedZone(m[1]+m[2]+":"+m[3], seconds), true, nil
+}
+
+var length = regexp.MustCompile(`^(?:(\d{1,5})d)?(?:(\d{1,5})h)?(?:(\d{1,5})m)?(?:(\d{1,5})s)?$`)
+
+// ReadLength reads how long something is, as Length writes it: 30s, 15m, 2h5m or 3d.
+func ReadLength(s string) (time.Duration, bool) {
+	m := length.FindStringSubmatch(strings.ToLower(strings.TrimSpace(s)))
+	if m == nil || m[0] == "" {
+		return 0, false
+	}
+	var out time.Duration
+	for i, unit := range []time.Duration{24 * time.Hour, time.Hour, time.Minute, time.Second} {
+		n, _ := strconv.Atoi(m[i+1]) // digits, or nothing
+		out += time.Duration(n) * unit
+	}
+	return out, true
 }
 
 // Length writes how long something is or lasts, by the two largest units it has: 3.4s,

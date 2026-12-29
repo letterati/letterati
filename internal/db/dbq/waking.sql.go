@@ -13,8 +13,8 @@ import (
 )
 
 const addAwait = `-- name: AddAwait :one
-INSERT INTO awaits (agent_id, number, member_id, conversation_id, quiet_seconds, due_at, every, text, until_at, set_at)
-SELECT $1, COALESCE(max(a.number), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9
+INSERT INTO awaits (agent_id, number, member_id, conversation_id, every, text, until_at, set_at)
+SELECT $1, COALESCE(max(a.number), 0) + 1, $2, $3, $4, $5, $6, $7
 FROM awaits a WHERE a.agent_id = $1
 RETURNING agent_id, number, member_id, conversation_id, quiet_seconds, due_at, every, text, until_at, met, state, set_at
 `
@@ -23,8 +23,6 @@ type AddAwaitParams struct {
 	AgentID        uuid.UUID
 	MemberID       uuid.UUID
 	ConversationID uuid.UUID
-	QuietSeconds   *int32
-	DueAt          *time.Time
 	Every          bool
 	Text           string
 	UntilAt        *time.Time
@@ -37,8 +35,6 @@ func (q *Queries) AddAwait(ctx context.Context, arg AddAwaitParams) (Await, erro
 		arg.AgentID,
 		arg.MemberID,
 		arg.ConversationID,
-		arg.QuietSeconds,
-		arg.DueAt,
 		arg.Every,
 		arg.Text,
 		arg.UntilAt,

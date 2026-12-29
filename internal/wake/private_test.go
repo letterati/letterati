@@ -178,7 +178,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
 	}
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past reminder view_picture sticker room_history pass_on" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture sticker room_history pass_on set_reminder list_wakes cancel_wake" {
 		t.Errorf("her tools: %s", got)
 	}
 	if got := unnumbered(all(first)); !strings.Contains(got, "[2026-12-23 Wed 17:00, Mira]\nHello, Ada.\n") || strings.Contains(got, "Is anybody there?") {
@@ -512,8 +512,8 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	args := func(more map[string]any) map[string]any {
 		a := map[string]any{
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "about": "Noor", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
-			"command": "cat harbour.txt", "path": "harbour.txt", "file": picture.Number, "reminder": nil, "question": "harbour", "action": "list", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
-			"repeat": nil, "until": nil, "time_zone": nil, "whisper": true, "files": nil, "hue": 200, "space": nil, "old_text": "nothing like it", "new_text": "x",
+			"command": "cat harbour.txt", "path": "harbour.txt", "file": picture.Number, "id": "reminder_2", "question": "harbour", "action": "list", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
+			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "space": nil, "old_text": "nothing like it", "new_text": "x",
 			"message": 1, "emoji": "👍",
 		}
 		for k, v := range more {
@@ -526,7 +526,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			continue
 		}
 		plan = append(plan, call(name, args(nil)))
-		again := call(name, args(map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "action": "cancel", "reminder": 2, "from": "2026-12-01", "name": nil}))
+		again := call(name, args(map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "action": "cancel", "id": "reminder_1", "from": "2026-12-01", "name": nil}))
 		again.ID += "-again"
 		plan = append(plan, again)
 	}
@@ -557,7 +557,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "reminder", "view_picture", "sticker", "room_history"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "view_picture", "sticker", "room_history"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "there is no such tool") == own {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}

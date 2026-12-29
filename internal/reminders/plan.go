@@ -103,7 +103,7 @@ func moment(date, clock time.Time, zone *time.Location) time.Time {
 
 var fromNow = regexp.MustCompile(`^\+(\d{1,5})([mhd])$`)
 
-// when reads the time an agent gave: a date and a clock in the zone of now, or
+// when reads the time an agent gave: a date and a clock in the zone of now, a clock alone, or
 // how long from now. So many days from now is at the same clock.
 func when(s string, now time.Time) (time.Time, error) {
 	if m := fromNow.FindStringSubmatch(s); m != nil {
@@ -118,6 +118,14 @@ func when(s string, now time.Time) (time.Time, error) {
 			return now.Add(time.Duration(n) * time.Hour), nil
 		}
 		return moment(day(now).AddDate(0, 0, n), now, now.Location()), nil
+	}
+	// A clock alone is the next time that it shows this: what repeats is often given so.
+	if t, err := time.Parse("15:04", s); err == nil {
+		at := moment(day(now), t, now.Location())
+		if !at.After(now) {
+			at = moment(day(now).AddDate(0, 0, 1), t, now.Location())
+		}
+		return at, nil
 	}
 	t, clock, err := notation.ReadTime(s)
 	if err != nil {

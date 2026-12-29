@@ -130,7 +130,7 @@ type Result struct {
 	Say string
 	// Refused means that nothing was done.
 	Refused bool
-	// Now is when it was, and Zone where the user is, or the zone the call named.
+	// Now is when it was, and Zone where the user is, or the zone the time was given in.
 	Now  time.Time
 	Zone string
 	// One is the reminder the call was about, and Listed are those that are
@@ -162,15 +162,15 @@ type Call struct {
 
 // New is a reminder to set, as the agent wrote it.
 type New struct {
-	// Time is a date and a clock, or how long from now.
-	Time, Text, Repeat, Until, Zone string
+	// Time is a date and a clock, or how long from now. A zone may be written after it.
+	Time, Text, Repeat, Until string
 }
 
 // Set sets one.
 func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
-	at := strings.TrimSpace(n.Time)
+	at, in := notation.CutZone(n.Time)
 	p := dbq.AddReminderParams{
-		AgentID: c.Agent, MemberID: c.Member, Text: events.Clean(n.Text), Repeat: strings.TrimSpace(n.Repeat), TimeZone: strings.TrimSpace(n.Zone), Now: c.Now,
+		AgentID: c.Agent, MemberID: c.Member, Text: events.Clean(n.Text), Repeat: strings.TrimSpace(n.Repeat), TimeZone: in, Now: c.Now,
 	}
 	res := Result{Refused: true, Now: c.Now, Zone: Place(c.Zone).String()}
 	no := func(say, given string) (Result, error) {
@@ -254,7 +254,7 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 		return Result{}, fmt.Errorf("set a reminder: %w", err)
 	}
 	res.One = Reminder{Number: number, Text: p.Text, Due: p.DueAt, Repeat: p.Repeat, Until: date(p.Until)}
-	if strings.TrimSpace(n.Zone) != "" {
+	if in != "" {
 		res.One.Zone = res.Zone
 	}
 	res.Say, res.Refused, res.Zone = "reminder_set", false, Place(c.Zone).String()

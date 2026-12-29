@@ -13,6 +13,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/notation"
 )
 
 // The kinds of places a rule may be for. Where none is named it is for all of them.
@@ -27,8 +28,18 @@ const (
 // something wakes it, and before it takes a nap.
 const (
 	MaxQuiet = 24 * time.Hour
-	MinNap   = 5
-	MaxNap   = 7 * 24 * 60
+	MinNap   = 5 * time.Minute
+	MaxNap   = 7 * 24 * time.Hour
+
+	// usualNap is the one that every agent has from the start.
+	usualNap = 2 * time.Hour
+)
+
+// OnNap is no event, but what an agent calls its naps by in a rule, and wakeDefault what
+// it writes to have no rule of its own any more.
+const (
+	OnNap       = "nap"
+	wakeDefault = "default"
 )
 
 func (p place) kind() string {
@@ -90,6 +101,9 @@ type Rules struct {
 	Nap int
 }
 
+// Rests is how long it has to be quiet before that.
+func (r Rules) Rests() time.Duration { return time.Duration(r.Nap) * time.Minute }
+
 // RulesOf reads them.
 func RulesOf(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (Rules, error) {
 	a, err := dbq.New(q).GetAgent(ctx, agent)
@@ -117,79 +131,92 @@ func RulesOf(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (Rules, error) {
 	return out, nil
 }
 
-// Ruling is what an agent wants to do about its rules, as it wrote it.
+// Ruling is a rule that an agent wants to have, as it wrote it. Quiet is a length of time.
 type Ruling struct {
-	Action, On, Place, Wake string
-	Seconds                 int64
-	Minutes                 *int64
+	On, Place, Wake, Quiet string
 }
 
-// Rule lists or changes the agent's own rules. All that is done is answered with those
+// Rule sets a rule of the agent's own, or takes one back. It is answered with those that
 // it has then.
 func (c Call) Rule(ctx context.Context, tx pgx.Tx, r Ruling) (Result, error) {
 	q, res := dbq.New(tx), Result{Refused: true}
-	on, at := strings.TrimSpace(r.On), dbq.PutWakeRuleParams{AgentID: c.Agent, Wake: r.Wake}
-	if at.Event = on; r.Action == "set" || r.Action == "delete" {
-		if on != "" && !slices.ContainsFunc(events.Defaults, func(d events.Default) bool { return d.On == on }) {
-			res.Say, res.Name = "rule_no_event", on
-			return res, nil
-		}
-		found, err := c.placed(ctx, tx, strings.TrimSpace(r.Place), &at)
-		if err != nil {
-			return Result{}, err
-		}
-		if !found {
-			res.Say = "rule_no_place"
-			return res, nil
-		}
+	no := func(say string) (Result, error) {
+		res.Say = say
+		return res, nil
 	}
-	switch r.Action {
-	case "list":
-		res.Say = "rules_listed"
-	case "set":
+	at := dbq.PutWakeRuleParams{AgentID: c.Agent, Event: strings.TrimSpace(r.On), Wake: r.Wake}
+	if at.Event != "" && at.Event != OnNap && !slices.ContainsFunc(events.Defaults, func(d events.Default) bool { return d.On == at.Event }) {
+		res.Name = at.Event
+		return no("rule_no_event")
+	}
+	found, err := c.placed(ctx, tx, strings.TrimSpace(r.Place), &at)
+	if err != nil {
+		return Result{}, err
+	}
+	if !found {
+		return no("rule_no_place")
+	}
+	quiet, read := notation.ReadLength(r.Quiet)
+	switch {
+	case at.Event == OnNap:
+		if at.ConversationID != nil || at.Place != "" && at.Place != InMain {
+			return no("nap_no_place")
+		}
+		minutes := int32(quiet / time.Minute) //nolint:gosec // at most what ReadLength reads
+		set := dbq.SetNapParams{AgentID: c.Agent, Minutes: &minutes}
 		switch {
-		case !slices.Contains([]string{events.WakeNow, events.WakeQuiet, events.WakeNever}, r.Wake):
-			res.Say = "rule_no_wake"
-			return res, nil
-		case r.Wake == events.WakeQuiet && (r.Seconds < 1 || r.Seconds > int64(MaxQuiet/time.Second)):
-			res.Say, res.Max = "rule_no_quiet", int(MaxQuiet/time.Second)
-			return res, nil
-		case r.Wake == events.WakeQuiet:
-			secs := int32(r.Seconds) //nolint:gosec // at most a day
+		case r.Wake == events.WakeNever:
+			set.Minutes = nil
+		case r.Wake == wakeDefault:
+			minutes = int32(usualNap / time.Minute)
+		case r.Wake != events.WakeQuiet:
+			return no("nap_no_wake")
+		case !read || quiet < MinNap || quiet > MaxNap:
+			return no("nap_no_quiet")
+		}
+		if err := q.SetNap(ctx, set); err != nil {
+			return Result{}, fmt.Errorf("set when to take a nap: %w", err)
+		}
+		res.Say = "rule_set"
+	case r.Wake == wakeDefault:
+		n, err := q.DeleteWakeRule(ctx, dbq.DeleteWakeRuleParams{AgentID: c.Agent, Event: at.Event, Place: at.Place, ConversationID: at.ConversationID})
+		if err != nil {
+			return Result{}, fmt.Errorf("delete a rule: %w", err)
+		}
+		if n == 0 {
+			return no("rule_unknown")
+		}
+		res.Say = "rule_deleted"
+	case !slices.Contains([]string{events.WakeNow, events.WakeQuiet, events.WakeNever}, r.Wake):
+		return no("rule_no_wake")
+	default:
+		if r.Wake == events.WakeQuiet {
+			if !read || quiet < time.Second || quiet > MaxQuiet {
+				return no("rule_no_quiet")
+			}
+			secs := int32(quiet / time.Second) //nolint:gosec // at most a day
 			at.QuietSeconds = &secs
 		}
 		if err := q.PutWakeRule(ctx, at); err != nil {
 			return Result{}, fmt.Errorf("set a rule: %w", err)
 		}
 		res.Say = "rule_set"
-	case "delete":
-		n, err := q.DeleteWakeRule(ctx, dbq.DeleteWakeRuleParams{AgentID: c.Agent, Event: at.Event, Place: at.Place, ConversationID: at.ConversationID})
-		if err != nil {
-			return Result{}, fmt.Errorf("delete a rule: %w", err)
-		}
-		if res.Say = "rule_deleted"; n == 0 {
-			res.Say = "rule_unknown"
-			return res, nil
-		}
-	case "nap":
-		if r.Minutes == nil || *r.Minutes != 0 && (*r.Minutes < MinNap || *r.Minutes > MaxNap) {
-			res.Say = "nap_no_minutes"
-			return res, nil
-		}
-		var after *int32
-		if n := int32(*r.Minutes); n > 0 { //nolint:gosec // at most a week
-			after = &n
-		}
-		if err := q.SetNap(ctx, dbq.SetNapParams{AgentID: c.Agent, Minutes: after}); err != nil {
-			return Result{}, fmt.Errorf("set when to take a nap: %w", err)
-		}
-		res.Say = "nap_set"
-	default:
-		res.Say = "rule_what"
-		return res, nil
 	}
-	var err error
 	res.Refused = false
+	res.Rules, err = RulesOf(ctx, tx, c.Agent)
+	return res, err
+}
+
+// Wakes tells what the agent waits for and which rules it has.
+func (c Call) Wakes(ctx context.Context, tx pgx.Tx) (Result, error) {
+	var res Result
+	var err error
+	if res.Awaits, err = c.awaits(ctx, tx); err != nil {
+		return Result{}, err
+	}
+	if res.Zone, err = dbq.New(tx).UserZone(ctx); err != nil {
+		return Result{}, err
+	}
 	res.Rules, err = RulesOf(ctx, tx, c.Agent)
 	return res, err
 }

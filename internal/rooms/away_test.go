@@ -139,7 +139,7 @@ func TestWhatWaitsForTheUserIsTold(t *testing.T) {
 	w.must(w.rooms.Archive(t.Context(), other))
 	w.want("where it goes on, and an archived room", told(), "")
 
-	w.want("set", w.awaits("Ada", hers, rooms.Awaiting{Action: "set", Condition: "stopped", Every: true, Text: "Look."}).Say, "await_set")
+	w.want("set", w.awaits("Ada", hers, rooms.Awaiting{Every: true, Text: "Look."}).Say, "await_set")
 	asks(hers, hersCodex, "make")
 	ends(hers, hersCodex, "done", "Fixed.", user)
 	w.want("what she waits for herself", told(), "")

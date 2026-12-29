@@ -85,36 +85,40 @@ func TestSetting(t *testing.T) {
 	for _, s := range []struct {
 		n         reminders.New
 		say, want string // when it is due, in UTC
+		zone      string // that it stays with
 	}{
-		{reminders.New{Time: "2026-12-24 09:00", Text: "Tea."}, "reminder_set", "2026-12-24 01:00"},
-		{reminders.New{Time: "2026-12-24 09:00", Text: "Tea.", Zone: "Europe/Berlin"}, "reminder_set", "2026-12-24 08:00"},
-		{reminders.New{Time: " +20m ", Text: "Tea.", Repeat: reminders.Daily, Until: "2026-12-31"}, "reminder_set", "2026-12-23 09:20"},
+		{reminders.New{Time: "2026-12-24 09:00", Text: "Tea."}, "reminder_set", "2026-12-24 01:00", ""},
+		{reminders.New{Time: "2026-12-24 09:00 Europe/Berlin", Text: "Tea."}, "reminder_set", "2026-12-24 08:00", "Europe/Berlin"},
+		{reminders.New{Time: " +20m ", Text: "Tea.", Repeat: reminders.Daily, Until: "2026-12-31"}, "reminder_set", "2026-12-23 09:20", ""},
 		// The first time already comes on a day the repeat has.
-		{reminders.New{Time: "2026-12-26 09:00", Text: "Work.", Repeat: reminders.Weekdays}, "reminder_set", "2026-12-28 01:00"},
-		{reminders.New{Time: "2036-12-23 16:59", Text: "Tea."}, "reminder_set", "2036-12-23 08:59"},
+		{reminders.New{Time: "2026-12-26 09:00", Text: "Work.", Repeat: reminders.Weekdays}, "reminder_set", "2026-12-28 01:00", ""},
+		{reminders.New{Time: "2036-12-23 16:59", Text: "Tea."}, "reminder_set", "2036-12-23 08:59", ""},
 
-		{reminders.New{Time: "2026-12-23 17:00", Text: "Tea."}, "reminder_past", ""}, // now
-		{reminders.New{Time: "2026-12-23 09:00", Text: "Tea.", Repeat: reminders.Daily}, "reminder_past", ""},
-		{reminders.New{Time: "2026-12-23 17:30", Text: "Tea.", Zone: "Asia/Tokyo"}, "reminder_past", ""},
-		{reminders.New{Time: "+0m", Text: "Tea."}, "reminder_past", ""},
-		{reminders.New{Time: "2036-12-23 17:01", Text: "Tea."}, "reminder_far", ""},
-		{reminders.New{Time: "+99999d", Text: "Tea."}, "reminder_far", ""},
-		{reminders.New{Text: "Tea."}, "reminder_no_time", ""},
-		{reminders.New{Time: "at nine", Text: "Tea."}, "reminder_no_time", ""},
-		{reminders.New{Time: "+20m"}, "reminder_no_text", ""},
-		{reminders.New{Time: "+20m", Text: strings.Repeat("茶", reminders.MaxText+1)}, "reminder_text_long", ""},
-		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: "yearly"}, "reminder_no_repeat", ""},
-		{reminders.New{Time: "+20m", Text: "Tea.", Until: "2026-12-31"}, "reminder_until_alone", ""},
-		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: reminders.Daily, Until: "reminders.New Year"}, "reminder_no_until", ""},
-		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: reminders.Daily, Until: "2026-12-22"}, "reminder_never", ""},
-		{reminders.New{Time: "2026-12-26 09:00", Text: "Work.", Repeat: reminders.Weekdays, Until: "2026-12-27"}, "reminder_never", ""},
-		{reminders.New{Time: "+20m", Text: "Tea.", Zone: "Shanghai"}, "reminder_no_zone", ""},
-		{reminders.New{Time: "+20m", Text: "Tea.", Zone: "Local"}, "reminder_no_zone", ""},
-		{reminders.New{Time: "+20m", Text: "Tea.", Zone: "../../etc/passwd"}, "reminder_no_zone", ""},
+		{reminders.New{Time: "2026-12-23 17:00", Text: "Tea."}, "reminder_past", "", ""}, // now
+		{reminders.New{Time: "2026-12-23 09:00", Text: "Tea.", Repeat: reminders.Daily}, "reminder_past", "", ""},
+		{reminders.New{Time: "2026-12-23 17:30 Asia/Tokyo", Text: "Tea."}, "reminder_past", "", ""},
+		{reminders.New{Time: "+0m", Text: "Tea."}, "reminder_past", "", ""},
+		{reminders.New{Time: "2036-12-23 17:01", Text: "Tea."}, "reminder_far", "", ""},
+		{reminders.New{Time: "+99999d", Text: "Tea."}, "reminder_far", "", ""},
+		{reminders.New{Text: "Tea."}, "reminder_no_time", "", ""},
+		{reminders.New{Time: "22:30", Text: "Bed.", Repeat: reminders.Daily}, "reminder_set", "2026-12-23 14:30", ""},
+		{reminders.New{Time: "09:00", Text: "Tea."}, "reminder_set", "2026-12-24 01:00", ""},
+		{reminders.New{Time: "daily 22:30", Text: "Bed.", Repeat: reminders.Daily}, "reminder_no_time", "", ""},
+		{reminders.New{Time: "at nine", Text: "Tea."}, "reminder_no_time", "", ""},
+		{reminders.New{Time: "+20m"}, "reminder_no_text", "", ""},
+		{reminders.New{Time: "+20m", Text: strings.Repeat("茶", reminders.MaxText+1)}, "reminder_text_long", "", ""},
+		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: "yearly"}, "reminder_no_repeat", "", ""},
+		{reminders.New{Time: "+20m", Text: "Tea.", Until: "2026-12-31"}, "reminder_until_alone", "", ""},
+		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: reminders.Daily, Until: "reminders.New Year"}, "reminder_no_until", "", ""},
+		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: reminders.Daily, Until: "2026-12-22"}, "reminder_never", "", ""},
+		{reminders.New{Time: "2026-12-26 09:00", Text: "Work.", Repeat: reminders.Weekdays, Until: "2026-12-27"}, "reminder_never", "", ""},
+		{reminders.New{Time: "+20m Shanghai", Text: "Tea."}, "reminder_no_zone", "", ""},
+		{reminders.New{Time: "+20m Local", Text: "Tea."}, "reminder_no_zone", "", ""},
+		{reminders.New{Time: "+20m ../../etc/passwd", Text: "Tea."}, "reminder_no_zone", "", ""},
 		// How far a place is from UTC may change, and what repeats would then come at another hour.
-		{reminders.New{Time: "+20m", Text: "Tea.", Zone: "+09:00", Repeat: reminders.Daily}, "reminder_zone_fixed", ""},
-		{reminders.New{Time: "2026-12-24 Fri 09:00", Text: "Tea."}, "reminder_weekday", ""},
-		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: reminders.Daily, Until: "2026-12-31 Fri"}, "reminder_weekday", ""},
+		{reminders.New{Time: "+20m +09:00", Text: "Tea.", Repeat: reminders.Daily}, "reminder_zone_fixed", "", ""},
+		{reminders.New{Time: "2026-12-24 Fri 09:00", Text: "Tea."}, "reminder_weekday", "", ""},
+		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: reminders.Daily, Until: "2026-12-31 Fri"}, "reminder_weekday", "", ""},
 	} {
 		before := len(c.list("Ada").Listed)
 		res := c.set("Ada", s.n)
@@ -130,11 +134,11 @@ func TestSetting(t *testing.T) {
 			continue
 		}
 		i := slices.IndexFunc(after, func(r reminders.Reminder) bool { return r.Number == res.One.Number })
-		if i < 0 || !after[i].Due.Equal(res.One.Due) || after[i].Due.UTC().Format("2006-01-02 15:04") != s.want || after[i].Zone != s.n.Zone || res.Others != before {
+		if i < 0 || !after[i].Due.Equal(res.One.Due) || after[i].Due.UTC().Format("2006-01-02 15:04") != s.want || after[i].Zone != s.zone || res.Others != before {
 			t.Errorf("%+v: %+v", s.n, res)
 		}
 	}
-	res := c.set("Ada", reminders.New{Time: "2026-12-24 Thu 09:00", Text: "Tea.", Zone: "+09:00"})
+	res := c.set("Ada", reminders.New{Time: "2026-12-24 Thu 09:00 +09:00", Text: "Tea."})
 	if want := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC); res.Say != "reminder_set" || !res.One.Due.Equal(want) || res.One.Zone != "+09:00" {
 		t.Errorf("by how far it is from UTC: %+v", res)
 	}

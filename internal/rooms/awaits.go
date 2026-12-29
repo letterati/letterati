@@ -13,15 +13,15 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/notation"
 )
 
 // What an agent may wait for at once, how long what it writes to itself may be, in
-// characters, and the bounds of the times, in minutes.
+// characters, and how long it may wait at the most, if not forever.
 const (
 	MaxAwaits    = 20
 	MaxAwaitText = 1_000
-	MaxStill     = 7 * 24 * 60
-	MaxAwaited   = 30 * 24 * 60
+	MaxAwaited   = 30 * 24 * time.Hour
 
 	// maxLast is how much of what was said last it is told, in characters. The rest
 	// it can read in the room.
@@ -32,8 +32,9 @@ const (
 	awaitCancelled = "cancelled"
 )
 
-// Await is something an agent waits for in a room: that nobody else says anything for
-// Quiet, or, when that is 0, that the coding agent there stops.
+// Await is something an agent waits for in a room: that the coding agent there stops, or,
+// when Quiet is not 0, that nobody else says anything for so long. The latter can no longer
+// be set, and those that were go on until they are over.
 type Await struct {
 	Number int32
 	Room   Listed
@@ -43,12 +44,12 @@ type Await struct {
 	Text   string
 }
 
-// Awaiting is what an agent wants to do about these, as it wrote it.
+// Awaiting is what an agent wants to wait for, as it wrote it: that the coding agent in
+// Room stops.
 type Awaiting struct {
-	Action, Room, Condition, Text string
-	Quiet, Within                 *int64 // minutes
-	Every                         bool
-	Number                        int32
+	Room, Text string
+	Within     string // a length of time, or nothing for as long as it takes
+	Every      bool
 }
 
 func awaited(a dbq.Await, topic string) Await {
@@ -66,46 +67,48 @@ func still(a dbq.Await) time.Duration {
 	return time.Duration(*a.QuietSeconds) * time.Second
 }
 
-// Await sets, lists or cancels what the agent waits for. Whoever calls it holds the
-// agent's timeline.
-func (c Call) Await(ctx context.Context, tx pgx.Tx, w Awaiting) (Result, error) {
-	q, res := dbq.New(tx), Result{Refused: true, Number: int64(w.Number)}
-	all, err := q.ListAwaits(ctx, c.Agent)
+// awaits are what the agent waits for.
+func (c Call) awaits(ctx context.Context, tx pgx.Tx) ([]Await, error) {
+	all, err := dbq.New(tx).ListAwaits(ctx, c.Agent)
 	if err != nil {
-		return Result{}, fmt.Errorf("what agent %s waits for: %w", c.Agent, err)
+		return nil, fmt.Errorf("what agent %s waits for: %w", c.Agent, err)
 	}
-	if res.Zone, err = q.UserZone(ctx); err != nil {
-		return Result{}, err
+	var out []Await
+	for _, a := range all {
+		out = append(out, awaited(a.Await, a.Topic))
 	}
-	switch w.Action {
-	case "set":
-		return c.await(ctx, tx, w, len(all), res)
-	case "list":
-		res.Say, res.Refused = "awaits_listed", false
-		for _, a := range all {
-			res.Awaits = append(res.Awaits, awaited(a.Await, a.Topic))
-		}
-		return res, nil
-	case "cancel":
-		a, err := q.HoldAwait(ctx, dbq.HoldAwaitParams{AgentID: c.Agent, Number: w.Number})
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && a.State != awaitWaiting {
-			res.Say = "await_unknown"
-			return res, nil
-		}
-		if err != nil {
-			return Result{}, err
-		}
-		res.Say, res.Refused = "await_cancelled", false
-		return res, q.EndAwait(ctx, dbq.EndAwaitParams{AgentID: c.Agent, Number: w.Number, State: awaitCancelled})
-	}
-	res.Say = "await_what"
-	return res, nil
+	return out, nil
 }
 
-func (c Call) await(ctx context.Context, tx pgx.Tx, w Awaiting, others int, res Result) (Result, error) {
+// CancelAwait has the agent no longer wait for something. Whoever calls it holds the
+// agent's timeline, here and for Await.
+func (c Call) CancelAwait(ctx context.Context, tx pgx.Tx, number int32) (Result, error) {
+	q, res := dbq.New(tx), Result{Refused: true, Number: int64(number)}
+	a, err := q.HoldAwait(ctx, dbq.HoldAwaitParams{AgentID: c.Agent, Number: number})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && a.State != awaitWaiting {
+		res.Say = "await_unknown"
+		return res, nil
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	res.Say, res.Refused = "await_cancelled", false
+	return res, q.EndAwait(ctx, dbq.EndAwaitParams{AgentID: c.Agent, Number: number, State: awaitCancelled})
+}
+
+// Await sets something that the agent waits for.
+func (c Call) Await(ctx context.Context, tx pgx.Tx, w Awaiting) (Result, error) {
+	res := Result{Refused: true}
 	no := func(say string, most int) (Result, error) {
 		res.Say, res.Max = say, most
 		return res, nil
+	}
+	others, err := c.awaits(ctx, tx)
+	if err != nil {
+		return Result{}, err
+	}
+	if res.Zone, err = dbq.New(tx).UserZone(ctx); err != nil {
+		return Result{}, err
 	}
 	set := dbq.AddAwaitParams{AgentID: c.Agent, MemberID: c.Member, ConversationID: c.Conversation, Every: w.Every, Text: events.Clean(w.Text), Now: c.Now}
 	if strings.TrimSpace(w.Room) != "" {
@@ -133,28 +136,18 @@ func (c Call) await(ctx context.Context, tx pgx.Tx, w Awaiting, others int, res 
 		return no("await_no_text", 0)
 	case res.Size > MaxAwaitText:
 		return no("await_text_long", MaxAwaitText)
-	case others >= MaxAwaits:
+	case len(others) >= MaxAwaits:
 		return no("await_full", MaxAwaits)
 	}
-	switch w.Condition {
-	case "stopped":
-		if one := p.coding(); one == nil || !one.Awake {
-			return no("await_no_coding", 0)
-		}
-	case "quiet":
-		if w.Quiet == nil || *w.Quiet < 1 || *w.Quiet > MaxStill {
-			return no("await_no_quiet", MaxStill)
-		}
-		secs, due := int32(*w.Quiet*60), c.Now.Add(time.Duration(*w.Quiet)*time.Minute) //nolint:gosec // at most a week
-		set.QuietSeconds, set.DueAt = &secs, &due
-	default:
-		return no("await_no_condition", 0)
+	if one := p.coding(); one == nil || !one.Awake {
+		return no("await_no_coding", 0)
 	}
-	if w.Within != nil {
-		if *w.Within < 1 || *w.Within > MaxAwaited {
-			return no("await_no_within", MaxAwaited)
+	if strings.TrimSpace(w.Within) != "" {
+		within, ok := notation.ReadLength(w.Within)
+		if !ok || within < time.Minute || within > MaxAwaited {
+			return no("await_no_within", 0)
 		}
-		until := c.Now.Add(time.Duration(*w.Within) * time.Minute)
+		until := c.Now.Add(within)
 		set.UntilAt = &until
 	}
 	a, err := dbq.New(tx).AddAwait(ctx, set)

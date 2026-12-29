@@ -10,6 +10,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/timeline"
 )
@@ -86,16 +87,28 @@ func (w *wake) introduce() error {
 	})
 }
 
-// remind is a call about the agent's reminders.
-func (w *wake) remind(tx pgx.Tx, action string, number int32, n reminders.New) (reminders.Result, error) {
-	call := reminders.Call{Agent: w.agent.ID, Member: w.agent.Member, Now: w.r.Clock.Now(), Zone: w.zone, Here: w.outside()}
-	switch action {
-	case "set":
-		return call.Set(w.ctx, tx, n)
-	case "list":
-		return call.List(w.ctx, tx)
-	case "cancel":
-		return call.Cancel(w.ctx, tx, number)
+// reminders is what a call about the agent's reminders is made by.
+func (w *wake) reminders() reminders.Call {
+	return reminders.Call{Agent: w.agent.ID, Member: w.agent.Member, Now: w.r.Clock.Now(), Zone: w.zone, Here: w.outside()}
+}
+
+// remind sets one, and cancelReminder takes back the one with an id.
+func (w *wake) remind(tx pgx.Tx, n reminders.New) (string, bool, error) {
+	res, err := w.reminders().Set(w.ctx, tx, n)
+	if err != nil {
+		return "", false, err
 	}
-	return reminders.Result{Say: "reminder_what", Refused: true}, nil
+	return w.voice.Reminder(res), !res.Refused, nil
+}
+
+func (w *wake) cancelReminder(tx pgx.Tx, id string) (string, bool, error) {
+	kind, number, ok := notation.ReadWake(id)
+	if !ok || kind != notation.Reminder {
+		return w.voice.Say("cancel_no_id"), false, nil
+	}
+	res, err := w.reminders().Cancel(w.ctx, tx, number)
+	if err != nil {
+		return "", false, err
+	}
+	return w.voice.Reminder(res), !res.Refused, nil
 }

@@ -38,9 +38,11 @@ const (
 	toolPassOn      = "pass_on"
 	toolInvite      = "invite"
 	toolChangeRoom  = "change_room"
-	toolReminder    = "reminder"
-	toolWakeRules   = "wake_rules"
+	toolSetReminder = "set_reminder"
 	toolAwait       = "await"
+	toolSetWakeRule = "set_wake_rule"
+	toolListWakes   = "list_wakes"
+	toolCancelWake  = "cancel_wake"
 	toolViewPicture = "view_picture"
 	toolSticker     = "sticker"
 	toolWebSearch   = "web_search"
@@ -69,9 +71,14 @@ const (
 	typeYesOrNull    = `["boolean","null"]`
 )
 
-var reminderParams = []param{
-	{"action", `"string","enum":["set","list","cancel"]`}, {"time", typeTextOrNull}, {"text", typeTextOrNull},
-	{"repeat", typeTextOrNull}, {"until", typeTextOrNull}, {"time_zone", typeTextOrNull}, {"reminder", typeTextOrNull},
+// reminderTools are those by which an agent has itself woken at a time: all it needs in a
+// private chat or a group, too.
+func (w *wake) reminderTools() []llm.Tool {
+	return []llm.Tool{
+		w.tool(toolSetReminder, param{"time", typeText}, param{"text", typeText}, param{"repeat", typeTextOrNull}, param{"until", typeTextOrNull}),
+		w.tool(toolListWakes),
+		w.tool(toolCancelWake, param{"id", typeText}),
+	}
 }
 
 // tool is one of the tools. The text with its name describes it, and the one with its
@@ -130,11 +137,15 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	read := tool(toolReadMemory, reading...)
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
-	remind := tool(toolReminder, reminderParams...)
-	rules := tool(toolWakeRules, param{"action", `"string","enum":["list","set","delete","nap"]`}, param{"event", typeTextOrNull}, param{"place", typeTextOrNull},
-		param{"wake", typeTextOrNull}, param{"quiet_seconds", typeNumberOrNull}, param{"nap_minutes", typeNumberOrNull})
-	await := tool(toolAwait, param{"action", `"string","enum":["set","list","cancel"]`}, param{"room", typeTextOrNull}, param{"condition", typeTextOrNull}, param{"quiet_minutes", typeNumberOrNull},
-		param{"every", typeYesOrNull}, param{"max_minutes", typeNumberOrNull}, param{"text", typeTextOrNull}, param{"await", typeTextOrNull})
+	wakes := append(w.reminderTools(), tool(toolSetWakeRule, param{"event", typeTextOrNull}, param{"place", typeTextOrNull},
+		param{"wake", `"string","enum":["now","quiet","never","default"]`}, param{"quiet", typeTextOrNull}))
+	if w.voice.KnowsCoding {
+		in := typeText
+		if w.agent.Room {
+			in = typeTextOrNull
+		}
+		wakes = append(wakes, tool(toolAwait, param{"room", in}, param{"text", typeText}, param{"max_wait", typeTextOrNull}, param{"every", typeYesOrNull}))
+	}
 	if w.voice.Search {
 		of := []param{{"question", typeText}}
 		if len(w.voice.Searchers) > 0 {
@@ -169,11 +180,9 @@ func (w *wake) definitions() []llm.Tool {
 		return tool(toolChangeRoom, slices.Concat([]param{{"action", `"string","enum":["` + strings.Join(does, `","`) + `"]`}}, which, works)...)
 	}
 	if w.agent.Room {
-		tools := []llm.Tool{
-			tool(toolSay, say...), react, read, search, view, library, remind, rules, await,
-			open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
-			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}), change(param{"room", typeTextOrNull}),
-		}
+		tools := append([]llm.Tool{tool(toolSay, say...), react, read, search, view, library}, wakes...)
+		tools = append(tools, open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
+			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}), change(param{"room", typeTextOrNull}))
 		if len(w.voice.Others) > 0 || w.voice.Coders {
 			tools = append(tools, tool(toolInvite, append([]param{{"name", typeText}}, coding...)...))
 		}
@@ -184,10 +193,11 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"hue", typeNumberOrNull}, param{"old_text", typeTextOrNull},
 			param{"new_text", typeTextOrNull}, param{"restore", typeNumberOrNull}),
 		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
-		read, search, view, library, remind, rules, await, open,
-		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
-		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}), change(param{"room", typeText}),
+		read, search, view, library,
 	}
+	tools = append(append(tools, wakes...), open,
+		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
+		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}), change(param{"room", typeText}))
 	return append(tools, there...)
 }
 
@@ -291,31 +301,26 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Words string `json:"words"`
 		From  string `json:"from"`
 		// To is a time in one tool and names in another.
-		To       json.RawMessage `json:"to"`
-		ReplyTo  json.RawMessage `json:"reply_to"`
-		Topic    string          `json:"topic"`
-		With     texts           `json:"with"`
-		Room     notation.Text   `json:"room"`
-		Before   int64           `json:"before"`
-		Turn     notation.Text   `json:"turn"`
-		Action   string          `json:"action"`
-		Time     string          `json:"time"`
-		Repeat   string          `json:"repeat"`
-		Until    string          `json:"until"`
-		Zone     string          `json:"time_zone"`
-		Reminder notation.Number `json:"reminder"`
-		File     notation.Number `json:"file"`
-		Waited   notation.Number `json:"await"`
+		To      json.RawMessage `json:"to"`
+		ReplyTo json.RawMessage `json:"reply_to"`
+		Topic   string          `json:"topic"`
+		With    texts           `json:"with"`
+		Room    notation.Text   `json:"room"`
+		Before  int64           `json:"before"`
+		Turn    notation.Text   `json:"turn"`
+		Action  string          `json:"action"`
+		Time    string          `json:"time"`
+		Repeat  string          `json:"repeat"`
+		Until   string          `json:"until"`
+		File    notation.Number `json:"file"`
+		ID      string          `json:"id"`
 		// Of what wakes it, and what it waits for.
-		Event     string        `json:"event"`
-		Place     notation.Text `json:"place"`
-		Wake      string        `json:"wake"`
-		Seconds   int64         `json:"quiet_seconds"`
-		Minutes   *int64        `json:"nap_minutes"`
-		Condition string        `json:"condition"`
-		Quiet     *int64        `json:"quiet_minutes"`
-		Within    *int64        `json:"max_minutes"`
-		Every     bool          `json:"every"`
+		Event  string        `json:"event"`
+		Place  notation.Text `json:"place"`
+		Wake   string        `json:"wake"`
+		Quiet  string        `json:"quiet"`
+		Within string        `json:"max_wait"`
+		Every  bool          `json:"every"`
 		// Of what it puts on a message.
 		Message json.RawMessage `json:"message"`
 		Emoji   string          `json:"emoji"`
@@ -461,19 +466,24 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return w.history(tx, call, string(args.Room), string(args.Turn), args.Before)
 	case toolInvite:
 		return told(call.Invite(w.ctx, tx, args.Name))
-	case toolReminder:
-		res, err := w.remind(tx, args.Action, int32(args.Reminder), //nolint:gosec // notation reads no more
-			reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
+	case toolSetReminder:
+		return w.remind(tx, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until})
+	case toolAwait:
+		return told(call.Await(w.ctx, tx, rooms.Awaiting{Room: string(args.Room), Text: text, Within: args.Within, Every: args.Every}))
+	case toolSetWakeRule:
+		return told(call.Rule(w.ctx, tx, rooms.Ruling{On: args.Event, Place: string(args.Place), Wake: args.Wake, Quiet: args.Quiet}))
+	case toolListWakes:
+		all, err := w.reminders().List(w.ctx, tx)
 		if err != nil {
 			return "", false, err
 		}
-		return w.voice.Reminder(res), !res.Refused, nil
-	case toolWakeRules:
-		return told(call.Rule(w.ctx, tx, rooms.Ruling{Action: args.Action, On: args.Event, Place: string(args.Place), Wake: args.Wake, Seconds: args.Seconds, Minutes: args.Minutes}))
-	case toolAwait:
-		return told(call.Await(w.ctx, tx, rooms.Awaiting{
-			Action: args.Action, Room: string(args.Room), Condition: args.Condition, Text: text, Quiet: args.Quiet, Within: args.Within, Every: args.Every, Number: int32(args.Waited), //nolint:gosec // notation reads no more
-		}))
+		others, err := call.Wakes(w.ctx, tx)
+		return w.voice.Wakes(all, others), true, err
+	case toolCancelWake:
+		if kind, number, _ := notation.ReadWake(args.ID); kind == notation.Await {
+			return told(call.CancelAwait(w.ctx, tx, number))
+		}
+		return w.cancelReminder(tx, args.ID)
 	case toolViewPicture:
 		return w.picture(w.r.Files.For(w.ctx, tx, w.agent.ID, int64(args.File)))
 	case toolChangeSelf:

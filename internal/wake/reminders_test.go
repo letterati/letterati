@@ -24,11 +24,11 @@ import (
 
 // remind is a call that sets a reminder; with is pairs of what else it says.
 func remind(at, text string, with ...string) llm.ToolCall {
-	args := map[string]any{"action": "set", "time": at, "text": text, "repeat": nil, "until": nil, "time_zone": nil, "reminder": nil}
+	args := map[string]any{"time": at, "text": text, "repeat": nil, "until": nil}
 	for pair := range slices.Chunk(with, 2) {
 		args[pair[0]] = pair[len(pair)-1]
 	}
-	return call("reminder", args)
+	return call("set_reminder", args)
 }
 
 const told = "SELECT count(*) FROM events WHERE kind = 'reminder'"
@@ -243,7 +243,7 @@ func TestARepeatedReminderMovesWithTheUser(t *testing.T) {
 	h := newHouse(t, "Ada")
 	h.undisturbed()
 	h.mind("Ada", "home: Every morning.", remind("2026-12-24 08:00", "Water the plants.", "repeat", "daily"))
-	h.mind("Ada", "home: And there.", remind("2026-12-24 08:30", "Call Tokyo.", "repeat", "daily", "time_zone", "Asia/Tokyo"))
+	h.mind("Ada", "home: And there.", remind("2026-12-24 Thu 08:30 Asia/Tokyo", "Call Tokyo.", "repeat", "daily"))
 	home := h.home("Ada").Conversation
 	h.tells(home, "Every morning.")
 	h.passed()
@@ -334,7 +334,7 @@ func TestEveryAgentHasADailyReminder(t *testing.T) {
 		"zh-Hans": "[2026-12-24 Thu 17:00, reminder_1, which was there from the start; not something Kim said]\n[It comes every day. Next: 2026-12-25 Fri 17:00. Once it is of no more use, cancel it.]\n现在没有人找你",
 	} {
 		t.Run(language, func(t *testing.T) {
-			w := newWorld(t, calls(say("Hello.")), rests, writes("We said hello."), rests, calls(call("reminder", map[string]any{"action": "cancel", "reminder": "reminder_1"})), rests, writes("We met again."), rests)
+			w := newWorld(t, calls(say("Hello.")), rests, writes("We said hello."), rests, calls(call("cancel_wake", map[string]any{"id": "reminder_1"})), rests, writes("We met again."), rests)
 			f := letter("Ferney", "The letter.")
 			f.Language = language
 			w.write(f)
