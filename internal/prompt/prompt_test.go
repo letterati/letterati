@@ -136,13 +136,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 	for _, state := range []string{string(space.ProcessRunning), string(space.ProcessExited), string(space.ProcessStopped), string(space.ProcessTimedOut), string(space.ProcessFailed), string(space.ProcessLost), events.CommandUnknown, events.CommandGone} {
 		c := events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: state, TookMS: 61_000}
-		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{Space: "Laptop", Names: []string{"Laptop"}, Command: c, Lists: []spacetools.List{{Space: "Laptop"}}}})
+		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{Space: "Laptop", Names: []string{"Laptop"}, Command: c}, Processes: Processes{Running: []events.Command{c}}})
 		c.Output, c.Size, c.Path, c.Cut, c.Room, c.Reason = "a\nb", 1<<20, "/tmp/out", true, "Paint", "it said no"
 		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{
 			Space: "Laptop", Names: []string{"Laptop", "Atelier"}, Command: c, End: "z",
-			Lists: []spacetools.List{{Space: "Laptop", Running: []events.Command{c}, Ended: []events.Command{c, c}, More: 2}, {Space: "Atelier", State: space.StateDisabled}},
-			File:  spacetools.File{Path: "/tmp/a", Size: 9, Kind: "image/png", Text: "1\ta", First: 1, Last: 2, Next: 3, Cut: true, Lines: 9, Times: 2},
-		}})
+			File: spacetools.File{Path: "/tmp/a", Size: 9, Kind: "image/png", Text: "1\ta", First: 1, Last: 2, Next: 3, Cut: true, Lines: 9, Times: 2},
+		}, Processes: Processes{Ended: []events.Command{c, c}, More: 2}})
 	}
 	for _, state := range []space.State{space.StateDisabled, space.StatePreparing, space.StateStopped, space.StateStarting, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
 		some = append(some, words{When: "now", Space: spacetools.Result{Space: "Laptop", State: state, Names: []string{"Laptop"}}})
@@ -311,7 +310,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "waits", "found_lines"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "waits", "found_lines", "own_room", "process_row"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -351,7 +350,7 @@ func someStickers() []Stickers {
 	cat := events.File{Copy: "image/webp", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽", Set: "cats]\n[you", Name: "cat"}}
 	item := stickers.Item{Kind: stickers.Sticker, Name: "cat", Note: "When all is well.\nOr not.", Favorite: true, File: cat}
 	return []Stickers{
-		{Items: []stickers.Item{item, {Kind: stickers.CustomEmoji, Name: "wave", File: wave}}, Total: 9, Found: 4, More: 2, Searched: true, One: cat, Item: item, Name: "cat", Number: 4821, ID: "7", Wrong: stickers.FileBig, Whys: []string{"It is not there.", "Nor is this."}},
+		{Items: []stickers.Item{item, {Kind: stickers.CustomEmoji, Name: "wave", File: wave}}, Total: 9, Found: 4, More: 2, Searched: true, One: cat, Item: item, Name: "cat", ID: "7", Wrong: stickers.FileBig, Whys: []string{"It is not there.", "Nor is this."}},
 		{Items: []stickers.Item{item}, Total: 1, One: wave, Item: stickers.Item{Kind: stickers.CustomEmoji, File: wave}, Whys: []string{"It is not there."}},
 	}
 }

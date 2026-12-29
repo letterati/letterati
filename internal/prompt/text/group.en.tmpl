@@ -92,7 +92,6 @@ You write it for yourself, later, and have it in front of you whenever you are i
 {{define "group/list_wakes"}}{{template "private/list_wakes" .}}{{end}}
 {{define "group/reminder_text_long"}}{{template "private/reminder_text_long" .}}{{end}}
 {{define "group/reminder_full"}}{{template "private/reminder_full" .}}{{end}}
-{{define "group/view_picture"}}Look again at a picture that was sent in this group, once it has gone out of your sight. You find its id with search_past or room_history.{{end}}
 {{define "group/file_unknown"}}Nothing done: there is no {{range .Files}}{{id "file" .Number}}{{end}} in this group.{{end}}
 {{define "group/room_history"}}Read what was said in this group, word for word, the latest part first. It has some of what others said while you could not speak here yet, too.{{end}}
 {{define "group/history"}}{{template "private/history" .}}{{end}}

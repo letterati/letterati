@@ -3,6 +3,7 @@ package spacetools_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -117,13 +118,13 @@ func (b *bench) run(command string, more args) spacetools.Result {
 	return b.make(b.call(spacetools.RunCommand, a))
 }
 
-func (b *bench) process(action, id string, more args) spacetools.Result {
+func (b *bench) process(tool, id string, more args) spacetools.Result {
 	b.t.Helper()
-	a := args{"action": action, "process": id}
+	a := args{"process": id}
 	for k, v := range more {
 		a[k] = v
 	}
-	return b.make(b.call(spacetools.Process, a))
+	return b.make(b.call(tool, a))
 }
 
 func (b *bench) until(what string, true func() bool) {
@@ -175,7 +176,7 @@ func TestCommands(t *testing.T) {
 	if c := got.Command; got.Say != "command_state" || got.Refused || c.State != "exited" || c.ExitCode != 0 || c.Output != "hello\n"+b.Machine.Home || c.Cut {
 		t.Errorf("a short one: %+v", got)
 	}
-	if got := b.process("output", got.Command.ID, nil); got.Command.Output != "hello\n"+b.Machine.Home || got.Command.State != "exited" {
+	if got := b.process(spacetools.ReadOutput, got.Command.ID, nil); got.Command.Output != "hello\n"+b.Machine.Home || got.Command.State != "exited" {
 		t.Errorf("its output, once more: %+v", got)
 	}
 	if got := b.run("pwd; cat; exit 3", args{"directory": "/tmp", "input": "from me"}); got.Refused || got.Command.ExitCode != 3 || got.Command.Output != "/tmp\nfrom me" {
@@ -209,22 +210,22 @@ func TestCommands(t *testing.T) {
 	if asks.Say != "command_background" || asks.Refused || len(id) != 8 {
 		t.Fatalf("in the background: %+v", asks)
 	}
-	if got := b.process("list", "", nil); len(got.Lists) != 1 || len(got.Lists[0].Running) != 1 || got.Lists[0].Running[0].ID != id || len(got.Lists[0].Ended) == 0 {
-		t.Errorf("listed: %+v", got)
+	if running, ended, _, err := b.tools.Commands(t.Context(), b.agent.ID, b.ID); err != nil || len(running) != 1 || running[0].ID != id || len(ended) == 0 {
+		t.Errorf("listed: %+v %+v %v", running, ended, err)
 	}
-	if got := b.process("input", id, nil); got.Say != "input_empty" {
+	if got := b.process(spacetools.WriteInput, id, nil); got.Say != "input_empty" {
 		t.Errorf("nothing written: %+v", got)
 	}
-	if got := b.process("input", strings.ToUpper(id), args{"text": "this\n"}); got.Say != "input_written" {
+	if got := b.process(spacetools.WriteInput, strings.ToUpper(id), args{"text": "this\n"}); got.Say != "input_written" {
 		t.Errorf("written: %+v", got)
 	}
-	if got := b.process("input", id, args{"text": "that", "end_input": true}); got.Say != "input_ended" {
+	if got := b.process(spacetools.WriteInput, id, args{"text": "that", "end_input": true}); got.Say != "input_ended" {
 		t.Errorf("written to the end: %+v", got)
 	}
 	if c := b.hears(id); c.State != "exited" || c.Output != "got this\nthat" || c.Space != "Test" || c.Command != "read a; echo got $a; cat" || c.Room != "" {
 		t.Errorf("told %+v", c)
 	}
-	if got := b.process("stop", id, nil); got.Say != "process_told" || got.Refused {
+	if got := b.process(spacetools.StopProcess, id, nil); got.Say != "process_told" || got.Refused {
 		t.Errorf("stopped too late: %+v", got)
 	}
 
@@ -235,13 +236,13 @@ func TestCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.Give(b.ID, b.agent.ID, space.Authorized)
-	for _, action := range []string{"output", "input", "stop"} {
-		if got := b.process(action, id, args{"text": "x"}); got.Say != "process_unknown" || got.Command.ID != id {
-			t.Errorf("%s by another: %+v", action, got)
+	for _, tool := range []string{spacetools.ReadOutput, spacetools.WriteInput, spacetools.StopProcess} {
+		if got := b.process(tool, id, args{"text": "x"}); got.Say != "process_unknown" || got.Command.ID != id {
+			t.Errorf("%s by another: %+v", tool, got)
 		}
 	}
-	if got := b.process("list", "", nil); len(got.Lists[0].Running)+len(got.Lists[0].Ended) != 0 {
-		t.Errorf("another sees %+v", got)
+	if running, ended, _, err := b.tools.Commands(t.Context(), b.agent.ID, b.ID); err != nil || len(running)+len(ended) != 0 {
+		t.Errorf("another sees %+v %+v %v", running, ended, err)
 	}
 }
 
@@ -282,14 +283,8 @@ func TestWhichSpace(t *testing.T) {
 	if got := whoami("Attic"); got.Say != "space_away" || got.State != space.StateDisabled {
 		t.Errorf("switched off: %+v", got)
 	}
-	got := b.process("list", "", nil)
-	if len(got.Lists) != 2 || got.Refused {
-		t.Fatalf("listed %+v", got)
-	}
-	for _, l := range got.Lists {
-		if away := l.Space == "Attic"; away != (l.State == space.StateDisabled) {
-			t.Errorf("listed %+v", l)
-		}
+	if _, _, _, err := b.tools.Commands(t.Context(), b.Agent, other.ID); !errors.Is(err, space.ErrNotConnected) {
+		t.Errorf("listed there: %v", err)
 	}
 }
 
@@ -376,7 +371,7 @@ func TestAStopRacesWithTheEnd(t *testing.T) {
 			continue // it was over at once, and that has been told
 		}
 		id := began.Command.ID
-		got := b.process("stop", id, nil)
+		got := b.process(spacetools.StopProcess, id, nil)
 		if left := b.count("SELECT count(*) FROM background_commands WHERE process_id = $1", id); left != 0 {
 			t.Errorf("after the stop it is still in the background")
 		}
@@ -453,7 +448,7 @@ func TestASpaceThatIsTakenBack(t *testing.T) {
 	if got := b.run("true", nil); got.Say != "space_none" {
 		t.Errorf("afterwards: %+v", got)
 	}
-	if got := b.process("output", behind, nil); got.Say != "process_unknown" {
+	if got := b.process(spacetools.ReadOutput, behind, nil); got.Say != "process_unknown" {
 		t.Errorf("its output: %+v", got)
 	}
 
@@ -502,7 +497,7 @@ func TestACallWithoutAResult(t *testing.T) {
 	}
 	for say, c := range map[string]spacetools.Call{
 		"edit_uncertain":    b.call(spacetools.EditFile, args{"path": "a"}),
-		"process_uncertain": b.call(spacetools.Process, args{"action": "stop"}),
+		"process_uncertain": b.call(spacetools.StopProcess, args{}),
 		"interrupted":       b.call(spacetools.ReadFile, args{"path": "a"}),
 	} {
 		if got := broken(c); got.Say != say {

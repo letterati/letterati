@@ -73,6 +73,16 @@ SELECT (EXISTS (SELECT FROM stickers s WHERE s.file_id = f.id) OR EXISTS (SELECT
     OR EXISTS (SELECT FROM events e, jsonb_array_elements(e.payload->'files') x WHERE e.id = f.event_id AND e.kind = 'message' AND x->>'id' = f.id::text AND x ? 'sticker'))::boolean
 FROM files f WHERE f.id = @id;
 
+-- name: StickerSent :one
+-- A sticker by the number of its file, as the latest message has it that the agent may find:
+-- in one conversation, or in any that the agent is in now. It is the only file of a message.
+SELECT (e.payload->'files'->0)::jsonb AS file FROM events e
+WHERE e.kind = 'message' AND e.payload->'files'->0 ? 'sticker' AND (e.payload->'files'->0->>'number')::bigint = @number::bigint
+    AND EXISTS (SELECT FROM members m WHERE m.conversation_id = e.conversation_id AND m.person_id = @agent_id::uuid AND m.left_at IS NULL)
+    AND (sqlc.narg(conversation_id)::uuid IS NULL OR e.conversation_id = sqlc.narg(conversation_id))
+    AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
+ORDER BY e.id DESC LIMIT 1;
+
 -- name: MessageFor :one
 -- What was said in one of the messages of a conversation, when the agent may find it.
 SELECT payload FROM events WHERE id = @id AND conversation_id = @conversation_id::uuid AND kind = 'message'

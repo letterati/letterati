@@ -8,6 +8,9 @@
                           to watch for something. Without words it reads them from its input
   letterati forward ...   makes a link by which the user can open a port, a file or a directory of this
                           Space; you send the link yourself
+  letterati process list  shows the commands you ran in this Space
+  letterati room place [<directory>]
+                          says in which directory the room works that you call this from
   letterati self ...      shows your profile and the model you run on, and changes your avatar
   letterati sticker ...   puts your sticker library in order: takes in pictures and videos of this Space,
                           and shows all that you have at once
@@ -83,6 +86,20 @@ A link works until you or the user close it, or this Space is taken back.{{end}}
 {{define "forward_how"}}Nothing was done: say open <port>, serve <file or directory>, list or close <name>. See: letterati forward help{{end}}
 {{define "forward_port"}}Nothing was done: {{printf "%q" .Detail}} is no port. For a file or directory, use letterati forward serve.{{end}}
 
+{{define "help_process"}}Usage: letterati process list
+
+Lists the commands you ran in this Space: those that run, and those that ended lately, each with the id by which the tools read_output, write_input and stop_process know it.
+
+--agent as for every subcommand, see letterati help{{end}}
+{{define "process_how"}}Nothing was looked up: say letterati process list. See: letterati process help{{end}}
+
+{{define "help_room"}}Usage: letterati room place [<directory>]
+
+Says in which directory of this Space the room works that you call this from; without one, it is the current directory. From then on the commands you run in that room begin there, and a coding agent in it works there. It can only be said once for a room, and does not change.
+
+--agent as for every subcommand, see letterati help{{end}}
+{{define "room_how"}}Nothing was done: say letterati room place [<directory>]. See: letterati room help{{end}}
+
 {{define "help_self"}}Usage: letterati self
        letterati self avatar set <picture>
        letterati self avatar list
@@ -110,7 +127,7 @@ show    Puts a version, or the newest, into a JPEG file. With user it is the use
        letterati sticker fav | unfav | rm <name>
        letterati sticker rename <name> <new name>
 
-Puts your sticker library in order. Letterati keeps it, not this Space. To look for a name, look at one, or collect what somebody sent, use the tool sticker; to send one, use say.
+Puts your sticker library in order. Letterati keeps it, not this Space. To look for a name, look at one, or collect what somebody sent, use the tools find_stickers, view_picture and collect_sticker; to send one, use say.
 
 list    What you have: name, kind, emoji and note, favorites first. Words are looked for in the names, notes, emoji and sets, whatever their case; one that fits is enough, and those that fit more of them come first. "happy|heart" is the same as happy heart.
         --recent  only what you have sent, the latest first, with how often and when
@@ -136,7 +153,7 @@ GIFs that move and videos take ffmpeg to add, and so do frames of a video sticke
 
 A name that begins with - comes after --. The status is 1 also when the list or the sticker is there, but not the sheet, the frames or the video.{{end}}
 {{define "sticker_how"}}Nothing was done: say list, show <name>, add <name> --path <file> --emoji <emoji>, note <name> "...", fav <name>, unfav <name>, rename <name> <new name> or rm <name>, each only with its own options. See: letterati sticker help{{end}}
-{{define "sticker_add"}}Nothing was added: --path says which file of this Space, and --emoji which emoji it stands for. What somebody sent in a conversation you collect with the tool sticker.{{end}}
+{{define "sticker_add"}}Nothing was added: --path says which file of this Space, and --emoji which emoji it stands for. What somebody sent in a conversation you collect with the tool collect_sticker.{{end}}
 {{define "sticker_out"}}Nothing was done: --out says where sheets go, so list needs --sheet with it.{{end}}
 {{define "sticker_frames"}}Nothing was done: --frames takes a number from 1 to 30.{{end}}
 {{define "sticker_no_directory"}}Nothing was done: no files can be put into {{.File.Path}}. {{.Detail}}{{end}}

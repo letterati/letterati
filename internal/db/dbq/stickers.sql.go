@@ -504,6 +504,30 @@ func (q *Queries) StickerNamed(ctx context.Context, arg StickerNamedParams) (Sti
 	return i, err
 }
 
+const stickerSent = `-- name: StickerSent :one
+SELECT (e.payload->'files'->0)::jsonb AS file FROM events e
+WHERE e.kind = 'message' AND e.payload->'files'->0 ? 'sticker' AND (e.payload->'files'->0->>'number')::bigint = $1::bigint
+    AND EXISTS (SELECT FROM members m WHERE m.conversation_id = e.conversation_id AND m.person_id = $2::uuid AND m.left_at IS NULL)
+    AND ($3::uuid IS NULL OR e.conversation_id = $3)
+    AND may_find(e.conversation_id, e.author_id, e.payload, $2::uuid)
+ORDER BY e.id DESC LIMIT 1
+`
+
+type StickerSentParams struct {
+	Number         int64
+	AgentID        uuid.UUID
+	ConversationID *uuid.UUID
+}
+
+// A sticker by the number of its file, as the latest message has it that the agent may find:
+// in one conversation, or in any that the agent is in now. It is the only file of a message.
+func (q *Queries) StickerSent(ctx context.Context, arg StickerSentParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, stickerSent, arg.Number, arg.AgentID, arg.ConversationID)
+	var file []byte
+	err := row.Scan(&file)
+	return file, err
+}
+
 const stickersEver = `-- name: StickersEver :many
 SELECT s.id, s.agent_id, s.kind, s.name, s.note, s.favorite, s.file_id, s.sha256, s.format, s.emoji, s.platform, s.unique_id, s.emoji_id, s.set_name, s.created_at, s.deleted_at, f.id, f.number, f.name, f.type, f.size, f.sha256, f.width, f.height, f.copy_type, f.copy_size, f.state, f.event_id, f.created_at FROM stickers s JOIN files f ON f.id = s.file_id
 WHERE s.agent_id = $1 ORDER BY s.created_at DESC, s.id

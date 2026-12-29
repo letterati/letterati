@@ -16,7 +16,6 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
-	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
@@ -33,60 +32,46 @@ type workplace struct {
 }
 
 // toWork does those calls for which a machine is asked first: it brings a coding agent
-// into a room that the agent opens, or into the one it is in, or says where a room
-// works. It reports false when the call wants neither and is for run. The machine is
+// into a room that the agent opens, or into the one it is in, or opens a room that works
+// somewhere. It reports false when the call wants neither and is for run. The machine is
 // asked without a transaction. That changes nothing there, so a core killed before the
 // rest is written down has done none of it, and the agent is told that nothing was done.
 func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 	var a struct {
-		Topic     string        `json:"topic"`
-		With      texts         `json:"with"`
-		Name      string        `json:"name"`
-		Text      string        `json:"text"`
-		Space     string        `json:"space"`
-		Directory string        `json:"directory"`
-		Room      notation.Text `json:"room"`
-		Action    string        `json:"action"`
+		Topic     string `json:"topic"`
+		With      texts  `json:"with"`
+		Name      string `json:"name"`
+		Text      string `json:"text"`
+		Space     string `json:"space"`
+		Directory string `json:"directory"`
 	}
 	if json.Unmarshal(c.Args, &a) != nil {
 		return false, nil
 	}
 	call := w.call(step, i)
-	invite, change := c.Name == toolInvite, c.Name == toolChangeRoom
+	invite := c.Name == toolInvite
 	if invite {
 		a.With = texts{a.Name}
 	}
-	var vendor string
-	alone := true
-	if !change {
-		var err error
-		if vendor, alone, err = call.Brings(w.ctx, w.r.Pool, a.With); err != nil {
-			return false, err
-		}
+	vendor, alone, err := call.Brings(w.ctx, w.r.Pool, a.With)
+	if err != nil {
+		return false, err
 	}
 	if vendor != "" && !invite && !w.voice.MeetsCoders {
 		return false, nil // it knows of none, and is told that there is no such agent
 	}
 	// Whoever names no place wants none, but for a coding agent.
-	if vendor == "" && (invite || change && a.Action != roomPlace || !change && strings.TrimSpace(a.Space+a.Directory) == "") {
+	if vendor == "" && (invite || strings.TrimSpace(a.Space+a.Directory) == "") {
 		return false, nil
 	}
 	text := events.Clean(a.Text)
 	var at workplace
 	var no *rooms.Result
 	var placed rooms.Place
-	var err error
-	switch {
-	case invite:
+	if invite {
 		if no, err = call.NoCoding(w.ctx, w.r.Pool); err == nil {
 			placed, err = rooms.PlaceOf(w.ctx, w.r.Pool, w.agent.Conversation)
 		}
-	case change:
-		// Before a machine is started for nothing.
-		err = pgx.BeginFunc(w.ctx, w.r.Pool, func(tx pgx.Tx) (err error) {
-			no, err = call.CanPlace(w.ctx, tx, string(a.Room))
-			return err
-		})
 	}
 	if err != nil {
 		return true, err
@@ -96,7 +81,7 @@ func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 		at.refused = w.voice.Room(*no)
 	case vendor != "" && !alone:
 		at.refused = w.voice.Say("coding_with_others")
-	case !invite && !change && (text == "" || utf8.RuneCountInString(text) > maxSay):
+	case !invite && (text == "" || utf8.RuneCountInString(text) > maxSay):
 		at.refused = w.voice.Say("room_empty")
 	default:
 		if at, err = w.workplace(vendor, a.Space, a.Directory, placed); err != nil {
@@ -128,8 +113,6 @@ func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 		switch {
 		case invite:
 			res, err = call.InviteCoding(w.ctx, tx, vendor, coming)
-		case change:
-			res, err = call.SetPlace(w.ctx, tx, string(a.Room), at.Place)
 		case vendor != "":
 			res, err = call.OpenCoding(w.ctx, tx, a.Topic, vendor, text, coming)
 		default:

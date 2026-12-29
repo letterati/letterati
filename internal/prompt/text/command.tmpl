@@ -71,6 +71,22 @@ Where the organisation on {{plain .}} reviews its apps, a change is seen once so
 {{define "self_model"}}{{plain .Model}} ({{with .Named}}{{plain .}}{{else}}{{template "provider" .Provider}}{{end}}){{end}}
 {{define "provider"}}{{if eq . "chatgpt"}}ChatGPT subscription{{else if eq . "anthropic"}}Anthropic{{else if eq . "openai"}}OpenAI{{else if eq . "gemini"}}Gemini{{else if eq . "openrouter"}}OpenRouter{{else}}a provider that is not connected any more{{end}}{{end}}
 
+{{define "process_list"}}{{with .Processes}}{{if or .Running .Ended}}ID	Status	Ran for	Command{{range .Running}}
+{{template "process_row" .}}{{end}}{{range .Ended}}
+{{template "process_row" .}}{{end}}{{with .More}}
+
+{{.}} older ones are not listed.{{end}}{{else}}You have run no command in this Space lately.{{end}}{{end}}{{end}}
+{{define "process_row"}}{{id "process" .ID}}	{{if eq .State "running"}}running{{else if eq .State "exited"}}ended with exit code {{.ExitCode}}{{else if eq .State "stopped"}}stopped{{else if eq .State "timed_out"}}stopped at its time limit{{else if eq .State "failed"}}did not run{{else}}lost: nobody knows how it ended{{end}}	{{span .TookMS}}	{{.Command}}{{end}}
+{{define "process_away"}}Nothing is known: the connection to this Space broke off. Try again in a moment.{{end}}
+{{define "process_no_space"}}Nothing is known: this Space is not yours any more.{{end}}
+
+{{define "place_set"}}This room works in {{plain .Text}} from now on.{{end}}
+{{define "place_already"}}Nothing was done: this room works in {{plain .Text}} already, and that does not change.{{end}}
+{{define "place_outside"}}Nothing was done: only a room can work in a directory, and this was not called from one.{{end}}
+{{define "place_none"}}Nothing was done: there is no directory {{plain .Text}} in this Space.{{end}}
+{{define "place_away"}}Nothing was done: the connection to this Space broke off. Try again in a moment.{{end}}
+{{define "place_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
+
 {{define "coding_status"}}{{range $i, $one := .CodingSpaces}}{{if $i}}
 
 {{end}}“{{plain .Name}}” ({{if .Own}}your own{{else}}{{template "user" $}}’s machine{{end}}){{if .State}} cannot be asked now: {{template "space_state" ($.At .Name .State)}}. {{if .Programs}}What was found before:{{else}}Nothing is known from before, either.{{end}}{{end}}{{if .Programs}}
@@ -91,7 +107,7 @@ Program	Status	Quota	Models	Used	Resets	Asked{{range .Programs}}
 
 {{define "library_item"}}{{if .Favorite}}★ {{end}}“{{plain .Name}}” ({{template "library_kind" .}}{{with .File.Sticker}}{{with .Emoji}}, {{short .}}{{end}}{{with .Set}}, of the set {{short .}}{{end}}{{end}}){{end}}
 {{define "library_kind"}}{{if eq .Kind "custom_emoji"}}custom emoji{{else}}sticker{{end}}{{with .File.Sticker}}{{if ne .Format "static"}}, moves{{end}}{{end}}{{end}}
-{{define "library_list"}}{{with .Library}}{{if not .Total}}Your sticker library is empty. You collect what somebody sent with the tool sticker, and files of this Space with letterati sticker add.{{else}}Your sticker library has {{.Total}}.{{if or .Words .Favorites .Recent}} You asked for{{if .Favorites}} favorites{{else}} those{{end}}{{if .Recent}} that you have sent, the latest first{{end}}{{with .Words}}{{if $.Library.Recent}},{{end}} with one of: {{plain (join . ", ")}}{{end}}. Found: {{if .Found}}{{add (len .Found) .More}}{{else}}none{{end}}.{{end}}{{if .Numbered}}{{if .Found}} The numbers are those on the sheet.{{end}}{{end}}{{if .Found}}
+{{define "library_list"}}{{with .Library}}{{if not .Total}}Your sticker library is empty. You collect what somebody sent with the tool collect_sticker, and files of this Space with letterati sticker add.{{else}}Your sticker library has {{.Total}}.{{if or .Words .Favorites .Recent}} You asked for{{if .Favorites}} favorites{{else}} those{{end}}{{if .Recent}} that you have sent, the latest first{{end}}{{with .Words}}{{if $.Library.Recent}},{{end}} with one of: {{plain (join . ", ")}}{{end}}. Found: {{if .Found}}{{add (len .Found) .More}}{{else}}none{{end}}.{{end}}{{if .Numbered}}{{if .Found}} The numbers are those on the sheet.{{end}}{{end}}{{if .Found}}
 {{if .Numbered}}No.{{end}}	Name	Kind	Emoji	Set	Favorite	Sent	Last	Found by	Note{{range $i, $one := .Found}}
 {{if $.Library.Numbered}}{{add $i 1}}{{end}}	{{plain .Name}}	{{template "library_kind" .}}	{{with .File.Sticker}}{{short .Emoji}}	{{short .Set}}{{else}}	{{end}}	{{if .Favorite}}yes{{end}}	{{if eq .Times 1}}once{{else if .Times}}{{.Times}} times{{end}}	{{.When}}	{{plain (join .By ", ")}}	{{short .Note}}{{end}}{{end}}{{if .More}}
 {{.More}} more are not in this list.{{end}}{{end}}{{end}}{{end}}

@@ -116,19 +116,19 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	}
 
 	// She finds it by its name, and opens it again.
-	h.mind("Ada", "home: Look at it again.", call("search_past", map[string]any{"words": "cat.png plan", "from": nil, "to": nil}), call("view_picture", map[string]any{"file": fmt.Sprintf("file_%d", cat.Number)}))
+	h.mind("Ada", "home: Look at it again.", call("search_past", map[string]any{"words": "cat.png plan", "from": nil, "to": nil}), call("view_picture", map[string]any{"id": fmt.Sprintf("file_%d", cat.Number)}))
 	h.shows(home, "Look at it again.")
 	got := latest(h.asked("Ada"))
 	if n := len(pictures(t, got)); n != 2 || !strings.Contains(all(got), fmt.Sprintf("This is file_%d: cat.png, picture, 60 × 40", cat.Number)) {
 		t.Errorf("she sees %d, and is told %s", n, all(got))
 	}
-	h.mind("Ada", "home: And the plan?", call("view_picture", map[string]any{"file": plan.Number}))
+	h.mind("Ada", "home: And the plan?", call("view_picture", map[string]any{"id": fmt.Sprint(plan.Number)}))
 	h.shows(home, "And the plan?")
 	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "is no picture") {
 		t.Errorf("she is told %s", got)
 	}
 	// Nobody else does.
-	h.mind("Bea", "home: Look at it.", call("view_picture", map[string]any{"file": fmt.Sprintf("file_%d", cat.Number)}))
+	h.mind("Bea", "home: Look at it.", call("view_picture", map[string]any{"id": fmt.Sprintf("file_%d", cat.Number)}))
 	h.shows(h.home("Bea").Conversation, "Look at it.")
 	if got := latest(h.asked("Bea")); !strings.Contains(all(got), fmt.Sprintf("there is no file_%d in any conversation you are in now", cat.Number)) || len(pictures(t, got)) != 0 {
 		t.Errorf("Bea is told %s", all(got))

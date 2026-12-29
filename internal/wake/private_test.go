@@ -3,6 +3,7 @@ package wake_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -178,7 +179,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
 	}
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture sticker room_history pass_on set_reminder list_wakes cancel_wake" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake" {
 		t.Errorf("her tools: %s", got)
 	}
 	if got := unnumbered(all(first)); !strings.Contains(got, "[2026-12-23 Wed 17:00, Mira]\nHello, Ada.\n") || strings.Contains(got, "Is anybody there?") {
@@ -512,7 +513,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	args := func(more map[string]any) map[string]any {
 		a := map[string]any{
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "about": "Noor", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
-			"command": "cat harbour.txt", "path": "harbour.txt", "file": picture.Number, "id": "reminder_2", "question": "harbour", "action": "list", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
+			"command": "cat harbour.txt", "path": "harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "space": nil, "old_text": "nothing like it", "new_text": "x",
 			"message": 1, "emoji": "👍",
 		}
@@ -525,8 +526,13 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		if name == "say" || name == "pass_on" {
 			continue
 		}
-		plan = append(plan, call(name, args(nil)))
-		again := call(name, args(map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "action": "cancel", "id": "reminder_1", "from": "2026-12-01", "name": nil}))
+		first, second := "reminder_2", "reminder_1"
+		if name == "view_picture" || name == "collect_sticker" {
+			first = fmt.Sprintf("file_%d", picture.Number)
+			second = fmt.Sprint(picture.Number)
+		}
+		plan = append(plan, call(name, args(map[string]any{"id": first})))
+		again := call(name, args(map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "id": second, "from": "2026-12-01", "name": nil}))
 		again.ID += "-again"
 		plan = append(plan, again)
 	}
@@ -557,7 +563,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "view_picture", "sticker", "room_history"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "view_picture", "find_stickers", "collect_sticker", "room_history"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "there is no such tool") == own {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}
@@ -795,12 +801,12 @@ func TestPicturesInAPrivateChat(t *testing.T) {
 	if got := pictures(t, req); len(got) != 1 || !strings.Contains(all(req), "file_2: me.png, picture, 6 × 4") {
 		t.Errorf("she sees %v, %s", got, all(req))
 	}
-	see := func(n int, id string) llm.ToolCall {
-		c := call("view_picture", map[string]any{"file": n})
+	see := func(file, id string) llm.ToolCall {
+		c := call("view_picture", map[string]any{"id": file})
 		c.ID = id
 		return c
 	}
-	m.mind("Ada", "chat: Do you remember?", see(1, "one"), see(2, "two"))
+	m.mind("Ada", "chat: Do you remember?", see("file_1", "one"), see("file_2", "two"))
 	m.writes(mira, "Ada", "Do you remember?")
 	m.settled()
 	got := all(latest(m.inside("Ada")))

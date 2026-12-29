@@ -188,7 +188,7 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 func TestAnAgentGoesOnInARoomOfItsOwn(t *testing.T) {
 	w := newForge(t)
 	w.Machine.Root("mkdir " + w.Machine.Home + "/work && chown " + w.Machine.User + " " + w.Machine.Home + "/work")
-	archive := call("change_room", map[string]any{"action": "archive", "room": nil, "space": nil, "directory": nil})
+	archive := call("archive_room", map[string]any{"room": nil})
 	w.mind("Ada", "home: Fix the door.", openWith("The door", "Look at the hinges.", nil, "work"), say("I go there."))
 	w.mind("Ada", "room: Look at the hinges.", command("pwd > here", nil),
 		call("read_file", map[string]any{"path": "here", "from": nil, "lines": nil, "space": nil}), archive, sayTo("They creak.", "Kim"))

@@ -111,6 +111,22 @@ func ReadMessage(s string) (int64, bool) {
 	return n, err == nil && n >= 0
 }
 
+// ReadFile reads the id of a file, also as it was written before: 7.
+func ReadFile(s string) (int64, bool) {
+	kind, id := split(s)
+	if kind != "" && kind != File {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(id, 10, 64)
+	return n, err == nil && n >= 0
+}
+
+// IsID reports whether something is an id with its kind.
+func IsID(s string) bool {
+	kind, _ := split(s)
+	return kind != ""
+}
+
 // Number is an id that is a number, as an argument of a call: with its kind or without,
 // and as a number, too. Mistake says whether the kind is the right one.
 type Number int64

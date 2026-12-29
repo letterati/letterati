@@ -35,24 +35,23 @@ func (w *wake) outsideTools() []llm.Tool {
 	if w.voice.Group != nil && len(w.voice.Group.Agents) > 0 {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
-	return append([]llm.Tool{
+	return slices.Concat([]llm.Tool{
 		w.tool(toolSay, append(say, param{"whisper", typeYesOrNull})...),
 		w.reactTool(),
 		w.tool(toolReadMemory, param{"start_line", typeNumberOrNull}),
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
-		w.tool(toolViewPicture, param{"file", typeText}),
-		w.stickerTool(),
+	}, w.pictureTools(), []llm.Tool{
 		w.tool(toolRoomHistory, param{"before", typeNumberOrNull}),
 		w.tool(toolPassOn, param{"text", typeText}),
-	}, w.reminderTools()...)
+	}, w.reminderTools())
 }
 
 // actOutside is act there. Whatever the model calls, also by what an earlier context
 // had, only these are run.
 func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
-	if c.Name == toolSticker && w.offered(c.Name) && c.Raw == "" {
-		return w.useStickers(step, c)
+	if w.ofPictures(c) {
+		return w.usePictures(step, c)
 	}
 	var args struct {
 		Text    texts           `json:"text"`
@@ -176,8 +175,6 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			return w.voice.Reminder(res), true, nil
 		case toolCancelWake:
 			return w.cancelReminder(tx, args.ID)
-		case toolViewPicture:
-			return w.picture(w.r.Files.In(w.ctx, tx, w.agent.Conversation, w.agent.ID, int64(args.File)))
 		case toolRoomHistory:
 			res, err := call.History(w.ctx, tx, "", args.Before)
 			if err != nil {

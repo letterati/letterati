@@ -40,8 +40,8 @@ func (b *bench) sleeps() {
 	b.until("it is stopped", func() bool { return b.Cloud.All()[0].Status == kibotos.WorkspaceStatusStopped })
 }
 
-// TestAMachineThatStops: what an agent does there starts it, and a look at what runs
-// does not.
+// TestAMachineThatStops: what an agent does there starts it, and a look at it does
+// not.
 func TestAMachineThatStops(t *testing.T) {
 	b := newCloudBench(t)
 	if got := b.run("echo kept > ~/kept", nil); got.Refused || got.Command.State != "exited" {
@@ -58,9 +58,7 @@ func TestAMachineThatStops(t *testing.T) {
 		t.Error("the agent is not told that it stops")
 	}
 	b.sleeps()
-	if got := b.process("list", "", nil); got.Refused || len(got.Lists) != 1 || got.Lists[0].State != space.StateStopped {
-		t.Errorf("listed %+v", got)
-	}
+	stops()
 	if n, runs := b.runs(); runs || n != 1 {
 		t.Errorf("a look at it started it: %d", n)
 	}

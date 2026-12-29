@@ -83,7 +83,6 @@
 {{define "private/list_wakes"}}看你在这里设的、还没到的提醒。{{end}}
 {{define "private/reminder_text_long"}}没有设：text 有 {{.Reminder.Size}} 字，最多 {{maxReminder}} 字。长的内容用 edit_memory 记下来，在 text 里写清楚去哪里看。{{end}}
 {{define "private/reminder_full"}}没有设：你没到的提醒太多了，连别处设的一起最多 {{maxPending}} 条。先把用不上的取消。{{end}}
-{{define "private/view_picture"}}再看一次这个私聊里发过的图片，在它已经不在你眼前的时候用。id 用 search_past 或 room_history 找。{{end}}
 {{define "private/file_unknown"}}什么都没有做：这个私聊里没有 {{range .Files}}{{id "file" .Number}}{{end}}。{{end}}
 {{define "private/room_history"}}读这个私聊里说过的原话，先给最近的一段。从头到尾都有。{{end}}
 {{define "private/history"}}{{with .Room}}这里说过的，按先后排列，时间是 {{.Page.Zone}} 的。{{if .Page.Before}}前面还有，接着读就把 before 写成 {{.Page.Before}}。{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}

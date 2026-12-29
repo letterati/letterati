@@ -90,8 +90,8 @@ func TestTheLogOfASpace(t *testing.T) {
 	if e := b.newest(); e.State != "running" || e.EndedAt != nil {
 		t.Errorf("one that runs: %+v", e)
 	}
-	b.until("it says something", func() bool { return b.process("output", id, nil).Command.Output == "begun" })
-	b.process("stop", id, nil)
+	b.until("it says something", func() bool { return b.process(spacetools.ReadOutput, id, nil).Command.Output == "begun" })
+	b.process(spacetools.StopProcess, id, nil)
 	if e := b.closed(); e.State != string(space.ProcessStopped) || e.Output != "begun" {
 		t.Errorf("one that was stopped: %+v", e)
 	}
@@ -103,7 +103,6 @@ func TestTheLogOfASpace(t *testing.T) {
 	// To look at something is no deed, nor is what never got as far.
 	deeds := b.count("SELECT count(*) FROM space_log")
 	b.make(b.call(spacetools.ReadFile, args{"path": "nothing"}))
-	b.process("list", "", nil)
 	b.run(" ", nil)
 	b.write("nothing", "x", "y")
 	if n := b.count("SELECT count(*) FROM space_log"); n != deeds {
