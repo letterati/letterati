@@ -580,7 +580,7 @@ func TestACoreIsKilledDuringAGoodbye(t *testing.T) {
 				t.Errorf("alone it is %+v", r)
 			}
 			h.once("Ada", "", "left these rooms: “Which colour?”")
-			if list, err := memory.List(t.Context(), h.pool, h.ids["Ada"]); err != nil || list != "- Kim said goodbye." {
+			if list, err := memory.Private(t.Context(), h.pool, h.ids["Ada"]); err != nil || list != "- Kim said goodbye." {
 				t.Errorf("she remembers %q, %v", list, err)
 			}
 		})

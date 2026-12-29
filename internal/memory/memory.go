@@ -1,8 +1,10 @@
 // Package memory is what an agent can still know once the words are out of
-// its sight: a list that every context begins with, documents the list points
-// to, notes on each person it has a private chat with (notes.go), and the search
-// of what was said before. The agent keeps the list, the documents and the notes
-// itself. The core never sorts or shortens them.
+// its sight. What stands before it by itself is its memory: the private one, with which
+// every context begins but where people from outside speak, the public one, with which
+// every context begins (public.go), and one about each person (people.go) and group
+// (groups.go), where that is. What it has to open is a note, and the private memory
+// points to those. Besides there is the search of what was said before. The agent writes
+// all of this itself. The core never sorts or shortens it.
 //
 // Whoever changes something holds the agent's timeline (timeline.Write), so
 // an agent changes one thing after another.
@@ -23,15 +25,18 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 )
 
-// How long the list and one document may be, in characters.
+// How long the private and the public memory may be, in characters, and one note or what
+// is kept about one person or group. The first two are before the agent together, at every
+// step.
 const (
-	MaxList     = 10_000
-	MaxDocument = 5_000
+	MaxPrivate = 8_000
+	MaxPublic  = 2_000
+	MaxNote    = 5_000
 )
 
 const (
 	maxName = 60
-	// maxPage is how many characters are read at once: any document whole.
+	// maxPage is how many characters are read at once: any note whole.
 	maxPage = 5_400
 )
 
@@ -42,11 +47,11 @@ type Result struct {
 	Say string
 	// Refused means that nothing was done.
 	Refused bool
-	// Name is the document's; empty for the list. Self says that it was neither
-	// of these, but the words on who the agent is.
-	Name string
-	Self bool
-	// About is who the notes are about that it was, and is empty for everything else.
+	// Name is the note's; empty for the private memory. Public says that it was the public
+	// one, and Self that it was no memory, but the words on who the agent is.
+	Name         string
+	Public, Self bool
+	// About is whom or which group it was about, and is empty for everything else.
 	About string
 	// Size is how many characters it has, or would have had, and Max how
 	// many it may have.
@@ -54,7 +59,7 @@ type Result struct {
 	// Times is how often the text to replace is in there.
 	Times int
 	Page  Page
-	// Names are the documents there are.
+	// Names are the notes there are.
 	Names []string
 	Found Found
 	// Given is a date that was looked for with another weekday than Day, on which it is.
@@ -72,7 +77,7 @@ type Page struct {
 	Cut bool
 }
 
-// Version is the list, whose name is empty, or a document after one change.
+// Version is the private memory, whose name is empty, or a note after one change.
 // Without a text it is gone.
 type Version struct {
 	Name    string
@@ -81,14 +86,14 @@ type Version struct {
 	At      time.Time
 }
 
-// List returns an agent's list; empty when there is none.
-func List(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (string, error) {
+// Private returns an agent's private memory; empty when there is none.
+func Private(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (string, error) {
 	m, err := latest(ctx, q, agent, "")
 	return m.Text, err
 }
 
-// Current returns the list, if there ever was one, and then every document,
-// those that are gone among them, by name.
+// Current returns the private memory, if there ever was one, and then every note, those
+// that are gone among them, by name.
 func Current(ctx context.Context, q dbq.DBTX, agent uuid.UUID) ([]Version, error) {
 	rows, err := dbq.New(q).CurrentMemories(ctx, agent)
 	if err != nil {
@@ -97,7 +102,7 @@ func Current(ctx context.Context, q dbq.DBTX, agent uuid.UUID) ([]Version, error
 	return versions(rows), nil
 }
 
-// Versions returns all there were of the list or of a document, the newest
+// Versions returns all there were of the private memory or of a note, the newest
 // first.
 func Versions(ctx context.Context, q dbq.DBTX, agent uuid.UUID, name string) ([]Version, error) {
 	rows, err := dbq.New(q).MemoryVersions(ctx, dbq.MemoryVersionsParams{AgentID: agent, Name: name})
@@ -124,8 +129,7 @@ func latest(ctx context.Context, q dbq.DBTX, agent uuid.UUID, name string) (dbq.
 	return m, nil
 }
 
-// Change is a call to replace a part of the list or of a document, or to add
-// to it.
+// Change is a call to replace a part of a memory or of a note, or to add to it.
 type Change struct {
 	Agent uuid.UUID
 	// Step is the timeline entry of the call.
@@ -136,7 +140,7 @@ type Change struct {
 	Old, New string
 }
 
-// Edit makes a change, as the next version.
+// Edit makes a change of the private memory or of a note, as the next version.
 func Edit(ctx context.Context, tx pgx.Tx, c Change) (Result, error) {
 	name, no := named(c.Name)
 	if no != nil {
@@ -146,9 +150,9 @@ func Edit(ctx context.Context, tx pgx.Tx, c Change) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Name: name, Max: MaxDocument}
+	res := Result{Name: name, Max: MaxNote}
 	if name == "" {
-		res.Max = MaxList
+		res.Max = MaxPrivate
 	}
 	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), res)
 	if res.Refused {
@@ -163,7 +167,7 @@ func Edit(ctx context.Context, tx pgx.Tx, c Change) (Result, error) {
 }
 
 // EditSelf changes a part of the words on who the agent is, or adds to them, as
-// Edit does with a document. It writes nothing: internal/agents keeps them.
+// Edit does with a note. It writes nothing: internal/agents keeps them.
 func EditSelf(text, old, with string, most int) (string, Result) {
 	return replace(text, scrub(old), scrub(with), Result{Self: true, Max: most})
 }
@@ -235,7 +239,7 @@ func find(text, part string) (at, times int) {
 	}
 }
 
-// Read shows the list or a document from a line on.
+// Read shows the private memory or a note from a line on.
 func Read(ctx context.Context, q dbq.DBTX, agent uuid.UUID, name string, start int) (Result, error) {
 	name, no := named(name)
 	if no != nil {
@@ -249,13 +253,13 @@ func Read(ctx context.Context, q dbq.DBTX, agent uuid.UUID, name string, start i
 		return read(m.Text, name, max(start, 1)), nil
 	}
 	if name == "" {
-		return Result{Say: "memory_list_empty"}, nil
+		return Result{Say: "memory_private_empty"}, nil
 	}
 	all, err := Current(ctx, q, agent)
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Say: "memory_no_document", Refused: true, Name: name}
+	res := Result{Say: "memory_no_note", Refused: true, Name: name}
 	for _, v := range all {
 		if v.Name != "" && v.Text != "" {
 			res.Names = append(res.Names, v.Name)
@@ -291,7 +295,7 @@ func read(text, name string, start int) Result {
 	return res
 }
 
-// named is a name as documents are kept under.
+// named is a name as notes are kept under.
 func named(name string) (string, *Result) {
 	name = strings.TrimSpace(scrub(name))
 	if strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) }) {

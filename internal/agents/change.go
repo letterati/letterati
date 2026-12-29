@@ -15,6 +15,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -121,6 +122,37 @@ func (s *Store) Restore(ctx context.Context, agent uuid.UUID, earlier, version i
 	})
 }
 
+// PublicMemory returns all versions of what an agent keeps for all of its conversations,
+// the newest first.
+func (s *Store) PublicMemory(ctx context.Context, agent uuid.UUID) ([]memory.Shared, error) {
+	return memory.PublicVersions(ctx, s.pool, agent)
+}
+
+// SetPublicMemory has the user change that, from the version they saw. The agent is told
+// what it is then, but does not wake for it. memory.ErrChanged and memory.ErrLong are as
+// there.
+func (s *Store) SetPublicMemory(ctx context.Context, agent uuid.UUID, text string, seen int) error {
+	text = events.Clean(text)
+	return s.change(ctx, agent, func(tx pgx.Tx) error {
+		a, err := dbq.New(tx).GetAgent(ctx, agent)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNobody
+		}
+		if err != nil {
+			return err
+		}
+		if a.AwakeAt == nil {
+			return ErrNobody // until it wakes, its letter can be written again
+		}
+		now := s.clock.Now()
+		version, err := memory.SetPublic(ctx, tx, agent, text, seen, now)
+		if err != nil || version == 0 {
+			return err
+		}
+		return rooms.Changed(ctx, tx, agent, fmt.Sprintf("public:%d", version), events.Changed{Public: &text}, now)
+	})
+}
+
 // change is what the user does about one agent.
 func (s *Store) change(ctx context.Context, agent uuid.UUID, do func(tx pgx.Tx) error) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -131,7 +163,7 @@ func (s *Store) change(ctx context.Context, agent uuid.UUID, do func(tx pgx.Tx) 
 		}
 		return do(tx)
 	})
-	for _, known := range []error{ErrInvalid, ErrReserved, ErrTaken, ErrNobody, ErrMoved, ErrNoVersion} {
+	for _, known := range []error{ErrInvalid, ErrReserved, ErrTaken, ErrNobody, ErrMoved, ErrNoVersion, memory.ErrChanged, memory.ErrLong} {
 		if errors.Is(err, known) {
 			return err
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
@@ -64,6 +65,11 @@ func (w *wake) meet() error {
 	if w.voice.Outside, w.voice.Grouped, err = call.Outside(w.ctx, w.r.Pool); err != nil {
 		return err
 	}
+	public, err := memory.Public(w.ctx, w.r.Pool, w.agent.ID)
+	if err != nil {
+		return err
+	}
+	w.voice.Public = w.voice.Outside || w.voice.Grouped || public != ""
 	listed, err := call.List(w.ctx, w.r.Pool, false)
 	w.voice.KnowsCoding = w.voice.MeetsCoders || w.voice.SeesAgentless || slices.ContainsFunc(listed.Listed, func(l rooms.Listed) bool { return l.Coding })
 	return err

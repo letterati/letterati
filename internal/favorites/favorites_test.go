@@ -58,7 +58,7 @@ func newWorld(t *testing.T) *world {
 	for _, name := range []string{"Ada", "Bo"} {
 		w.members[name] = w.member("m.person_id = $2", w.ids[name])
 		w.write(name, func(_ pgx.Tx, tl *timeline.Writer) error {
-			c, err := tl.Begin(t.Context(), "", "", "", "", skills.Standing{}, nil, nil)
+			c, err := tl.Begin(t.Context(), "", "", "", "", "", skills.Standing{}, nil, nil)
 			w.contexts[name] = c.ID
 			return err
 		})

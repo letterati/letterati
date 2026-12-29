@@ -31,7 +31,7 @@ func (b *bench) thinks(agent, member uuid.UUID, step timeline.Step) {
 		if err != nil {
 			return err
 		}
-		in, err := w.Begin(ctx, "", "", "", "", skills.Standing{}, nil, nil)
+		in, err := w.Begin(ctx, "", "", "", "", "", skills.Standing{}, nil, nil)
 		if err != nil {
 			return err
 		}

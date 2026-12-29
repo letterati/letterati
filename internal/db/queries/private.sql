@@ -121,13 +121,13 @@ SELECT a.private_limit AS most, (SELECT count(*) FROM private_wakes t WHERE t.co
 FROM private_chats c JOIN agents a ON a.person_id = c.agent_id
 WHERE c.conversation_id = @conversation_id;
 
--- name: LatestNotes :one
+-- name: LatestPersonMemory :one
 SELECT * FROM person_memories WHERE agent_id = @agent_id AND person_id = @person_id ORDER BY version DESC LIMIT 1;
 
--- name: InsertNotes :exec
+-- name: InsertPersonMemory :exec
 INSERT INTO person_memories (agent_id, person_id, version, text, step, created_at) VALUES (@agent_id, @person_id, @version, @text, @step, @now);
 
--- name: CurrentNotes :many
+-- name: CurrentPersonMemories :many
 -- What an agent keeps about each person, those it changed last first.
 SELECT n.*, c.conversation_id, v.topic, c.platform_name, c.handle FROM (
     SELECT DISTINCT ON (l.person_id) l.* FROM person_memories l WHERE l.agent_id = @agent_id ORDER BY l.person_id, l.version DESC
@@ -136,7 +136,7 @@ JOIN private_chats c ON c.agent_id = n.agent_id AND c.person_id = n.person_id
 JOIN conversations v ON v.id = c.conversation_id
 ORDER BY n.created_at DESC, n.person_id;
 
--- name: NotesVersions :many
+-- name: PersonMemoryVersions :many
 -- The newest first.
 SELECT * FROM person_memories WHERE agent_id = @agent_id AND person_id = @person_id ORDER BY version DESC;
 

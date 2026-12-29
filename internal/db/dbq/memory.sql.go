@@ -16,8 +16,8 @@ const currentMemories = `-- name: CurrentMemories :many
 SELECT DISTINCT ON (name) agent_id, name, version, text, step, created_at FROM memories WHERE agent_id = $1 ORDER BY name, version DESC
 `
 
-// The list and every document as they are now, those that are gone among them:
-// the list first, then the documents by name.
+// What the agent keeps for itself and every note as they are now, those that are gone
+// among them: the former first, whose name is empty, then the notes by name.
 func (q *Queries) CurrentMemories(ctx context.Context, agentID uuid.UUID) ([]Memory, error) {
 	rows, err := q.db.Query(ctx, currentMemories, agentID)
 	if err != nil {
@@ -71,6 +71,29 @@ func (q *Queries) InsertMemory(ctx context.Context, arg InsertMemoryParams) erro
 	return err
 }
 
+const insertPublicMemory = `-- name: InsertPublicMemory :exec
+INSERT INTO public_memories (agent_id, version, text, step, created_at) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertPublicMemoryParams struct {
+	AgentID uuid.UUID
+	Version int32
+	Text    string
+	Step    *int64
+	Now     time.Time
+}
+
+func (q *Queries) InsertPublicMemory(ctx context.Context, arg InsertPublicMemoryParams) error {
+	_, err := q.db.Exec(ctx, insertPublicMemory,
+		arg.AgentID,
+		arg.Version,
+		arg.Text,
+		arg.Step,
+		arg.Now,
+	)
+	return err
+}
+
 const latestMemory = `-- name: LatestMemory :one
 SELECT agent_id, name, version, text, step, created_at FROM memories WHERE agent_id = $1 AND name = $2 ORDER BY version DESC LIMIT 1
 `
@@ -86,6 +109,23 @@ func (q *Queries) LatestMemory(ctx context.Context, arg LatestMemoryParams) (Mem
 	err := row.Scan(
 		&i.AgentID,
 		&i.Name,
+		&i.Version,
+		&i.Text,
+		&i.Step,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const latestPublicMemory = `-- name: LatestPublicMemory :one
+SELECT agent_id, version, text, step, created_at FROM public_memories WHERE agent_id = $1 ORDER BY version DESC LIMIT 1
+`
+
+func (q *Queries) LatestPublicMemory(ctx context.Context, agentID uuid.UUID) (PublicMemory, error) {
+	row := q.db.QueryRow(ctx, latestPublicMemory, agentID)
+	var i PublicMemory
+	err := row.Scan(
+		&i.AgentID,
 		&i.Version,
 		&i.Text,
 		&i.Step,
@@ -228,6 +268,37 @@ func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastA
 			&i.Main,
 			&i.Outside,
 			&i.Called,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publicMemoryVersions = `-- name: PublicMemoryVersions :many
+SELECT agent_id, version, text, step, created_at FROM public_memories WHERE agent_id = $1 ORDER BY version DESC
+`
+
+// The newest first.
+func (q *Queries) PublicMemoryVersions(ctx context.Context, agentID uuid.UUID) ([]PublicMemory, error) {
+	rows, err := q.db.Query(ctx, publicMemoryVersions, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublicMemory
+	for rows.Next() {
+		var i PublicMemory
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Version,
+			&i.Text,
+			&i.Step,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

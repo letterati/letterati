@@ -219,7 +219,7 @@ func TestAPageHasTheStatus(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			in, err := w.Begin(ctx, "", "", "", "", skills.Standing{}, nil, nil)
+			in, err := w.Begin(ctx, "", "", "", "", "", skills.Standing{}, nil, nil)
 			for _, s := range steps {
 				seq, e := w.Record(ctx, in.ID, timeline.KindStep, 0, s)
 				if e != nil {

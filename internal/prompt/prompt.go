@@ -42,8 +42,9 @@ var written embed.FS
 // functions are what the texts may call. Most are the numbers an agent is told
 // of beforehand.
 var functions = template.FuncMap{
-	"maxList":        func() int { return memory.MaxList },
-	"maxDocument":    func() int { return memory.MaxDocument },
+	"maxPrivate":     func() int { return memory.MaxPrivate },
+	"maxPublic":      func() int { return memory.MaxPublic },
+	"maxNote":        func() int { return memory.MaxNote },
 	"free":           func() int { return rooms.Free },
 	"freeCoding":     func() int { return rooms.FreeCoding },
 	"firstPause":     func() int { return int(rooms.FirstPause / time.Second) },
@@ -169,6 +170,9 @@ type Voice struct {
 	// Outside says that somebody who is not the user ever wrote to the agent, which
 	// it is told of in its main conversation, and Grouped that its account is in a group.
 	Outside, Grouped bool
+	// Public says that it is told of its public memory where it can change or read that:
+	// it has met people from outside, or there is something in it already.
+	Public bool
 	// Others are the other agents that are awake, or, in a room, those of them that it
 	// could bring there.
 	Others []rooms.Person
@@ -1153,7 +1157,7 @@ func (v Voice) waits(e *events.Event) ([]Waits, error) {
 
 // Fixed estimates how long the part of a request is that comes before the entries.
 func (v Voice) Fixed(c timeline.Context) int {
-	total := around + tokens(c.System) + tokens(c.Room) + tokens(c.Skills) + tokens(c.Memory)
+	total := around + tokens(c.System) + tokens(c.Room) + tokens(c.Skills) + tokens(c.Public) + tokens(c.Memory)
 	for _, t := range c.Tools {
 		total += around + tokens(t.Name+t.Description+string(t.Parameters))
 	}

@@ -6,6 +6,7 @@ import { AgentPage } from "@/agent-page"
 import { Fold } from "@/fold"
 import { transport } from "@/lib/core"
 import { platformName } from "@/lib/im"
+import { usePublicMemory } from "@/lib/public-memory"
 import { Article } from "@/markdown"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
@@ -33,20 +34,21 @@ function Kept({ agentId }: { agentId: string }) {
   if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
   return (
     <>
-      <Part title={m.memory_list()}>
-        {data.list ? (
+      <Part title={m.memory_private()}>
+        {data.private ? (
           <Card>
-            <Text of={data.list} blank={m.memory_empty()} />
-            <Versions agentId={agentId} latest={data.list} />
+            <Text of={data.private} blank={m.memory_empty()} />
+            <Versions agentId={agentId} latest={data.private} />
           </Card>
         ) : (
           <p className="ui text-muted-foreground">{m.memory_empty()}</p>
         )}
       </Part>
-      <Part title={m.memory_documents()}>
-        {data.documents.length > 0 ? (
+      <Public agentId={agentId} />
+      <Part title={m.memory_notes()}>
+        {data.notes.length > 0 ? (
           <Card>
-            {data.documents.map((d) => (
+            {data.notes.map((d) => (
               <Fold key={d.name} label={d.name} at={d.at}>
                 <Text of={d} />
                 <Versions agentId={agentId} latest={d} />
@@ -54,7 +56,7 @@ function Kept({ agentId }: { agentId: string }) {
             ))}
           </Card>
         ) : (
-          <p className="ui text-muted-foreground">{m.memory_no_documents()}</p>
+          <p className="ui text-muted-foreground">{m.memory_no_notes()}</p>
         )}
       </Part>
       {data.gone.length > 0 && (
@@ -73,18 +75,36 @@ function Kept({ agentId }: { agentId: string }) {
   )
 }
 
+/** What it keeps for all of its conversations. The user changes it on the agent's page. */
+function Public({ agentId }: { agentId: string }) {
+  const { data, error } = usePublicMemory(agentId)
+  if (error && !data) return <p className="ui text-stuck">{m.read_failed()}</p>
+  const latest = data?.versions[0]
+  if (!latest) return null
+  return (
+    <Part title={m.public_memory()}>
+      <Card>
+        <Text of={latest} />
+        <Fold label={m.all_versions()} at={latest.at}>
+          <Each of={data.versions} />
+        </Fold>
+      </Card>
+    </Part>
+  )
+}
+
 /** What it keeps about each person it has a private chat with. */
 function People({ agentId }: { agentId: string }) {
   const { data, error } = useQuery({
     queryKey: ["memory", agentId, "people"],
-    queryFn: ({ signal }) => api.listNotes({ agentId }, { signal }),
+    queryFn: ({ signal }) => api.listPersonMemories({ agentId }, { signal }),
   })
   if (error && !data) return <p className="ui text-stuck">{m.read_failed()}</p>
-  if (!data?.notes.length) return null
+  if (!data?.people.length) return null
   return (
     <Part title={m.memory_people()}>
       <Card>
-        {data.notes.map(({ personId, name, handle, platform, memory }) => (
+        {data.people.map(({ personId, name, handle, platform, memory }) => (
           <Fold
             key={personId}
             label={name}
@@ -112,7 +132,7 @@ const Text = ({ of, blank = m.memory_blank() }: { of: Memory; blank?: string }) 
   )
 
 const Versions = (props: { agentId: string; latest: Memory }) => (
-  // A document has its time in its own line already.
+  // A note has its time in its own line already.
   <Fold label={m.all_versions()} at={props.latest.name ? undefined : props.latest.at}>
     <AllVersions {...props} />
   </Fold>
@@ -133,19 +153,21 @@ function AllVersions({
     queryKey: ["memory", agentId, personId ?? "", name, version],
     queryFn: async ({ signal }) => {
       const { versions } = personId
-        ? await api.listNotesVersions({ agentId, personId }, { signal })
+        ? await api.listPersonMemoryVersions({ agentId, personId }, { signal })
         : await api.listMemoryVersions({ agentId, name }, { signal })
       return versions
     },
   })
   if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
-  return (
-    <div className="pl-6">
-      {data?.map((v) => (
-        <Fold key={v.version} label={m.memory_version({ version: v.version })} at={v.at}>
-          <Text of={v} />
-        </Fold>
-      ))}
-    </div>
-  )
+  return <Each of={data ?? []} />
 }
+
+const Each = ({ of }: { of: Memory[] }) => (
+  <div className="pl-6">
+    {of.map((v) => (
+      <Fold key={v.version} label={m.memory_version({ version: v.version })} at={v.at}>
+        <Text of={v} />
+      </Fold>
+    ))}
+  </div>
+)

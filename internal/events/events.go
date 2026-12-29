@@ -850,6 +850,8 @@ type Changed struct {
 	Restored int `json:"restored,omitempty"`
 	// Hue is the colour it has from then on; nil when that stays.
 	Hue *Recoloured `json:"hue,omitempty"`
+	// Public is its public memory from then on, and may be empty; nil when that stays.
+	Public *string `json:"public,omitempty"`
 	// Handle is the new one, and empty when there is none any more; nil when that
 	// stays. OldHandle is the one before.
 	Handle    *string `json:"handle,omitempty"`
@@ -885,6 +887,14 @@ func (c Changed) Calls() string {
 		return ""
 	}
 	return *c.UserName
+}
+
+// NewPublic is the agent's public memory from then on, where that changed.
+func (c Changed) NewPublic() string {
+	if c.Public == nil {
+		return ""
+	}
+	return *c.Public
 }
 
 // NewHandle is the agent's handle from then on, where that changed.

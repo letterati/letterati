@@ -124,7 +124,7 @@ func (q *Queries) ContextCalls(ctx context.Context, ids []uuid.UUID) ([]ContextC
 }
 
 const contextOfAgent = `-- name: ContextOfAgent :one
-SELECT c.id, c.member_id, c.follows, c.system, c.tools, c.created_at, c.closed_at, c.memory, c.room, c.skills, c.skills_known, m.conversation_id, outside(m.conversation_id)::text AS outside
+SELECT c.id, c.member_id, c.follows, c.system, c.tools, c.created_at, c.closed_at, c.memory, c.room, c.skills, c.skills_known, c.public_memory, m.conversation_id, outside(m.conversation_id)::text AS outside
 FROM contexts c JOIN members m ON m.id = c.member_id
 WHERE c.id = $1 AND m.person_id = $2::uuid
 `
@@ -155,6 +155,7 @@ func (q *Queries) ContextOfAgent(ctx context.Context, arg ContextOfAgentParams) 
 		&i.Context.Room,
 		&i.Context.Skills,
 		&i.Context.SkillsKnown,
+		&i.Context.PublicMemory,
 		&i.ConversationID,
 		&i.Outside,
 	)

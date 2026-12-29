@@ -188,14 +188,14 @@ one by one. */}}
 “{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{end}}{{end}}
 {{define "private_one"}}“{{plain .Topic}}” ({{id "room" .ID}}, {{template "platform" .Platform}}{{with .Handle}}, account @{{plain .}}{{end}}){{end}}
 {{define "private_rows"}}{{range .Room.Private}}
-{{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Noted}}; you keep notes on them{{end}}{{end}}{{end}}
+{{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Noted}}; you keep something about them{{end}}{{end}}{{end}}
 {{define "private_refused_rows"}}{{range .Room.Private}}
-{{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Blocked}}; blocked{{end}}{{if .Noted}}; you keep notes on them{{end}}{{end}}{{end}}
+{{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Blocked}}; blocked{{end}}{{if .Noted}}; you keep something about them{{end}}{{end}}{{end}}
 {{define "group_one"}}group “{{plain .Topic}}” ({{id "room" .ID}}, {{template "platform" .Platform}}){{end}}
 {{define "group_rows"}}{{range .Room.Groups}}
-{{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Here}}; the one you are in now{{end}}{{if .Noted}}; you keep notes on it{{end}}{{end}}{{end}}
+{{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Here}}; the one you are in now{{end}}{{if .Noted}}; you keep something about it{{end}}{{end}}{{end}}
 {{define "group_refused_rows"}}{{range .Room.Groups}}
-{{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if eq .Standing "blocked"}}; blocked, and your account is leaving{{else if eq .Standing "muted"}}; {{template "user" $}} does not let you speak{{else}}; not decided yet{{end}}{{if .Noted}}; you keep notes on it{{end}}{{end}}{{end}}
+{{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if eq .Standing "blocked"}}; blocked, and your account is leaving{{else if eq .Standing "muted"}}; {{template "user" $}} does not let you speak{{else}}; not decided yet{{end}}{{if .Noted}}; you keep something about it{{end}}{{end}}{{end}}
 {{define "rule_rows"}}{{range .Room.Rules.Own}}
 - {{if .On}}{{.On}}{{else}}every event{{end}}, {{template "rule_place" .}}: {{template "rule_how" .}}{{end}}{{end}}
 {{define "default_rows"}}{{range defaults}}{{if and (or $.Outside (ne .On "outside")) (or $.Grouped (and (ne .On "group") (ne .On "group_mention") (ne .On "group_all"))) (or $.KnowsCoding (and (ne .On "coding_agent") (ne .On "away"))) (or $.Spaces (and (ne .On "command") (ne .On "program")))}}

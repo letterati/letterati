@@ -46,7 +46,7 @@ func TestAContextKeepsTheListItBeganWith(t *testing.T) {
 	w.message("One more thing.")
 	w.answered(4)
 	for i, req := range w.asked {
-		if req.System != w.asked[0].System || req.CacheKey != w.asked[0].CacheKey || strings.Contains(req.System, "peanuts") || strings.Contains(req.System, "# Your memory list") {
+		if req.System != w.asked[0].System || req.CacheKey != w.asked[0].CacheKey || strings.Contains(req.System, "peanuts") || strings.Contains(req.System, "# Your private memory") {
 			t.Errorf("request %d begins with %s", i, req.System)
 		}
 	}
@@ -59,7 +59,7 @@ func TestAContextKeepsTheListItBeganWith(t *testing.T) {
 			}
 		}
 	}
-	if got := results["edit_memory"]; !strings.Contains(got, "44 of at most 10000") {
+	if got := results["edit_memory"]; !strings.Contains(got, "44 of at most 8000") {
 		t.Errorf("edit_memory: %s", got)
 	}
 	if got := results["read_memory"]; !strings.HasSuffix(got, ":\n24 December") {

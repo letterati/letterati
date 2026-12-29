@@ -14,18 +14,19 @@ import (
 )
 
 // What an agent keeps about a group on a messaging platform is one text for each, as
-// about a person (notes.go). Each agent there has its own, and none sees another's. The
+// about a person (people.go). Each agent there has its own, and none sees another's. The
 // user can change it too.
 
 var (
 	// ErrChanged means that there is a newer version than the one the user saw.
 	ErrChanged = errors.New("it has changed since")
-	// ErrLong means that a text has more than MaxDocument characters.
+	// ErrLong means that a text has more characters than it may.
 	ErrLong = errors.New("it is too long")
 )
 
-// Group is what an agent keeps about a group after one change.
-type Group struct {
+// Shared is after one change what both an agent and the user write: what it keeps about a
+// group, or for all of its conversations.
+type Shared struct {
 	Version int
 	Text    string
 	// ByUser says that the user wrote it, and not the agent.
@@ -47,13 +48,13 @@ func latestOnGroup(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID) (dbq
 	return n, nil
 }
 
-// EditGroup is EditNotes about a group. Name in the change is what that is called.
+// EditGroup is EditPerson about a group. Name in the change is what that is called.
 func EditGroup(ctx context.Context, tx pgx.Tx, group uuid.UUID, c Change) (Result, error) {
 	was, err := latestOnGroup(ctx, tx, c.Agent, group)
 	if err != nil {
 		return Result{}, err
 	}
-	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), Result{About: c.Name, Max: MaxDocument})
+	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), Result{About: c.Name, Max: MaxNote})
 	if res.Refused {
 		return res, nil
 	}
@@ -71,33 +72,43 @@ func writeGroup(ctx context.Context, tx pgx.Tx, agent, group uuid.UUID, version 
 
 // SetGroup writes a text of the user's in the place of what an agent keeps about a group,
 // if that is still the version they saw; 0 when there was none. It returns the version it
-// is, which is 0 when the text is what there is already. Whoever calls this holds the
-// agent's timeline.
+// is, which is 0 when the text is what there is already. The words of a text that is too
+// long, or of one that was changed meanwhile, are not written: that is ErrLong or
+// ErrChanged. Whoever calls this holds the agent's timeline.
 func SetGroup(ctx context.Context, tx pgx.Tx, agent, group uuid.UUID, text string, seen int, at time.Time) (int, error) {
-	if text = scrub(text); utf8.RuneCountInString(text) > MaxDocument {
-		return 0, ErrLong
-	}
 	was, err := latestOnGroup(ctx, tx, agent, group)
 	if err != nil {
 		return 0, err
 	}
-	if int(was.Version) != seen {
-		return 0, ErrChanged
+	text, version, err := set(was.Text, int(was.Version), text, seen, MaxNote)
+	if err != nil || version == 0 {
+		return 0, err
 	}
-	if was.Text == text {
-		return 0, nil
-	}
-	return seen + 1, writeGroup(ctx, tx, agent, group, seen+1, text, nil, at)
+	return version, writeGroup(ctx, tx, agent, group, version, text, nil, at)
 }
 
-// ReadGroup is ReadNotes about a group.
+// set is what to write of a text of the user's and which version it is, or 0 when there is
+// nothing to write.
+func set(was string, version int, text string, seen, most int) (string, int, error) {
+	switch text = scrub(text); {
+	case utf8.RuneCountInString(text) > most:
+		return "", 0, ErrLong
+	case version != seen:
+		return "", 0, ErrChanged
+	case was == text:
+		return "", 0, nil
+	}
+	return text, version + 1, nil
+}
+
+// ReadGroup is ReadPerson about a group.
 func ReadGroup(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID, name string, start int) (Result, error) {
 	text, err := OnGroup(ctx, q, agent, group)
 	if err != nil {
 		return Result{}, err
 	}
 	if text == "" {
-		return Result{Say: "group_notes_none", About: name}, nil
+		return Result{Say: "group_none", About: name}, nil
 	}
 	res := read(text, "", max(start, 1))
 	res.About = name
@@ -105,14 +116,14 @@ func ReadGroup(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID, name str
 }
 
 // GroupVersions are all there were about a group, the newest first.
-func GroupVersions(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID) ([]Group, error) {
+func GroupVersions(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID) ([]Shared, error) {
 	rows, err := dbq.New(q).GroupMemoryVersions(ctx, dbq.GroupMemoryVersionsParams{AgentID: agent, ConversationID: group})
 	if err != nil {
 		return nil, fmt.Errorf("read the versions of what is kept about group %s: %w", group, err)
 	}
-	out := make([]Group, len(rows))
+	out := make([]Shared, len(rows))
 	for i, r := range rows {
-		out[i] = Group{Version: int(r.Version), Text: r.Text, ByUser: r.Step == nil, At: r.CreatedAt}
+		out[i] = Shared{Version: int(r.Version), Text: r.Text, ByUser: r.Step == nil, At: r.CreatedAt}
 	}
 	return out, nil
 }

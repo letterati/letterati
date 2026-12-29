@@ -166,17 +166,18 @@ type ContainerCleanup struct {
 }
 
 type Context struct {
-	ID          uuid.UUID
-	MemberID    uuid.UUID
-	Follows     *uuid.UUID
-	System      string
-	Tools       []byte
-	CreatedAt   time.Time
-	ClosedAt    *time.Time
-	Memory      string
-	Room        string
-	Skills      string
-	SkillsKnown []byte
+	ID           uuid.UUID
+	MemberID     uuid.UUID
+	Follows      *uuid.UUID
+	System       string
+	Tools        []byte
+	CreatedAt    time.Time
+	ClosedAt     *time.Time
+	Memory       string
+	Room         string
+	Skills       string
+	SkillsKnown  []byte
+	PublicMemory string
 }
 
 type ContextItem struct {
@@ -526,6 +527,14 @@ type ProviderModel struct {
 	Model               string
 	ListedContextLength int32
 	CustomContextLength int32
+}
+
+type PublicMemory struct {
+	AgentID   uuid.UUID
+	Version   int32
+	Text      string
+	Step      *int64
+	CreatedAt time.Time
 }
 
 type Push struct {

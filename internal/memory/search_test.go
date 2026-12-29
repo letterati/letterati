@@ -289,10 +289,10 @@ func TestNobodyFindsWhatWasSaidToAnother(t *testing.T) {
 	shows(t, w.search("", "2026-11-01", ""), letter)
 	w.hears(day(3, 9, 1), "Peanuts, to Voltaire")
 	shows(t, w.search("peanuts", "", ""), letter, "» 2026-12-03 Thu 09:01, Kim: Peanuts, to Voltaire")
-	says(t, w.read("", 1), "memory_list_empty")
-	w.edit("a document", "", "Voltaire’s")
+	says(t, w.read("", 1), "memory_private_empty")
+	w.edit("a note", "", "Voltaire’s")
 	w.me = ferney
 	shows(t, w.search("peanuts", "", ""), letter, "» 2026-12-03 Thu 09:00, Kim: Peanuts, to Ferney")
-	says(t, w.read("a document", 1), "memory_no_document", "no documents at all")
+	says(t, w.read("a note", 1), "memory_no_note", "no notes at all")
 	w.is("", "- Can’t have peanuts", 1)
 }

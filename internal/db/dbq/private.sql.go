@@ -32,7 +32,7 @@ func (q *Queries) CountPrivate(ctx context.Context, agentID uuid.UUID) (CountPri
 	return i, err
 }
 
-const currentNotes = `-- name: CurrentNotes :many
+const currentPersonMemories = `-- name: CurrentPersonMemories :many
 SELECT n.agent_id, n.person_id, n.version, n.text, n.step, n.created_at, c.conversation_id, v.topic, c.platform_name, c.handle FROM (
     SELECT DISTINCT ON (l.person_id) l.agent_id, l.person_id, l.version, l.text, l.step, l.created_at FROM person_memories l WHERE l.agent_id = $1 ORDER BY l.person_id, l.version DESC
 ) n
@@ -41,7 +41,7 @@ JOIN conversations v ON v.id = c.conversation_id
 ORDER BY n.created_at DESC, n.person_id
 `
 
-type CurrentNotesRow struct {
+type CurrentPersonMemoriesRow struct {
 	AgentID        uuid.UUID
 	PersonID       uuid.UUID
 	Version        int32
@@ -55,15 +55,15 @@ type CurrentNotesRow struct {
 }
 
 // What an agent keeps about each person, those it changed last first.
-func (q *Queries) CurrentNotes(ctx context.Context, agentID uuid.UUID) ([]CurrentNotesRow, error) {
-	rows, err := q.db.Query(ctx, currentNotes, agentID)
+func (q *Queries) CurrentPersonMemories(ctx context.Context, agentID uuid.UUID) ([]CurrentPersonMemoriesRow, error) {
+	rows, err := q.db.Query(ctx, currentPersonMemories, agentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CurrentNotesRow
+	var items []CurrentPersonMemoriesRow
 	for rows.Next() {
-		var i CurrentNotesRow
+		var i CurrentPersonMemoriesRow
 		if err := rows.Scan(
 			&i.AgentID,
 			&i.PersonID,
@@ -205,11 +205,11 @@ func (q *Queries) HurryPrivate(ctx context.Context, arg HurryPrivateParams) erro
 	return err
 }
 
-const insertNotes = `-- name: InsertNotes :exec
+const insertPersonMemory = `-- name: InsertPersonMemory :exec
 INSERT INTO person_memories (agent_id, person_id, version, text, step, created_at) VALUES ($1, $2, $3, $4, $5, $6)
 `
 
-type InsertNotesParams struct {
+type InsertPersonMemoryParams struct {
 	AgentID  uuid.UUID
 	PersonID uuid.UUID
 	Version  int32
@@ -218,8 +218,8 @@ type InsertNotesParams struct {
 	Now      time.Time
 }
 
-func (q *Queries) InsertNotes(ctx context.Context, arg InsertNotesParams) error {
-	_, err := q.db.Exec(ctx, insertNotes,
+func (q *Queries) InsertPersonMemory(ctx context.Context, arg InsertPersonMemoryParams) error {
+	_, err := q.db.Exec(ctx, insertPersonMemory,
 		arg.AgentID,
 		arg.PersonID,
 		arg.Version,
@@ -247,17 +247,17 @@ func (q *Queries) IsShutFor(ctx context.Context, eventID int64) (bool, error) {
 	return shut, err
 }
 
-const latestNotes = `-- name: LatestNotes :one
+const latestPersonMemory = `-- name: LatestPersonMemory :one
 SELECT agent_id, person_id, version, text, step, created_at FROM person_memories WHERE agent_id = $1 AND person_id = $2 ORDER BY version DESC LIMIT 1
 `
 
-type LatestNotesParams struct {
+type LatestPersonMemoryParams struct {
 	AgentID  uuid.UUID
 	PersonID uuid.UUID
 }
 
-func (q *Queries) LatestNotes(ctx context.Context, arg LatestNotesParams) (PersonMemory, error) {
-	row := q.db.QueryRow(ctx, latestNotes, arg.AgentID, arg.PersonID)
+func (q *Queries) LatestPersonMemory(ctx context.Context, arg LatestPersonMemoryParams) (PersonMemory, error) {
+	row := q.db.QueryRow(ctx, latestPersonMemory, arg.AgentID, arg.PersonID)
 	var i PersonMemory
 	err := row.Scan(
 		&i.AgentID,
@@ -359,43 +359,6 @@ func (q *Queries) ListPrivate(ctx context.Context, arg ListPrivateParams) ([]Lis
 	return items, nil
 }
 
-const notesVersions = `-- name: NotesVersions :many
-SELECT agent_id, person_id, version, text, step, created_at FROM person_memories WHERE agent_id = $1 AND person_id = $2 ORDER BY version DESC
-`
-
-type NotesVersionsParams struct {
-	AgentID  uuid.UUID
-	PersonID uuid.UUID
-}
-
-// The newest first.
-func (q *Queries) NotesVersions(ctx context.Context, arg NotesVersionsParams) ([]PersonMemory, error) {
-	rows, err := q.db.Query(ctx, notesVersions, arg.AgentID, arg.PersonID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []PersonMemory
-	for rows.Next() {
-		var i PersonMemory
-		if err := rows.Scan(
-			&i.AgentID,
-			&i.PersonID,
-			&i.Version,
-			&i.Text,
-			&i.Step,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const openPrivate = `-- name: OpenPrivate :exec
 INSERT INTO private_chats (conversation_id, agent_id, person_id, platform, platform_name, peer_id, handle, last_heard_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -424,6 +387,43 @@ func (q *Queries) OpenPrivate(ctx context.Context, arg OpenPrivateParams) error 
 		arg.Now,
 	)
 	return err
+}
+
+const personMemoryVersions = `-- name: PersonMemoryVersions :many
+SELECT agent_id, person_id, version, text, step, created_at FROM person_memories WHERE agent_id = $1 AND person_id = $2 ORDER BY version DESC
+`
+
+type PersonMemoryVersionsParams struct {
+	AgentID  uuid.UUID
+	PersonID uuid.UUID
+}
+
+// The newest first.
+func (q *Queries) PersonMemoryVersions(ctx context.Context, arg PersonMemoryVersionsParams) ([]PersonMemory, error) {
+	rows, err := q.db.Query(ctx, personMemoryVersions, arg.AgentID, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PersonMemory
+	for rows.Next() {
+		var i PersonMemory
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.PersonID,
+			&i.Version,
+			&i.Text,
+			&i.Step,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const privateChat = `-- name: PrivateChat :one

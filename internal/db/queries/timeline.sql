@@ -5,8 +5,8 @@ SELECT * FROM contexts WHERE member_id = @member_id AND closed_at IS NULL;
 UPDATE contexts SET closed_at = @now::timestamptz WHERE member_id = @member_id AND closed_at IS NULL;
 
 -- name: CreateContext :exec
-INSERT INTO contexts (id, member_id, follows, system, room, skills, skills_known, memory, tools, created_at)
-VALUES (@id, @member_id, @follows, @system, @room, @skills, @skills_known, @memory, @tools, @now);
+INSERT INTO contexts (id, member_id, follows, system, room, skills, skills_known, public_memory, memory, tools, created_at)
+VALUES (@id, @member_id, @follows, @system, @room, @skills, @skills_known, @public_memory, @memory, @tools, @now);
 
 -- name: SetSkillsKnown :exec
 UPDATE contexts SET skills_known = @skills_known WHERE id = @id;

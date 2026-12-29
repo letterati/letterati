@@ -11,7 +11,9 @@ const edit = (name: string | null, from: string, to: string): [string, object] =
 ]
 const part = (page: Page, name: string) => page.getByRole("region", { name })
 
-test("what an agent keeps is shown to the owner, and nowhere in the front", async ({ page }) => {
+test("what an agent keeps is shown to the owner, and only the public part in the front", async ({
+  page,
+}) => {
   const asked: string[] = []
   page.on("request", (r) => asked.push(r.url()))
   const provider = await connected(page)
@@ -28,28 +30,35 @@ test("what an agent keeps is shown to the owner, and nowhere in the front", asyn
   await page.getByRole("link", { name: "Ferney’s page" }).click()
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Memory" })).toHaveCount(0)
+  // What it goes by everywhere is the one thing that the user writes too.
+  const shared = part(page, "Public memory")
+  await shared.getByRole("textbox").fill("Sign nobody up unasked.")
+  await shared.getByRole("button", { name: "Save" }).click()
+  await expect(shared.getByRole("button", { name: "Save" })).toBeDisabled()
   await page.getByRole("link", { name: "Settings" }).click()
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
   await expect(page.getByText("Memory")).toHaveCount(0)
-  expect(asked.filter((url) => /memor/i.test(url))).toEqual([])
+  const others = () => asked.filter((url) => /MemoryService\/(?!GetPublic|SetPublic)/.test(url))
+  expect(others()).toEqual([])
 
   await page.getByRole("link", { name: "Administration" }).click()
   await page.getByRole("link", { name: "Ferney" }).click()
   // Its page leads there, and does not say how much there is.
   await expect(page.getByRole("link", { name: "Memory" })).toHaveText("Memory")
-  expect(asked.filter((url) => /MemoryService/.test(url))).toEqual([])
+  expect(others()).toEqual([])
   await page.getByRole("link", { name: "Memory" }).click()
   await expect(page.getByRole("heading", { name: "Ferney Memory" })).toBeVisible()
-  const list = part(page, "List")
+  const list = part(page, "Private memory")
   await expect(list.getByRole("listitem")).toHaveText(["Can’t have peanuts", "Lives in Kyoto"])
   await list.getByRole("button", { name: "All versions" }).click()
   await list.getByRole("button", { name: "Version 1" }).click()
   await expect(list.getByText("Lives in Oslo")).toBeVisible()
 
-  const documents = part(page, "Documents").first()
-  await documents.getByRole("button", { name: "A trip" }).click()
-  await expect(documents.getByRole("strong")).toHaveText("early")
-  const gone = part(page, "Deleted documents")
+  await expect(part(page, "Public memory")).toContainText("Sign nobody up unasked.")
+  const notes = part(page, "Notes").first()
+  await notes.getByRole("button", { name: "A trip" }).click()
+  await expect(notes.getByRole("strong")).toHaveText("early")
+  const gone = part(page, "Deleted notes")
   await gone.getByRole("button", { name: "A diet" }).click()
   await gone.getByRole("button", { name: "Version 2" }).click()
   await expect(gone.getByText("No text.")).toBeVisible()
