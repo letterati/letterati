@@ -35,18 +35,17 @@ func (w *wake) outsideTools() []llm.Tool {
 	if w.voice.Group != nil && len(w.voice.Group.Agents) > 0 {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
-	return []llm.Tool{
+	return append([]llm.Tool{
 		w.tool(toolSay, append(say, param{"whisper", typeYesOrNull})...),
 		w.reactTool(),
 		w.tool(toolReadMemory, param{"start_line", typeNumberOrNull}),
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
-		w.tool(toolReminder, reminderParams...),
 		w.tool(toolViewPicture, param{"file", typeText}),
 		w.stickerTool(),
 		w.tool(toolRoomHistory, param{"before", typeNumberOrNull}),
 		w.tool(toolPassOn, param{"text", typeText}),
-	}
+	}, w.reminderTools()...)
 }
 
 // actOutside is act there. Whatever the model calls, also by what an earlier context
@@ -67,15 +66,13 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		Words   string          `json:"words"`
 		From    string          `json:"from"`
 		// To is a time in one tool and names in another.
-		To       json.RawMessage `json:"to"`
-		Before   int64           `json:"before"`
-		Action   string          `json:"action"`
-		Time     string          `json:"time"`
-		Repeat   string          `json:"repeat"`
-		Until    string          `json:"until"`
-		Zone     string          `json:"time_zone"`
-		Reminder notation.Number `json:"reminder"`
-		File     notation.Number `json:"file"`
+		To     json.RawMessage `json:"to"`
+		Before int64           `json:"before"`
+		Time   string          `json:"time"`
+		Repeat string          `json:"repeat"`
+		Until  string          `json:"until"`
+		ID     string          `json:"id"`
+		File   notation.Number `json:"file"`
 		// Of what it puts on a message.
 		Message json.RawMessage `json:"message"`
 		Emoji   string          `json:"emoji"`
@@ -169,13 +166,16 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			return w.search(tx, memory.Search{
 				Agent: w.agent.ID, Only: w.agent.Member, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone,
 			})
-		case toolReminder:
-			res, err := w.remind(tx, args.Action, int32(args.Reminder), //nolint:gosec // notation reads no more
-				reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until, Zone: args.Zone})
+		case toolSetReminder:
+			return w.remind(tx, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until})
+		case toolListWakes:
+			res, err := w.reminders().List(w.ctx, tx)
 			if err != nil {
 				return "", false, err
 			}
-			return w.voice.Reminder(res), !res.Refused, nil
+			return w.voice.Reminder(res), true, nil
+		case toolCancelWake:
+			return w.cancelReminder(tx, args.ID)
 		case toolViewPicture:
 			return w.picture(w.r.Files.In(w.ctx, tx, w.agent.Conversation, w.agent.ID, int64(args.File)))
 		case toolRoomHistory:

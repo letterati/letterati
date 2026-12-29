@@ -3,6 +3,7 @@ package notation_test
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,6 +95,41 @@ func TestLengths(t *testing.T) {
 	} {
 		if got := notation.Length(d); got != want {
 			t.Errorf("%v: %s, not %s", d, got, want)
+		}
+	}
+}
+
+func TestLengthsAreReadBack(t *testing.T) {
+	for s, want := range map[string]time.Duration{"30s": 30 * time.Second, " 15M ": 15 * time.Minute, "2h5m": 125 * time.Minute, "3d": 72 * time.Hour, "0s": 0} {
+		if got, ok := notation.ReadLength(s); !ok || got != want {
+			t.Errorf("%s: %v, %v", s, got, ok)
+		}
+	}
+	for _, s := range []string{"", "15", "-2h", "1.5h", "5m2h", "two hours", "999999d"} {
+		if got, ok := notation.ReadLength(s); ok {
+			t.Errorf("%s was read as %v", s, got)
+		}
+	}
+}
+
+func TestAZoneAfterATime(t *testing.T) {
+	for s, want := range map[string][2]string{
+		"2027-01-18 Mon 09:00 Asia/Tokyo": {"2027-01-18 Mon 09:00", "Asia/Tokyo"}, "2027-01-18 09:00 (Asia/Tokyo)": {"2027-01-18 09:00", "Asia/Tokyo"},
+		"2027-01-18T09:00:00+09:00": {"2027-01-18T09:00:00", "+09:00"}, "2027-01-18 Mon 09:00 -03:30": {"2027-01-18 Mon 09:00", "-03:30"},
+		" 2027-01-18 Mon 09:00 ": {"2027-01-18 Mon 09:00", ""}, "+20m": {"+20m", ""}, "at nine": {"at nine", ""},
+	} {
+		if at, zone := notation.CutZone(s); at != want[0] || zone != want[1] {
+			t.Errorf("%q: %q and %q", s, at, zone)
+		}
+	}
+}
+
+// A reminder and a wait may have the same number, and without the kind neither is meant.
+func TestWhatWakesIsReadByItsKind(t *testing.T) {
+	for s, want := range map[string]int32{"reminder_2": 2, "await_3": 3, "2": 0, "#2": 0, "file_2": 0, "": 0, "reminder_99999999999": 0} {
+		kind, got, ok := notation.ReadWake(s)
+		if ok != (want > 0) || ok && (got != want || !strings.HasPrefix(s, kind)) {
+			t.Errorf("%q: %s %d, %v", s, kind, got, ok)
 		}
 	}
 }

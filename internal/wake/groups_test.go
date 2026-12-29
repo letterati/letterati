@@ -75,7 +75,7 @@ func TestAGroup(t *testing.T) {
 	m.settled()
 	m.until("both are sent", func() bool { return m.spoken("Ada") == "@Bea Bea knows." && m.spoken("Bea") == "@Ada Water them." })
 	first := m.inside("Ada")[0]
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past reminder view_picture sticker room_history pass_on" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture sticker room_history pass_on set_reminder list_wakes cancel_wake" {
 		t.Errorf("her tools: %s", got)
 	}
 	got := all(first)
@@ -142,7 +142,7 @@ func TestEverybodyInAGroup(t *testing.T) {
 	if a, b := len(m.inside("Ada")), len(m.inside("Bea")); a != 1 || b != 1 {
 		t.Errorf("they woke %d times, and %d", a, b)
 	}
-	m.mind("Ada", "home: Too often?", call("wake_rules", map[string]any{"action": "set", "event": "group_all", "place": "groups", "wake": "never", "quiet_seconds": nil, "nap_minutes": nil}))
+	m.mind("Ada", "home: Too often?", call("set_wake_rule", map[string]any{"event": "group_all", "place": "groups", "wake": "never", "quiet": nil}))
 	m.tells(m.home("Ada").Conversation, "Too often?")
 	m.settled()
 	everybody("It has stopped.")
@@ -188,7 +188,7 @@ func TestAWhisperInAGroup(t *testing.T) {
 		}{
 			{"search_past", map[string]any{"words": "harbour xyzzy"}}, {"search_past", map[string]any{"from": "2026-12-01"}}, {"room_history", map[string]any{"room": room}},
 			{"room_history", map[string]any{"room": room, "before": 1 << 40}}, {"read_memory", map[string]any{"about": "Garden"}}, {"read_memory", map[string]any{"about": "Mira"}},
-			{"reminder", map[string]any{"action": "list"}}, {"list_rooms", map[string]any{"refused": nil}}, {"web_search", map[string]any{"question": "harbour"}},
+			{"list_wakes", map[string]any{}}, {"list_rooms", map[string]any{"refused": nil}}, {"web_search", map[string]any{"question": "harbour"}},
 			{"run_command", map[string]any{"command": "true"}},
 		} {
 			c := call(one.name, one.args)
@@ -234,7 +234,7 @@ func TestAWhisperInAGroup(t *testing.T) {
 	}
 	for _, msg := range latest(m.inside("Bea")).Messages {
 		if r := msg.Result; r != nil {
-			own := slices.Contains([]string{"say", "react", "read_memory", "search_past", "reminder", "room_history"}, r.Name)
+			own := slices.Contains([]string{"say", "react", "read_memory", "search_past", "list_wakes", "room_history"}, r.Name)
 			if strings.Contains(r.Text, "there is no such tool") == own {
 				t.Errorf("%s answers %s", r.CallID, r.Text)
 			}

@@ -359,10 +359,25 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 	if got = reads("Another?", map[string]any{"before": nil, "turn": "00000000"}); !strings.Contains(got, "There is no turn with this id") {
 		t.Errorf("for a wrong id %s", got)
 	}
+	// She waits for it twice, sees both and takes one back.
+	wait := func(text string) llm.ToolCall {
+		c := call("await", map[string]any{"room": "room_" + room.String()[:8], "text": text, "max_wait": "3d", "every": nil})
+		c.ID = text
+		return c
+	}
+	w.mind("Ada", "home: Tell me when it is done.", wait("Tell Kim."), wait("Tell Bea."), call("cancel_wake", map[string]any{"id": "await_2"}), call("list_wakes", map[string]any{}))
+	w.tells(home, "Tell me when it is done.")
+	w.passed()
+	if got = last(latest(slices.DeleteFunc(w.asked("Ada"), inRoom))); !strings.Contains(got, "- await_1: in the room “Begin.” (room_"+room.String()[:8]+"), the coding agent stops; until 2026-12-26 Sat 17:") || strings.Contains(got, "await_2") || !strings.Contains(got, "- reminder_1: ") || !strings.Contains(got, "You have no rules of your own.") {
+		t.Errorf("what is to wake her: %s", got)
+	}
 	if err := w.coding.Answer(t.Context(), waiting()[0].ID, driver.Deny, "Never."); err != nil {
 		t.Fatal(err)
 	}
 	w.coded()
+	if got = all(latest(slices.DeleteFunc(w.asked("Ada"), inRoom))); !strings.Contains(got, "await_1, which you set for yourself") || !strings.Contains(got, "\nTell Kim.\n") {
+		t.Errorf("she is told of what she waited for: %s", got)
+	}
 	if got = reads("And now?", map[string]any{"before": nil, "turn": nil}); !strings.HasSuffix(got, "\n\nClaude Code is not at work now.") {
 		t.Errorf("at the end %s", got)
 	}

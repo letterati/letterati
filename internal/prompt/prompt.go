@@ -52,10 +52,10 @@ var functions = template.FuncMap{
 	"maxPending":     func() int { return reminders.MaxPending },
 	"maxReminder":    func() int { return reminders.MaxText },
 	"defaults":       func() []events.Default { return events.Defaults },
-	"maxQuiet":       func() int { return int(rooms.MaxQuiet / time.Second) },
-	"minNap":         func() int { return rooms.MinNap },
-	"maxNap":         func() int { return rooms.MaxNap },
-	"maxStill":       func() int { return rooms.MaxStill },
+	"maxQuiet":       func() string { return notation.Length(rooms.MaxQuiet) },
+	"minNap":         func() string { return notation.Length(rooms.MinNap) },
+	"maxNap":         func() string { return notation.Length(rooms.MaxNap) },
+	"maxAwaited":     func() string { return notation.Length(rooms.MaxAwaited) },
 	"maxYears":       func() int { return reminders.MaxYears },
 	"duration":       lengthOf,
 	"maxName":        func() int { return rooms.MaxName },
@@ -703,6 +703,12 @@ func (v Voice) NotCarried(why string, r im.Route, name string) string {
 
 // Reminder tells what became of a call about the agent's reminders.
 func (v Voice) Reminder(r reminders.Result) string { return v.write(r.Say, words{Reminder: r}) }
+
+// Wakes tells all that is to wake the agent, or is not to: its reminders, what it waits for
+// and its rules.
+func (v Voice) Wakes(r reminders.Result, others rooms.Result) string {
+	return v.write("wakes_listed", words{Reminder: r, Room: others})
+}
 
 // Messaging tells where else than on the web the user can talk with the agent, and whether
 // a device of theirs may tell them of what they have not read.

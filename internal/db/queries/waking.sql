@@ -29,8 +29,8 @@ UPDATE agents SET nap_minutes = sqlc.narg(minutes) WHERE person_id = @agent_id;
 
 -- name: AddAwait :one
 -- Whoever calls this holds the agent's timeline, so that no number is given twice.
-INSERT INTO awaits (agent_id, number, member_id, conversation_id, quiet_seconds, due_at, every, text, until_at, set_at)
-SELECT @agent_id, COALESCE(max(a.number), 0) + 1, @member_id, @conversation_id, sqlc.narg(quiet_seconds), sqlc.narg(due_at), @every, @text, sqlc.narg(until_at), @now
+INSERT INTO awaits (agent_id, number, member_id, conversation_id, every, text, until_at, set_at)
+SELECT @agent_id, COALESCE(max(a.number), 0) + 1, @member_id, @conversation_id, @every, @text, sqlc.narg(until_at), @now
 FROM awaits a WHERE a.agent_id = @agent_id
 RETURNING *;
 
