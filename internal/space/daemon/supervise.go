@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -75,7 +76,11 @@ func supervise(dir processDir) error {
 	if err != nil {
 		return fail(err)
 	}
-	script, env := s.Caller.apply(dir, s.Command)
+	command, err := byFirstLine(dir, s.Command)
+	if err != nil {
+		return fail(err)
+	}
+	script, env := s.Caller.apply(dir, command)
 	cmd := exec.Command(shell(), "-lc", script) //nolint:gosec,noctx // running commands is the point; it outlives any context
 	cmd.Dir = s.Directory
 	cmd.Env = append(os.Environ(), env...)
@@ -298,6 +303,29 @@ func openInput(path string) (read, write *os.File, err error) {
 		return nil, nil, err
 	}
 	return os.NewFile(uintptr(r), path), os.NewFile(uintptr(w), path), nil
+}
+
+// byFirstLine returns what the shell is given for a command. One whose first
+// line is like `#!python3` is a script for that program. It is kept in a file, so
+// that its input stays free and its errors name a line. The line is read here and
+// not by the system: a program needs no path then and may have several arguments,
+// and the shell has read the user's profile, which says where programs are.
+func byFirstLine(dir processDir, command string) (string, error) {
+	script := strings.TrimLeft(command, " \t\r\n")
+	first, _, _ := strings.Cut(script, "\n")
+	line, ok := strings.CutPrefix(first, "#!")
+	words := strings.Fields(line)
+	if !ok || len(words) == 0 {
+		return command, nil
+	}
+	if err := os.WriteFile(dir.script(), []byte(script), 0o700); err != nil { //nolint:gosec // it is run
+		return "", err
+	}
+	run := "exec"
+	for _, word := range append(words, dir.script()) {
+		run += " " + quote(word)
+	}
+	return run, nil
 }
 
 // shell runs the commands: bash where there is one.
