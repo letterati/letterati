@@ -68,10 +68,10 @@
 {{define "private/say_reply_where"}}这个私聊里谁说的都可以，包括你自己的；但对方看不到耳语，耳语只能用耳语回复。{{end}}
 {{define "reply_whispered"}}什么都没有说：{{id "message" .Room.Number}} 是耳语，对方看不到。用耳语回复，或者把 reply_to 写成 null。{{end}}
 {{define "say_whisper"}}true 是耳语：只有{{template "user" .}}在网页上看得到，对方看不到。对对方说就写 false 或 null。{{end}}
-{{define "private/said_where"}}{{with .Route}}已经说了，正在发到 {{template "platform" .Platform}} 给对方；{{template "user" $}}在网页上也看得到。{{if .Stuck}}现在连不通 {{template "platform" .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}{{end}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
-{{define "whispered"}}已经悄悄说了，对方看不到。{{template "user" .}}{{if .Present}}正打开着这个私聊{{else}}现在没有打开这个私聊，下次打开才会看到，也不会收到通知；等不了的，用 pass_on 传给主对话里的自己，在那里说{{end}}。{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
+{{define "private/said_where"}}{{with .Route}}已经说了，正在发到 {{template "platform" .Platform}} 给对方；{{template "user" $}}在网页上也看得到。{{if .Stuck}}现在连不通 {{template "platform" .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}{{end}}{{template "numbers" .}}{{end}}
+{{define "whispered"}}已经悄悄说了，对方看不到。{{template "user" .}}{{if .Present}}正打开着这个私聊{{else}}现在没有打开这个私聊，下次打开才会看到，也不会收到通知；等不了的，用 pass_on 传给主对话里的自己，在那里说{{end}}。{{template "numbers" .}}{{end}}
 {{define "watched"}}{{template "user" .}}{{if .Present}}现在打开着这个私聊{{else}}现在没有打开这个私聊{{end}}。{{end}}
-{{define "private/say_again"}}没有再说：这句话你刚才已经说了。没有别的事就直接结束，什么也不写。{{end}}
+{{define "private/say_again"}}没有再说：这句话你刚才已经说了。{{end}}
 {{define "private_shut"}}什么都没有做：{{template "user" .}}现在不让「{{.Room.Name}}」和你私聊，你说的话不会发过去。这只有{{template "user" .}}能改。{{end}}
 {{define "private_unreachable"}}没有说：现在发不到对方那里。你在那个平台上的 bot 断开了，或者没有和{{template "user" .}}配对，这只有{{template "user" .}}能改。耳语还能说。{{end}}
 
@@ -113,4 +113,4 @@
 {{define "notes_none"}}你没有记下关于「{{.Memory.About}}」的事。{{end}}
 {{define "private_none"}}什么都没有做：没有叫「{{.Room.Name}}」的人和你私聊{{if .Grouped}}，也没有叫这个名字的群聊{{end}}。有哪些用 list_rooms 看。{{end}}
 {{define "private_several"}}什么都没有做：和你私聊的人里有几个都叫「{{.Room.Name}}」。改写 id：{{range $i, $id := .Room.Names}}{{if $i}}、{{end}}{{id "room" $id}}{{end}}。{{end}}
-{{define "passed_to_private"}}传给和「{{.Room.Room.Topic}}」私聊的自己了。不要再传一遍。{{end}}
+{{define "passed_to_private"}}传给和「{{.Room.Room.Topic}}」私聊的自己了。{{end}}

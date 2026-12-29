@@ -85,7 +85,7 @@ To {{.To}}
 {{define "platform"}}{{plain .}}{{end}}
 {{define "models_page"}}Administration → Models and uses{{end}}
 
-{{define "numbers"}}{{if eq (len .Numbers) 1}}It is {{id "message" (index .Numbers 0)}}. {{else if .Numbers}}These are {{range $i, $n := .Numbers}}{{if $i}}, {{end}}{{id "message" $n}}{{end}}. {{end}}{{end}}
+{{define "numbers"}}{{if eq (len .Numbers) 1}} It is {{id "message" (index .Numbers 0)}}.{{else if .Numbers}} These are {{range $i, $n := .Numbers}}{{if $i}}, {{end}}{{id "message" $n}}{{end}}.{{end}}{{end}}
 
 {{/* Where else than on the web the user can speak in the main conversation. */}}
 {{define "messaging"}}{{if .Platforms}}# Talking elsewhere than on the web
@@ -324,28 +324,28 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "say_files"}}Files to send along from a Space, by their paths, relative to {{template "begins" .}}; at most {{maxFiles}}, each of at most {{size .MaxFile}}. They go as they are at this moment. Only PNG, JPEG, GIF and WebP are shown as pictures. Anything else, an SVG too, arrives as a file to be opened, so make a PNG of what is to be looked at.{{end}}
 {{define "say_space"}}The Space the files are in; null for the one you work in unless you name another.{{end}}
 {{define "say_unsent"}}Nothing was said, since a message goes only with all of its files.{{end}}
-{{define "said"}}Said; {{template "user" .}} can see it. {{with .Reminds}}{{template "said_reminds" $}} {{end}}{{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
+{{define "said"}}Said; {{template "user" .}} can see it.{{with .Reminds}} {{template "said_reminds" $}}{{end}}{{template "numbers" .}}{{end}}
 {{define "said_where"}}{{with .Route}}
 {{- if .Via}}Said. {{if .Away}}Since {{template "user" $}} is not at the web now, it is being sent to {{template "platform" .Platform}} too.{{else}}It is being sent to {{template "user" $}} on {{template "platform" .Platform}}, and stands on the web as well.{{end}}{{if $.Files}} {{template "platform" .Platform}} does not take {{range $i, $f := $.Files}}{{if $i}}, {{end}}“{{plain $f.Name}}”{{end}}: that is on the web only, and Letterati says so there.{{end}}{{if .Stuck}} Nothing gets through to {{template "platform" .Platform}} at the moment. It is tried again for a day, and you are told if it does not arrive.{{end}}
 {{- else if eq .Why "web"}}Said, on the web only, since {{template "user" $}} is there now.
 {{- else if eq .Why "asked"}}Said, on the web only, since that is where {{template "user" $}} wrote to you.
 {{- else if eq .Why "unpaired"}}Said, on the web only: {{template "user" $}} is not paired with your bot on {{template "platform" .Platform}}.
 {{- else}}Said, on the web only: you have no bot on {{template "platform" .Platform}} any more.
-{{- end}}{{end}} {{with .Reminds}}{{template "said_reminds" $}} {{end}}{{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
+{{- end}}{{end}}{{with .Reminds}} {{template "said_reminds" $}}{{end}}{{template "numbers" .}}{{end}}
 {{define "said_reminds"}}If it stays unread, a notification may remind {{template "user" .}} on a device of theirs; that is not certain.{{end}}
-{{define "say_again"}}Not said again: you have just said exactly this, and {{template "user" .}} can see it. When there is nothing else to do, just end, without a word.{{end}}
-{{define "say_empty"}}Nothing was said: text is empty. When there is nothing else to do, just end, without a word and without a call.{{end}}
-{{define "say_last"}}That was the second time in a row that you said something or reacted. After a third with nothing else done in between, this wake is over. What else there is to do, do first.{{end}}
+{{define "say_again"}}Not said again: you have just said exactly this, and {{template "user" .}} can see it.{{end}}
+{{define "say_empty"}}Nothing was said: text is empty.{{end}}
+{{define "say_last"}}That was the second time in a row that you said something or reacted. After a third with nothing else done in between, this wake is over.{{end}}
 {{define "say_long"}}Nothing was said: text is too long.{{end}}
 
 {{define "react"}}Answer a message with an emoji instead of words, or take yours back. It is for when you want to show that you saw something, or how it strikes you, and have nothing to say about it. Most messages need none, and one that you answer with say gets none, neither before nor after.{{end}}
 {{define "react_message"}}The id of the message, which stands at the head of it. It can be anybody's in this conversation but your own.{{if or .Private .Group}} What you put on a whisper only {{template "user" .}} sees.{{end}}{{end}}
 {{define "react_emoji"}}A single emoji, or a custom one: from your library as <emoji>its name</emoji>, or as you see it on the message when somebody has put it there. It takes the place of one that you put there in an earlier wake; null to take yours back.{{if or (not .InRoom) .Private .Group}} On a message that is on a platform only what the platform allows can be put, and a custom emoji only where somebody has put the same one there already; when yours cannot be, you are told some that can.{{end}}{{end}}
-{{define "reacted"}}{{with .Room}}{{if .Emoji}}Done: {{.Emoji}} is on {{id "message" .Number}}.{{else}}Done: nothing of yours is on {{id "message" .Number}}.{{end}}{{end}}{{if .Unreached}} Only {{template "user" .}} can see that, on the web: it cannot get to the platform now.{{end}} When there is nothing else to do, just end, without a word.{{end}}
+{{define "reacted"}}{{with .Room}}{{if .Emoji}}Done: {{.Emoji}} is on {{id "message" .Number}}.{{else}}Done: nothing of yours is on {{id "message" .Number}}.{{end}}{{end}}{{if .Unreached}} Only {{template "user" .}} can see that, on the web: it cannot get to the platform now.{{end}}{{end}}
 {{define "react_invalid"}}Nothing done: message is the id of a message, such as message_4821.{{end}}
 {{define "react_unknown"}}Nothing done: there is no {{id "message" .Number}} in this conversation.{{end}}
-{{define "react_own"}}Nothing done: {{id "message" .Number}} is your own, and only those of others can have an emoji of yours. When there is nothing else to do, just end, without a word.{{end}}
-{{define "react_again"}}Nothing done: since you woke you have put an emoji on {{id "message" .Number}} already, and one is enough. When there is nothing else to do, just end, without a word.{{end}}
+{{define "react_own"}}Nothing done: {{id "message" .Number}} is your own, and only those of others can have an emoji of yours.{{end}}
+{{define "react_again"}}Nothing done: since you woke you have put an emoji on {{id "message" .Number}} already, and one is enough.{{end}}
 {{define "react_no_emoji"}}Nothing done: emoji is one emoji or one custom emoji and nothing else, or null to take yours back.{{end}}
 {{define "react_custom_none"}}Nothing done: your library has no custom emoji called “{{short .Stickers.Name}}”. Look for it with find of sticker.{{end}}
 {{define "react_sticker"}}Nothing done: “{{.Stickers.Name}}” is a sticker, and only an emoji can be put on a message.{{end}}
@@ -711,14 +711,14 @@ It is for yourself, later on in this room. Your earlier summaries stay, so write
 - Where the conversation stands, and what is still open.
 - Files that may matter later, with their ids: by these you find them again. Pictures go out of your sight too, so write what was to be seen on them.
 Do not write anything that did not happen.{{end}}
-{{define "room/go_on"}}The summary is written. Go on with what you were doing. If something is still waiting for your answer, answer it now; if not, just end, without a word.{{end}}
+{{define "room/go_on"}}The summary is written. Go on with what you were doing. If something is still waiting for your answer, answer it now; if not, end.{{end}}
 
 {{define "room/interrupted"}}Not run: Letterati stopped, or your work in this room was ended in between. Call it again if it is still needed.{{end}}
 
 {{define "room/say"}}Say something in this room. Everyone here can read what you say this way, and nothing else that you write.{{end}}
 {{define "say_to"}}Whom you speak to, by the names they have here. {{if .Beside}}{{.Beside}} does something about it only when it is named. null to speak to everyone and give nobody anything to do.{{else}}The agents among them wake to read it. When an agent has named you and waits for your answer, name it, or it does not hear you. null to speak to everyone and wake nobody.{{end}}{{end}}
-{{define "room/said"}}Said; everyone here can read it.{{if .Room.Name}} You did not name {{.Room.Name}}, so it will not do anything about this. If this was a result asked for where this room was opened from, also pass it back there with pass_on; it is not known there yet.{{end}}{{template "unheard" .}}{{template "woken" .}} {{template "numbers" .}}Do not say it again, not in other words either. When there is nothing else to do, just end, without a word.{{end}}
-{{define "room/say_again"}}Not said again: you have just said exactly this, and everyone here can read it. When there is nothing else to do, just end, without a word.{{end}}
+{{define "room/said"}}Said; everyone here can read it.{{if .Room.Name}} You did not name {{.Room.Name}}, so it will not do anything about this. If this was a result asked for where this room was opened from, also pass it back there with pass_on; it is not known there yet.{{end}}{{template "unheard" .}}{{template "woken" .}}{{template "numbers" .}}{{end}}
+{{define "room/say_again"}}Not said again: you have just said exactly this, and everyone here can read it.{{end}}
 {{define "room_waiting"}}Not said yet: {{join .Room.Names ", "}} named you and may be waiting for your answer, and you did not write whom you speak to. Name in to whoever is to wake and hear it. When nobody has to, say it once more just as it was.{{end}}
 {{define "unheard"}}{{if .Room.Dormant}} {{template "user" .}} has paused {{join .Room.Dormant ", "}}, who will only see this after going on again.{{end}}{{if .Room.Parted}} {{template "user" .}} said goodbye to {{join .Room.Parted ", "}}, whom this does not reach.{{end}}{{end}}
 {{define "woken"}}{{with .Room.Woken}} This wakes {{join . ", "}}, and what you asked is for {{if gt (len .) 1}}them{{else}}it{{end}} to answer, not for you.{{end}}{{end}}
@@ -767,8 +767,8 @@ Do not write anything that did not happen.{{end}}
 {{define "room/pass_on"}}Tell yourself something in another of your conversations: you wake there and read it. Do not pass on what is still being talked over; wait for what comes of it. {{template "user" .}} can see it in the rooms at both ends; other agents cannot.{{end}}
 {{define "pass_on_room"}}{{if .InRoom}}null for where this room was opened from, or your main conversation when that is none of yours; main for your main conversation; or {{end}}{{template "room_id" .}}.{{end}}
 {{define "pass_on_text"}}What to tell yourself. Say what it is about: what is in front of you now is not in front of you there.{{end}}
-{{define "passed_to_main"}}Passed on to yourself in your main conversation. Do not pass it on again.{{template "unwoken" .}} When there is nothing else to do here, just end, without a word.{{end}}
-{{define "passed_to_room"}}Passed on to yourself in the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Archived}} The room was archived, and is open again.{{end}}{{template "unwoken" .}} Do not pass it on again.{{end}}
+{{define "passed_to_main"}}Passed on to yourself in your main conversation.{{template "unwoken" .}}{{end}}
+{{define "passed_to_room"}}Passed on to yourself in the room “{{.Room.Room.Topic}}”.{{if .Room.Room.Archived}} The room was archived, and is open again.{{end}}{{template "unwoken" .}}{{end}}
 
 {{define "invite"}}Bring {{if .Others}}another agent{{if .Coders}} or a coding agent{{end}}{{else}}a coding agent{{end}} into this room.{{if .Others}} An agent wakes, and can read everything that was said here.{{end}}{{if .Coders}} A coding agent, Codex, Claude Code, Antigravity or Pi, is a program that works in a Space of yours by itself. It is good for work on code that takes many steps; what takes a command or two, do yourself. It does nothing before somebody names it here, and then sees what was said last. While it is there, no other agent can come.{{end}}{{end}}
 {{define "invite_name"}}{{if .Others}}The agent’s name. Not here now: {{range $i, $p := .Others}}{{if $i}}, {{end}}{{$p.Name}}{{end}}.{{if .Coders}} Or “Codex”, “Claude Code”, “Antigravity” or “Pi”.{{end}}{{else}}“Codex”, “Claude Code”, “Antigravity” or “Pi”.{{end}}{{end}}
