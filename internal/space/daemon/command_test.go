@@ -41,6 +41,27 @@ func TestTheCommandOnThePath(t *testing.T) {
 	}
 }
 
+// TestAScriptForAnotherProgram: the first line says what runs it, with the input,
+// the PATH and the exit status of any other command.
+func TestAScriptForAnotherProgram(t *testing.T) {
+	t.Parallel()
+	s := newSpace(t)
+	put(t, s.home+"/.bash_profile", "mkdir -p ~/tools && ln -sf \"$(command -v perl)\" ~/tools/mine && export PATH=~/tools:$PATH\n")
+	c, _ := s.start(0)
+	const script = `
+my $it = <STDIN>;
+my ($help) = qx(letterati help);
+print "$it$ENV{LETTERATI_AGENT}\n", $help =~ /^Usage: letterati / ? "found\n" : "not found\n", $^W, "\n";
+exit 3;`
+	for id, first := range map[string]string{"short": "#!mine -w", "long": "#!/usr/bin/env -S mine -w"} {
+		startProcess(t, c, &spacev1.StartProcessRequest{Id: id, Command: first + script, InitialInput: []byte("it's in\n"), Caller: ada})
+		out, p := follow(t, c, id, 0)
+		if out != "it's in\nAda O'Neill\nfound\n1\n" || p.GetExitCode() != 3 || p.GetCommand() != first+script {
+			t.Errorf("%s: ended with %d and says %q", first, p.GetExitCode(), out)
+		}
+	}
+}
+
 // ran is how a command ended.
 type ran struct {
 	code     int

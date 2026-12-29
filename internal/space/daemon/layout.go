@@ -102,6 +102,9 @@ func (d processDir) state() string  { return filepath.Join(string(d), "state.jso
 func (d processDir) exit() string   { return filepath.Join(string(d), "exit.json") }
 func (d processDir) output() string { return filepath.Join(string(d), "output") }
 
+// script is the command itself, when its first line names a program to run it.
+func (d processDir) script() string { return filepath.Join(string(d), "script") }
+
 // first is what the command reads first from its input.
 func (d processDir) first() string { return filepath.Join(string(d), "first-input") }
 func (d processDir) input() string { return filepath.Join(string(d), "input") }
