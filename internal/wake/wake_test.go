@@ -350,7 +350,7 @@ func TestALetterWakesAnAgent(t *testing.T) {
 	if end := first.Messages[len(first.Messages)-1]; end.Role != llm.RoleDeveloper || !strings.Contains(end.Text, "17:00") {
 		t.Errorf("the letter ends with %+v", end)
 	}
-	if end := w.asked[1].Messages[len(w.asked[1].Messages)-1]; end.Role != llm.RoleTool || !strings.Contains(end.Result.Text, "Do not say it again") {
+	if end := w.asked[1].Messages[len(w.asked[1].Messages)-1]; end.Role != llm.RoleTool || !strings.HasPrefix(end.Result.Text, "Said; ") {
 		t.Errorf("its own words end with %+v", end)
 	}
 	if err := w.agents.Write(t.Context(), agents.First{Agent: a.ID, Letter: events.Letter{To: "Another", Text: "Hello."}, Language: "en"}); !errors.Is(err, agents.ErrExists) {

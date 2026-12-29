@@ -324,28 +324,28 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "say_files"}}一起发的文件，写它们在 Space 里的路径，相对路径从{{template "begins" .}}算；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。发出去的是它们这一刻的样子。只有 PNG、JPEG、GIF 和 WebP 会直接显示成图片，别的都只是要点开的文件，SVG 也一样；想让人直接看到，就先转成 PNG。{{end}}
 {{define "say_space"}}文件在哪个 Space；null 是不写明时的那一台。{{end}}
 {{define "say_unsent"}}什么都没有说：文件都能发出去，消息才会发。{{end}}
-{{define "said"}}已经说了，{{template "user" .}}看得到。{{with .Reminds}}{{template "said_reminds" $}}{{end}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
+{{define "said"}}已经说了，{{template "user" .}}看得到。{{with .Reminds}}{{template "said_reminds" $}}{{end}}{{template "numbers" .}}{{end}}
 {{define "said_where"}}{{with .Route}}
 {{- if .Via}}已经说了，{{if .Away}}{{template "user" $}}现在不在网页前，所以也正在发到 {{template "platform" .Platform}}。{{else}}正在发到 {{template "platform" .Platform}} 给{{template "user" $}}，网页上也有。{{end}}{{if $.Files}}{{template "platform" .Platform}} 收不了{{range $f := $.Files}}「{{plain $f.Name}}」{{end}}，只在网页上，Letterati 会在那边写明。{{end}}{{if .Stuck}}现在连不通 {{template "platform" .Platform}}，一天之内会反复再试，没有送到会告诉你。{{end}}
 {{- else if eq .Why "web"}}已经说了，只在网页上，{{template "user" $}}现在就在网页前。
 {{- else if eq .Why "asked"}}已经说了，只在网页上，因为{{template "user" $}}是在网页上跟你说的。
 {{- else if eq .Why "unpaired"}}已经说了，只在网页上：{{template "user" $}}还没有和你在 {{template "platform" .Platform}} 上的 bot 配对。
 {{- else}}已经说了，只在网页上：你在 {{template "platform" .Platform}} 上已经没有 bot 了。
-{{- end}}{{end}}{{with .Reminds}}{{template "said_reminds" $}}{{end}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
+{{- end}}{{end}}{{with .Reminds}}{{template "said_reminds" $}}{{end}}{{template "numbers" .}}{{end}}
 {{define "said_reminds"}}如果一直没有读，{{template "user" .}}的设备上可以弹出通知提醒，但不保证能收到。{{end}}
-{{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。没有别的事就直接结束，什么也不写。{{end}}
-{{define "say_empty"}}什么都没有说：text 是空的。没有别的事就直接结束，什么也不写，也不调用工具。{{end}}
-{{define "say_last"}}你已经连着两次说话或者点表情了。中间不做别的、再来一次，这次醒来就到此结束。还有别的事要做，先做。{{end}}
+{{define "say_again"}}没有再说：这句话你刚才已经说了，{{template "user" .}}看得到。{{end}}
+{{define "say_empty"}}什么都没有说：text 是空的。{{end}}
+{{define "say_last"}}你已经连着两次说话或者点表情了。中间不做别的、再来一次，这次醒来就到此结束。{{end}}
 {{define "say_long"}}什么都没有说：text 太长。{{end}}
 
 {{define "react"}}不说话，只用一个表情回应某条消息，或者收回你的表情。想表示看到了、或者有什么感受，又没有话要说时用。多数消息不需要；用 say 回答的那条，说之前、说之后都不要再加表情。{{end}}
 {{define "react_message"}}消息的 id，在那条消息开头。这个对话里别人说的都可以，你自己说的不行。{{if or .Private .Group}}回应耳语的表情，只有{{template "user" .}}看得到。{{end}}{{end}}
 {{define "react_emoji"}}一个表情（emoji），也可以是自定义表情：你库里的写成 <emoji>名字</emoji>，别人已经用在那条消息上的，照你看到的样子写。你以前醒来时点在那条消息上的会换成它；null 是收回你的表情。{{if or (not .InRoom) .Private .Group}}那条消息在某个平台上时，只能用平台允许的，自定义表情还要有人已经用在那条消息上才行；不行的话，会告诉你有哪些可以用。{{end}}{{end}}
-{{define "reacted"}}{{with .Room}}{{if .Emoji}}好了，{{id "message" .Number}} 上有你的 {{.Emoji}}。{{else}}好了，{{id "message" .Number}} 上没有你的表情了。{{end}}{{end}}{{if .Unreached}}只有{{template "user" .}}在网页上看得到，现在发不到平台上。{{end}}没有别的事就直接结束，什么也不写。{{end}}
+{{define "reacted"}}{{with .Room}}{{if .Emoji}}好了，{{id "message" .Number}} 上有你的 {{.Emoji}}。{{else}}好了，{{id "message" .Number}} 上没有你的表情了。{{end}}{{end}}{{if .Unreached}}只有{{template "user" .}}在网页上看得到，现在发不到平台上。{{end}}{{end}}
 {{define "react_invalid"}}什么都没有做：message 要写一条消息的 id，比如 message_4821。{{end}}
 {{define "react_unknown"}}什么都没有做：这个对话里没有 {{id "message" .Number}}。{{end}}
-{{define "react_own"}}什么都没有做：{{id "message" .Number}} 是你自己说的，只能给别人说的话点表情。没有别的事就直接结束，什么也不写。{{end}}
-{{define "react_again"}}什么都没有做：这次醒来，你已经在 {{id "message" .Number}} 上点过表情了，一个就够。没有别的事就直接结束，什么也不写。{{end}}
+{{define "react_own"}}什么都没有做：{{id "message" .Number}} 是你自己说的，只能给别人说的话点表情。{{end}}
+{{define "react_again"}}什么都没有做：这次醒来，你已经在 {{id "message" .Number}} 上点过表情了，一个就够。{{end}}
 {{define "react_no_emoji"}}什么都没有做：emoji 只能是一个表情或者一个自定义表情，或者 null，收回你的表情。{{end}}
 {{define "react_custom_none"}}什么都没有做：你的贴纸库里没有叫「{{short .Stickers.Name}}」的自定义表情，用 sticker 的 find 查一下。{{end}}
 {{define "react_sticker"}}什么都没有做：「{{.Stickers.Name}}」是贴纸，回应消息只能用表情。{{end}}
@@ -711,14 +711,14 @@ collect 把这个对话里的收进库：贴纸写 message，自定义表情写 
 - 现在说到哪里，还有什么没说完。
 - 以后可能还用得着的文件，写上 id，凭它能再找到。图片也会离开你眼前，上面有什么要写下来。
 没有发生过的事不要写。{{end}}
-{{define "room/go_on"}}小结写好了。接着做刚才没做完的。还有话等着你回，现在就回；没有，就直接结束，什么也不写。{{end}}
+{{define "room/go_on"}}小结写好了。接着做刚才没做完的。还有话等着你回，现在就回；没有，就结束。{{end}}
 
 {{define "room/interrupted"}}没有执行：Letterati 中途停过一次，或者你在这个聊天室里做的事中途被结束了。还需要的话再调用一次。{{end}}
 
 {{define "room/say"}}在这个聊天室里说话。只有这样说的话，这里的人才看得到，每个人都看得到。{{end}}
 {{define "say_to"}}对谁说，写他们在这里的名字。{{if .Beside}}提及 {{.Beside}}，它才会去做。对大家说、不要谁做什么，就写 null。{{else}}其中的 Agent 会醒来看。有 Agent 提及了你、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}{{end}}
-{{define "room/said"}}已经说了，这里的人都看得到。{{if .Room.Name}}你没有提及 {{.Room.Name}}，它不会为这句话做什么。要是这是开这个聊天室的对话里要的结果，还要用 pass_on 传回去，那里还不知道。{{end}}{{template "unheard" .}}{{template "woken" .}}{{template "numbers" .}}不要再说一遍，换个说法也不要。没有别的事就直接结束，什么也不写。{{end}}
-{{define "room/say_again"}}没有再说：这句话你刚才已经说了，这里的人都看得到。没有别的事就直接结束，什么也不写。{{end}}
+{{define "room/said"}}已经说了，这里的人都看得到。{{if .Room.Name}}你没有提及 {{.Room.Name}}，它不会为这句话做什么。要是这是开这个聊天室的对话里要的结果，还要用 pass_on 传回去，那里还不知道。{{end}}{{template "unheard" .}}{{template "woken" .}}{{template "numbers" .}}{{end}}
+{{define "room/say_again"}}没有再说：这句话你刚才已经说了，这里的人都看得到。{{end}}
 {{define "room_waiting"}}还没有说：{{join .Room.Names "、"}}提及过你，在等你回答，你没有写这句话对谁说。要让谁醒来听，就在 to 里写谁的名字；谁都不用唤醒，就照原样再说一次。{{end}}
 {{define "unheard"}}{{if .Room.Dormant}}{{template "user" .}}让{{join .Room.Dormant "、"}}休眠了，结束以后才会看到这句。{{end}}{{if .Room.Parted}}{{template "user" .}}和{{join .Room.Parted "、"}}道别了，这句不会传过去。{{end}}{{end}}
 {{define "woken"}}{{with .Room.Woken}}{{join . "、"}}会醒来看到，你问的由它{{if gt (len .) 1}}们{{end}}自己回答，不要替它{{if gt (len .) 1}}们{{end}}答。{{end}}{{end}}
@@ -767,8 +767,8 @@ collect 把这个对话里的收进库：贴纸写 message，自定义表情写 
 {{define "room/pass_on"}}给自己的另一个对话传一句话，你会在那里醒来看到它。还在商量的不用传，有了结果再传。{{template "user" .}}在两边的聊天室里看得到，别的 Agent 看不到。{{end}}
 {{define "pass_on_room"}}{{if .InRoom}}null 是开这个聊天室的对话，不是从你的对话里开出来的就是主对话；main 是主对话；或者写{{end}}{{template "room_id" .}}。{{end}}
 {{define "pass_on_text"}}要传的话。写清楚说的是哪件事：现在在你眼前的，到了那里就不在眼前了。{{end}}
-{{define "passed_to_main"}}传给主对话里的自己了，不要再传一遍。{{template "unwoken" .}}这里没有别的事就直接结束，什么也不写。{{end}}
-{{define "passed_to_room"}}传给聊天室「{{.Room.Room.Topic}}」里的自己了。{{if .Room.Room.Archived}}那个聊天室原来归档了，现在重新开着。{{end}}{{template "unwoken" .}}不要再传一遍。{{end}}
+{{define "passed_to_main"}}传给主对话里的自己了。{{template "unwoken" .}}{{end}}
+{{define "passed_to_room"}}传给聊天室「{{.Room.Room.Topic}}」里的自己了。{{if .Room.Room.Archived}}那个聊天室原来归档了，现在重新开着。{{end}}{{template "unwoken" .}}{{end}}
 
 {{define "invite"}}把{{if .Others}}另一个 Agent{{if .Coders}}，或者一个 Coding Agent，{{end}}{{else}}一个 Coding Agent {{end}}拉进这个聊天室。{{if .Others}}Agent 会醒来，也能读到这里说过的每一句话。{{end}}{{if .Coders}}Coding Agent 是 Codex、Claude Code、Antigravity 或者 Pi：自己在机器上干活的程序，在你的某个 Space 的一个目录里干，适合要做很多步的代码活；一两条命令就能做完的，你自己做。这里有人提及它，它才开始做事，那时会看到这里最后说过的话。它在的时候，别的 Agent 不能来。{{end}}{{end}}
 {{define "invite_name"}}{{if .Others}}Agent 的名字。现在不在这里的有：{{range $i, $p := .Others}}{{if $i}}、{{end}}{{$p.Name}}{{end}}。{{if .Coders}}也可以是「Codex」「Claude Code」「Antigravity」「Pi」中的一个。{{end}}{{else}}「Codex」「Claude Code」「Antigravity」「Pi」中的一个。{{end}}{{end}}

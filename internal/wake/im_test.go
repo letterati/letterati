@@ -139,7 +139,7 @@ func TestATalkOnAPlatform(t *testing.T) {
 			t.Errorf("she does not read %q in %s", want, got)
 		}
 	}
-	if got := last(asked[1]); !strings.HasPrefix(got, "Said. It is being sent to Kim on Carrier, and stands on the web as well. Do not say it again") {
+	if got := last(asked[1]); !strings.HasPrefix(got, "Said. It is being sent to Kim on Carrier, and stands on the web as well.") {
 		t.Errorf("told %q", got)
 	}
 	// What she was shown before is as it was, so that it need not be read anew.
@@ -218,7 +218,7 @@ func TestFilesOnAPlatform(t *testing.T) {
 		if got != wantSent {
 			t.Errorf("%s: sent %s", asked, got)
 		}
-		if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, wantTold+" Do not say it again") {
+		if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, wantTold) {
 			t.Errorf("%s: told %q", asked, got)
 		}
 	}

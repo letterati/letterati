@@ -223,7 +223,7 @@ func TestAPrivateChat(t *testing.T) {
 	m.settled()
 	got := m.sees("Ada", "")
 	for _, want := range []string{
-		"passed on by yourself from the private chat with “Mira” (room_" + c.ID.String()[:8] + "), not something Kim said. What Kim has to decide, only Kim can answer: ask them with say, then end. Pass nothing back until they answer, and then only the answer, without a word on what they left out]\nMira asks whether Kim has time.",
+		"passed on by yourself from the private chat with “Mira” (room_" + c.ID.String()[:8] + "), not something Kim said. What Kim has to decide, only Kim can answer: ask them with say, then end. Pass nothing back until they answer, not even that you are waiting, and then only the answer, without a word on what they left out]\nMira asks whether Kim has time.",
 		"People who can talk with you in private: 1.", "“Mira” (room_" + c.ID.String()[:8] + ", Carrier, account @mira_m); 2026-12-23 Wed 17:0",
 		"From the private chat with “Mira” on Carrier", "Is anybody there?", "Kim (whispered): Do not tell her.", "Passed on to yourself in the private chat with “Mira”.",
 		"Kim lets “Mira” (room_" + c.ID.String()[:8] + ", Carrier) talk with you in private from now on.",

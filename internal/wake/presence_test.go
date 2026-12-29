@@ -70,14 +70,14 @@ func TestWhereItGoesForEachReasonToWake(t *testing.T) {
 				})
 				m.passed()
 				m.until("all is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
-				want, told := "", "Said, on the web only, since Kim is there now. Do not"
+				want, told := "", "Said, on the web only, since Kim is there now. It is message_"
 				switch {
 				case c.there:
-					want, told = words, "Said. It is being sent to Kim on Carrier, and stands on the web as well. Do not"
+					want, told = words, "Said. It is being sent to Kim on Carrier, and stands on the web as well. It is message_"
 				case c.web:
-					told = "Said, on the web only, since that is where Kim wrote to you. Do not"
+					told = "Said, on the web only, since that is where Kim wrote to you. It is message_"
 				case !present:
-					want, told = words, "Said. Since Kim is not at the web now, it is being sent to Carrier too. Do not"
+					want, told = words, "Said. Since Kim is not at the web now, it is being sent to Carrier too. It is message_"
 				}
 				if got := sent(m.carrier.Sent("Ada")); got != want {
 					t.Errorf("sent %q", got)

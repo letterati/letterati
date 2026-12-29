@@ -38,7 +38,7 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	which, blue := h.event("Which colour?"), h.event("Blue.")
 	raw := func(req llm.Request) string { return req.Messages[req.History-1].Result.Text }
 	asked := h.asked("Ada")
-	if got := raw(asked[len(asked)-1]); !strings.Contains(got, fmt.Sprintf(" It is message_%d. ", blue)) {
+	if got := raw(asked[len(asked)-1]); !strings.Contains(got, fmt.Sprintf(" It is message_%d.", blue)) {
 		t.Errorf("told %q", got)
 	}
 
@@ -64,7 +64,7 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	if got, want := asked[len(asked)-2].Messages[asked[len(asked)-2].History-1].Text, fmt.Sprintf("[message_%d, 2026-12-23 Wed 17:00, Kim]\n[In reply to message_%d, by you]\n> Blue.\nWhy?", h.event("Why?"), blue); got != want {
 		t.Errorf("she hears %q, not %q", got, want)
 	}
-	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf("These are message_%d, message_%d. ", h.event("It is calm."), h.event("And it was there.")); !strings.Contains(got, want) {
+	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf("These are message_%d, message_%d.", h.event("It is calm."), h.event("And it was there.")); !strings.Contains(got, want) {
 		t.Errorf("told %q", got)
 	}
 	var to, second *int64
