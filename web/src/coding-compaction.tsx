@@ -1,4 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
+import { cn } from "cn"
+import { CircleAlert, CircleStop, Clock, FoldVertical } from "lucide-react"
 
 import { api, trouble } from "@/lib/coding"
 import { short } from "@/lib/context"
@@ -36,11 +38,19 @@ export function Compacted({
   const { state, problem, tokensBefore, tokensAfter } = of
   const failed = state === State.FAILED
   const detail = failed && plain(problem?.detail ?? "")
+  const { icon: Icon, tone } = looks(state, waits)
   return (
-    <div className="grid gap-1 text-muted-foreground">
-      <p className="label wrap-anywhere tabular-nums">{says()}</p>
+    <div className={cn("grid justify-items-center gap-1", tone)}>
+      <p className="label flex w-full items-center gap-3 tabular-nums">
+        <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Icon aria-hidden className="size-3.5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{says()}</span>
+        </span>
+        <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
+      </p>
       {detail && (
-        <p className="remark max-h-32 overflow-y-auto wrap-anywhere whitespace-pre-wrap">
+        <p className="remark max-h-32 max-w-full overflow-y-auto wrap-anywhere whitespace-pre-wrap text-muted-foreground">
           {detail}
         </p>
       )}
@@ -70,5 +80,20 @@ export function Compacted({
       default:
         return (waits ? m.compact_waiting : m.compact_running)({ name })
     }
+  }
+}
+
+function looks(state: State, waits: boolean) {
+  switch (state) {
+    case State.DONE:
+      return { icon: FoldVertical, tone: "text-muted-foreground" }
+    case State.STOPPED:
+      return { icon: CircleStop, tone: "text-muted-foreground" }
+    case State.FAILED:
+      return { icon: CircleAlert, tone: "text-fault" }
+    default:
+      return state !== State.RUNNING && waits
+        ? { icon: Clock, tone: "text-muted-foreground" }
+        : { icon: FoldVertical, tone: "text-working" }
   }
 }

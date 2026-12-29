@@ -189,7 +189,6 @@ test("the context of a coding agent is made shorter when the user wants that", a
   await say(page, "compacting waits", "say Again.")
   await expect(log(page).getByText("Again.", { exact: true })).toBeVisible()
   const details = await aside.open(page, "Details")
-  await details.getByRole("button", { name: /^Context/ }).click()
   await details.getByRole("button", { name: "Compact context" }).click()
   await expect(log(page).getByText("Codex is compacting its context")).toBeVisible()
   await button(page, "Stop").click()

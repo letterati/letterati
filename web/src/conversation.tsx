@@ -501,7 +501,7 @@ function Said({
   function drawn({ line, turn, compaction }: (typeof rows)[number], at: number) {
     if (compaction)
       return (
-        <div key={compaction.id} className={cn("min-w-0", room && "pl-8", marks, markOf(at))}>
+        <div key={compaction.id} className={cn("min-w-0", marks, markOf(at))}>
           {work!.compacted(compaction)}
         </div>
       )

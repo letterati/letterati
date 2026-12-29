@@ -73,16 +73,22 @@ export function Details({
   const { codingAgent, formerCodingAgents } = room
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <Together>
-        {codingAgent && <Tasks room={room.id} tasks={codingAgent.tasks} toStep={toStep} />}
-        {codingAgent?.context && (
+      {codingAgent && codingAgent.tasks.length > 0 && (
+        <Together>
+          <Tasks room={room.id} tasks={codingAgent.tasks} toStep={toStep} />
+        </Together>
+      )}
+      {codingAgent?.context && (
+        <Together>
           <Context
             room={room.id}
             archived={archived}
             coding={codingAgent}
             context={codingAgent.context}
           />
-        )}
+        </Together>
+      )}
+      <Together>
         <Topic room={room} />
         <Where room={room} />
         {/* Without its Space it works no more, and there is nothing to choose. */}

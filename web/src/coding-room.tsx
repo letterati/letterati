@@ -6,6 +6,7 @@ import { type ReactNode, useMemo } from "react"
 import { Aside, Beside, PaneButton, usePane } from "@/aside"
 import { Asks } from "@/coding-asks"
 import { Compacted, useCompact } from "@/coding-compaction"
+import { ContextButton } from "@/coding-context"
 import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
 import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
@@ -166,6 +167,15 @@ export function CodingRoom({
         head={
           <>
             <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
+            {coding?.context && who && (
+              <ContextButton
+                name={who.name}
+                room={id}
+                archived={archived}
+                coding={coding}
+                context={coding.context}
+              />
+            )}
             <Present room={room} people={people} nudge={nudging} />
             <PaneButton pane={pane} />
           </>
