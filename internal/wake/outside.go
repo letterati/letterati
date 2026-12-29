@@ -54,16 +54,15 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		return w.usePictures(step, c)
 	}
 	var args struct {
-		Text    texts           `json:"text"`
-		Sticker string          `json:"sticker"`
-		Voice   bool            `json:"voice"`
-		Whisper bool            `json:"whisper"`
-		ReplyTo json.RawMessage `json:"reply_to"`
-		Old     string          `json:"old_text"`
-		New     string          `json:"new_text"`
-		Start   int             `json:"start_line"`
-		Words   string          `json:"words"`
-		From    string          `json:"from"`
+		Text    texts  `json:"text"`
+		Sticker string `json:"sticker"`
+		Voice   bool   `json:"voice"`
+		Whisper bool   `json:"whisper"`
+		Old     string `json:"old_text"`
+		New     string `json:"new_text"`
+		Start   int    `json:"start_line"`
+		Words   string `json:"words"`
+		From    string `json:"from"`
 		// To is a time in one tool and names in another.
 		To     json.RawMessage `json:"to"`
 		Before int64           `json:"before"`
@@ -111,31 +110,15 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		call := w.call(step, i)
 		switch c.Name {
 		case toolSay:
-			speaks := args.Voice && text != ""
-			if speaks {
-				if why := w.unspeakable(args.Text); why != "" {
-					return w.voice.Unspoken(why), false, nil
-				}
-			}
-			chosen, whys, err := w.pick(tx, args.Text, args.Sticker)
-			if err != nil {
-				return "", false, err
-			}
-			if len(whys) > 0 {
-				return w.unnamed(whys)
-			}
-			all, ok, err := w.sayings(tx, args.Text, speaks, nil, chosen)
-			if err != nil {
-				return "", false, err
-			}
-			if !ok {
-				return no(unsaid(args.Text))
+			all, refused, err := w.sayings(tx, args.Text, args.Voice, nil, args.Sticker)
+			if err != nil || refused != "" {
+				return refused, false, err
 			}
 			var to texts
 			if w.voice.Group != nil && args.To != nil && json.Unmarshal(args.To, &to) != nil {
 				return no("bad_arguments")
 			}
-			if refused, bad, err := w.reply(tx, call, all, args.ReplyTo, args.Whisper); err != nil || bad {
+			if refused, err := w.quoted(tx, call, all, args.Whisper); err != nil || refused != "" {
 				return refused, false, err
 			}
 			if w.voice.Group != nil {
@@ -222,11 +205,11 @@ func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 			return w.voice.Say("private_unreachable"), false, nil
 		}
 		call.Via = route.Via
-		if there, err := w.canReply(tx, route, all); err != nil || !there {
-			return w.notThere(route, all, err)
+		if refused, err := w.elsewhere(tx, route, all); err != nil || refused != "" {
+			return refused, false, err
 		}
 		if whys := w.carried(route, all); len(whys) > 0 {
-			return w.unnamed(whys)
+			return w.unnamed(whys), false, nil
 		}
 	}
 	res, err := call.SayPrivate(w.ctx, tx, all, whisper)
@@ -261,7 +244,7 @@ func (w *wake) sayInGroup(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 		if err != nil {
 			return "", false, err
 		}
-		if len(here.Agents) > 0 && to == nil && all[0].ReplyTo == nil && !w.reminded { // as in a room
+		if len(here.Agents) > 0 && to == nil && len(rooms.Quoted(all)) == 0 && !w.reminded { // as in a room
 			res, err := call.Waiting(w.ctx, tx)
 			if err != nil {
 				return "", false, err
@@ -271,15 +254,18 @@ func (w *wake) sayInGroup(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 				return w.voice.Room(res), false, nil
 			}
 		}
-		named, agents, bad, err := call.Named(w.ctx, tx, to, all[0].ReplyTo)
+		named, agents, bad, err := call.Named(w.ctx, tx, to, rooms.Quoted(all))
 		if err != nil {
 			return "", false, err
 		}
 		if bad != nil {
 			return w.voice.Room(*bad), false, nil
 		}
-		if topic, err = call.TopicFor(w.ctx, tx, all[0].ReplyTo); err != nil {
+		if topic, bad, err = call.TopicFor(w.ctx, tx, rooms.Quoted(all)); err != nil {
 			return "", false, err
+		}
+		if bad != nil {
+			return w.voice.Room(*bad), false, nil
 		}
 		if w.r.IM != nil {
 			if route, err = w.r.IM.RouteGroup(w.ctx, tx, w.agent.ID, here, topic, agents); err != nil {
@@ -290,11 +276,11 @@ func (w *wake) sayInGroup(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 			return w.voice.Say("group_unreachable"), false, nil
 		}
 		call.Via = route.Via
-		if there, err := w.canReply(tx, route, all); err != nil || !there {
-			return w.notThere(route, all, err)
+		if refused, err := w.elsewhere(tx, route, all); err != nil || refused != "" {
+			return refused, false, err
 		}
 		if whys := w.carried(route, all); len(whys) > 0 {
-			return w.unnamed(whys)
+			return w.unnamed(whys), false, nil
 		}
 		members = named
 	}

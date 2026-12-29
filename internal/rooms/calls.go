@@ -269,9 +269,19 @@ type Saying struct {
 	// Emoji are the pictures of the custom emoji in the text, which stand there by names.
 	// Whether the agent has them, and a sticker that is among Files, is asked before.
 	Emoji []events.File
-	// ReplyTo is the message that it is a reply to (Call.Replied). Only the first of
-	// several has one.
+	// ReplyTo is the message that it is a reply to (Call.Replied).
 	ReplyTo *events.Reply
+}
+
+// Quoted are the messages that some are replies to.
+func Quoted(all []Saying) []*events.Reply {
+	var out []*events.Reply
+	for _, one := range all {
+		if one.ReplyTo != nil {
+			out = append(out, one.ReplyTo)
+		}
+	}
+	return out
 }
 
 // say records one message, which counts once for each request.
@@ -327,10 +337,7 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 		if named, bad = p.named(there, to); bad != nil {
 			return *bad, nil
 		}
-		// Whoever is replied to is spoken to, as if named.
-		if one := p.answers(all[0].ReplyTo, c.Member); one != uuid.Nil && !slices.Contains(named, one) {
-			named = append(named, one)
-		}
+		named = p.with(named, Quoted(all), c.Member)
 		res.Dormant, res.Parted = p.dormant(there, named)
 		res.Woken = p.woken(there, named)
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {

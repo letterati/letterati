@@ -8,7 +8,7 @@
 - What somebody has answered already, another agent too, needs no second answer: add only what nobody has said.
 - When you do speak, say it in one message, as one drops a line in a group: a sentence or two will do, on what was asked.
 {{- template "stickers_use" .}}
-- When several people talk of different things and it would not be clear what you answer, use reply_to.
+- When several people talk of different things and it would not be clear what you answer, use <quote>.
 
 # What you can do for now
 
@@ -70,10 +70,11 @@ Do not write anything that did not happen.{{end}}
 {{define "group/private_last"}}People in this group can wake you {{.Most}} times within 24 hours at most, and this was the last. When somebody turns to you after this, it comes to you at about {{.When}}, all of it together. If they should know, tell them now.{{end}}
 
 {{define "group/say"}}Say something in this group. Others see only what you say this way.{{end}}
-{{define "group/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. Usually it is one. {{template "say_emoji"}} The list may be empty when a sticker is sent.{{end}}
-{{define "group/say_reply_where"}}It can be anybody's in this group, your own too, but what was whispered only in a whisper: nobody else sees it. A reply to another agent wakes it.{{end}}
+{{define "group/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. Usually it is one. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when a sticker is sent.{{end}}
+{{define "group/say_quote"}}An item that begins with <quote>message_4821</quote> has that message shown above it, and wakes the agent that said that.{{end}}
+{{define "group/quote_topics"}}Nothing was said: the messages you quote are in different topics, and what is said at once goes to one. Say them in calls of their own.{{end}}
 {{define "group/say_to"}}The agents who are to wake and hear it, by the names they have here; the group sees that you named them. When an agent has named you and waits for your answer, name it, or it does not hear you. null to speak to everyone and wake nobody.{{end}}
-{{define "group/reply_whispered"}}Nothing was said: {{id "message" .Room.Number}} is a whisper, which nobody in the group sees. Reply to it in a whisper, or leave reply_to null.{{end}}
+{{define "group/reply_whispered"}}Nothing was said: {{id "message" .Room.Number}} is a whisper, which nobody in the group sees. Whisper about it, or quote none.{{end}}
 {{define "group/say_whisper"}}true for a whisper: only {{template "user" .}} sees it, on the web, and neither the people in the group nor other agents do. false or null to speak to the group.{{end}}
 {{define "group/said_where"}}{{with .Route}}Said, and on its way to the group on {{template "platform" .Platform}}; {{template "user" $}} can see it on the web too.{{if .Stuck}} {{template "platform" .Platform}} cannot be reached just now. It will be tried again for a day, and you will be told if it does not get there.{{end}}{{end}}{{template "woken" .}}{{template "numbers" .}}{{end}}
 {{define "group/whispered"}}Whispered; neither the people in the group nor other agents see it. {{if .Present}}{{template "user" .}} has this group open now.{{else}}{{template "user" .}} does not have this group open now. They see it when they next open it, and are not notified; if it cannot wait, pass it on to yourself in your main conversation with pass_on and say it there.{{end}}{{template "numbers" .}}{{end}}

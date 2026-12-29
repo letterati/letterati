@@ -98,7 +98,7 @@ type picked struct {
 
 // pick looks up what a call of say names. whys are all the reasons for which nothing of it
 // can be said: nobody gets half of a message, or something else in the place of a sticker.
-func (w *wake) pick(tx pgx.Tx, all texts, sticker string) (out picked, whys []string, err error) {
+func (w *wake) pick(tx pgx.Tx, all []saying, sticker string) (out picked, whys []string, err error) {
 	why := func(name, about string) {
 		if text := w.voice.Stickers(name, prompt.Stickers{Name: about}); !slices.Contains(whys, text) {
 			whys = append(whys, text)
@@ -117,12 +117,12 @@ func (w *wake) pick(tx pgx.Tx, all texts, sticker string) (out picked, whys []st
 		return i.File, nil
 	}
 	out.emoji = map[string]events.File{}
-	for _, text := range all {
-		names, ok := events.EmojiNames(text)
+	for _, one := range all {
+		names, ok := events.EmojiNames(one.text)
 		if !ok {
 			why("why_emoji_written", "")
 		}
-		if events.EmojiInCode(text) {
+		if events.EmojiInCode(one.text) {
 			why("why_emoji_code", "")
 		}
 		for _, name := range names {
@@ -163,8 +163,8 @@ func (w *wake) carried(to im.Route, all []rooms.Saying) (whys []string) {
 }
 
 // unnamed is what a call of say is answered with that cannot be said for these reasons.
-func (w *wake) unnamed(whys []string) (string, bool, error) {
-	return w.voice.Stickers("say_unnamed", prompt.Stickers{Whys: whys}), false, nil
+func (w *wake) unnamed(whys []string) string {
+	return w.voice.Stickers("say_unnamed", prompt.Stickers{Whys: whys})
 }
 
 // reacting is the emoji that the agent wants to put on a message as it is to be written, with

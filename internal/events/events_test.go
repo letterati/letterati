@@ -1,6 +1,7 @@
 package events_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -75,5 +76,29 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 	}
 	if rows, err := q.ListWakes(ctx); err != nil || len(rows) != 1 || !rows[0].PendingWake.DueAt.Equal(start.Add(18*time.Second)) {
 		t.Errorf("after the wake: %+v %v", rows, err)
+	}
+}
+
+func TestQuotes(t *testing.T) {
+	for text, want := range map[string]string{
+		"Plain.":                                   "[ Plain.] true",
+		"<quote>message_7</quote>Blue.":            "[message_7 Blue.] true",
+		"One. <quote> 7 </quote>Two.":              "[ One. ][7 Two.] true",
+		"<quote>7</quote>":                         "[7 ] true",
+		"<quote>7</quote><quote>8</quote>Two.":     "[7 ][8 Two.] true",
+		"In `<quote>7</quote>` it is code.":        "[ In `<quote>7</quote>` it is code.] true",
+		"```\n<quote>7</quote>\n<quote>\n```\nSo.": "[ ```\n<quote>7</quote>\n<quote>\n```\nSo.] true",
+		"` <quote>7</quote>A tick.":                "[ ` ][7 A tick.] true",
+		"<quote>Which colour?\nBlue.":              "[ <quote>Which colour?\nBlue.] false",
+		"<quote></quote>Blue.":                     "[ Blue.] false",
+	} {
+		parts, ok := events.Quotes(text)
+		got := ""
+		for _, p := range parts {
+			got += fmt.Sprintf("[%s %s]", p.Of, p.Text)
+		}
+		if got += fmt.Sprintf(" %t", ok); got != want {
+			t.Errorf("%q is %q, not %q", text, got, want)
+		}
 	}
 }

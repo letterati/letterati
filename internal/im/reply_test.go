@@ -22,8 +22,9 @@ func (w *world) message(agent uuid.UUID, text string) int64 {
 	return id
 }
 
-// replies is an agent saying some things at once, as a reply to a message. It reports
-// whether that message is where they go; otherwise nothing is said.
+// replies is an agent saying some things at once, of which the first is a reply to a message
+// and so is each that begins with a mark. It reports whether that message is where they go;
+// otherwise nothing is said.
 func (w *world) replies(agent uuid.UUID, to int64, texts ...string) (there bool) {
 	w.t.Helper()
 	w.must(pgx.BeginFunc(w.t.Context(), w.pool, func(tx pgx.Tx) error {
@@ -33,11 +34,15 @@ func (w *world) replies(agent uuid.UUID, to int64, texts ...string) (there bool)
 		}
 		call := rooms.Call{Agent: agent, Member: w.member[agent], Conversation: w.home[agent], ID: uuid.NewString(), Now: w.clock.Now(), Via: r.Via}
 		all := make([]rooms.Saying, len(texts))
-		for i, text := range texts {
-			all[i].Text = text
-		}
-		if all[0].ReplyTo, _, err = call.Replied(w.t.Context(), tx, to, false); err != nil {
+		quoted, _, err := call.Replied(w.t.Context(), tx, to, false)
+		if err != nil {
 			return err
+		}
+		for i, text := range texts {
+			var again bool
+			if all[i].Text, again = strings.CutPrefix(text, "^"); i == 0 || again {
+				all[i].ReplyTo = quoted
+			}
 		}
 		if there, err = w.CanReply(w.t.Context(), tx, r, to); err != nil || !there {
 			return err
@@ -114,21 +119,22 @@ func TestAnAgentReplies(t *testing.T) {
 		}
 		return strings.Join(out, "|")
 	}
-	// Only the first is a reply.
-	if !w.replies(w.ada, w.message(w.ada, "Which colour?"), "Blue.", "I am sure.") {
+	// Only the first is a reply, and then each that is meant as one.
+	if !w.replies(w.ada, w.message(w.ada, "Which colour?"), "Blue.", "I am sure.", "^Or green.") {
 		t.Error("it cannot reply")
 	}
-	w.until("both are sent", func() bool { return replied() == "7>Blue.|>I am sure." })
+	w.until("both are sent", func() bool { return replied() == "7>Blue.|>I am sure.|7>Or green." })
 	// To its own, which had to be sent first.
 	w.replies(w.ada, w.message(w.ada, "I am sure."), "Not any more.")
 	w.until("it is sent", func() bool { return strings.HasSuffix(replied(), "|1>Not any more.") })
 
-	// The other has deleted it meanwhile: nothing of what was said at once is sent.
+	// The other has deleted it meanwhile: what was said about it is not sent, but what is a
+	// reply by itself is.
 	w.carrier.Answer(im.Answer{Outcome: im.Refused, Reason: im.ReasonOriginal})
-	w.replies(w.ada, w.message(w.ada, "And when?"), "On Monday.", "If it is dry.")
+	w.replies(w.ada, w.message(w.ada, "And when?"), "On Monday.", "If it is dry.", "^In the morning.")
 	w.until("nothing waits", func() bool { return w.count("im_outgoing WHERE state NOT IN ('sent', 'failed')") == 0 })
 	w.sends(w.ada, "Another thing.")
-	w.until("the next is sent", func() bool { return strings.HasSuffix(replied(), "1>Not any more.|>Another thing.") })
+	w.until("the next is sent", func() bool { return strings.HasSuffix(replied(), "1>Not any more.|8>In the morning.|>Another thing.") })
 	w.until("nothing waits again", func() bool { return w.count("im_outgoing WHERE state NOT IN ('sent', 'failed')") == 0 })
 	bad, err := w.Undelivered(t.Context(), w.home[w.ada])
 	if err != nil || len(bad) != 2 || bad[0].Reason != im.ReasonNeeds || bad[1].Reason != im.ReasonOriginal {

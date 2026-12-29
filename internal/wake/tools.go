@@ -90,7 +90,7 @@ func (w *wake) tool(name string, params ...param) llm.Tool {
 
 // sayParams are the parameters that say has everywhere.
 func (w *wake) sayParams() []param {
-	out := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}, {"reply_to", typeTextOrNull}}
+	out := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}}
 	if w.voice.Speaks {
 		out = append(out, param{"voice", typeYesOrNull})
 	}
@@ -299,19 +299,18 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Words  string `json:"words"`
 		From   string `json:"from"`
 		// To is a time in one tool and names in another.
-		To      json.RawMessage `json:"to"`
-		ReplyTo json.RawMessage `json:"reply_to"`
-		Topic   string          `json:"topic"`
-		With    texts           `json:"with"`
-		Room    notation.Text   `json:"room"`
-		Before  int64           `json:"before"`
-		Turn    notation.Text   `json:"turn"`
-		Action  string          `json:"action"`
-		Time    string          `json:"time"`
-		Repeat  string          `json:"repeat"`
-		Until   string          `json:"until"`
-		File    notation.Number `json:"file"`
-		ID      string          `json:"id"`
+		To     json.RawMessage `json:"to"`
+		Topic  string          `json:"topic"`
+		With   texts           `json:"with"`
+		Room   notation.Text   `json:"room"`
+		Before int64           `json:"before"`
+		Turn   notation.Text   `json:"turn"`
+		Action string          `json:"action"`
+		Time   string          `json:"time"`
+		Repeat string          `json:"repeat"`
+		Until  string          `json:"until"`
+		File   notation.Number `json:"file"`
+		ID     string          `json:"id"`
 		// Of what wakes it, and what it waits for.
 		Event  string        `json:"event"`
 		Place  notation.Text `json:"place"`
@@ -362,38 +361,21 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if err != nil {
 			return "", false, err
 		}
-		speaks := args.Voice && text != ""
-		if speaks {
-			if why := w.unspeakable(args.Text); why != "" {
-				return w.voice.Unspoken(why), false, nil
-			}
-		}
-		chosen, whys, err := w.pick(tx, args.Text, args.Sticker)
-		if err != nil {
-			return "", false, err
-		}
-		if len(whys) > 0 {
-			return w.unnamed(whys)
-		}
-		all, ok, err := w.sayings(tx, args.Text, speaks, with, chosen)
-		if err != nil {
-			return "", false, err
-		}
-		if !ok {
-			return no(unsaid(args.Text))
+		all, refused, err := w.sayings(tx, args.Text, args.Voice, with, args.Sticker)
+		if err != nil || refused != "" {
+			return refused, false, err
 		}
 		if again, err := w.hasSaid(tx, all, false); err != nil {
 			return "", false, err
 		} else if again {
 			return no("say_again")
 		}
-		refused, bad, err := w.reply(tx, call, all, args.ReplyTo, false)
-		if err != nil || bad {
+		if refused, err := w.quoted(tx, call, all, false); err != nil || refused != "" {
 			return refused, false, err
 		}
 		// An agent that asked another only hears the answer when it is named,
 		// and some models forget to. They are reminded once.
-		if w.agent.Room && to == nil && all[0].ReplyTo == nil && !w.reminded {
+		if w.agent.Room && to == nil && len(rooms.Quoted(all)) == 0 && !w.reminded {
 			res, err := call.Waiting(w.ctx, tx)
 			if err != nil || len(res.Names) > 0 {
 				w.reminded = true
@@ -406,11 +388,11 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 				return "", false, err
 			}
 			call.Via = route.Via
-			if there, err := w.canReply(tx, route, all); err != nil || !there {
-				return w.notThere(route, all, err)
+			if refused, err := w.elsewhere(tx, route, all); err != nil || refused != "" {
+				return refused, false, err
 			}
 			if whys := w.carried(route, all); len(whys) > 0 {
-				return w.unnamed(whys)
+				return w.unnamed(whys), false, nil
 			}
 		}
 		res, err := call.Say(w.ctx, tx, all, to)
@@ -534,54 +516,114 @@ func (w *wake) taken(tx pgx.Tx, ids ...uuid.UUID) ([]events.File, error) {
 	return out, err
 }
 
+// saying is one of the texts of a call of say, and the number of the message that it
+// quotes; 0 when it quotes none. A quote with no text is for what comes after the texts, a
+// file or a sticker.
+type saying struct {
+	text  string
+	quote int64
+}
+
+// quoting takes the texts of a call of say apart into messages, of which each quotes one at
+// most. why is what is wrong with a quote, if something is.
+func quoting(all texts) (out []saying, why string) {
+	var quote int64
+	for _, text := range all {
+		parts, ok := events.Quotes(text)
+		if !ok {
+			return nil, "quote_invalid"
+		}
+		for _, part := range parts {
+			if part.Of != "" {
+				n, ok := notation.ReadMessage(part.Of)
+				if !ok || n == 0 {
+					return nil, "quote_invalid"
+				}
+				if quote != 0 {
+					return nil, "quote_alone"
+				}
+				quote = n
+			}
+			if text := events.Clean(part.Text); text != "" {
+				out, quote = append(out, saying{text, quote}), 0
+			}
+		}
+	}
+	if quote != 0 {
+		out = append(out, saying{quote: quote})
+	}
+	return out, ""
+}
+
 // sayings are the messages of one call of say: a text each, the files with the last one, and
 // the sticker as one of its own after that. Said aloud, the texts are one message, and the
-// files another. It reports false when there are none, or they are too long together.
-func (w *wake) sayings(tx pgx.Tx, all texts, speaks bool, with []events.File, chosen picked) (out []rooms.Saying, ok bool, err error) {
+// files another. refused is what to answer when they cannot be said. What they quote has
+// only its number yet (quoted).
+func (w *wake) sayings(tx pgx.Tx, all texts, speaks bool, with []events.File, sticker string) (out []rooms.Saying, refused string, err error) {
+	parts, why := quoting(all)
+	if why != "" {
+		return nil, w.voice.Say(why), nil
+	}
+	of := func(quote int64) *events.Reply {
+		if quote == 0 {
+			return nil
+		}
+		return &events.Reply{Event: quote}
+	}
+	var rest int64 // what the first after the texts quotes
+	if n := len(parts); n > 0 && parts[n-1].text == "" {
+		rest, parts = parts[n-1].quote, parts[:n-1]
+	}
+	speaks = speaks && len(parts) > 0
+	if speaks {
+		if why := w.unspeakable(parts); why != "" {
+			return nil, w.voice.Unspoken(why), nil
+		}
+	}
+	chosen, whys, err := w.pick(tx, parts, sticker)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(whys) > 0 {
+		return nil, w.unnamed(whys), nil
+	}
 	if speaks {
 		recording, err := w.spoken(tx)
 		if err != nil {
-			return nil, false, err
+			return nil, "", err
 		}
-		out = append(out, rooms.Saying{Text: aloud(all), Aloud: true, Files: recording})
-		if len(with) > 0 {
-			out = append(out, rooms.Saying{Files: with})
-		}
-		if len(chosen.sticker) > 0 {
-			out = append(out, rooms.Saying{Files: chosen.sticker})
-		}
-		return out, true, nil
-	}
-	size := 0
-	for _, text := range all {
-		if text = events.Clean(text); text != "" {
-			one := rooms.Saying{Text: text}
-			names, _ := events.EmojiNames(text)
+		out = append(out, rooms.Saying{Text: aloud(parts), Aloud: true, Files: recording, ReplyTo: of(parts[0].quote)})
+	} else {
+		size := 0
+		for _, part := range parts {
+			one := rooms.Saying{Text: part.text, ReplyTo: of(part.quote)}
+			names, _ := events.EmojiNames(part.text)
 			for _, name := range names {
 				one.Emoji = append(one.Emoji, chosen.emoji[name])
 			}
 			out = append(out, one)
-			size += utf8.RuneCountInString(text)
+			size += utf8.RuneCountInString(part.text)
+		}
+		if size > maxSay {
+			return nil, w.voice.Say("say_long"), nil
 		}
 	}
 	if len(with) > 0 {
-		if len(out) == 0 {
-			out = append(out, rooms.Saying{})
+		if speaks || len(out) == 0 || rest != 0 {
+			out, rest = append(out, rooms.Saying{ReplyTo: of(rest)}), 0
 		}
 		out[len(out)-1].Files = with
 	}
 	if len(chosen.sticker) > 0 {
-		out = append(out, rooms.Saying{Files: chosen.sticker})
+		out, rest = append(out, rooms.Saying{Files: chosen.sticker, ReplyTo: of(rest)}), 0
 	}
-	return out, len(out) > 0 && size <= maxSay, nil
-}
-
-// unsaid is why nothing came of some texts.
-func unsaid(all texts) string {
-	if events.Clean(strings.Join(all, "")) == "" {
-		return "say_empty"
+	switch {
+	case rest != 0:
+		return nil, w.voice.Say("quote_alone"), nil
+	case len(out) == 0:
+		return nil, w.voice.Say("say_empty"), nil
 	}
-	return "say_long"
+	return out, "", nil
 }
 
 // hasSaid reports whether the agent has just said all of this. Some models say a
@@ -606,25 +648,23 @@ func (w *wake) hasSaid(tx pgx.Tx, all []rooms.Saying, whisper bool) (bool, error
 	return true, nil
 }
 
-// reply makes the first of some messages a reply to the one with a number, if there is a
-// number. bad means that there is no such message to reply to, and refused then says so.
-func (w *wake) reply(tx pgx.Tx, call rooms.Call, all []rooms.Saying, raw json.RawMessage, whisper bool) (refused string, bad bool, err error) {
-	n, ok := numberOf(raw)
-	if !ok {
-		return w.voice.Say("reply_invalid"), true, nil
+// quoted looks up what some messages quote. refused is what to answer when one of these is
+// not there to be quoted.
+func (w *wake) quoted(tx pgx.Tx, call rooms.Call, all []rooms.Saying, whisper bool) (refused string, err error) {
+	for i, one := range all {
+		if one.ReplyTo == nil {
+			continue
+		}
+		to, res, err := call.Replied(w.ctx, tx, one.ReplyTo.Event, whisper)
+		if err != nil {
+			return "", err
+		}
+		if res != nil {
+			return w.voice.Room(*res), nil
+		}
+		all[i].ReplyTo = to
 	}
-	if n == 0 {
-		return "", false, nil
-	}
-	to, res, err := call.Replied(w.ctx, tx, n, whisper)
-	if err != nil {
-		return "", false, err
-	}
-	if res != nil {
-		return w.voice.Room(*res), true, nil
-	}
-	all[0].ReplyTo = to
-	return "", false, nil
+	return "", nil
 }
 
 // numberOf reads the id of a message as models write it, also as a number; 0 when they
@@ -641,24 +681,20 @@ func numberOf(raw json.RawMessage) (int64, bool) {
 	return notation.ReadMessage(text)
 }
 
-// number is that of the message which some are a reply to.
-func number(all []rooms.Saying) int64 { return all[0].ReplyTo.Event }
-
-// canReply reports whether the message that some are a reply to is where they go.
-func (w *wake) canReply(tx pgx.Tx, route im.Route, all []rooms.Saying) (bool, error) {
-	if w.r.IM == nil || all[0].ReplyTo == nil {
-		return true, nil
+// elsewhere is what to answer when a message that some quote is not where they go; empty when
+// all are.
+func (w *wake) elsewhere(tx pgx.Tx, route im.Route, all []rooms.Saying) (refused string, err error) {
+	if w.r.IM == nil {
+		return "", nil
 	}
-	return w.r.IM.CanReply(w.ctx, tx, route, number(all))
-}
-
-// notThere is what a call is answered with whose messages are a reply to one that is not
-// where they go.
-func (w *wake) notThere(route im.Route, all []rooms.Saying, err error) (string, bool, error) {
-	if err != nil {
-		return "", false, err
+	for _, to := range rooms.Quoted(all) {
+		if there, err := w.r.IM.CanReply(w.ctx, tx, route, to.Event); err != nil {
+			return "", err
+		} else if !there {
+			return w.voice.NotThere(route, to.Event), nil
+		}
 	}
-	return w.voice.NotThere(route, number(all)), false, nil
+	return "", nil
 }
 
 // send writes down that the agent has said some messages, and what is to be sent of
