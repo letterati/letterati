@@ -16,6 +16,7 @@ import {
 
 import { CacheUse } from "@/cache-use"
 import { Block } from "@/code"
+import { Code } from "@/coloured"
 import { Menu } from "@/coding-menu"
 import { span } from "@/elapsed"
 import { Files } from "@/files"
@@ -26,6 +27,7 @@ import { locale } from "@/lib/look"
 import { briefly, providerName, useModels, written } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { portraitOf } from "@/lib/portrait"
+import { languageOf } from "@/lib/script"
 import { type Stuck, uncut } from "@/lib/stickers"
 import {
   at,
@@ -867,6 +869,8 @@ function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: str
   const { name, arguments: args, result, failed, pictures } = call
   const short = args.filter(fits)
   const long = args.filter((a) => !fits(a))
+  const language = (key: string, text = "") =>
+    name === "run_command" && key === "command" ? languageOf(plain(text)) : undefined
   const same = ({ body }: TimelineEntry) =>
     body.case === "call"
       ? body.value
@@ -884,7 +888,9 @@ function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: str
           {short.map(({ name: key, value }) => (
             <Fragment key={key}>
               <dt className="label text-muted-foreground">{plain(key)}</dt>
-              <dd className="code min-w-0 wrap-anywhere">{plain(value!.text)}</dd>
+              <dd className="code min-w-0 wrap-anywhere">
+                <Code language={language(key, value!.text)}>{plain(value!.text)}</Code>
+              </dd>
             </Fragment>
           ))}
         </dl>
@@ -895,6 +901,7 @@ function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: str
           id={id}
           title={plain(key)}
           of={value}
+          language={language(key, value?.text)}
           pick={(whole) => same(whole)?.arguments.find((a) => a.name === key)?.value}
         />
       ))}
@@ -949,11 +956,23 @@ const Quiet = ({
   </Button>
 )
 
-function Printed({ id, title, of, pick }: { id: bigint; title: string; of?: Passage; pick: Pick }) {
+function Printed({
+  id,
+  title,
+  of,
+  language,
+  pick,
+}: {
+  id: bigint
+  title: string
+  of?: Passage
+  language?: string
+  pick: Pick
+}) {
   const { text, whole } = useRest(id, of, pick)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
-      <Block title={title} code={text}>
+      <Block title={title} code={text} language={language}>
         {!text && m.timeline_blank()}
       </Block>
       {whole}

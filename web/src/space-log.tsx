@@ -8,6 +8,7 @@ import { type ReactNode, useState } from "react"
 import { Block } from "@/code"
 import { Elapsed, span } from "@/elapsed"
 import { portraitOf } from "@/lib/portrait"
+import { languageOf } from "@/lib/script"
 import { outcome, useEntry, useLog } from "@/lib/space-log"
 import { when } from "@/lib/when"
 import { Actions } from "@/models"
@@ -150,7 +151,11 @@ function Details({ action: { id }, agent, connected }: Shown) {
   const link = "text-primary underline underline-offset-3 max-md:block max-md:py-3"
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 border-t px-4.5 py-3.5 md:pl-11.5">
-      <Block title={command ? m.space_log_command() : m.space_log_file()} code={text}>
+      <Block
+        title={command ? m.space_log_command() : m.space_log_file()}
+        code={text}
+        language={command ? languageOf(text) : undefined}
+      >
         {textCut && m.space_log_cut()}
       </Block>
       <dl className="ui grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5">
