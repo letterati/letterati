@@ -44,6 +44,20 @@ test("those used lately come first, unless they are in sight anyway", () => {
   expect(shape(arrange(several, { lately: ["c/3"] }))[0]).toEqual(["lately", "c/3"])
 })
 
+test("one used lately does not stand among the others again", () => {
+  const groups = arrange(from("", 9), { lately: ["/3"] })
+  expect(shape(groups)).toEqual([
+    ["lately", "/3"],
+    ["from ", "/0", "/1", "/2", "/4", "/5", "/6", "/7", "/8"],
+  ])
+  // Coding agents that name no provider have a heading there all the same.
+  expect(groups.every((g) => g.label)).toBe(true)
+  const [, , folded] = arrange([...from("openrouter", 300), ...from("zai", 2)], {
+    lately: ["openrouter/7"],
+  })
+  expect(folded!.items[0]!.folded).toBe(299)
+})
+
 test("a search looks everywhere, for each word, and folds nothing", () => {
   const all = [...from("openrouter", 300), ...from("zai", 2)]
   const find = (typed: string) => shape(arrange(all, { typed, lately: ["zai/1"] }))

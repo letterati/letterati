@@ -60,8 +60,8 @@ function fits({ id, name, provider }: Model, typed: string) {
     .every((word) => all.includes(word))
 }
 
-/** The models as the menu shows them: those used lately, then all by whom they
- * are reached through. A provider with very many is folded into one line below
+/** The models as the menu shows them: those used lately, then the others by whom they
+ * are reached through, each in one place. A provider with very many is folded into one line below
  * the others, unless it is the only one. */
 export function arrange(
   models: Model[],
@@ -86,19 +86,21 @@ export function arrange(
   const crowd = (all: Model[]) => all.length > many && by.length > 1 && !words
   const folds = ([provider, all]: [string, Model[]]) => crowd(all) && !unfolded.includes(provider)
   const few = by.flatMap(([, all]) => (crowd(all) ? [] : all))
-  // What is in sight at once as it is does not have to stand there twice.
+  // What is in sight at once as it is does not have to come first.
   const seen = few.length > many ? [] : few
   const used = words
     ? []
     : lately.flatMap((id) => models.filter((o) => o.id === id && !seen.includes(o)))
+  const others = (all: Model[]) => all.filter((o) => !used.includes(o))
   return [
     { value: "lately", label: m.coding_model_recent(), items: used },
     ...by
       .filter((of) => !folds(of))
       .map(([provider, items]) => ({
         value: `from ${provider}`,
-        label: providerName(provider),
-        items,
+        // Without a name they would seem to go on with those used lately.
+        label: providerName(provider) || (used.length > 0 ? m.coding_model_others() : ""),
+        items: others(items),
       })),
     {
       value: "folded",
@@ -107,7 +109,7 @@ export function arrange(
         name: providerName(provider),
         provider,
         efforts: [],
-        folded: all.length,
+        folded: others(all).length,
       })),
     },
   ].filter((g) => g.items.length > 0)
