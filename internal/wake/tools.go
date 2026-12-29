@@ -114,7 +114,7 @@ func (w *wake) definitions() []llm.Tool {
 		say = append(say, param{"files", typeTextsOrNull}, param{"space", typeTextOrNull})
 		there = []llm.Tool{
 			inSpace(spacetools.RunCommand, param{"command", typeText}, param{"directory", typeTextOrNull}, param{"input", typeTextOrNull},
-				param{"keep_input", typeYesOrNull}, param{"timeout", typeNumberOrNull}, param{"wait", typeNumberOrNull}),
+				param{"keep_input", typeYesOrNull}, param{"timeout_seconds", typeNumberOrNull}, param{"wait_seconds", typeNumberOrNull}),
 			tool(spacetools.Process, param{"action", `"string","enum":["` + strings.Join(spacetools.Actions, `","`) + `"]`}, param{"process", typeTextOrNull},
 				param{"text", typeTextOrNull}, param{"end_input", typeYesOrNull}),
 			inSpace(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
@@ -132,7 +132,7 @@ func (w *wake) definitions() []llm.Tool {
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	remind := tool(toolReminder, reminderParams...)
 	rules := tool(toolWakeRules, param{"action", `"string","enum":["list","set","delete","nap"]`}, param{"event", typeTextOrNull}, param{"place", typeTextOrNull},
-		param{"wake", typeTextOrNull}, param{"quiet_seconds", typeNumberOrNull}, param{"minutes", typeNumberOrNull})
+		param{"wake", typeTextOrNull}, param{"quiet_seconds", typeNumberOrNull}, param{"nap_minutes", typeNumberOrNull})
 	await := tool(toolAwait, param{"action", `"string","enum":["set","list","cancel"]`}, param{"room", typeTextOrNull}, param{"condition", typeTextOrNull}, param{"quiet_minutes", typeNumberOrNull},
 		param{"every", typeYesOrNull}, param{"max_minutes", typeNumberOrNull}, param{"text", typeTextOrNull}, param{"await", typeTextOrNull})
 	if w.voice.Search {
@@ -311,7 +311,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Place     notation.Text `json:"place"`
 		Wake      string        `json:"wake"`
 		Seconds   int64         `json:"quiet_seconds"`
-		Minutes   *int64        `json:"minutes"`
+		Minutes   *int64        `json:"nap_minutes"`
 		Condition string        `json:"condition"`
 		Quiet     *int64        `json:"quiet_minutes"`
 		Within    *int64        `json:"max_minutes"`

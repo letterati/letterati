@@ -150,18 +150,18 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 
 	// In her own she can help herself.
 	w.Give(other.ID, w.ids["Ada"], space.Exclusive)
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "Codex is not installed in “Atelier”. That Space is your own, so you can install it there yourself with this command, and then try again: curl ")
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "Codex is not installed in the Space “Atelier”. That Space is your own, so you can install it there yourself with this command, and then try again: curl ")
 	w.gives("Ada", space.Authorized)
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "say in space which one you mean: Atelier, Test.")
-	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Codex")), "Codex is not installed in “Test”. Kim can install it there with this command: curl ")
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "say in space which one you mean: “Atelier”, “Test”.")
+	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Codex")), "Codex is not installed in the Space “Test”. Kim can install it there with this command: curl ")
 	codingtest.Install(t, w.Fixture)
 	stands := func(text string) {
 		w.Machine.Root("mkdir -p " + w.Machine.Home + "/.fake-coding && echo '" + text + "' > " + w.Machine.Home + "/.fake-coding/settings.json && chown -R " + w.Machine.User + " " + w.Machine.Home + "/.fake-coding")
 	}
 	stands(`{"codex": {"signed_out": true}}`)
-	wants(tries(openWith("The door", "Fix it.", "test", nil, "Codex")), "in “Test”, Codex is not signed in. Only Kim can do that, by running this command there. Tell Kim so, and try again once it is done: codex login --device-auth")
-	wants(tries(openWith("The door", "Fix it.", "Elsewhere", nil, "Codex")), "you have no Space called “Elsewhere”. You have: Atelier, Test.")
-	wants(tries(openWith("The door", "Fix it.", "Test", "nowhere", "Codex")), "there is no directory nowhere in “Test”")
+	wants(tries(openWith("The door", "Fix it.", "test", nil, "Codex")), "in the Space “Test”, Codex is not signed in. Only Kim can do that, by running this command there. Tell Kim so, and try again once it is done: codex login --device-auth")
+	wants(tries(openWith("The door", "Fix it.", "Elsewhere", nil, "Codex")), "you have no Space called “Elsewhere”. You have: “Atelier”, “Test”.")
+	wants(tries(openWith("The door", "Fix it.", "Test", "nowhere", "Codex")), "there is no directory nowhere in the Space “Test”")
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Bea")), "beside a coding agent there can be no other agent")
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Claude Code")), "nor a second coding agent")
 	wants(tries(openWith("The door", " ", nil, nil, "Codex")), "text is empty")
@@ -170,7 +170,7 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 	w.Wire.Silence(true)
 	w.Wire.Cut()
 	w.until("the machine to be away", func() bool { return !w.Connected(w.ID) })
-	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Claude Code")), "the connection to “Test” is lost")
+	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Claude Code")), "the connection to the Space “Test” is lost")
 	w.Wire.Silence(false)
 	w.Await(space.StateConnected)
 	if n := w.count("SELECT (SELECT count(*) FROM coding_agents) + (SELECT count(*) FROM conversations WHERE topic <> '')"); n != 0 {
@@ -294,11 +294,11 @@ func TestACodingAgentCannotBeInvited(t *testing.T) {
 	try(two, "Get help.", "a coding agent can only be in a room with one agent, and there are more here")
 	try(one, "Get help.", "a coding agent works in a Space of yours, and you have none now")
 	w.gives("Ada", space.Exclusive)
-	try(one, "And now?", "Codex is not installed in “Test”. That Space is your own")
+	try(one, "And now?", "Codex is not installed in the Space “Test”. That Space is your own")
 	if err := w.rooms.Remove(t.Context(), two, w.ids["Bea"]); err != nil {
 		t.Fatal(err)
 	}
-	try(two, "Alone now.", "Codex is not installed in “Test”")
+	try(two, "Alone now.", "Codex is not installed in the Space “Test”")
 	if n := w.count("SELECT count(*) FROM coding_agents"); n != 0 {
 		t.Errorf("%d came", n)
 	}

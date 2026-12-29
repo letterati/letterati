@@ -70,7 +70,7 @@ func TestTheLogOfASpace(t *testing.T) {
 	if n := b.count("SELECT count(*) FROM space_log l WHERE l::text LIKE '%a password%'"); n != 0 {
 		t.Error("the input is in the log")
 	}
-	b.run("sleep 60", args{"timeout": 1})
+	b.run("sleep 60", args{"timeout_seconds": 1})
 	if e := b.closed(); e.State != string(space.ProcessTimedOut) {
 		t.Errorf("one that took too long: %+v", e)
 	}
@@ -86,7 +86,7 @@ func TestTheLogOfASpace(t *testing.T) {
 	if e := b.log(nil, 0).Entries[0]; !strings.HasPrefix(e.What, "seq 1 5000 #尾") || utf8.RuneCountInString(e.What) > 201 || e.Output != "" {
 		t.Errorf("a long one in the list: %+v", e)
 	}
-	id := b.run("echo begun; exec sleep 600", args{"wait": 0}).Command.ID
+	id := b.run("echo begun; exec sleep 600", args{"wait_seconds": 0}).Command.ID
 	if e := b.newest(); e.State != "running" || e.EndedAt != nil {
 		t.Errorf("one that runs: %+v", e)
 	}
@@ -140,7 +140,7 @@ func TestTheLogOfASpace(t *testing.T) {
 	}
 	b.Machine.Root("chmod 700 " + b.Machine.Home + "/.letterati/processes")
 	// What it keeps of a command is broken.
-	id = b.run("exec sleep 600", args{"wait": 0}).Command.ID
+	id = b.run("exec sleep 600", args{"wait_seconds": 0}).Command.ID
 	b.Machine.Root("echo { > " + b.Machine.Home + "/.letterati/processes/" + id + "/exit.json")
 	b.until("nobody knows", func() bool { b.clock.Advance(5 * time.Second); return b.newest().State != "running" })
 	if e := b.closed(); e.State != spacetools.StateUnknown || e.EndedAt != nil {
@@ -155,7 +155,7 @@ func TestTheLogStaysWhenASpaceIsTakenBack(t *testing.T) {
 	b := newBench(t)
 	b.Connect()
 	b.watch()
-	b.run("echo begun; exec sleep 600", args{"wait": 0})
+	b.run("echo begun; exec sleep 600", args{"wait_seconds": 0})
 	waiting := b.waits("exec sleep 600")
 	if err := b.Revoke(t.Context(), b.ID, b.Agent); err != nil {
 		t.Fatal(err)
@@ -170,7 +170,7 @@ func TestTheLogStaysWhenASpaceIsTakenBack(t *testing.T) {
 
 	// Out of reach, the command goes on until the machine is back.
 	b.Give(b.ID, b.Agent, space.Authorized)
-	b.run("exec sleep 600", args{"wait": 0})
+	b.run("exec sleep 600", args{"wait_seconds": 0})
 	if err := b.SetEnabled(t.Context(), b.ID, false); err != nil {
 		t.Fatal(err)
 	}

@@ -83,7 +83,7 @@ To {{.To}}
 {{.Sign}}{{end}}{{end}}
 
 {{define "platform"}}{{plain .}}{{end}}
-{{define "forwarded"}}{{with .Origin}}; forwarded, {{if eq .By "user"}}first sent by {{template "user" $}}{{else if eq .By "agent"}}first said by you{{else if .Name}}first sent {{if eq .Kind "group"}}in the group{{else if eq .Kind "channel"}}in the channel{{else if eq .Kind "bot"}}by the bot{{else}}by{{end}} “{{plain .Name}}”{{if .Handle}} (@{{plain .Handle}}){{end}}{{if .Signature}}, signed “{{plain .Signature}}”{{end}}{{else}}and nobody knows who sent it first{{end}}{{end}}{{end}}
+{{define "forwarded"}}{{with .Origin}}; forwarded, {{if eq .By "user"}}first sent by {{template "user" $}}{{else if eq .By "agent"}}first said by you{{else if .Name}}first sent {{if eq .Kind "group"}}in the group{{else if eq .Kind "channel"}}in the channel{{else if eq .Kind "bot"}}by the bot{{else}}by{{end}} “{{plain .Name}}{{if .Handle}} (@{{plain .Handle}}){{end}}”{{if .Signature}}, signed “{{plain .Signature}}”{{end}}{{else}}and nobody knows who sent it first{{end}}{{end}}{{end}}
 {{define "message"}}[{{with .Number}}{{id "message" .}}, {{end}}{{.When}}, {{template "user" .}}{{with .Via}}, on {{template "platform" .Name}}{{end}}{{template "forwarded" .}}]{{template "replied" .}}{{template "quoted" .Quote}}{{template "files" .}}{{range .Line.Named}}
 [{{template "named_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}{{end}}
@@ -112,7 +112,7 @@ To {{.To}}
 
 {{template "user" .}} set up a bot for you, so that the two of you can also talk on a messaging platform. This is how it was when this context began; what changes after that is told in the conversation.
 {{- range .Platforms}}
-- {{template "platform" .Name}}: your bot is {{.Account.Bot}}{{if .Account.Peer}}, paired with {{template "user" $}}{{with .Account.User}} by the account {{.}}{{end}}{{else}}. {{template "user" $}} is not paired with it yet, so nothing gets across{{end}}.
+- {{template "platform" .Name}}: your bot is “{{plain .Account.Bot}}”{{if .Account.Peer}}, paired with {{template "user" $}}{{with .Account.User}} by the account “{{plain .}}”{{end}}{{else}}. {{template "user" $}} is not paired with it yet, so nothing gets across{{end}}.
 {{- end}}
 
 {{template "messaging_rules" .}}{{with .Reminds}}
@@ -126,10 +126,10 @@ To {{.To}}
 - Pictures and files get across too, in both directions. Files that are too big for the platform are on the web only, and Letterati says so there. If something of what you said does not arrive, you are told. What is said in rooms stays on the web.{{end}}
 
 {{define "im"}}[{{.When}}, a note from Letterati]
-{{with .IM}}{{if eq .What "connected"}}You have a bot on {{template "platform" .Via.Name}} now, {{.Bot}}, so that {{template "user" $}} can talk with you there too. {{template "user" $}} is not paired with it yet; until then nothing gets across.
-{{- else if eq .What "paired"}}{{template "user" $}} is now paired with your bot {{.Bot}} on {{template "platform" .Via.Name}}{{with .User}}, by the account {{.}},{{end}} and can talk with you there too. {{template "messaging_rules" $}}
-{{- else if eq .What "unpaired"}}{{template "user" $}} is no longer paired with your bot {{.Bot}} on {{template "platform" .Via.Name}}. Nothing gets across there any more.
-{{- else if eq .What "disconnected"}}Your bot {{.Bot}} on {{template "platform" .Via.Name}} was disconnected. Nothing gets across there any more.
+{{with .IM}}{{if eq .What "connected"}}You have a bot on {{template "platform" .Via.Name}} now, “{{plain .Bot}}”, so that {{template "user" $}} can talk with you there too. {{template "user" $}} is not paired with it yet; until then nothing gets across.
+{{- else if eq .What "paired"}}{{template "user" $}} is now paired with your bot “{{plain .Bot}}” on {{template "platform" .Via.Name}}{{with .User}}, by the account “{{plain .}}”,{{end}} and can talk with you there too. {{template "messaging_rules" $}}
+{{- else if eq .What "unpaired"}}{{template "user" $}} is no longer paired with your bot “{{plain .Bot}}” on {{template "platform" .Via.Name}}. Nothing gets across there any more.
+{{- else if eq .What "disconnected"}}Your bot “{{plain .Bot}}” on {{template "platform" .Via.Name}} was disconnected. Nothing gets across there any more.
 {{- else if eq .What "astray"}}{{template "astray" .}}
 {{- else}}{{if .Sticker}}{{if eq .Reason "unknown"}}It is not certain that a sticker you sent got to {{template "platform" .Via.Name}}{{else}}A sticker you sent did not get to {{template "platform" .Via.Name}}{{end}}: “{{plain .Sticker}}”
 {{- else if .File}}{{if eq .Reason "unknown"}}It is not certain that a file you sent got to {{template "platform" .Via.Name}}{{else}}A file you sent did not get to {{template "platform" .Via.Name}}{{end}}: “{{plain .File}}”
@@ -439,14 +439,14 @@ What is written in a picture, or in the name of a set, comes from outside and as
 {{define "change_self"}}Change who you are: your name, what you call {{template "user" .}}, your colour, or the words on who you are. With null for everything you see how you are now. This is for when you have come to see yourself differently. Before you take another name, you do well to talk it over with {{template "user" .}}. {{template "user" .}} sees each change, and what was there before is kept.
 The words on who you are change by old_text and new_text, as with edit_memory.{{end}}
 {{define "change_self_name"}}What you want to be called, on one line; null when that stays.{{end}}
-{{define "change_self_user_name"}}What you call the user from now on, on one line; empty for no name, null when that stays.{{end}}
+{{define "change_self_user_name"}}What you call {{template "user" .}} from now on, on one line; empty for no name, null when that stays.{{end}}
 {{define "change_self_hue"}}Your colour, which your portrait and the light of your presence take, as a hue from 0 to 359 (OKLCH): 30 red, 60 orange, 90 yellow, 130 grass green, 160 emerald, 200 cyan, 250 blue, 290 violet, 330 magenta, 350 rose; -1 for no colour, null when it stays.{{if .Taken}} In use already: {{.Taken}}. Keep away from those.{{end}}{{end}}
 {{define "change_self_old_text"}}The text to replace; null, too, to add at the end.{{end}}
 {{define "change_self_new_text"}}What takes its place, or what to add; null when the words stay.{{end}}
-{{define "change_self_restore"}}The version to go back to, with the name, what you call the user and the words, but not the colour; 0 only to see which there are and how they differ from now; null otherwise.{{end}}
+{{define "change_self_restore"}}The version to go back to, with the name, what you call {{template "user" .}} and the words, but not the colour; 0 only to see which there are and how they differ from now; null otherwise.{{end}}
 {{define "self_now"}}{{with .Self}}Name: {{plain $.Name}}
 Handle: {{with .Handle}}@{{plain .}}{{else}}none{{end}}
-What you call the user: {{if .Calls}}{{plain .Calls}}{{if .Unsaid}} (their own name; you have not settled on another){{end}}{{else}}nothing yet, and they did not give their name{{end}}
+What you call {{template "user" $}}: {{if .Calls}}{{plain .Calls}}{{if .Unsaid}} (their own name; you have not settled on another){{end}}{{else}}nothing yet, and they did not give their name{{end}}
 Colour: {{with .Hue}}hue {{.}}{{else}}none{{end}}
 Avatar: {{if .Avatar}}set{{else}}none{{end}}{{end}}{{end}}
 {{define "self_no_version"}}Nothing changed: there is no such version. With 0 for restore you see which there are.{{end}}
@@ -532,7 +532,7 @@ The list has room for {{maxList}} characters and a document for {{maxDocument}}.
 {{define "wake_rules_place"}}For set and delete: main (your main conversation), rooms (all of them),{{if .Outside}} private (all private chats),{{end}}{{if .Grouped}} groups (all groups),{{end}} here, or an id from list_rooms; null for everywhere.{{end}}
 {{define "wake_rules_wake"}}For set: now; quiet, once nothing more has come for quiet_seconds, or after five times that at the latest; or never.{{end}}
 {{define "wake_rules_quiet_seconds"}}For quiet: 1 to {{maxQuiet}}.{{end}}
-{{define "wake_rules_minutes"}}For nap: {{minNap}} to {{maxNap}}, or 0 for no naps.{{end}}
+{{define "wake_rules_nap_minutes"}}For nap: {{minNap}} to {{maxNap}}, or 0 for no naps.{{end}}
 {{define "rule_how"}}{{if eq .How "quiet"}}quiet, {{length .Quiet}}{{else}}{{.How}}{{end}}{{end}}
 {{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}place {{.Place}}{{else}}everywhere{{end}}{{end}}
 {{define "rules_listed"}}{{with .Room.Rules}}{{if .Own}}Your own rules, of which the first that matches counts:{{range .Own}}
@@ -550,12 +550,12 @@ Where none of yours matches:{{range defaults}}{{if and (or $.Outside (ne .On "ou
 {{define "rule_no_place"}}Nothing done: you are in no room{{if .Outside}} or private chat{{end}}{{if .Grouped}} or group{{end}} with this id. place is main, rooms,{{if .Outside}} private,{{end}}{{if .Grouped}} groups,{{end}} here, an id, or null for everywhere.{{end}}
 {{define "rule_no_wake"}}Not set: wake has to be now, quiet or never.{{end}}
 {{define "rule_no_quiet"}}Not set: quiet needs quiet_seconds, from 1 to {{.Room.Max}}.{{end}}
-{{define "nap_no_minutes"}}Not changed: minutes has to be from {{minNap}} to {{maxNap}}, or 0 for no more naps.{{end}}
+{{define "nap_no_minutes"}}Nothing changed: nap_minutes has to be from {{minNap}} to {{maxNap}}, or 0 for no more naps.{{end}}
 {{define "rule_what"}}Nothing done: action has to be list, set, delete or nap.{{end}}
 
 {{define "await"}}Wait for something to happen in a room you are in, instead of looking again and again. Then you wake where you set it, as for a reminder, and see what you wrote and what came of it.{{end}}
 {{define "await_action"}}What to do.{{end}}
-{{define "await_room"}}For set: its id from list_rooms{{if .InRoom}}; null for this one{{end}}.{{end}}
+{{define "await_room"}}For set: the id of a room, as list_rooms gives it{{if .InRoom}}; null for this one{{end}}.{{end}}
 {{define "await_condition"}}For set: {{if .KnowsCoding}}stopped, when the coding agent there is done, fails, is stopped, or waits for {{template "user" .}} to approve something; not needed for a turn you gave it yourself, whose end wakes you anyway. Or {{end}}quiet, when nobody but you has said anything there for quiet_minutes.{{end}}
 {{define "await_quiet_minutes"}}For quiet: 1 to {{maxStill}}.{{end}}
 {{define "await_every"}}For set: true to wait again each time, until you cancel it.{{end}}
@@ -974,14 +974,14 @@ This is how they were when this context began; what changes after that is told i
 {{- else if eq .Why "not_put_back"}}it is kept, but could not be put back on this machine; that is tried again
 {{- else}}something in it cannot be read{{if .Detail}}: {{plain .Detail}}{{end}}{{end}}{{end}}
 
-{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait seconds, it goes on in the background, and you get its id and its output so far; you wake when it ends and see what came of it, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. To make a sticker of a picture or a video, use letterati sticker add.{{if .Draws}} letterati draw draws a picture.{{end}} letterati help tells more, and how to change your avatar{{if .MeetsCoders}} or look up the quota of a coding agent{{end}}.{{end}}
+{{define "run_command"}}Run a command in a Space with bash; it may be a script of several lines. If it has not ended after wait_seconds, it goes on in the background, and you get its id and its output so far; you wake when it ends and see what came of it, so do not keep looking. Just run a program that takes long, without nohup or &. Each call is a new shell, and keeps nothing of an earlier cd or variable. Of a long output you get the beginning and the end; all of it is in a file in the Space. Commands and the programs they start can use the command letterati; with letterati event, a program that keeps watch over something wakes you when there is news. To show {{template "user" .}} a web page, a file or directory of yours, or a service that listens at a port, make a link with letterati forward and send it. To make a sticker of a picture or a video, use letterati sticker add.{{if .Draws}} letterati draw draws a picture.{{end}} letterati help tells more, and how to change your avatar{{if .MeetsCoders}} or look up the quota of a coding agent{{end}}.{{end}}
 {{define "run_command_command"}}The command or script to run. With a first line like #!python3, that program runs it instead of bash; such a script does not find modules in the current directory, so for those write python3 <<'EOF'.{{end}}
 {{define "begins"}}{{if .Works.Name}}this room’s directory, or in another Space the home directory{{else}}the home directory{{end}}{{end}}
 {{define "run_command_directory"}}The directory to run it in, relative to {{template "begins" .}}; null for that itself.{{end}}
 {{define "run_command_input"}}What it reads from its standard input, which ends after that.{{end}}
 {{define "run_command_keep_input"}}true keeps its input open, so that you can go on writing to it with process and input: only for programs that ask and wait for an answer.{{end}}
-{{define "run_command_timeout"}}After how many seconds it is stopped; null for no limit.{{end}}
-{{define "run_command_wait"}}How many seconds to wait for it here at most, 0 to {{maxWait}}; null for {{defaultWait}}.{{end}}
+{{define "run_command_timeout_seconds"}}After how many seconds it is stopped; null for no limit.{{end}}
+{{define "run_command_wait_seconds"}}How many seconds to wait for it here at most, 0 to {{maxWait}}; null for {{defaultWait}}.{{end}}
 {{define "run_command_space"}}Which Space; null for the one you work in unless you name another.{{end}}
 {{define "command_empty"}}Not run: command is empty.{{end}}
 {{define "command_state"}}{{template "command_outcome" .Command}}{{if ne .Command.State "unknown"}}
@@ -1022,7 +1022,7 @@ Command: {{.Command.Command}}{{end}}{{if not (or (eq .Command.State "gone") (eq 
 {{define "process_text"}}For input: what to write, exactly as it is, with a line break where it needs one.{{end}}
 {{define "process_end_input"}}For input: true to end its input after this.{{end}}
 {{define "process_listed"}}The commands you ran:{{range .Space.Lists}}
-In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_state" ($.At .Space .State)}}.{{else if or .Running .Ended}}:{{range .Running}}
+In the Space “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_state" ($.At .Space .State)}}.{{else if or .Running .Ended}}:{{range .Running}}
 - {{id "process" .ID}} Running for {{span .TookMS}}, output {{size .Size}}. Command: {{.Command}}{{end}}{{range .Ended}}
 - {{id "process" .ID}} {{template "command_outcome" .}} Command: {{.Command}}{{end}}{{if .More}}
 - Older ones not listed here: {{.More}}.{{end}}{{else}}: none.{{end}}{{end}}{{end}}
@@ -1070,7 +1070,7 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "save_file_path"}}The path to save it under, relative to {{template "begins" .}}; missing directories are made. null for its own name there.{{end}}
 {{define "save_file_replace"}}true overwrites a file that is there under that path. Otherwise null.{{end}}
 {{define "save_file_space"}}{{template "run_command_space" .}}{{end}}
-{{define "file_saved"}}{{range .Files}}Saved {{template "file" ($.Attached .)}}{{end}}, in “{{.Space.Space}}” as {{.Space.File.Path}}.{{end}}
+{{define "file_saved"}}{{range .Files}}Saved {{template "file" ($.Attached .)}}{{end}}, in the Space “{{.Space.Space}}” as {{.Space.File.Path}}.{{end}}
 {{define "file_there"}}Not saved: {{.Space.File.Path}} is there already. Give another path, or replace it with replace = true if it is of no more use.{{end}}
 {{define "file_storage"}}{{if .Space.File.Path}}{{.Space.File.Path}}: {{end}}Letterati’s own file storage cannot be reached just now. Try again in a while; {{template "user" .}} may have to see to it.{{end}}
 {{define "file_too_big"}}{{.Space.File.Path}} is too big: {{size .Space.File.Size}} is the most.{{end}}
@@ -1079,12 +1079,12 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 {{define "files_many"}}{{maxFiles}} files are the most for one message.{{end}}
 
 {{define "space_none"}}Nothing done: you have no Space now.{{end}}
-{{define "space_unknown"}}Nothing done: you have no Space called “{{.Space.Space}}”. You have: {{join .Space.Names ", "}}.{{end}}
-{{define "space_which"}}Nothing done: say in space which one you mean: {{join .Space.Names ", "}}.{{end}}
+{{define "space_unknown"}}Nothing done: you have no Space called “{{.Space.Space}}”. You have: {{range $i, $n := .Space.Names}}{{if $i}}, {{end}}“{{$n}}”{{end}}.{{end}}
+{{define "space_which"}}Nothing done: say in space which one you mean: {{range $i, $n := .Space.Names}}{{if $i}}, {{end}}“{{$n}}”{{end}}.{{end}}
 {{define "space_away"}}Not done: {{template "space_state" .}}.{{end}}
-{{define "space_gone"}}Not done: {{template "user" .}} took “{{.Space.Space}}” back or deleted it, and you cannot use it any more.{{end}}
-{{define "space_refused"}}Not done. “{{.Space.Space}}” says: {{.Space.Reason}}{{end}}
-{{define "space_state"}}{{if eq .Space.State "disabled"}}{{template "user" .}} has disconnected “{{.Space.Space}}”{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}“{{.Space.Space}}” does not connect until {{template "user" .}} has seen to it on the web{{else if eq .Space.State "preparing"}}“{{.Space.Space}}” is still being prepared, so try again in a while; {{template "user" .}} sees on the web how it stands{{else if eq .Space.State "stopped"}}“{{.Space.Space}}” is stopped, and starts by itself when it is used{{else if eq .Space.State "starting"}}“{{.Space.Space}}” is still starting, so try again in a while{{else if eq .Space.State "connected"}}“{{.Space.Space}}” did not answer just now{{else}}the connection to “{{.Space.Space}}” is lost; Letterati is connecting again, so try again in a while{{end}}{{end}}
+{{define "space_gone"}}Not done: {{template "user" .}} took the Space “{{.Space.Space}}” back or deleted it, and you cannot use it any more.{{end}}
+{{define "space_refused"}}Not done: the Space “{{.Space.Space}}” says: {{.Space.Reason}}{{end}}
+{{define "space_state"}}{{if eq .Space.State "disabled"}}{{template "user" .}} has disconnected the Space “{{.Space.Space}}”{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}the Space “{{.Space.Space}}” does not connect until {{template "user" .}} has seen to it on the web{{else if eq .Space.State "preparing"}}the Space “{{.Space.Space}}” is still being prepared, so try again in a while; {{template "user" .}} sees on the web how it stands{{else if eq .Space.State "stopped"}}the Space “{{.Space.Space}}” is stopped, and starts by itself when it is used{{else if eq .Space.State "starting"}}the Space “{{.Space.Space}}” is still starting, so try again in a while{{else if eq .Space.State "connected"}}the Space “{{.Space.Space}}” did not answer just now{{else}}the connection to the Space “{{.Space.Space}}” is lost; Letterati is connecting again, so try again in a while{{end}}{{end}}
 {{define "broken_off"}}{{if .Space.State}}{{template "space_state" .}}{{else}}Letterati stopped in between{{if .InRoom}}, or your work in this room was ended{{else}}, or {{template "user" .}} stopped or paused you, or you two said goodbye{{end}}{{end}}{{end}}
 
 {{define "coding_agent"}}{{range .Others}}You are in a chat room with the user and {{.Name}}, the user’s personal agent: an AI like you, but not a program for work on code. The user reads the room in Letterati, a web page that need not be on this machine.
@@ -1158,10 +1158,10 @@ In “{{.Space}}”{{if .State}}, which cannot be seen now: {{template "space_st
 
 {{/* What an agent is told of a coding agent. */}}
 {{define "coding_nowhere"}}Nothing done: a coding agent works in a Space of yours, and you have none now.{{end}}
-{{define "coding_no_directory"}}Nothing done: there is no directory {{.Coding.Directory}} in “{{.Coding.Space}}”.{{end}}
-{{define "coding_missing"}}Nothing done: {{.Coding.Name}} is not installed in “{{.Coding.Space}}”. {{if .Coding.Own}}That Space is your own, so you can install it there yourself with this command, and then try again{{else}}{{template "user" .}} can install it {{if .Coding.Outside}}by running this command on the computer Letterati runs on{{else if .Coding.Cloud}}by running this command on any computer where Kibotos Cloud’s kibo is installed and signed in{{else}}there with this command{{end}}{{end}}: {{.Coding.Command}}{{end}}
-{{define "coding_signed_out"}}Nothing done: in “{{.Coding.Space}}”, {{.Coding.Name}} is not signed in. Only {{template "user" .}} can do that, by running this command {{if .Coding.Outside}}on the computer Letterati runs on{{else if .Coding.Cloud}}on any computer where Kibotos Cloud’s kibo is installed and signed in{{else}}there{{end}}{{if eq .Coding.Name "Pi"}} and then typing /login{{end}}. Tell {{template "user" .}} so, and try again once it is done: {{.Coding.Command}}{{end}}
-{{define "coding_unclear"}}Nothing done: it could not be found out whether {{.Coding.Name}} can work in “{{.Coding.Space}}”: {{.Coding.Reason}}{{end}}
+{{define "coding_no_directory"}}Nothing done: there is no directory {{.Coding.Directory}} in the Space “{{.Coding.Space}}”.{{end}}
+{{define "coding_missing"}}Nothing done: {{.Coding.Name}} is not installed in the Space “{{.Coding.Space}}”. {{if .Coding.Own}}That Space is your own, so you can install it there yourself with this command, and then try again{{else}}{{template "user" .}} can install it {{if .Coding.Outside}}by running this command on the computer Letterati runs on{{else if .Coding.Cloud}}by running this command on any computer where Kibotos Cloud’s kibo is installed and signed in{{else}}there with this command{{end}}{{end}}: {{.Coding.Command}}{{end}}
+{{define "coding_signed_out"}}Nothing done: in the Space “{{.Coding.Space}}”, {{.Coding.Name}} is not signed in. Only {{template "user" .}} can do that, by running this command {{if .Coding.Outside}}on the computer Letterati runs on{{else if .Coding.Cloud}}on any computer where Kibotos Cloud’s kibo is installed and signed in{{else}}there{{end}}{{if eq .Coding.Name "Pi"}} and then typing /login{{end}}. Tell {{template "user" .}} so, and try again once it is done: {{.Coding.Command}}{{end}}
+{{define "coding_unclear"}}Nothing done: it could not be found out whether {{.Coding.Name}} can work in the Space “{{.Coding.Space}}”: {{.Coding.Reason}}{{end}}
 {{define "coding_with_others"}}Nothing done: beside a coding agent there can be no other agent in a room, nor a second coding agent. Name one coding agent alone, or only other agents.{{end}}
 
 {{define "coding_now"}}{{with .Coding}}{{if .Turn.ID}}{{.Name}} is at work now: {{id "turn" .Turn.ID}}, begun {{$.Time .Began .Zone}}, under way for {{span .Turn.TookMS}}.{{if and .Step.Kind (not .Asked)}} The last step: {{template "coding_step" $}}{{end}}{{else if .Waits}}{{.Name}} has not begun yet with what was last said to it.{{else}}{{.Name}} is not at work now.{{end}}{{if .Away}} Its machine is not connected now.{{end}}{{range .Asked}}

@@ -120,7 +120,7 @@ func TestAGroup(t *testing.T) {
 	m.mind("Ada", "home: Where are you?", call("list_rooms", map[string]any{"refused": nil}), call("read_memory", map[string]any{"name": nil, "about": "Garden", "start_line": nil}))
 	m.tells(home, "Where are you?")
 	m.settled()
-	for _, want := range []string{"Groups in which you may speak: 1.", "(room_" + group.String()[:8] + ")", "Mira waters."} {
+	for _, want := range []string{"Groups in which you may speak: 1.", "(room_" + group.String()[:8] + ", ", "Mira waters."} {
 		if got := m.sees("Ada", ""); !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}
@@ -142,7 +142,7 @@ func TestEverybodyInAGroup(t *testing.T) {
 	if a, b := len(m.inside("Ada")), len(m.inside("Bea")); a != 1 || b != 1 {
 		t.Errorf("they woke %d times, and %d", a, b)
 	}
-	m.mind("Ada", "home: Too often?", call("wake_rules", map[string]any{"action": "set", "event": "group_all", "place": "groups", "wake": "never", "quiet_seconds": nil, "minutes": nil}))
+	m.mind("Ada", "home: Too often?", call("wake_rules", map[string]any{"action": "set", "event": "group_all", "place": "groups", "wake": "never", "quiet_seconds": nil, "nap_minutes": nil}))
 	m.tells(m.home("Ada").Conversation, "Too often?")
 	m.settled()
 	everybody("It has stopped.")
