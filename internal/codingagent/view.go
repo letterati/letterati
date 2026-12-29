@@ -27,6 +27,8 @@ const (
 	ProblemLeft  = "left"
 	// ProblemGone is that the Space was deleted, of which pages are told otherwise.
 	ProblemGone = "gone"
+	// ProblemLate is that it took too long to make its conversation shorter.
+	ProblemLate = "late"
 	// ProblemRemoved is that it was taken out of the room, for good. Pages are told of
 	// it as a former one, and an agent that waited for it is told this.
 	ProblemRemoved = "removed"
@@ -57,6 +59,9 @@ type Agent struct {
 	// Context is how long the conversation is for its model; without Tokens nobody
 	// knows.
 	Context driver.Context
+	// Compaction is that the conversation is to be made shorter, or is just being; nil
+	// when that is over.
+	Compaction *Compaction
 
 	Requests []Request
 	// Stopping says that the user has stopped it and that is not over yet.
@@ -90,6 +95,38 @@ func (a *Agent) UnderWay() (subagents, commands int) {
 		}
 	}
 	return subagents, commands
+}
+
+// Compaction is that the conversation is made shorter because the user wants that.
+type Compaction struct {
+	// Of is whose it is.
+	ID, Of uuid.UUID
+	// State is empty while it waits.
+	State   driver.State
+	Problem *driver.Problem
+	// Began is when the program was at it, or nil.
+	Began *time.Time
+	// After is the last event of the room when it began, or 0 while it waits.
+	After int64
+	// Before and Now are how long the conversation was and is, in tokens; 0 when nobody
+	// knows.
+	Before, Now int64
+}
+
+// waitingState is the state of a compaction in the database that has not begun.
+const waitingState = "waiting"
+
+func readCompaction(k dbq.CodingCompaction) (Compaction, error) {
+	out := Compaction{ID: k.ID, Of: k.CodingAgentID, Began: k.BeganAt, Before: k.TokensBefore, Now: k.TokensAfter}
+	if k.State != waitingState {
+		out.State = driver.State(k.State)
+		if k.AfterEventID != nil {
+			out.After = *k.AfterEventID
+		}
+	}
+	var err error
+	out.Problem, err = readProblem(k.Problem)
+	return out, err
 }
 
 // Former is one that was taken out of a room.
@@ -247,6 +284,17 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 		a := byID[r.CodingAgentID]
 		a.Tasks = append(a.Tasks, t)
 	}
+	open, err := q.OpenCompactions(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("the compactions under way: %w", err)
+	}
+	for _, k := range open {
+		one, err := readCompaction(k)
+		if err != nil {
+			return nil, err
+		}
+		byID[k.CodingAgentID].Compaction = &one
+	}
 	asked, err := q.WaitingRequests(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("the requests that wait: %w", err)
@@ -347,14 +395,23 @@ func (h *Host) Asks(ctx context.Context, room, before uuid.UUID) ([]Ask, int, er
 	return out, all, nil
 }
 
+// Turns are some of those in a room, the oldest first.
+type Turns struct {
+	Turns []Turn
+	// More says that there are more before.
+	More bool
+	// Compactions are those since the first of these turns, or since ever when there are
+	// no more.
+	Compactions []Compaction
+}
+
 // Turns returns the latest turns in a room before one of them, or the last
-// when that is Nil, the oldest first, and whether there are more before. They are
-// those of all coding agents that are or were there.
-func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) ([]Turn, bool, error) {
+// when that is Nil. They are those of all coding agents that are or were there.
+func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) (Turns, error) {
 	q := dbq.New(h.Pool)
 	ids, err := h.everIn(ctx, q, room)
 	if err != nil {
-		return nil, false, err
+		return Turns{}, err
 	}
 	p := dbq.CodingTurnsParams{Ids: ids, Most: turnsAPage + 1}
 	if before != uuid.Nil {
@@ -362,18 +419,34 @@ func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) ([]Turn, bool,
 	}
 	found, err := q.CodingTurns(ctx, p)
 	if err != nil {
-		return nil, false, fmt.Errorf("the turns in room %s: %w", room, err)
+		return Turns{}, fmt.Errorf("the turns in room %s: %w", room, err)
 	}
-	more := len(found) > turnsAPage
+	out := Turns{More: len(found) > turnsAPage}
 	found = found[:min(len(found), turnsAPage)]
 	slices.Reverse(found)
-	out := make([]Turn, len(found))
-	for i, r := range found {
-		if out[i], err = readTurn(r); err != nil {
-			return nil, false, err
+	for _, r := range found {
+		t, err := readTurn(r)
+		if err != nil {
+			return Turns{}, err
 		}
+		out.Turns = append(out.Turns, t)
 	}
-	return out, more, nil
+	between := dbq.CompactionsBetweenParams{Ids: ids, Before: p.Before}
+	if out.More {
+		between.Since = &out.Turns[0].ID
+	}
+	compactions, err := q.CompactionsBetween(ctx, between)
+	if err != nil {
+		return Turns{}, fmt.Errorf("the compactions in room %s: %w", room, err)
+	}
+	for _, k := range compactions {
+		one, err := readCompaction(k)
+		if err != nil {
+			return Turns{}, err
+		}
+		out.Compactions = append(out.Compactions, one)
+	}
+	return out, nil
 }
 
 // Steps returns the steps of a turn in brief, in the order they began: those

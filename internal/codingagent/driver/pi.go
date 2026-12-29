@@ -141,6 +141,12 @@ func (s *piSession) Say(in Input, st Settings) Result {
 	return s.take()
 }
 
+func (s *piSession) Compact() Result {
+	s.wantsShorter()
+	s.next()
+	return s.take()
+}
+
 func (s *piSession) Settle(st Settings) Result {
 	s.Settings = st
 	s.next()
@@ -149,7 +155,7 @@ func (s *piSession) Settle(st Settings) Result {
 
 // next gives what waits: into the turn that runs, or to begin one.
 func (s *piSession) next() {
-	if s.Lost || s.Stopping || s.Compacting != "" {
+	if s.Lost || s.Stopping || s.Compacting != "" || s.shortening() {
 		return
 	}
 	if s.Turn != "" {
@@ -162,7 +168,7 @@ func (s *piSession) next() {
 		return
 	}
 	if !s.Ready {
-		if len(s.Waiting) > 0 {
+		if len(s.Waiting) > 0 || s.Short != "" {
 			s.sign("hello")
 		}
 		return
@@ -172,7 +178,7 @@ func (s *piSession) next() {
 		s.tellExtension(piCall{"free", strconv.FormatBool(s.Settings.Free)}, map[string]any{"free": s.Settings.Free}, "")
 		return
 	}
-	if len(s.Waiting) == 0 {
+	if len(s.Waiting) == 0 && s.Short == "" {
 		return
 	}
 	model := cmp.Or(s.Settings.Model, s.Own.Model)
@@ -183,6 +189,13 @@ func (s *piSession) next() {
 	}
 	if effort := cmp.Or(s.Settings.Effort, s.Efforts[model], s.Own.Effort); effort != s.Now.Effort {
 		s.call(piCall{"effort", effort}, "set_thinking_level", map[string]any{"level": effort})
+		return
+	}
+	if s.Short == shorterWanted {
+		// A turn that runs it would end.
+		s.Short = shorterAsked
+		s.call(piCall{What: "compact"}, "compact", nil)
+		s.sign("sign")
 		return
 	}
 	// One after the other: the rest follows once the turn runs.
@@ -202,8 +215,11 @@ func (s *piSession) give() {
 }
 
 func (s *piSession) Stop() Result {
+	if s.halts() {
+		s.call(piCall{What: "abort"}, "abort", nil)
+	}
 	if s.Lost || s.Turn == "" || s.Stopping {
-		return Result{}
+		return s.take()
 	}
 	s.Stopping = true
 	for _, p := range s.Requests {
@@ -262,12 +278,12 @@ func (*piSession) Tasks() []Task { return nil }
 func (*piSession) End(string) Result { return Result{} }
 
 func (s *piSession) Busy() bool {
-	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests) > 0
+	return s.Turn != "" || s.Short != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests) > 0
 }
 
 func (s *piSession) Unanswered() bool {
 	for _, c := range s.Calls {
-		if c.What != "prompt" && c.What != "abort" { // they take as long as they take
+		if c.What != "prompt" && c.What != "abort" && c.What != "compact" { // they take as long as they take
 			return !s.Lost
 		}
 	}
@@ -311,6 +327,7 @@ type piLine struct {
 	Failed bool            `json:"isError"`
 
 	Aborted bool   `json:"aborted"`
+	Reason  string `json:"reason"`
 	Why     string `json:"errorMessage"`
 }
 
@@ -362,13 +379,24 @@ func (s *piSession) Line(line []byte) Result {
 		s.stirs()
 		s.notice(s.Turn, l.Why)
 	case "compaction_start":
+		if s.shortening() && l.Reason == piAsked {
+			s.compacting()
+			if s.Halting {
+				s.call(piCall{What: "abort"}, "abort", nil) // the first may have come before it
+			}
+			break
+		}
 		// What it said before may still be the last: often it does this at the
 		// end, for the next turn.
 		s.stirs()
 		s.Compacting = s.id()
 		s.start(open{Turn: s.Turn, Step: Step{Key: s.Compacting, Kind: Compact, State: Running}})
 	case "compaction_end":
-		s.compacted(&l)
+		if s.shortening() && l.Reason == piAsked {
+			s.shorter(l.Aborted, l.Why)
+			break
+		}
+		s.shorten(&l)
 	case "agent_settled":
 		s.finish(l.Aborted)
 	}
@@ -452,6 +480,11 @@ func (s *piSession) answered(l *piLine) {
 		s.Now.Effort = c.Value
 	case "prompt":
 		s.prompted(c.Value, l)
+	case "compact":
+		// Its end was told before, unless it never began.
+		if !l.Success && s.shortening() {
+			s.shorter(false, cmp.Or(l.Error, "unknown"))
+		}
 	}
 }
 
@@ -551,8 +584,7 @@ func (s *piSession) hears(said []byte) {
 	case told.Hello != nil:
 		h := told.Hello
 		if s.Name != "" && !s.Ready && h.Messages == 0 {
-			s.Lost, s.Waiting, s.Written = true, nil, nil
-			s.tell(Lost{})
+			s.forget()
 			return
 		}
 		s.Ready, s.Name = true, h.Session
@@ -605,7 +637,32 @@ func (s *piSession) said(l *piLine) {
 	}
 }
 
-func (s *piSession) compacted(l *piLine) {
+// piAsked is why it makes its context shorter when it was told to.
+const piAsked = "manual"
+
+// piNothing is what it says when there is nothing to make shorter: too little, or
+// nothing since the last time.
+var piNothing = regexp.MustCompile(`Nothing to compact|Already compacted`)
+
+// shorter takes in the end of what the user asked for.
+func (s *piSession) shorter(aborted bool, why string) {
+	why = strings.TrimPrefix(why, "Compaction failed: ")
+	switch {
+	case aborted:
+		s.compacted(Stopped, nil)
+	case piNothing.MatchString(why):
+		s.compacted(Failed, &Problem{Kind: ProblemNothing})
+	case why != "":
+		p := Problem{Kind: piProblem(why), Detail: why}
+		s.compacted(Failed, &p)
+		s.leave(p)
+	default:
+		s.compacted(Done, nil)
+	}
+}
+
+// shorten takes in the end of what it did by itself.
+func (s *piSession) shorten(l *piLine) {
 	state := Done
 	switch {
 	case l.Aborted:

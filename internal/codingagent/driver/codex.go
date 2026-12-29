@@ -98,6 +98,9 @@ type codexSession struct {
 	// told is its own guess of what that left.
 	Shorter *int64
 	Guessed bool
+	// Compaction is Codex's name for what looks like a turn, in which it makes the
+	// conversation shorter because the user wants that.
+	Compaction string
 
 	// Past are the inputs that the last turns of the thread had when it was
 	// gone on with. Codex would act on them again.
@@ -218,7 +221,7 @@ func (s *codexSession) Say(in Input, st Settings) Result {
 
 // next gives what waits: into the turn that runs, or to begin one.
 func (s *codexSession) next() {
-	if s.Lost || len(s.Waiting) == 0 {
+	if s.Lost || s.shortening() || len(s.Waiting) == 0 && s.Short == "" {
 		return
 	}
 	if s.Turn != "" {
@@ -234,6 +237,13 @@ func (s *codexSession) next() {
 	}
 	// One after the other: the rest follows once the turn runs.
 	if !s.Ready || len(s.Calls) > 0 || s.First != "" {
+		return
+	}
+	if s.Short == shorterWanted {
+		// It takes no model and no effort for that, and uses those it had last. A turn
+		// that runs it would end.
+		s.Short, s.Compaction, s.Guessed = shorterAsked, "", false
+		s.call(codexCall{What: "compact"}, "thread/compact/start", map[string]any{"threadId": s.Name})
 		return
 	}
 	s.Waiting = slices.DeleteFunc(s.Waiting, func(in Input) bool {
@@ -312,6 +322,12 @@ func (s *codexSession) inform() {
 	s.into(c, s.id(), s.informing(""), nil)
 }
 
+func (s *codexSession) Compact() Result {
+	s.wantsShorter()
+	s.next()
+	return s.take()
+}
+
 func (s *codexSession) Settle(st Settings) Result {
 	s.Settings = st // it begins nothing by itself, and hears of it with the next turn
 	return s.take()
@@ -320,8 +336,11 @@ func (s *codexSession) Settle(st Settings) Result {
 // Stop has to end one after the other what Codex would leave running: the
 // command it waits for, and the subagents with theirs.
 func (s *codexSession) Stop() Result {
+	if s.halts() && s.Compaction != "" {
+		s.interrupt(s.Name, s.Compaction)
+	}
 	if s.Lost || s.Stopping {
-		return Result{}
+		return s.take()
 	}
 	var list []string
 	if s.Turn != "" {
@@ -547,7 +566,7 @@ func (s *codexSession) Ended(errors string) Result {
 }
 
 func (s *codexSession) Busy() bool {
-	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
+	return s.Turn != "" || s.Short != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
 }
 
 func (s *codexSession) Unanswered() bool { return !s.Lost && len(s.Calls) > 0 }
@@ -730,6 +749,8 @@ func (s *codexSession) answered(l *codexLine) {
 		s.Ready, s.Name, s.Asks, s.Sandbox = true, r.Thread.ID, r.Asks, r.Sandbox
 	case "probe":
 		s.Asks, s.Sandbox = r.Asks, r.Sandbox
+	case "compact":
+		s.compacting()
 	case "unarchive":
 		s.join()
 	case "resume":
@@ -781,13 +802,14 @@ func (s *codexSession) failed(c codexCall, why string) {
 		case strings.Contains(why, "is archived"):
 			s.call(codexCall{What: "unarchive"}, "thread/unarchive", map[string]any{"threadId": s.Name})
 		case strings.Contains(why, "no rollout found"), strings.Contains(why, "invalid session id"), strings.Contains(why, "invalid thread id"):
-			s.Lost, s.Waiting, s.Written = true, nil, nil
-			s.tell(Lost{})
+			s.forget()
 		default:
 			s.refuse(Problem{Kind: ProblemOther, Detail: why})
 		}
 	case "start", "probe", "unarchive":
 		s.refuse(Problem{Kind: ProblemOther, Detail: why})
+	case "compact":
+		s.compacted(Failed, &Problem{Kind: ProblemOther, Detail: why})
 	case "turn":
 		s.First = ""
 		s.back()
@@ -824,6 +846,15 @@ func (s *codexSession) back() {
 }
 
 func (s *codexSession) started(agent, turn string) {
+	if agent == "" && s.shortening() && s.Compaction == "" {
+		// No other turn begins meanwhile.
+		s.Compaction = turn
+		s.compacting()
+		if s.Halting {
+			s.interrupt(s.Name, turn)
+		}
+		return
+	}
 	if agent == "" {
 		s.Running = turn
 		s.begin(s.First == "")
@@ -872,21 +903,39 @@ func (s *codexSession) completed(agent string, t *codexTurn) {
 		})
 		return
 	}
+	if s.shortening() && s.Compaction != "" && s.Compaction == t.ID {
+		s.shorter(state, t)
+		return
+	}
 	if s.Turn == "" || s.Running != t.ID {
 		return
 	}
 	s.took(s.First) // else it came to nothing before it was told of
 	s.leave("")
 	s.Running, s.First, s.Late, s.Raw, s.Cells = "", "", false, map[string]codexWait{}, map[string]codexWait{}
-	var problem *Problem
-	if state == Failed {
-		problem = &Problem{Kind: ProblemOther}
-		if t.Error != nil {
-			problem = &Problem{Kind: codexProblem(t.Error.Info), Detail: t.Error.Message}
-		}
-	}
-	s.ended(state, problem)
+	s.ended(state, t.problem(state))
 	s.back()
+	s.next()
+}
+
+// problem is why a turn failed, if it did.
+func (t *codexTurn) problem(state State) *Problem {
+	switch {
+	case state != Failed:
+		return nil
+	case t.Error == nil:
+		return &Problem{Kind: ProblemOther}
+	}
+	return &Problem{Kind: codexProblem(t.Error.Info), Detail: t.Error.Message}
+}
+
+// shorter takes in the end of making the conversation shorter.
+func (s *codexSession) shorter(state State, t *codexTurn) {
+	s.Compaction = ""
+	if state == Done && !s.Guessed {
+		s.shortened() // it has not told what is left
+	}
+	s.compacted(state, t.problem(state))
 	s.next()
 }
 

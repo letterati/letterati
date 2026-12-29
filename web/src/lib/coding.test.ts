@@ -90,7 +90,9 @@ test("each problem says what is so and what to do", () => {
   const of = { name: "Codex", space: "Workshop", directory: "/srv" }
   const kinds = Object.values(Problem).filter((kind) => typeof kind === "number")
   const all = kinds.map((kind) => trouble(create(CodingProblemSchema, { kind }), of))
-  expect(all.every((t) => t.text && t.todo)).toBe(true)
+  // Why a compaction failed is only told.
+  const told = new Set([Problem.NOTHING, Problem.LATE])
+  expect(all.every((t, i) => t.text && (t.todo || told.has(kinds[i]!)))).toBe(true)
   expect(new Set(all.map((t) => t.text)).size).toBe(
     kinds.filter((k) => k !== Problem.UNSPECIFIED).length,
   )

@@ -42,6 +42,10 @@
 //	                       the same, without waiting
 //	sleep <seconds>        it thinks for that long
 //	compact                it makes its context shorter
+//	compacting <how>       what becomes of it from now on when it is told to do
+//	                       that, outside of any turn: waits, until it is stopped;
+//	                       dies, at once; or any other words, which are then why it
+//	                       fails. Without this it takes a moment, and works
 //	context <tokens>       from now on it says that its context is that long. It
 //	                       makes it shorter by itself at 160000, of 200000, which
 //	                       Antigravity does not say
@@ -196,7 +200,7 @@ const (
 var instructionWords = map[string]bool{
 	"say": true, "think": true, "run": true, "ask": true, "edit": true, "askedit": true, "read": true, "web": true,
 	"tool": true, "asktool": true, "call": true, "tools": true, "plan": true, "background": true, "subagent": true, "sleep": true, "compact": true, "context": true,
-	"settings": true, "instructions": true, "heard": true, "fail": true, "die": true,
+	"compacting": true, "settings": true, "instructions": true, "heard": true, "fail": true, "die": true,
 }
 
 // instructionsIn are the instructions in what it is told.
@@ -273,6 +277,8 @@ func play(v vendor, a *agent, steps []string, more func() []string) *failure {
 		case "context":
 			n, _ := strconv.ParseInt(rest, 10, 64)
 			length.Store(n)
+		case "compacting":
+			compacting.Store(&rest)
 		case "compact":
 			length.Store(left)
 			v.compact(a)
@@ -289,6 +295,35 @@ func play(v vendor, a *agent, steps []string, more func() []string) *failure {
 			return nil
 		}
 	}
+}
+
+// compacting is what becomes of it when it is told to make its context shorter.
+var compacting atomic.Pointer[string]
+
+// shortens makes its context shorter, and says why that failed. ctx is over once it is
+// stopped.
+func shortens(ctx context.Context) (why string) {
+	how := ""
+	if is := compacting.Load(); is != nil {
+		how = *is
+	}
+	switch how {
+	case "":
+		select {
+		case <-ctx.Done():
+			return ""
+		case <-time.After(50 * time.Millisecond):
+			length.Store(left)
+			return ""
+		}
+	case "waits":
+		<-ctx.Done()
+		return ""
+	case "dies":
+		time.Sleep(100 * time.Millisecond) // as die does
+		os.Exit(3)
+	}
+	return how
 }
 
 func none() []string { return nil }

@@ -311,6 +311,11 @@ export function trouble(
       return { text: m.coding_left({ space }), todo: m.coding_left_do() }
     case Problem.TAKEN:
       return { text: m.coding_taken({ space }), todo: m.coding_taken_do() }
+    // Of a compaction, about which there is nothing to do.
+    case Problem.NOTHING:
+      return { text: m.compact_nothing(), todo: "" }
+    case Problem.LATE:
+      return { text: m.compact_late(), todo: "" }
     default:
       return { text: m.coding_other({ name }), todo: m.coding_again_do() }
   }

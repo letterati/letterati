@@ -12,6 +12,7 @@ import { useCodingOpening } from "@/coding-opening"
 import { Composer } from "@/composer"
 import { isHere, useAgents } from "@/lib/agents"
 import { choices, vendors } from "@/lib/coding"
+import { compactCommand } from "@/lib/compact-command"
 import type { Kept } from "@/lib/files"
 import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
@@ -134,6 +135,7 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
   async function begin(said: string, files: Kept[]) {
     if (busy) return
     if (!one) return setMissed(true)
+    if (coding && compactCommand(said)) return setFailed(m.compact_new_room({ name: one.name }))
     setBusy(true)
     setFailed(undefined)
     // Should only the core's answer be lost, the next try is for the same room.

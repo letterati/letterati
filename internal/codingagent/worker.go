@@ -36,6 +36,8 @@ const (
 	// stopsWithin is how long a turn has to end once the program was told to
 	// stop.
 	stopsWithin = 15 * time.Second
+	// compactsWithin is how long it may make its conversation shorter.
+	compactsWithin = 10 * time.Minute
 	// endsWithin is how long one of its tasks has to end once that was asked for,
 	// before the user may try again.
 	endsWithin = 15 * time.Second
@@ -67,6 +69,10 @@ type memory struct {
 	// does not wait for any more; only the reason of a refusal, which Codex is
 	// told as something said, it may then read twice in the same turn.
 	Owed []byte `json:"owed,omitempty"`
+	// Compaction is the one the session was told of, until it is over. Late is since
+	// when it has to stop because it takes too long.
+	Compaction uuid.UUID `json:"compaction,omitzero"`
+	Late       time.Time `json:"late,omitzero"`
 	// Ending are the tasks the session was told to end, by the step, and when.
 	Ending map[int64]time.Time `json:"ending,omitempty"`
 	// Stops is what the user ended that the next process has to say.
@@ -84,7 +90,7 @@ type memory struct {
 	Connectors driver.Connectors `json:"connectors,omitempty"`
 	// Blank says that the session has not taken anything yet.
 	Blank bool `json:"blank,omitempty"`
-	// Lively says that this process has taken something, and Failed counts the
+	// Lively says that this process has done something, and Failed counts the
 	// ones in a row that ended without.
 	Lively bool `json:"lively,omitempty"`
 	Failed int  `json:"failed,omitempty"`
@@ -283,13 +289,42 @@ func has[T driver.Happening](c change) bool {
 // errMoved undoes the start of a process that is not wanted any more.
 var errMoved = errors.New("not wanted any more")
 
-// begin starts a process when there is something to say.
+// compacts says that the user wants the conversation made shorter.
+func (w *worker) compacts() bool { return w.row.Compaction != uuid.Nil }
+
+// compact has the session do that, once.
+func (w *worker) compact(ch *change) {
+	if w.compacts() && w.mem.Compaction != w.row.Compaction {
+		w.mem.Compaction, w.mem.Late = w.row.Compaction, time.Time{}
+		ch.add(w.session.Compact(), w.mem.Settings)
+	}
+}
+
+// uncompacted is how a compaction ends that cannot be, or nil while it can.
+func (w *worker) uncompacted() *driver.Compacted {
+	switch {
+	case w.row.CompactionStopping, w.row.Archived, w.row.Shut == ProblemRemoved:
+		return &driver.Compacted{State: driver.Stopped}
+	case w.row.Shut != "":
+		return &driver.Compacted{State: driver.Failed, Problem: away(w.row)}
+	case w.row.CodingAgent.SessionID == "":
+		return &driver.Compacted{State: driver.Failed, Problem: &driver.Problem{Kind: driver.ProblemNothing}}
+	}
+	return nil
+}
+
+// begin starts a process when there is something to say or to do.
 func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	c := w.row.CodingAgent
 	w.detach()
 	w.loaded, w.cutOff = "", false
 	unwanted := func(r dbq.GetCodingAgentRow) bool {
 		return r.Archived || r.Shut != "" || r.CodingAgent.Problem != nil
+	}
+	if w.compacts() {
+		if over := w.uncompacted(); over != nil {
+			return w.Clock.Now(), w.closes(ctx, *over)
+		}
 	}
 	if w.row.Archived || c.Problem != nil {
 		return time.Time{}, errRests
@@ -298,7 +333,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read what was said: %w", err)
 	}
-	if !slices.ContainsFunc(inbox, isFor) {
+	if !slices.ContainsFunc(inbox, isFor) && !w.compacts() {
 		return time.Time{}, errRests
 	}
 	if unwanted(w.row) {
@@ -309,7 +344,10 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 		w.Spaces.Need(in)
 		return time.Time{}, nil // it rings when it is
 	}
-	known := inbox[len(inbox)-1].Event.ID
+	var known int64
+	if len(inbox) > 0 {
+		known = inbox[len(inbox)-1].Event.ID
+	}
 	d, err := w.driver()
 	if err != nil {
 		return w.Clock.Now(), w.cannot(ctx, driver.Problem{Kind: driver.ProblemOther, Detail: err.Error()}, known, inbox)
@@ -327,7 +365,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	if inbox, err = w.brought(ctx, in, inbox); err != nil {
 		return time.Time{}, err
 	}
-	if !slices.ContainsFunc(inbox, isFor) {
+	if !slices.ContainsFunc(inbox, isFor) && !w.compacts() {
 		return time.Time{}, nil // it rings when the files are there
 	}
 
@@ -368,12 +406,13 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	w.session = session
 	ch.add(res, w.mem.Settings)
 	var before []events.Event
-	if w.mem.Blank {
+	if w.mem.Blank && len(inbox) > 0 {
 		if before, _, err = events.Before(ctx, w.Pool, w.row.ConversationID, inbox[0].Event.ID, background); err != nil {
 			return time.Time{}, err
 		}
 		before = slices.DeleteFunc(before, func(e events.Event) bool { return e.Kind != events.KindMessage })
 	}
+	w.compact(&ch)
 	if err := w.give(ctx, &ch, inbox, before); err != nil {
 		return time.Time{}, err
 	}
@@ -394,12 +433,12 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 			// they find the process.
 			if now, err := q.GetCodingAgent(ctx, w.id); err != nil {
 				return err
-			} else if unwanted(now) {
+			} else if unwanted(now) || now.Compaction != w.row.Compaction {
 				return errMoved
 			}
 			if left, err := q.CodingInbox(ctx, w.row.MemberID); err != nil {
 				return err
-			} else if !slices.ContainsFunc(left, isFor) {
+			} else if !slices.ContainsFunc(left, isFor) && !w.compacts() {
 				return errMoved
 			}
 			recorded = true
@@ -451,12 +490,46 @@ func authors(inbox []dbq.CodingInboxRow) []uuid.UUID {
 	return out
 }
 
+// closes writes down that a compaction is over for which no process runs.
+func (w *worker) closes(ctx context.Context, h driver.Compacted) error {
+	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if err := q.LockCodingAgent(ctx, w.id); err != nil {
+			return err
+		}
+		if err := w.compacted(ctx, q, h); err != nil {
+			return err
+		}
+		return q.ShowCodingChange(ctx, w.id)
+	})
+	if err != nil {
+		return fmt.Errorf("end a compaction: %w", err)
+	}
+	w.Bell.Ring()
+	return nil
+}
+
 // cannot writes down why it cannot even begin, and tells an agent that waits.
 func (w *worker) cannot(ctx context.Context, p driver.Problem, known int64, inbox []dbq.CodingInboxRow) error {
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		// Nobody says anything meanwhile.
 		if err := dbq.New(tx).LockInstallation(ctx); err != nil {
 			return err
+		}
+		if w.compacts() {
+			q := dbq.New(tx)
+			if err := q.LockCodingAgent(ctx, w.id); err != nil {
+				return err
+			}
+			if err := w.compacted(ctx, q, driver.Compacted{State: driver.Failed, Problem: &p}); err != nil {
+				return err
+			}
+			if err := q.ShowCodingChange(ctx, w.id); err != nil {
+				return err
+			}
+		}
+		if !slices.ContainsFunc(inbox, isFor) {
+			return nil // nothing was said that it could not hear
 		}
 		return w.unbegun(ctx, tx, p, known, authors(inbox))
 	})
@@ -734,11 +807,15 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 	stopping := w.row.CodingAgent.StoppingAt != nil
 	if !stopping {
 		w.stopBy = time.Time{}
-	} else if w.stopBy.IsZero() || has[driver.TurnBegan](*ch) || has[driver.Taken](*ch) {
+	} else if w.stopBy.IsZero() || has[driver.TurnBegan](*ch) || has[driver.Taken](*ch) || has[driver.Compacting](*ch) {
 		ch.add(w.session.Stop(), w.mem.Settings)
 		if w.stopBy.IsZero() {
 			w.stopBy = now.Add(stopsWithin)
 		}
+	}
+	if w.mem.Compaction != uuid.Nil && w.mem.Turn == "" && w.mem.Late.IsZero() && w.late(now) {
+		w.mem.Late = now
+		ch.add(w.session.Stop(), w.mem.Settings)
 	}
 	if err := w.ends(ctx, q, ch); err != nil {
 		return err
@@ -772,6 +849,7 @@ func (w *worker) steer(ctx context.Context, ch *change) error {
 	if w.misled() {
 		return nil // the next process is told
 	}
+	w.compact(ch) // it comes before what was said and has not been heard
 	inbox, err := q.CodingInbox(ctx, w.row.MemberID)
 	if err != nil {
 		return fmt.Errorf("read what was said: %w", err)
@@ -804,7 +882,13 @@ func (w *worker) misled() bool {
 // would keep that from ever counting, and ends with it.
 func (w *worker) reconnected() bool {
 	had := cmp.Or(w.mem.Connectors, driver.ConnectorsConfigured)
-	return had != driver.Connectors(w.row.Connectors) && w.mem.Turn == "" && len(w.mem.Given) == 0 && len(w.mem.Asked) == 0
+	return had != driver.Connectors(w.row.Connectors) && w.mem.Turn == "" && len(w.mem.Given) == 0 && len(w.mem.Asked) == 0 && w.mem.Compaction == uuid.Nil
+}
+
+// late says that a compaction takes too long.
+func (w *worker) late(now time.Time) bool {
+	began := w.row.CompactionBegan
+	return began != nil && now.Sub(*began) >= compactsWithin
 }
 
 // due says whether the process has to end now, and else when to look again.
@@ -830,8 +914,17 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 		w.answerBy = time.Time{}
 	}
 	stopping := w.row.CodingAgent.StoppingAt != nil
-	if stopping && !w.stopBy.IsZero() && !now.Before(w.stopBy) && (w.mem.Turn != "" || len(w.mem.Given) > 0) {
+	if stopping && !w.stopBy.IsZero() && !now.Before(w.stopBy) && (w.mem.Turn != "" || len(w.mem.Given) > 0 || w.mem.Compaction != uuid.Nil) {
 		over = true
+	}
+	var lateBy time.Time
+	switch began := w.row.CompactionBegan; {
+	case w.mem.Compaction == uuid.Nil:
+	case !w.mem.Late.IsZero():
+		lateBy = w.mem.Late.Add(stopsWithin)
+		over = over || !now.Before(lateBy)
+	case began != nil && w.mem.Turn == "":
+		lateBy = began.Add(compactsWithin)
 	}
 	if active || w.idleAt.IsZero() || w.session.Busy() || w.mem.Turn != "" || len(w.mem.Given) > 0 || len(w.mem.Asked) > 0 {
 		w.idleAt = now.Add(idle)
@@ -843,7 +936,7 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 	if len(w.mem.Owed) > 0 {
 		until = now.Add(pause)
 	}
-	times := []time.Time{w.answerBy, w.stopBy}
+	times := []time.Time{w.answerBy, w.stopBy, lateBy}
 	for _, told := range w.mem.Ending {
 		times = append(times, told.Add(endsWithin))
 	}
@@ -866,7 +959,7 @@ func (w *worker) rouse(ctx context.Context, in uuid.UUID) error {
 	if err != nil {
 		return fmt.Errorf("read what was said: %w", err)
 	}
-	if slices.ContainsFunc(inbox, isFor) {
+	if slices.ContainsFunc(inbox, isFor) || w.compacts() {
 		w.Spaces.Need(in)
 	}
 	return nil
@@ -957,7 +1050,7 @@ func (w *worker) finish(ctx context.Context, ch change, end *space.Process) erro
 
 // quiet says that it has been told to stop and nothing goes on any more.
 func (w *worker) quiet() bool {
-	return w.row.CodingAgent.StoppingAt != nil && !w.stopBy.IsZero() && w.mem.Turn == "" && len(w.mem.Given) == 0
+	return w.row.CodingAgent.StoppingAt != nil && !w.stopBy.IsZero() && w.mem.Turn == "" && len(w.mem.Given) == 0 && w.mem.Compaction == uuid.Nil
 }
 
 // commit writes down what happened while the process goes on, if anything did.

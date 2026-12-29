@@ -497,6 +497,98 @@ func TestMeanwhile(t *testing.T) {
 	})
 }
 
+// Making the conversation shorter is no turn. It waits for the one that runs, and what is
+// said meanwhile waits for it; it is told of once, whatever becomes of it.
+func TestCompact(t *testing.T) {
+	t.Parallel()
+	each(t, func(t *testing.T, h *host) {
+		h.start(h.open)
+		compacted := func(from int) driver.Compacted {
+			t.Helper()
+			var over []driver.Compacted
+			for _, one := range h.until("the end of it", from, func(what []driver.Happening) bool { return has(any1[driver.Compacted])(what) && !h.s.Busy() }) {
+				if c, ok := one.(driver.Compacted); ok {
+					over = append(over, c)
+				}
+			}
+			if len(over) != 1 {
+				t.Errorf("it ended %d times", len(over))
+			}
+			return over[0]
+		}
+		order := func(from int) string {
+			var out []string
+			for _, one := range h.what[from:] {
+				switch one := one.(type) {
+				case driver.TurnBegan:
+					out = append(out, "began")
+				case driver.TurnEnded:
+					out = append(out, "ended "+one.Say)
+				case driver.Compacting:
+					out = append(out, "compacting")
+				case driver.Compacted:
+					out = append(out, "compacted")
+				}
+			}
+			return strings.Join(out, ", ")
+		}
+
+		h.say("context 90000\nrun true\nsleep 0.3\nsay one", driver.Settings{})
+		h.until("a command", 0, did(func(s driver.Step) bool { return s.Kind == driver.Command }))
+		h.do(h.s.Compact())
+		h.do(h.s.Compact())
+		h.until("the turn to end", 0, has(any1[driver.TurnEnded]))
+		h.say("say two", driver.Settings{})
+		if c := compacted(0); c.State != driver.Done || c.Problem != nil {
+			t.Errorf("ended with %+v, %+v", c, c.Problem)
+		}
+		h.until("what was said", 0, has(func(e driver.TurnEnded) bool { return e.Say == "two" }))
+		if got := order(0); got != "began, ended one, compacting, compacted, began, ended two" {
+			t.Errorf("there was %s", got)
+		}
+		if all := steps(h.what); slices.ContainsFunc(all, func(s driver.Step) bool { return s.Kind == driver.Compact }) {
+			t.Errorf("a step tells of it: %+v", all)
+		}
+
+		h.turn("compacting it is broken\nsay ok", driver.Settings{})
+		from := len(h.what)
+		h.do(h.s.Compact())
+		if c := compacted(from); c.State != driver.Failed || c.Problem == nil || !strings.Contains(c.Problem.Detail, "it is broken") {
+			t.Errorf("ended with %+v, %+v", c, c.Problem)
+		}
+
+		h.turn("compacting waits\nsay ok", driver.Settings{})
+		from = len(h.what)
+		h.do(h.s.Compact())
+		h.until("it to begin", from, has(any1[driver.Compacting]))
+		h.do(h.s.Stop())
+		if c := compacted(from); c.State != driver.Stopped || c.Problem != nil {
+			t.Errorf("ended with %+v, %+v", c, c.Problem)
+		}
+		// Told to stop before it has even begun.
+		from = len(h.what)
+		h.do(h.s.Compact())
+		h.do(h.s.Stop())
+		if c := compacted(from); c.State != driver.Stopped {
+			t.Errorf("ended with %+v", c)
+		}
+		if e, _ := h.turn("say three", driver.Settings{}); e.Say != "three" {
+			t.Errorf("afterwards a turn ended with %+v", e)
+		}
+
+		h.turn("compacting dies\nsay ok", driver.Settings{})
+		from = len(h.what)
+		h.do(h.s.Compact())
+		for line := range h.lines {
+			h.do(h.s.Line(line))
+		}
+		h.do(h.s.Ended("oh no"))
+		if c := compacted(from); c.State != driver.Failed || *c.Problem != (driver.Problem{Kind: driver.ProblemEnded, Detail: "oh no"}) {
+			t.Errorf("ended with %+v, %+v", c, c.Problem)
+		}
+	})
+}
+
 func TestAlone(t *testing.T) {
 	t.Parallel()
 	each(t, func(t *testing.T, h *host) {

@@ -113,6 +113,20 @@ type CodingAgent struct {
 	ContextLimit  int64
 }
 
+type CodingCompaction struct {
+	ID            uuid.UUID
+	CodingAgentID uuid.UUID
+	State         string
+	Stopping      bool
+	Problem       []byte
+	AskedAt       time.Time
+	BeganAt       *time.Time
+	EndedAt       *time.Time
+	AfterEventID  *int64
+	TokensBefore  int64
+	TokensAfter   int64
+}
+
 type CodingRequest struct {
 	ID            uuid.UUID
 	CodingAgentID uuid.UUID

@@ -1,7 +1,11 @@
 import { create } from "@bufbuild/protobuf"
 import { expect, test } from "vitest"
 
-import { CodingState as State, CodingTurnSchema } from "@rpc/letterati/v1/coding_agents_pb"
+import {
+  CodingCompactionSchema,
+  CodingState as State,
+  CodingTurnSchema,
+} from "@rpc/letterati/v1/coding_agents_pb"
 import { EventSchema } from "@rpc/letterati/v1/conversations_pb"
 
 import { lines, type Sent } from "./lines"
@@ -32,7 +36,7 @@ const waiting: Sent = {
 
 const shown = (events: ReturnType<typeof said>[], known: Turns, more = false, sent: Sent[] = []) =>
   weave(lines(events, sent), more, known).map((r) =>
-    r.turn ? r.turn.id : r.line.event ? Number(r.line.event.id) : "sent",
+    r.line ? (r.line.event ? Number(r.line.event.id) : "sent") : (r.turn ?? r.compaction).id,
   )
 
 test("a turn stands between what it was told and what it said", () => {
@@ -68,6 +72,36 @@ test("one whose words came before the news of its end stands before them", () =>
   expect(shown([said(1), said(2, "now")], { turns: [running], more: false })).toEqual([1, "now", 2])
 })
 
+const at = (seconds: number) => ({ seconds: BigInt(seconds) })
+test("a compaction stands where it began, and one that waits is the last", () => {
+  const shorter = (id: string, after: number, began?: number) =>
+    create(CodingCompactionSchema, {
+      id,
+      afterEvent: BigInt(after),
+      ...(began && { beganAt: at(began) }),
+    })
+  // The second turn ended without words, before the compaction.
+  const cut = create(CodingTurnSchema, { id: "b", afterEvent: 3n, startedAt: at(1) })
+  const known = {
+    turns: [turn("a", 1), cut, running],
+    more: false,
+    compactions: [shorter("x", 2, 1), shorter("y", 3, 2), shorter("z", 0)],
+  }
+  expect(shown([said(1), said(2, "a"), said(3), said(4)], known, false, [waiting])).toEqual([
+    1,
+    "a",
+    2,
+    "x",
+    3,
+    "b",
+    "y",
+    4,
+    "sent",
+    "now",
+    "z",
+  ])
+})
+
 test("what is older of one of the two waits for the other", () => {
   // Turns of words that are not on the page yet.
   const turns = [turn("a", 1), turn("b", 5), turn("c", 7)]
@@ -98,7 +132,11 @@ test("a turn takes its own place, and a new one the last", () => {
 test("the latest go behind those that are known", () => {
   const [a, b, c, d] = [1, 2, 3, 4].map((n) => turn(String(n), n))
   const have = { turns: [a!, b!, c!], more: false }
-  expect(join(have, { turns: [c!, d!], more: true })).toEqual({ turns: [a, b, c, d], more: false })
+  expect(join(have, { turns: [c!, d!], more: true })).toEqual({
+    turns: [a, b, c, d],
+    more: false,
+    compactions: [],
+  })
   // There may be some between them.
   expect(join(have, { turns: [d!], more: true })).toEqual({ turns: [d], more: true })
   expect(join(undefined, { turns: [], more: false })).toEqual({ turns: [], more: false })

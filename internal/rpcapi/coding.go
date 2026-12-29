@@ -25,7 +25,7 @@ func codingError(err error) error {
 		return connect.NewError(connect.CodeAborted, err)
 	case errors.Is(err, codingagent.ErrNone), errors.Is(err, codingagent.ErrNoDirectory), errors.Is(err, space.ErrMissing):
 		return connect.NewError(connect.CodeNotFound, err)
-	case errors.Is(err, codingagent.ErrDecided), errors.Is(err, space.ErrNotConnected), errors.Is(err, rooms.ErrNobody):
+	case errors.Is(err, codingagent.ErrDecided), errors.Is(err, codingagent.ErrNothing), errors.Is(err, space.ErrNotConnected), errors.Is(err, rooms.ErrNobody):
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, rooms.ErrPlaced):
 		return connect.NewError(connect.CodeAlreadyExists, err)
@@ -213,13 +213,16 @@ func (s *codingAgentService) ListTurns(ctx context.Context, req *connect.Request
 		}
 		before = ids[0]
 	}
-	turns, more, err := s.Coding.Turns(ctx, room[0], before)
+	found, err := s.Coding.Turns(ctx, room[0], before)
 	if err != nil {
 		return nil, codingError(err)
 	}
-	res := &letterativ1.ListTurnsResponse{More: more}
-	for i := range turns {
-		res.Turns = append(res.Turns, codingTurn(&turns[i]))
+	res := &letterativ1.ListTurnsResponse{More: found.More}
+	for i := range found.Turns {
+		res.Turns = append(res.Turns, codingTurn(&found.Turns[i]))
+	}
+	for i := range found.Compactions {
+		res.Compactions = append(res.Compactions, codingCompaction(&found.Compactions[i]))
 	}
 	return connect.NewResponse(res), nil
 }
@@ -307,6 +310,24 @@ func (s *codingAgentService) EndCodingTasks(ctx context.Context, req *connect.Re
 	return connect.NewResponse(&letterativ1.EndCodingTasksResponse{}), nil
 }
 
+func (s *codingAgentService) CompactCodingAgent(ctx context.Context, req *connect.Request[letterativ1.CompactCodingAgentRequest]) (*connect.Response[letterativ1.CompactCodingAgentResponse], error) {
+	room, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Coding.Compact(ctx, room[0]); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.CompactCodingAgentResponse{}), nil
+}
+
+func codingCompaction(k *codingagent.Compaction) *letterativ1.CodingCompaction {
+	return &letterativ1.CodingCompaction{
+		Id: k.ID.String(), CodingAgentId: k.Of.String(), State: codingStates[k.State], BeganAt: when(k.Began), Problem: codingProblem(k.Problem),
+		AfterEvent: k.After, TokensBefore: k.Before, TokensAfter: k.Now,
+	}
+}
+
 func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
 	out := &letterativ1.CodingAgent{
 		Id: a.ID.String(), Vendor: vendors[a.Vendor], SpaceName: a.SpaceName, Directory: a.Directory, Settings: codingSettings(a.Settings),
@@ -323,6 +344,9 @@ func codingAgent(a *codingagent.Agent) *letterativ1.CodingAgent {
 	}
 	if a.Context.Tokens > 0 {
 		out.Context = &letterativ1.CodingContext{Tokens: a.Context.Tokens, Window: a.Context.Window, Limit: a.Context.Limit}
+	}
+	if a.Compaction != nil {
+		out.Compaction = codingCompaction(a.Compaction)
 	}
 	for i := range a.Tasks {
 		t := &a.Tasks[i]
@@ -343,6 +367,8 @@ var codingProblems = map[string]letterativ1.CodingProblem_Kind{
 	codingagent.ProblemExclusive: letterativ1.CodingProblem_KIND_EXCLUSIVE,
 	codingagent.ProblemLeft:      letterativ1.CodingProblem_KIND_LEFT,
 	codingagent.ProblemTaken:     letterativ1.CodingProblem_KIND_TAKEN,
+	driver.ProblemNothing:        letterativ1.CodingProblem_KIND_NOTHING,
+	codingagent.ProblemLate:      letterativ1.CodingProblem_KIND_LATE,
 	driver.ProblemOther:          letterativ1.CodingProblem_KIND_OTHER,
 }
 

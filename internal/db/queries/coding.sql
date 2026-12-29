@@ -3,12 +3,19 @@
 UPDATE coding_agents SET problem = NULL WHERE id = @id AND problem IS NOT NULL;
 
 -- name: StopCoding :one
--- Tells how many turns run. One without a process has nothing to stop, nor has one
--- whose process rests and was given nothing.
-WITH told AS (
-    UPDATE coding_agents c SET stopping_at = COALESCE(stopping_at, @now::timestamptz), revision = nextval('coding_revision')
-    WHERE id = @id AND process_id <> ''
-      AND (state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running'))
+-- Tells how many turns run. One without a process has nothing to stop but that its
+-- conversation is to be made shorter, which is over at once then; nor has one whose
+-- process rests and was given nothing.
+WITH open AS (
+    SELECT k.id FROM coding_compactions k WHERE k.coding_agent_id = @id AND k.ended_at IS NULL
+), told AS (
+    UPDATE coding_agents c SET stopping_at = CASE WHEN process_id = '' THEN stopping_at ELSE COALESCE(stopping_at, @now::timestamptz) END, revision = nextval('coding_revision')
+    WHERE id = @id AND (EXISTS (SELECT FROM open)
+      OR process_id <> '' AND (state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running')))
+), compactions AS (
+    UPDATE coding_compactions k SET stopping = true, state = CASE WHEN c.process_id = '' THEN 'stopped' ELSE k.state END,
+        ended_at = CASE WHEN c.process_id = '' THEN @now::timestamptz END, after_event_id = COALESCE(k.after_event_id, last_event_of(c.id))
+    FROM coding_agents c WHERE c.id = k.coding_agent_id AND k.id IN (SELECT id FROM open)
 )
 SELECT count(*) FROM coding_turns r WHERE r.coding_agent_id = @id AND r.state = 'running';
 
@@ -68,12 +75,14 @@ SELECT standing, space_id FROM coding_agents c JOIN members m ON m.coding_agent_
 WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND c.own;
 
 -- name: ListCodingDue :many
--- Those whose process has to be looked after, or that something is said to and
--- that could hear it. An agent that has said it is told when that cannot be.
+-- Those whose process has to be looked after, or whose conversation is to be made
+-- shorter, or that something is said to and that could hear it. An agent that has said it
+-- is told when that cannot be.
 SELECT c.id FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
-WHERE c.process_id <> '' OR (c.problem IS NULL AND v.archived_at IS NULL AND EXISTS (
+WHERE c.process_id <> '' OR EXISTS (SELECT FROM coding_compactions k WHERE k.coding_agent_id = c.id AND k.ended_at IS NULL)
+  OR (c.problem IS NULL AND v.archived_at IS NULL AND EXISTS (
     SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
     WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
       AND (coding_shut(c.id) = ''
@@ -83,14 +92,17 @@ WHERE c.process_id <> '' OR (c.problem IS NULL AND v.archived_at IS NULL AND EXI
 -- With the room it is in or was, why it cannot work there, if it cannot, whether it
 -- has the connectors of its account there, and the agent that is there with it, or the
 -- UUID that is all zeros. Beside one that was taken out there may be several, and of
--- these it is the first.
+-- these it is the first. With compaction the conversation is to be made shorter; that is
+-- all zeros, too, when it is not.
 SELECT sqlc.embed(c), m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
-        WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL ORDER BY o.joined_at, o.id LIMIT 1), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
+        WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL ORDER BY o.joined_at, o.id LIMIT 1), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id,
+    COALESCE(k.id, '00000000-0000-0000-0000-000000000000')::uuid AS compaction, COALESCE(k.stopping, false)::boolean AS compaction_stopping, k.began_at AS compaction_began
 FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
+LEFT JOIN coding_compactions k ON k.coding_agent_id = c.id AND k.ended_at IS NULL
 WHERE c.id = @id;
 
 -- name: CodingInbox :many
@@ -203,6 +215,38 @@ FROM members m WHERE m.conversation_id = @conversation_id AND m.coding_agent_id 
 -- Once, however often it is asked for.
 UPDATE coding_tasks SET ending_at = @now::timestamptz, resisted = false
 WHERE coding_agent_id = @coding_agent_id AND step_id = ANY(@steps::bigint[]) AND can_end AND ending_at IS NULL;
+
+-- name: AskCompaction :execrows
+-- None when there is one already.
+INSERT INTO coding_compactions (id, coding_agent_id, asked_at) VALUES (@id, @coding_agent_id, @now) ON CONFLICT DO NOTHING;
+
+-- name: BeginCompaction :exec
+UPDATE coding_compactions SET state = 'running', began_at = @now::timestamptz, after_event_id = last_event_of(coding_agent_id), tokens_before = @tokens
+WHERE id = @id AND state = 'waiting';
+
+-- name: EndCompaction :exec
+UPDATE coding_compactions SET state = @state, problem = @problem, ended_at = @now::timestamptz, after_event_id = COALESCE(after_event_id, last_event_of(coding_agent_id))
+WHERE id = @id AND ended_at IS NULL;
+
+-- name: MeasureCompaction :exec
+-- How long the conversation is now is what the last one left, as long as no turn has
+-- made it longer.
+UPDATE coding_compactions k SET tokens_after = @tokens
+WHERE k.id = (SELECT l.id FROM coding_compactions l WHERE l.coding_agent_id = @coding_agent_id ORDER BY l.asked_at DESC, l.id DESC LIMIT 1)
+  AND k.state = 'done' AND k.tokens_after = 0
+  AND NOT EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = k.coding_agent_id AND t.started_at >= k.began_at);
+
+-- name: OpenCompactions :many
+SELECT * FROM coding_compactions WHERE coding_agent_id = ANY(@ids::uuid[]) AND ended_at IS NULL;
+
+-- name: CompactionsBetween :many
+-- In the order they were done: those from the beginning of one turn on, and before that
+-- of another; from the first, or to the last, when it is not named.
+SELECT k.* FROM coding_compactions k
+WHERE k.coding_agent_id = ANY(@ids::uuid[])
+  AND (sqlc.narg(since)::uuid IS NULL OR COALESCE(k.began_at, k.ended_at, k.asked_at) >= (SELECT t.started_at FROM coding_turns t WHERE t.id = sqlc.narg(since)))
+  AND (sqlc.narg(before)::uuid IS NULL OR COALESCE(k.began_at, k.ended_at, k.asked_at) < (SELECT t.started_at FROM coding_turns t WHERE t.id = sqlc.narg(before)))
+ORDER BY k.asked_at, k.id;
 
 -- name: CodingTasksOf :many
 -- What goes on, in the order it began. by_name is the subagent that began it, and

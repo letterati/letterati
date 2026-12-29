@@ -1,4 +1,6 @@
-import type { CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+import { timestampMs } from "@bufbuild/protobuf/wkt"
+
+import type { CodingCompaction, CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 
 import { type Line, turnOf } from "./lines"
 
@@ -7,7 +9,15 @@ export interface Turns {
   turns: CodingTurn[]
   /** There are others before the first of them. */
   more: boolean
+  /** How the conversation of a coding agent was made shorter meanwhile, in their order. */
+  compactions?: CodingCompaction[]
 }
+
+/** Each as it was told last. */
+export const latest = (have: CodingCompaction[] = [], told: CodingCompaction[] = []) => [
+  ...have.filter((h) => !told.some((t) => t.id === h.id)),
+  ...told,
+]
 
 /** A turn as it stands now. */
 export function put(have: Turns, turn: CodingTurn): Turns {
@@ -20,21 +30,26 @@ export function put(have: Turns, turn: CodingTurn): Turns {
 
 /** The latest turns, behind those that are known already. When none is among
  * both, there may be others in between, and what was known goes. */
-export function join(have: Turns | undefined, latest: Turns): Turns {
-  const at = have?.turns.findIndex((t) => t.id === latest.turns[0]?.id) ?? -1
-  if (!have || at < 0) return latest
+export function join(have: Turns | undefined, told: Turns): Turns {
+  const at = have?.turns.findIndex((t) => t.id === told.turns[0]?.id) ?? -1
+  if (!have || at < 0) return told
   return {
-    turns: [...have.turns.slice(0, at), ...latest.turns],
-    more: at > 0 ? have.more : latest.more,
+    turns: [...have.turns.slice(0, at), ...told.turns],
+    more: at > 0 ? have.more : told.more,
+    compactions: latest(have.compactions, told.compactions),
   }
 }
 
-export type Row = { line: Line; turn?: undefined } | { turn: CodingTurn; line?: undefined }
+export type Row =
+  | { line: Line; turn?: undefined; compaction?: undefined }
+  | { turn: CodingTurn; line?: undefined; compaction?: undefined }
+  | { compaction: CodingCompaction; line?: undefined; turn?: undefined }
 
 /** Puts the turns among what was said: each behind the event it is to stand
  * behind and before the words it ended with, and the one that runs at the end.
  * Where one of the two begins later than the other, what is older of the other
- * waits, so that nothing is added in the middle of what one is reading. */
+ * waits, so that nothing is added in the middle of what one is reading. A compaction
+ * stands where it began, and one that has yet to begin behind all else. */
 export function weave(lines: Line[], more: boolean, known: Turns): Row[] {
   const from = known.more ? (known.turns[0]?.afterEvent ?? 0n) : 0n
   const said = lines.filter((l) => !l.event || l.event.id > from)
@@ -60,7 +75,25 @@ export function weave(lines: Line[], more: boolean, known: Turns): Row[] {
     }
     rows.push({ line })
   }
-  return [...rows, ...turns.slice(next).map((turn) => ({ turn }))]
+  rows.push(...turns.slice(next).map((turn) => ({ turn })))
+
+  for (const compaction of known.compactions ?? []) {
+    const { afterEvent } = compaction
+    if (afterEvent && ((known.more && afterEvent < from) || (more && afterEvent < first))) continue
+    // From the end, where most of them are looked for.
+    const above = afterEvent ? rows.findLastIndex((row) => isBefore(row, compaction)) : rows.length
+    rows.splice(above + 1, 0, { compaction })
+  }
+  return rows
+}
+
+/** Whether something was there when a compaction began. */
+function isBefore({ line, turn, compaction }: Row, { afterEvent, beganAt }: CodingCompaction) {
+  if (line) return !!line.event && line.event.id <= afterEvent
+  if (compaction) return !!compaction.afterEvent && compaction.afterEvent <= afterEvent
+  if (turn.afterEvent !== afterEvent) return !!turn.afterEvent && turn.afterEvent < afterEvent
+  // Neither is followed by words, so the time decides.
+  return !!turn.startedAt && !!beganAt && timestampMs(turn.startedAt) <= timestampMs(beganAt)
 }
 
 /** Whether there are turns to ask for, to go with the words that are there. */

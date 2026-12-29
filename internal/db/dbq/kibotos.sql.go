@@ -149,6 +149,8 @@ SELECT (COALESCE(s.config -> 'kibotos' ->> 'always', 'false') = 'true' OR COALES
     OR EXISTS (SELECT FROM space_commands p WHERE p.space_id = s.id AND (p.ending OR p.stopping OR p.agent_id IS NULL AND NOT p.by_user))
     OR EXISTS (SELECT FROM coding_agents c JOIN coding_turns t ON t.coding_agent_id = c.id
         WHERE c.space_id = s.id AND (t.state = 'running' OR t.ended_at > $1::timestamptz))
+    OR EXISTS (SELECT FROM coding_agents c JOIN coding_compactions k ON k.coding_agent_id = c.id
+        WHERE c.space_id = s.id AND (k.ended_at IS NULL OR k.ended_at > $1::timestamptz))
     OR EXISTS (SELECT FROM coding_agents c JOIN coding_requests r ON r.coding_agent_id = c.id WHERE c.space_id = s.id AND r.state = 'waiting'))::boolean
 FROM spaces s WHERE s.id = $2
 `
@@ -160,7 +162,8 @@ type IsSpaceNeededParams struct {
 
 // Whether the machine of a Space has a reason to run: that the user wants it to, or
 // that since a time somebody has used it, a command went on in the background or has
-// yet to be ended, or a coding agent was at work or waited for the user.
+// yet to be ended, or a coding agent was at work, made its conversation shorter or waited
+// for the user.
 func (q *Queries) IsSpaceNeeded(ctx context.Context, arg IsSpaceNeededParams) (bool, error) {
 	row := q.db.QueryRow(ctx, isSpaceNeeded, arg.Since, arg.ID)
 	var column_1 bool

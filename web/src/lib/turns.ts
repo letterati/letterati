@@ -1,19 +1,21 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 
-import type { CodingStep, CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+import type { CodingCompaction, CodingStep, CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 
 import { api } from "./coding"
 import { listen } from "./core"
 import { queries } from "./models"
 import { type Store, store } from "./store"
 import { useTalk } from "./talk"
-import { behind, join, put, type Turns } from "./weave"
+import { behind, join, latest, put, type Turns } from "./weave"
 
 interface Watched {
   now: Store<Turns | undefined>
   /** The turn that runs, and how far the core has told. */
   turn?: CodingTurn
+  /** The compaction that is wanted or runs. */
+  compaction?: CodingCompaction
   revision?: string
   busy?: boolean
   /** Something happened while the latest were on their way. */
@@ -36,6 +38,12 @@ export function watched(id: string) {
   return room
 }
 
+/** With what goes on now as the core told it last. */
+function current({ turn, compaction }: Watched, all: Turns): Turns {
+  const now = turn ? put(all, turn) : all
+  return compaction ? { ...now, compactions: latest(now.compactions, [compaction]) } : now
+}
+
 export async function load(id: string) {
   const room = watched(id)
   if (room.busy) {
@@ -47,14 +55,14 @@ export async function load(id: string) {
     room.again = false
     try {
       // oxlint-disable-next-line no-await-in-loop -- each asks for what the one before may have missed
-      const latest = join(room.now.get(), await api.listTurns({ roomId: id }))
+      const all = join(room.now.get(), await api.listTurns({ roomId: id }))
       room.failed = false
-      room.now.set(room.turn ? put(latest, room.turn) : latest)
+      room.now.set(current(room, all))
     } catch {
       // The core's next word is the time for another try. Until then the words
       // are shown without the work.
       room.failed = true
-      room.now.set(room.now.get() ?? { turns: room.turn ? [room.turn] : [], more: false })
+      room.now.set(room.now.get() ?? current(room, { turns: [], more: false }))
     }
   } while (room.again)
   room.busy = false
@@ -69,11 +77,13 @@ listen(({ rooms: told }) => {
     const turn = codingAgent?.turn
     const revision = all.map((one) => `${one.id} ${one.revision}`).join()
     const was = room.turn?.id
+    const over = !!room.compaction && room.compaction.id !== codingAgent?.compaction?.id
     room.turn = turn
+    room.compaction = codingAgent?.compaction
     const now = room.now.get()
-    if (now && turn) room.now.set(put(now, turn))
+    if (now && (turn || room.compaction)) room.now.set(current(room, now))
     // The turn that runs is told with every word; any other is asked for.
-    const changed = revision !== room.revision && !(turn && turn.id === was)
+    const changed = revision !== room.revision && (over || !(turn && turn.id === was))
     // The first ones may still be on their way, from before this.
     if ((now || room.busy) && (changed || room.failed)) void load(id)
     room.revision = revision
@@ -87,9 +97,14 @@ async function older(id: string, before: string) {
   if (fetching.has(id)) return
   fetching.add(id)
   try {
-    const { turns, more } = await api.listTurns({ roomId: id, before })
+    const { turns, more, compactions } = await api.listTurns({ roomId: id, before })
     const have = now.get()
-    if (have?.turns[0]?.id === before) now.set({ turns: [...turns, ...have.turns], more })
+    if (have?.turns[0]?.id === before)
+      now.set({
+        turns: [...turns, ...have.turns],
+        more,
+        compactions: [...compactions, ...(have.compactions ?? [])],
+      })
   } catch {
     // Rather the words without the work than none of both.
     const have = now.get()

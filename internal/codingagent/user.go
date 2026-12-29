@@ -609,6 +609,48 @@ func (h *Host) Answer(ctx context.Context, request uuid.UUID, how driver.Verdict
 	return nil
 }
 
+// ErrNothing means that there is nothing to make shorter.
+var ErrNothing = errors.New("the coding agent has not been told anything that could be made shorter, or the room is archived")
+
+// Compact has the conversation of the one in a room made shorter for its model, once.
+// Whoever looks after it sees to that when no turn runs. That something could not be
+// begun before is no reason not to try again.
+func (h *Host) Compact(ctx context.Context, room uuid.UUID) error {
+	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		at, err := q.CodingAgentAt(ctx, room)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && at.Shut != "" {
+			return ErrNone
+		}
+		if err != nil {
+			return err
+		}
+		if err := q.LockCodingAgent(ctx, at.ID); err != nil {
+			return err
+		}
+		is, err := q.GetCodingAgent(ctx, at.ID)
+		if err != nil {
+			return err
+		}
+		if is.Archived || is.CodingAgent.SessionID == "" {
+			return ErrNothing
+		}
+		n, err := q.AskCompaction(ctx, dbq.AskCompactionParams{ID: uuid.Must(uuid.NewV7()), CodingAgentID: at.ID, Now: h.Clock.Now()})
+		if err != nil || n == 0 {
+			return err
+		}
+		if err := q.ClearCodingProblem(ctx, at.ID); err != nil {
+			return err
+		}
+		return q.ShowCodingChange(ctx, at.ID)
+	})
+	if err != nil {
+		return fmt.Errorf("make the conversation in room %s shorter: %w", room, err)
+	}
+	h.Bell.Ring()
+	return nil
+}
+
 // EndTasks ends some of what goes on beside the turns of the one in a room, by their
 // steps, and nothing else. What has ended, or is about to, is left alone. Whoever looks
 // after it tells the program.

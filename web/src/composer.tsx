@@ -1,4 +1,5 @@
 import { Popover } from "@base-ui/react/popover"
+import { Code, ConnectError } from "@connectrpc/connect"
 import { Composer as Box, Seal } from "@letterati/react"
 import { cn } from "cn"
 import { AtSign, Users, X } from "lucide-react"
@@ -16,6 +17,7 @@ import {
 
 import { Attach, Attached, useDrop } from "@/attach"
 import type { Comers } from "@/joining"
+import { compactCommand } from "@/lib/compact-command"
 import { type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
@@ -40,8 +42,20 @@ const unnamed = { to: nobody, joins: nobody, all: false, bare: false }
 /** What was just tried cannot be: the words are too long, there are too many
  * files, or not all of them are there; or the core did not do it. Or nobody is there to
  * hear them, those they name cannot all come in, or it is a whisper and they name more
- * than one. */
-type Hitch = "long" | "many" | "wait" | "failed" | "lost" | "nobody" | "alone" | "apart" | "one"
+ * than one. Or it is a command that takes nothing with it, or finds nothing to do. */
+type Hitch =
+  | "long"
+  | "many"
+  | "wait"
+  | "failed"
+  | "lost"
+  | "nobody"
+  | "alone"
+  | "apart"
+  | "one"
+  | "extra"
+  | "carries"
+  | "nothing"
 
 /** Where one writes to an agent, or to a room. The words and the files that go
  * along stay in this browser until they are sent, whichever page they were
@@ -58,6 +72,7 @@ export function Composer({
   recipient,
   speakTo,
   nudge,
+  compact,
   whispers = false,
   tall = false,
   placeholder,
@@ -91,6 +106,9 @@ export function Composer({
   /** Has one look at what it has not seen, which a name without words does. Left
    * out where that cannot be. */
   nudge?(id: string): Promise<unknown>
+  /** What `/compact` does: it has the coding agent there make its conversation shorter
+   * for its model, and is said to nobody. Left out where none is. */
+  compact?: { name: string; open: boolean; begin(): Promise<unknown> }
   /** Whether nobody but one agent sees what is written. */
   whispers?: boolean
   /** Whether there is room for some lines from the start. */
@@ -126,6 +144,7 @@ export function Composer({
   const answered = several ? people.find((p) => p.id === reply?.who) : undefined
   const whom = [...to, ...(answered && !to.includes(answered) ? [answered] : []), ...joins]
   const names = all || whom.length > 0
+  const command = compact && compactCommand(text)
   const [tried, setTried] = useState<Hitch>()
   const waits = uploads.some((u) => !u.kept && !u.failed)
   const failed = uploads.some((u) => u.failed)
@@ -220,6 +239,8 @@ export function Composer({
   }
   /** Sends what is written, or nudges those it would be for if that is nothing. */
   function go(words: string) {
+    // It is never said to anybody, whatever is wrong with it.
+    if (compact && compactCommand(words)) return shorten(words)
     if (failed || waits) return setTried(failed ? "failed" : "wait")
     if (whispers && (all || whom.length > 1)) return setTried("one")
     if (comers && people.length === 0 && joins.length === 0) return setTried("alone")
@@ -249,6 +270,26 @@ export function Composer({
     setReply(draft)
     setCameBack(draft, undefined)
     clear(draft)
+  }
+
+  /** Whether the core was told of the command and has not answered: pressed twice, it
+   * counts once. */
+  const asking = useRef(false)
+  function shorten(words: string) {
+    if (compactCommand(words) === "extra") return setTried("extra")
+    if (uploads.length > 0 || quote || reply) return setTried("carries")
+    if (asking.current) return
+    asking.current = true
+    setTried(undefined)
+    compact!
+      .begin()
+      .then(
+        // What was written meanwhile stays.
+        () => (field.current?.value ?? words) === words && setWords(draft, ""),
+        (error) =>
+          setTried(ConnectError.from(error).code === Code.FailedPrecondition ? "nothing" : "lost"),
+      )
+      .finally(() => (asking.current = false))
   }
 
   function keys(event: KeyboardEvent) {
@@ -387,6 +428,7 @@ export function Composer({
         onSend={go}
         enterSends
         above={
+          command === "compact" ||
           (several && !names) ||
           joins.length > 0 ||
           uploads.length > 0 ||
@@ -395,6 +437,11 @@ export function Composer({
           reply ? (
             <>
               {above}
+              {command === "compact" && (
+                <p className="remark pb-1 text-muted-foreground">
+                  {(compact!.open ? m.compact_already : m.compact_command)({ name: compact!.name })}
+                </p>
+              )}
               {comers?.row}
               {reply && (
                 <Subject name={m.reply_remove()} remove={() => setReply(draft)} back={refocus}>
@@ -408,7 +455,7 @@ export function Composer({
               )}
               {uploads.length > 0 && <Attached draft={draft} uploads={uploads} />}
               <Recorded of={speaking} back={refocus} />
-              {speaksTo && !names && several && (
+              {speaksTo && !names && several && !command && (
                 <Recipient people={people} now={speaksTo} field={field} pick={pick} />
               )}
             </>
@@ -489,4 +536,7 @@ const hitches: Record<Hitch, () => string> = {
   alone: m.room_alone,
   apart: m.room_apart,
   one: m.group_whisper_one,
+  extra: m.compact_extra,
+  carries: m.compact_carries,
+  nothing: m.compact_nothing,
 }

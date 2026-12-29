@@ -144,6 +144,12 @@ type Session interface {
 	Stop() Result
 	// Answer answers a request that waits.
 	Answer(request string, d Decision) Result
+	// Compact makes the conversation shorter, which is neither a turn nor a step of
+	// one: it begins when no turn runs, before anything else that waits. What is said
+	// from then on waits for its end. Compacting follows once the program is at it, and
+	// Compacted. A process that ends before it was at it says nothing of it, and the next
+	// one can be asked. Stop ends it as well. It is safe to repeat.
+	Compact() Result
 	// Settle changes what applies without anybody having said anything: it may
 	// begin a turn by itself. In the middle of a turn it waits for its end.
 	Settle(s Settings) Result
@@ -165,8 +171,9 @@ type Session interface {
 	// process says so: what was known from the one before holds until then.
 	Context() *Context
 
-	// Busy says that a turn runs, or something in the background, so that the
-	// process must not be ended to save memory.
+	// Busy says that a turn runs, or something in the background, or that the
+	// conversation is to be made shorter, so that the process must not be ended to save
+	// memory.
 	Busy() bool
 	// Unanswered is what was written and has had no sign of having arrived. The
 	// caller asks after it has read all there is. If that lasts, the line to
@@ -249,6 +256,15 @@ type (
 	Withdrawn struct{ Request string }
 	// Resisted says that one of the Tasks was to be ended, and goes on.
 	Resisted struct{ Turn, Key string }
+	// Compacting says that the program is at what Compact asked for, and Compacted that
+	// this is over: Done, Stopped or Failed, and then with a Problem. Where it is not
+	// Done, the conversation is as it was. Tokens is how long it was, or 0 when this
+	// process has not said.
+	Compacting struct{ Tokens int64 }
+	Compacted  struct {
+		State   State
+		Problem *Problem
+	}
 	// Granted is something to put into Open.Grants from now on.
 	Granted struct{ Grant json.RawMessage }
 	// TurnEnded ends a turn, once. All its own steps have ended before it.
@@ -263,16 +279,18 @@ type (
 	}
 )
 
-func (Opened) happening()    {}
-func (Lost) happening()      {}
-func (Taken) happening()     {}
-func (TurnBegan) happening() {}
-func (Did) happening()       {}
-func (Asked) happening()     {}
-func (Withdrawn) happening() {}
-func (Resisted) happening()  {}
-func (Granted) happening()   {}
-func (TurnEnded) happening() {}
+func (Opened) happening()     {}
+func (Lost) happening()       {}
+func (Taken) happening()      {}
+func (TurnBegan) happening()  {}
+func (Did) happening()        {}
+func (Asked) happening()      {}
+func (Withdrawn) happening()  {}
+func (Resisted) happening()   {}
+func (Compacting) happening() {}
+func (Compacted) happening()  {}
+func (Granted) happening()    {}
+func (TurnEnded) happening()  {}
 
 // Kind is what sort of step it is.
 type Kind string
@@ -410,6 +428,7 @@ const (
 	ProblemDirectory = "directory"  // the directory is not there
 	ProblemNotFree   = "not_free"   // Free is not possible there
 	ProblemEnded     = "ended"      // the process ended in the middle of the turn
+	ProblemNothing   = "nothing"    // there is nothing to make shorter
 	ProblemOther     = "other"
 )
 
