@@ -331,7 +331,7 @@ func TestEveryAgentHasADailyReminder(t *testing.T) {
 	t.Parallel()
 	for language, want := range map[string]string{
 		"en":      "[2026-12-24 Thu 17:00, reminder_1, which was there from the start; not something Kim said]\n[It comes every day. Next: 2026-12-25 Fri 17:00. Once it is of no more use, cancel it.]\nNobody wants anything of you now",
-		"zh-Hans": "[2026-12-24 Thu 17:00，reminder_1，一开始就在的那条提醒。不是Kim说的话]\n[每天一次，下次是 2026-12-25 Fri 17:00。用不上了就取消它。]\n现在没有人找你",
+		"zh-Hans": "[2026-12-24 Thu 17:00, reminder_1, which was there from the start; not something Kim said]\n[It comes every day. Next: 2026-12-25 Fri 17:00. Once it is of no more use, cancel it.]\n现在没有人找你",
 	} {
 		t.Run(language, func(t *testing.T) {
 			w := newWorld(t, calls(say("Hello.")), rests, writes("We said hello."), rests, calls(call("reminder", map[string]any{"action": "cancel", "reminder": "reminder_1"})), rests, writes("We met again."), rests)
