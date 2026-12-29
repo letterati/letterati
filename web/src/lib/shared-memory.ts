@@ -1,9 +1,9 @@
 import type { Memory } from "@rpc/letterati/v1/memory_pb"
 
-/** What an agent keeps about a group: the words, and which version they are. */
+/** What an agent keeps and the user changes as well: the words, and which version they are. */
 export type Kept = Pick<Memory, "text" | "version">
 
-/** What is written on the page about a group: the words, and what they began from. */
+/** What is written on the page in its place: the words, and what they began from. */
 export interface Writing {
   from: Kept
   to: string

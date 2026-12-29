@@ -6,13 +6,23 @@ INSERT INTO memories (agent_id, name, version, text, step, created_at)
 VALUES (@agent_id, @name, @version, @text, @step, @now);
 
 -- name: CurrentMemories :many
--- The list and every document as they are now, those that are gone among them:
--- the list first, then the documents by name.
+-- What the agent keeps for itself and every note as they are now, those that are gone
+-- among them: the former first, whose name is empty, then the notes by name.
 SELECT DISTINCT ON (name) * FROM memories WHERE agent_id = @agent_id ORDER BY name, version DESC;
 
 -- name: MemoryVersions :many
 -- The newest first.
 SELECT * FROM memories WHERE agent_id = @agent_id AND name = @name ORDER BY version DESC;
+
+-- name: LatestPublicMemory :one
+SELECT * FROM public_memories WHERE agent_id = @agent_id ORDER BY version DESC LIMIT 1;
+
+-- name: InsertPublicMemory :exec
+INSERT INTO public_memories (agent_id, version, text, step, created_at) VALUES (@agent_id, @version, @text, sqlc.narg(step), @now);
+
+-- name: PublicMemoryVersions :many
+-- The newest first.
+SELECT * FROM public_memories WHERE agent_id = @agent_id ORDER BY version DESC;
 
 -- name: SearchPast :many
 -- What was said to an agent wherever it was, what it said and its summaries,

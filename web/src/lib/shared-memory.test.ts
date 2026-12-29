@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 
-import { begin, changed, follow } from "./group-memory"
+import { begin, changed, follow } from "./shared-memory"
 
 const first = { version: 1, text: "Nine o’clock." }
 const second = { version: 2, text: "Ten o’clock." }

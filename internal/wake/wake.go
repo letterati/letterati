@@ -452,7 +452,17 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 		if w.items, err = timeline.Items(w.ctx, tx, c.ID); err != nil {
 			return err
 		}
-		if c.System == system && sameTools(c.Tools, w.tools) {
+		same := c.System == system && sameTools(c.Tools, w.tools)
+		if same && w.outside() {
+			// To add what changed would leave before it, among strangers, the line that was
+			// taken back. Elsewhere it is told, or made the change itself.
+			public, err := memory.Public(w.ctx, tx, w.agent.ID)
+			if err != nil {
+				return err
+			}
+			same = c.Public == public
+		}
+		if same {
 			w.now = c
 			return nil
 		}
@@ -505,14 +515,18 @@ func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.T
 
 	switch {
 	case w.voice.Private != nil:
-		remembered, err = memory.NotesOn(w.ctx, tx, w.agent.ID, w.voice.Private.Person)
+		remembered, err = memory.OnPerson(w.ctx, tx, w.agent.ID, w.voice.Private.Person)
 	case w.voice.Group != nil:
 		remembered, err = memory.OnGroup(w.ctx, tx, w.agent.ID, w.voice.Group.ID)
 	case w.outside():
 		err = fmt.Errorf("nothing is kept about conversations that are %q", w.agent.Outside)
 	default:
-		remembered, err = memory.List(w.ctx, tx, w.agent.ID)
+		remembered, err = memory.Private(w.ctx, tx, w.agent.ID)
 	}
+	if err != nil {
+		return err
+	}
+	public, err := memory.Public(w.ctx, tx, w.agent.ID)
 	if err != nil {
 		return err
 	}
@@ -520,7 +534,7 @@ func (w *wake) begin(tx pgx.Tx, t *timeline.Writer, system string, tools []llm.T
 	if err != nil {
 		return err
 	}
-	w.now, err = t.Begin(w.ctx, system, room, w.voice.Skills(standing.Skills), remembered, standing, tools, seqs)
+	w.now, err = t.Begin(w.ctx, system, room, w.voice.Skills(standing.Skills), public, remembered, standing, tools, seqs)
 	return err
 }
 

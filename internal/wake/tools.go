@@ -125,6 +125,10 @@ func (w *wake) definitions() []llm.Tool {
 		}
 	}
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
+	editing := []param{{"name", typeTextOrNull}, {"old_text", typeText}, {"new_text", typeText}}
+	if w.voice.Public {
+		reading, editing = append(reading, param{"public", typeYesOrNull}), append(editing, param{"public", typeYesOrNull})
+	}
 	var listing []param
 	if w.voice.Outside || w.voice.Grouped {
 		reading, listing = append(reading, param{"about", typeTextOrNull}), []param{{"refused", typeYesOrNull}}
@@ -184,7 +188,7 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolSay, say...), w.reactTool(),
 		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"hue", typeNumberOrNull}, param{"old_text", typeTextOrNull},
 			param{"new_text", typeTextOrNull}, param{"restore", typeNumberOrNull}),
-		tool(toolEditMemory, param{"name", typeTextOrNull}, param{"old_text", typeText}, param{"new_text", typeText}),
+		tool(toolEditMemory, editing...),
 		read, search,
 	}
 	tools = append(slices.Concat(tools, w.pictureTools(), wakes), open,
@@ -285,13 +289,15 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolCall, sent []uuid.UUID) (string, bool, error) {
 	var args struct {
 		// Text is one in all tools but say, which takes several.
-		Text  texts  `json:"text"`
-		Name  string `json:"name"`
-		Old   string `json:"old_text"`
-		New   string `json:"new_text"`
-		Start int    `json:"start_line"`
-		Words string `json:"words"`
-		From  string `json:"from"`
+		Text texts  `json:"text"`
+		Name string `json:"name"`
+		// Public is of what it keeps for all of its conversations.
+		Public bool   `json:"public"`
+		Old    string `json:"old_text"`
+		New    string `json:"new_text"`
+		Start  int    `json:"start_line"`
+		Words  string `json:"words"`
+		From   string `json:"from"`
 		// To is a time in one tool and names in another.
 		To      json.RawMessage `json:"to"`
 		ReplyTo json.RawMessage `json:"reply_to"`
@@ -475,8 +481,22 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolChangeSelf:
 		return w.changeSelf(tx, c.Args, call.Now)
 	case toolEditMemory:
-		return remembered(memory.Edit(w.ctx, tx, memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}))
+		change := memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}
+		if !args.Public {
+			return remembered(memory.Edit(w.ctx, tx, change))
+		}
+		// What was meant for a note must not end up before everybody.
+		if strings.TrimSpace(args.Name) != "" {
+			return no("memory_which")
+		}
+		return remembered(memory.EditPublic(w.ctx, tx, change))
 	case toolReadMemory:
+		if args.Public {
+			if strings.TrimSpace(args.Name+string(args.About)) != "" {
+				return no("memory_which")
+			}
+			return remembered(memory.ReadPublic(w.ctx, tx, w.agent.ID, args.Start))
+		}
 		if (w.voice.Outside || w.voice.Grouped) && strings.TrimSpace(string(args.About)) != "" {
 			on, res, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, string(args.About))
 			if err != nil {
@@ -492,7 +512,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 				}
 				return told(*res, nil)
 			}
-			return remembered(memory.ReadNotes(w.ctx, tx, w.agent.ID, on.PersonID, on.Conversation.Topic, args.Start))
+			return remembered(memory.ReadPerson(w.ctx, tx, w.agent.ID, on.PersonID, on.Conversation.Topic, args.Start))
 		}
 		return remembered(memory.Read(w.ctx, tx, w.agent.ID, args.Name, args.Start))
 	case toolSearchPast:

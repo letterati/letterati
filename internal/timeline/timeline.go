@@ -149,7 +149,9 @@ type Context struct {
 	// they were then. Known is what it was told of them, also since.
 	Skills string
 	Known  skills.Known
-	// Memory is the agent's list as it was when the context began, or in a private chat
+	// Public is the agent's public memory as it was when the context began.
+	Public string
+	// Memory is its private one as it was then, or in a private chat
 	// what it kept about the external person.
 	Memory string
 	Tools  []llm.Tool
@@ -213,15 +215,16 @@ func (w *Writer) show(ctx context.Context, c uuid.UUID, seqs []int64) error {
 
 // Begin ends the context in use, if there is one, and opens another that
 // shows the entries in seqs. list are the agent's Skills in words, and standing how they
-// stand. remembered is what it knows by heart there: its list as it is now, or in a
-// private chat what it keeps about the external person, and never the list.
-func (w *Writer) Begin(ctx context.Context, system, room, list, remembered string, standing skills.Standing, tools []llm.Tool, seqs []int64) (Context, error) {
+// stand. public is its public memory, and remembered what else it knows by heart there: its
+// private memory as it is now, or where people from outside speak what it keeps about that
+// person or group, and never the private one.
+func (w *Writer) Begin(ctx context.Context, system, room, list, public, remembered string, standing skills.Standing, tools []llm.Tool, seqs []int64) (Context, error) {
 	q := dbq.New(w.tx)
 	last, found, err := Open(ctx, w.tx, w.member)
 	if err != nil {
 		return Context{}, err
 	}
-	next := dbq.CreateContextParams{ID: uuid.New(), MemberID: w.member, System: system, Room: room, Skills: list, Memory: remembered, Now: w.now}
+	next := dbq.CreateContextParams{ID: uuid.New(), MemberID: w.member, System: system, Room: room, Skills: list, PublicMemory: public, Memory: remembered, Now: w.now}
 	known := standing.Fresh()
 	if found {
 		// The list is before the agent anew. Of the rest it hears once, wherever the
@@ -241,7 +244,7 @@ func (w *Writer) Begin(ctx context.Context, system, room, list, remembered strin
 	if err := q.CreateContext(ctx, next); err != nil {
 		return Context{}, fmt.Errorf("open a context: %w", err)
 	}
-	return Context{ID: next.ID, System: system, Room: room, Skills: list, Known: known, Memory: remembered, Tools: tools}, w.show(ctx, next.ID, seqs)
+	return Context{ID: next.ID, System: system, Room: room, Skills: list, Known: known, Public: public, Memory: remembered, Tools: tools}, w.show(ctx, next.ID, seqs)
 }
 
 // Know writes down what the agent was told of its Skills in a context.
@@ -265,7 +268,7 @@ func Open(ctx context.Context, q dbq.DBTX, member uuid.UUID) (Context, bool, err
 	if err != nil {
 		return Context{}, false, fmt.Errorf("read the context in use: %w", err)
 	}
-	c := Context{ID: r.ID, System: r.System, Room: r.Room, Skills: r.Skills, Memory: r.Memory}
+	c := Context{ID: r.ID, System: r.System, Room: r.Room, Skills: r.Skills, Public: r.PublicMemory, Memory: r.Memory}
 	if err := json.Unmarshal(r.SkillsKnown, &c.Known); err != nil {
 		return Context{}, false, fmt.Errorf("what context %s knows of the skills: %w", r.ID, err)
 	}

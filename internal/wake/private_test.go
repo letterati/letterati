@@ -577,7 +577,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 }
 
 // What an agent keeps about somebody it writes there, and can read at home.
-func TestNotesOnSomebody(t *testing.T) {
+func TestWhatItKeepsAboutSomebody(t *testing.T) {
 	m := visited(t, "Ada")
 	m.rules("Ada", true, 48)
 	home := m.home("Ada").Conversation
@@ -596,7 +596,7 @@ func TestNotesOnSomebody(t *testing.T) {
 	if got := last(latest(m.asked("Ada"))); !strings.Contains(got, "- Mira likes tea") {
 		t.Errorf("at home she reads %q", got)
 	}
-	// A context that begins later there has them from the start; one at home does not.
+	// A context that begins later there has it from the start; one at home does not.
 	m.must(m.agents.SetLanguage(t.Context(), m.ids["Ada"], "zh-Hans"))
 	m.writes(mira, "Ada", "再见。")
 	m.tells(home, "你好。")

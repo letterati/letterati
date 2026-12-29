@@ -115,7 +115,7 @@ func TestAContextBeginsWithTheSkillsThereAre(t *testing.T) {
 		t.Fatalf("she sees %s", got)
 	}
 	w.slept(1)
-	if got := w.sees("Ada", ""); !strings.Contains(got, "goes into a Skill, not on the list") {
+	if got := w.sees("Ada", ""); !strings.Contains(got, "goes into a Skill, not into your memory") {
 		t.Errorf("when she looks back she is told %s", got)
 	}
 	w.tells(home, "Good morning.")

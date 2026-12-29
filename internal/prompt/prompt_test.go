@@ -320,7 +320,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					continue // they are only written there
 				}
 				for _, w := range read {
-					if w.Text == "" && slices.Contains([]string{"letter", "message", "note", "summary", "memory"}, n[strings.Index(n, "/")+1:]) {
+					if w.Text == "" && slices.Contains([]string{"letter", "message", "note", "summary", "memory", "public_memory"}, n[strings.Index(n, "/")+1:]) {
 						continue // there is always one
 					}
 					if of := strings.HasSuffix(n, "not_reacted"); of && w.IM.Of == nil || w.IM.Of != nil && strings.HasSuffix(n, "/im") || n == "im" && w.IM.Of != nil {

@@ -1048,7 +1048,7 @@ func (s *Store) SetGroupRules(ctx context.Context, agent uuid.UUID, wakes int) e
 
 // GroupMemory are all versions of what an agent keeps about a group, the newest first.
 // ErrNobody means that it was never in it.
-func (s *Store) GroupMemory(ctx context.Context, group, agent uuid.UUID) ([]memory.Group, error) {
+func (s *Store) GroupMemory(ctx context.Context, group, agent uuid.UUID) ([]memory.Shared, error) {
 	if _, err := dbq.New(s.pool).GroupAgent(ctx, dbq.GroupAgentParams{ConversationID: group, AgentID: agent}); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNobody
 	} else if err != nil {

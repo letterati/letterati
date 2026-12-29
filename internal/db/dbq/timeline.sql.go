@@ -131,21 +131,22 @@ func (q *Queries) ContextEntries(ctx context.Context, contextID uuid.UUID) ([]Co
 }
 
 const createContext = `-- name: CreateContext :exec
-INSERT INTO contexts (id, member_id, follows, system, room, skills, skills_known, memory, tools, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO contexts (id, member_id, follows, system, room, skills, skills_known, public_memory, memory, tools, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type CreateContextParams struct {
-	ID          uuid.UUID
-	MemberID    uuid.UUID
-	Follows     *uuid.UUID
-	System      string
-	Room        string
-	Skills      string
-	SkillsKnown []byte
-	Memory      string
-	Tools       []byte
-	Now         time.Time
+	ID           uuid.UUID
+	MemberID     uuid.UUID
+	Follows      *uuid.UUID
+	System       string
+	Room         string
+	Skills       string
+	SkillsKnown  []byte
+	PublicMemory string
+	Memory       string
+	Tools        []byte
+	Now          time.Time
 }
 
 func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) error {
@@ -157,6 +158,7 @@ func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) er
 		arg.Room,
 		arg.Skills,
 		arg.SkillsKnown,
+		arg.PublicMemory,
 		arg.Memory,
 		arg.Tools,
 		arg.Now,
@@ -340,7 +342,7 @@ func (q *Queries) LatestStepOf(ctx context.Context, memberID uuid.UUID) ([]byte,
 }
 
 const openContext = `-- name: OpenContext :one
-SELECT id, member_id, follows, system, tools, created_at, closed_at, memory, room, skills, skills_known FROM contexts WHERE member_id = $1 AND closed_at IS NULL
+SELECT id, member_id, follows, system, tools, created_at, closed_at, memory, room, skills, skills_known, public_memory FROM contexts WHERE member_id = $1 AND closed_at IS NULL
 `
 
 func (q *Queries) OpenContext(ctx context.Context, memberID uuid.UUID) (Context, error) {
@@ -358,6 +360,7 @@ func (q *Queries) OpenContext(ctx context.Context, memberID uuid.UUID) (Context,
 		&i.Room,
 		&i.Skills,
 		&i.SkillsKnown,
+		&i.PublicMemory,
 	)
 	return i, err
 }

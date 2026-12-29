@@ -57,6 +57,9 @@ type Piece struct {
 // head is what the system prompt of a request is put together from.
 func (v Voice) head(c timeline.Context) []Piece {
 	all := []Piece{{Part: PartSystem, Text: c.System}, {Part: PartRoom, Text: c.Room}, {Part: PartSkills, Text: c.Skills}}
+	if c.Public != "" {
+		all = append(all, Piece{Part: PartMemory, Text: v.write("public_memory", words{Text: c.Public})})
+	}
 	if c.Memory != "" {
 		all = append(all, Piece{Part: PartMemory, Text: v.write("memory", words{Text: c.Memory})})
 	}

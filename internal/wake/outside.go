@@ -148,7 +148,7 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			if g := w.voice.Group; g != nil {
 				return remembered(memory.ReadGroup(w.ctx, tx, w.agent.ID, g.ID, g.Name, args.Start))
 			}
-			return remembered(memory.ReadNotes(w.ctx, tx, w.agent.ID, w.voice.Private.Person, w.voice.Private.Name, args.Start))
+			return remembered(memory.ReadPerson(w.ctx, tx, w.agent.ID, w.voice.Private.Person, w.voice.Private.Name, args.Start))
 		case toolEditMemory:
 			change := memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Old: args.Old, New: args.New}
 			if g := w.voice.Group; g != nil {
@@ -156,7 +156,7 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 				return remembered(memory.EditGroup(w.ctx, tx, g.ID, change))
 			}
 			change.Name = w.voice.Private.Name
-			return remembered(memory.EditNotes(w.ctx, tx, w.voice.Private.Person, change))
+			return remembered(memory.EditPerson(w.ctx, tx, w.voice.Private.Person, change))
 		case toolSearchPast:
 			var to string
 			if args.To != nil && json.Unmarshal(args.To, &to) != nil {

@@ -64,7 +64,7 @@ func (r *Runner) callNap(ctx context.Context, was dbq.ListQuietRow) error {
 		}) {
 			return err
 		}
-		list, err := memory.List(ctx, tx, a.ID)
+		list, err := memory.Private(ctx, tx, a.ID)
 		if err != nil {
 			return err
 		}

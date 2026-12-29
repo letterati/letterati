@@ -98,7 +98,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 	}
 	w.slept(1)
 	nap := w.asked[2]
-	if got := last(nap); !strings.HasPrefix(got, "[A note from Letterati]") || !strings.Contains(got, "it has 0 characters now, and room for 10000") {
+	if got := last(nap); !strings.HasPrefix(got, "[A note from Letterati]") || !strings.Contains(got, "it has 0 characters now, and room for 8000") {
 		t.Errorf("told %s", got)
 	}
 	if nap.CacheKey != w.asked[0].CacheKey || nap.NoTools {
@@ -113,7 +113,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 	w.answered(6)
 	next := w.asked[4]
 	text := all(next)
-	for _, has := range []string{"# Your memory list", "- Kim sleeps badly", "The letter.", "a summary you wrote", "We said hello."} {
+	for _, has := range []string{"# Your private memory", "- Kim sleeps badly", "The letter.", "a summary you wrote", "We said hello."} {
 		if strings.Count(text, has) != 1 {
 			t.Errorf("%q is there %d times: %s", has, strings.Count(text, has), text)
 		}

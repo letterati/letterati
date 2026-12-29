@@ -304,7 +304,7 @@ func Rebuild(ctx context.Context, pool *pgxpool.Pool, a agents.Agent, roomsAt st
 		if err != nil {
 			return err
 		}
-		had := timeline.Context{ID: id, System: row.Context.System, Room: row.Context.Room, Skills: row.Context.Skills, Memory: row.Context.Memory}
+		had := timeline.Context{ID: id, System: row.Context.System, Room: row.Context.Room, Skills: row.Context.Skills, Public: row.Context.PublicMemory, Memory: row.Context.Memory}
 		if err := json.Unmarshal(row.Context.Tools, &had.Tools); err != nil {
 			return fmt.Errorf("the tools of context %s: %w", id, err)
 		}

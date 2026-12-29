@@ -119,11 +119,7 @@ func (s *groupService) GetGroupMemory(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, contactError(err)
 	}
-	res := &letterativ1.GetGroupMemoryResponse{Max: memory.MaxDocument}
-	for _, v := range all {
-		res.Versions = append(res.Versions, remembered(memory.Version{Version: v.Version, Text: v.Text, At: v.At}))
-	}
-	return connect.NewResponse(res), nil
+	return connect.NewResponse(&letterativ1.GetGroupMemoryResponse{Versions: shared(all), Max: memory.MaxNote}), nil
 }
 
 func (s *groupService) SetGroupMemory(ctx context.Context, req *connect.Request[letterativ1.SetGroupMemoryRequest]) (*connect.Response[letterativ1.SetGroupMemoryResponse], error) {
@@ -131,13 +127,8 @@ func (s *groupService) SetGroupMemory(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, err
 	}
-	switch err := s.Rooms.SetGroupMemory(ctx, ids[0], ids[1], req.Msg.GetText(), int(req.Msg.GetBasedOn())); {
-	case errors.Is(err, memory.ErrChanged):
-		return nil, connect.NewError(connect.CodeAborted, err)
-	case errors.Is(err, memory.ErrLong):
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	case err != nil:
-		return nil, contactError(err)
+	if err := s.Rooms.SetGroupMemory(ctx, ids[0], ids[1], req.Msg.GetText(), int(req.Msg.GetBasedOn())); err != nil {
+		return nil, contactError(notSet(err))
 	}
 	return connect.NewResponse(&letterativ1.SetGroupMemoryResponse{}), nil
 }

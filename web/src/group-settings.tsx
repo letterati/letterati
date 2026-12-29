@@ -5,7 +5,7 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { type Group, GroupAccess as Access, type GroupAgent } from "@rpc/letterati/v1/groups_pb"
 
 import { Ask, Choose, Waiting } from "@/contact-parts"
-import { GroupMemory } from "@/group-memory"
+import { GroupMemory } from "@/shared-memory"
 import { Sign } from "@/groups"
 import { groupName, standingIn, useGroup, useGroupAccess } from "@/lib/groups"
 import { platformName } from "@/lib/im"
