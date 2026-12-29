@@ -50,9 +50,22 @@ type base struct {
 	Held map[string]held
 	// Length is how long the conversation is, once this process has said so.
 	Length *Context
+	// Short is how far Compact has come, and Halting says that this is to stop.
+	Short   shorter
+	Halting bool
 
 	out Result
 }
+
+// shorter is how far it is that the conversation is made shorter because the user wants
+// that.
+type shorter string
+
+const (
+	shorterWanted shorter = "wanted" // it waits for the end of a turn
+	shorterAsked  shorter = "asked"  // the program was told, and has not shown that it knows
+	shorterRuns   shorter = "runs"
+)
 
 type written struct {
 	Input
@@ -158,9 +171,64 @@ func (b *base) before(id string) {
 	b.tell(TurnEnded{Turn: turn, State: Done})
 }
 
+// forget says that there is no such conversation. Nothing goes on then.
+func (b *base) forget() {
+	b.Lost, b.Waiting, b.Written, b.Short, b.Halting = true, nil, nil, "", false
+	b.tell(Lost{})
+}
+
+// wantsShorter notes that the conversation is to be made shorter, if that can be.
+func (b *base) wantsShorter() {
+	if !b.Lost && b.Short == "" {
+		b.Short = shorterWanted
+	}
+}
+
+// shortening says that the program was told to make the conversation shorter, and is not
+// done with it: nothing is said to it meanwhile.
+func (b *base) shortening() bool { return b.Short == shorterAsked || b.Short == shorterRuns }
+
+// halts has the driver stop that: true when the program has to be told.
+func (b *base) halts() bool {
+	if b.Short == shorterWanted {
+		b.compacted(Stopped, nil)
+	}
+	if !b.shortening() || b.Halting {
+		return false
+	}
+	b.Halting = true
+	return true
+}
+
+// compacting says that the program is at it.
+func (b *base) compacting() {
+	if b.Short == shorterAsked {
+		b.Short = shorterRuns
+		is := Compacting{}
+		if b.Length != nil {
+			is.Tokens = b.Length.Tokens
+		}
+		b.tell(is)
+	}
+}
+
+// compacted says how that went. What was to stop and did not come to a good end was
+// stopped, whatever the program says to it.
+func (b *base) compacted(state State, p *Problem) {
+	if b.Short == "" {
+		return
+	}
+	if b.Halting && state != Done {
+		state, p = Stopped, nil
+	}
+	b.Short, b.Halting = "", false
+	b.tell(Compacted{State: state, Problem: p})
+}
+
 // refuse ends a turn that never began, because the program would not have the
-// settings.
+// settings. What was to be done before it does not come to anything either.
 func (b *base) refuse(p Problem) {
+	b.compacted(Failed, &p)
 	if len(b.Waiting) == 0 {
 		return
 	}
@@ -415,6 +483,10 @@ func (b *base) ended(state State, p *Problem) {
 
 // gone ends all there is, with the process.
 func (b *base) gone(said string) {
+	if b.Halting || b.Short == shorterRuns {
+		b.compacted(Failed, &Problem{Kind: ProblemEnded, Detail: strings.TrimSpace(said)})
+	}
+	b.Short = ""
 	state := Unanswered
 	if b.Stopping {
 		state = Stopped

@@ -240,6 +240,11 @@ func (g *agy) prompt(id json.RawMessage, text string) {
 		agyRefuse(id, -32603, "Can't add this prompt to session "+g.session+": the running prompt is waiting for a permission or question answer; answer it or send session/cancel, then send this prompt again")
 		return
 	}
+	if text == "/compact" && !g.running {
+		g.running, g.asked = true, id
+		go g.shorten(g.ctx)
+		return
+	}
 	g.inputs++
 	save("antigravity-"+g.session, g.inputs)
 	if g.asked != nil {
@@ -251,6 +256,27 @@ func (g *agy) prompt(id json.RawMessage, text string) {
 		g.running = true
 		go g.turn(g.ctx, nil)
 	}
+}
+
+// shorten makes its context shorter, and says nothing when that works.
+func (g *agy) shorten(ctx context.Context) {
+	why := shortens(ctx)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	stop := "end_turn"
+	switch {
+	case ctx.Err() != nil:
+		stop = "cancelled"
+	case why != "":
+		g.said++
+		g.update("agent_message_chunk", obj{"messageId": "step-" + strconv.Itoa(g.said), "content": obj{"type": "text", "text": "\n⚠ " + why + "\n"}})
+	}
+	agyAnswer(g.asked, obj{"stopReason": stop})
+	for _, id := range g.usage {
+		g.used(id)
+	}
+	g.asked, g.usage, g.running = nil, nil, false
+	g.wake()
 }
 
 // used answers /usage, which asks no model.

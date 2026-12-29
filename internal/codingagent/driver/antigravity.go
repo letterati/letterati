@@ -18,7 +18,9 @@ import (
 // off; a timer is gone when the process ends.
 //
 // When it makes a conversation shorter by itself it does not say so, and nowhere
-// tells at what length it will: the length only is less the next time.
+// tells at what length it will: the length only is less the next time. When it does so
+// because the user wants it, nothing says that it worked but that it is done and had no
+// word to say; how long the conversation is then shows with the next call to the model.
 func Antigravity() Driver {
 	return acp{acpVendor{
 		Name: "Antigravity",
@@ -62,10 +64,11 @@ func Antigravity() Driver {
 			}
 			return conversation
 		},
-		Idle:   "/usage",
-		End:    agyEnd,
-		Stands: agyStands,
-		Counts: agyCounts,
+		Idle:    "/usage",
+		Compact: "/compact",
+		End:     agyEnd,
+		Stands:  agyStands,
+		Counts:  agyCounts,
 	}}
 }
 

@@ -128,6 +128,10 @@ type claudeSession struct {
 	Measuring, Measured string
 	// Todo is its list, where it changes one entry at a time.
 	Todo []claudeTodo
+	// Compaction is the input that has it make the conversation shorter, and Went what
+	// it said of how that went, and why.
+	Compaction string
+	Went, Why  string
 }
 
 type claudeControl struct{ What, Value string }
@@ -164,6 +168,9 @@ func (s *claudeSession) Say(in Input, st Settings) Result {
 
 // give writes what waits.
 func (s *claudeSession) give() {
+	if s.shortening() {
+		return
+	}
 	for _, in := range s.Waiting {
 		if strings.HasPrefix(in.Text, "/") {
 			in.Text = " " + in.Text // else it is a command of the program's: /clear
@@ -186,7 +193,7 @@ func (s *claudeSession) give() {
 // next has the settings applied that are wanted, and once they are, gives what
 // waits. They hold for the turns it begins by itself too.
 func (s *claudeSession) next() {
-	if !s.Ready || s.Lost || s.Turn != "" || len(s.Controls) > 0 || len(s.Written) > 0 {
+	if !s.Ready || s.Lost || s.Turn != "" || len(s.Controls) > 0 || len(s.Written) > 0 || s.shortening() {
 		return
 	}
 	if want := s.Settings.Model; want != s.Applied.Model {
@@ -211,10 +218,24 @@ func (s *claudeSession) next() {
 	if len(s.Controls) > 0 {
 		return
 	}
+	if s.Short == shorterWanted {
+		s.Short, s.Compaction, s.Went, s.Why = shorterAsked, s.id(), "", ""
+		s.write(map[string]any{
+			"type": "user", "uuid": s.Compaction, "parent_tool_use_id": nil,
+			"message": map[string]any{"role": "user", "content": "/compact"},
+		})
+		return
+	}
 	s.give()
 }
 
 const claudeFree = "bypassPermissions"
+
+func (s *claudeSession) Compact() Result {
+	s.wantsShorter()
+	s.next()
+	return s.take()
+}
 
 func (s *claudeSession) Settle(st Settings) Result {
 	s.Settings = st
@@ -224,12 +245,16 @@ func (s *claudeSession) Settle(st Settings) Result {
 
 func (s *claudeSession) Stop() Result {
 	busy := s.Turn != "" && !s.Stopping || s.Turn == "" && (len(s.Written) > 0 || len(s.Open) > 0)
-	if busy && !s.Lost {
+	if halts := s.halts(); (busy || halts) && !s.Lost {
 		// It ends subagents too, and tells the model of all of it.
 		s.Stopping = s.Turn != ""
-		s.control("interrupt", "", map[string]any{"subtype": "interrupt"})
+		s.interrupt()
 	}
 	return s.take()
+}
+
+func (s *claudeSession) interrupt() {
+	s.control("interrupt", "", map[string]any{"subtype": "interrupt"})
 }
 
 func (s *claudeSession) Tasks() []Task {
@@ -306,11 +331,11 @@ func (s *claudeSession) Ended(errors string) Result {
 }
 
 func (s *claudeSession) Busy() bool {
-	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Listed) > 0
+	return s.Turn != "" || s.Short != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Listed) > 0
 }
 
 func (s *claudeSession) Unanswered() bool {
-	return !s.Lost && (len(s.Controls) > 0 || slices.ContainsFunc(s.Written, func(in written) bool {
+	return !s.Lost && (len(s.Controls) > 0 || s.Short == shorterAsked && (s.Turn == "" || s.Lives) || slices.ContainsFunc(s.Written, func(in written) bool {
 		return !in.Arrived && (s.Turn == "" || s.Lives)
 	}))
 }
@@ -341,6 +366,7 @@ type claudeLine struct {
 	Replay  bool `json:"isReplay"`
 	Message struct {
 		ID      string          `json:"id"`
+		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 		Usage   struct {
 			Input   int64 `json:"input_tokens"`
@@ -369,6 +395,10 @@ type claudeLine struct {
 	// Of an input's way.
 	Input string `json:"command_uuid"`
 	State string `json:"state"`
+
+	// Of its status: how it went that the conversation was made shorter, and why.
+	Went string `json:"compact_result"`
+	Why  string `json:"compact_error"`
 
 	// Of something in the background.
 	Task    string `json:"task_id"`
@@ -553,6 +583,10 @@ type claudeSettings struct {
 // moved tells how far an input came.
 func (s *claudeSession) moved(l *claudeLine) {
 	s.Lives = true
+	if s.Compaction != "" && l.Input == s.Compaction {
+		s.compacting()
+		return
+	}
 	i := s.input(l.Input)
 	if i < 0 {
 		return
@@ -594,7 +628,22 @@ func (s *claudeSession) came(id string) {
 func (s *claudeSession) system(l *claudeLine) {
 	switch l.Subtype {
 	case "init":
-		s.Fresh, s.Stops = true, nil
+		if s.Fresh = true; !s.shortening() {
+			s.Stops = nil // with that no model has heard of them
+		}
+	case "status":
+		if !s.shortening() || s.Turn != "" {
+			return // it does so by itself in a turn, too
+		}
+		if l.Status == "compacting" {
+			s.compacting()
+			if s.Halting {
+				s.interrupt() // the word to stop may have come before it began
+			}
+		}
+		if l.Went != "" {
+			s.Went, s.Why = l.Went, l.Why
+		}
 	case "compact_boundary":
 		if l.Parent == "" {
 			// What it says itself is left leaves out much of it.
@@ -701,6 +750,9 @@ type claudeBlock struct {
 }
 
 func (s *claudeSession) assistant(l *claudeLine) {
+	if l.Parent == "" && s.Turn == "" && s.shortening() && l.Message.Model == claudeNobody {
+		return // what it says to that is in its status
+	}
 	if l.Parent == "" && s.Turn == "" {
 		s.begin(true) // something in the background had ended
 		s.give()
@@ -769,6 +821,9 @@ func (s *claudeSession) assistant(l *claudeLine) {
 		}
 	}
 }
+
+// claudeNobody is the model of what the program says in the place of one.
+const claudeNobody = "<synthetic>"
 
 // claudeText is the words in content, which is a text or blocks.
 func claudeText(raw json.RawMessage) string {
@@ -1099,12 +1154,38 @@ func (s *claudeSession) asked(l *claudeLine) {
 	s.ask(turn, out, p)
 }
 
+// claudeNothing is what it says when there is nothing to make shorter.
+const claudeNothing = "No messages to compact"
+
+// shorter takes in the end of making the conversation shorter. Its result is a success
+// whatever came of it: how it went it has said before.
+func (s *claudeSession) shorter(l *claudeLine) {
+	why := cmp.Or(s.Why, l.Result, strings.Join(l.Errors, "\n"))
+	went := s.Went
+	s.Compaction, s.Went, s.Why = "", "", ""
+	switch {
+	case went == "success":
+		s.compacted(Done, nil)
+	case strings.Contains(why, claudeNothing):
+		s.compacted(Failed, &Problem{Kind: ProblemNothing})
+	default:
+		s.compacted(Failed, &Problem{Kind: ProblemOther, Detail: why})
+	}
+	if s.Turn == "" {
+		s.Fresh = false
+		s.next()
+	}
+}
+
 func (s *claudeSession) result(l *claudeLine) {
 	if l.NotBegun == "resume_target_not_found" || s.Turn == "" && slices.ContainsFunc(l.Errors, func(e string) bool {
 		return strings.HasPrefix(e, "No conversation found with session ID")
 	}) {
-		s.Lost, s.Waiting, s.Written = true, nil, nil
-		s.tell(Lost{})
+		s.forget()
+		return
+	}
+	if s.shortening() && slices.Contains(l.Inputs, s.Compaction) {
+		s.shorter(l)
 		return
 	}
 	for _, id := range l.Inputs {

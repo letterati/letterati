@@ -1,6 +1,7 @@
 package codingagent_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -207,11 +208,11 @@ func (d *desk) talk() string {
 
 func (d *desk) turns() []codingagent.Turn {
 	d.T.Helper()
-	turns, _, err := d.host.Turns(context.Background(), d.room, uuid.Nil)
+	found, err := d.host.Turns(context.Background(), d.room, uuid.Nil)
 	if err != nil {
 		d.T.Fatal(err)
 	}
-	return turns
+	return found.Turns
 }
 
 func (d *desk) steps(turn uuid.UUID) []codingagent.Shown {
@@ -495,6 +496,97 @@ func TestArchive(t *testing.T) {
 	}
 	d.say("Again.")
 	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Again.") })
+}
+
+// compacted is how each compaction of the room stands.
+func (d *desk) compacted() string {
+	d.T.Helper()
+	found, err := d.host.Turns(context.Background(), d.room, uuid.Nil)
+	if err != nil {
+		d.T.Fatal(err)
+	}
+	var out []string
+	for _, k := range found.Compactions {
+		one := cmp.Or(string(k.State), "waiting")
+		if k.Problem != nil {
+			one += "(" + k.Problem.Kind + ")"
+		}
+		out = append(out, one)
+	}
+	return strings.Join(out, "|")
+}
+
+func (d *desk) compact() {
+	d.T.Helper()
+	if err := d.host.Compact(d.T.Context(), d.room); err != nil {
+		d.T.Fatal(err)
+	}
+}
+
+// Its conversation is made shorter once for each time the user wants that, whether a
+// process runs or not, and whatever becomes of it is told. Nobody hears of it.
+func TestCompact(t *testing.T) {
+	d := newDesk(t)
+	touch := func(file string) { d.Machine.Root("touch " + d.Machine.Home + "/toy/" + file) }
+	remove := func(file string) { d.Machine.Root("rm -f " + d.Machine.Home + "/toy/" + file) }
+	over := func(want string) {
+		t.Helper()
+		d.until(want, func() bool { return d.compacted() == want && d.agent().Compaction == nil && !d.agent().Stopping })
+	}
+	d.open("Hello.")
+	d.until("an answer", func() bool { return strings.HasSuffix(d.talk(), "It: Hello.") })
+	d.rests()
+	d.compact()
+	d.compact()
+	over("done")
+
+	// It waits for the turn, and is stopped together with it.
+	d.say("hold")
+	d.until("a turn", func() bool { a := d.agent(); return a.Turn != nil && a.Turn.At != nil })
+	d.compact()
+	d.until("the process to know", func() bool { return d.count("SELECT count(*) FROM coding_agents WHERE state ? 'compaction'") == 1 })
+	if a := d.agent(); a.Compaction == nil || a.Compaction.Began != nil || a.Turn == nil {
+		t.Errorf("while a turn runs there is %+v", a.Compaction)
+	}
+	d.stopRoom()
+	over("done|stopped")
+
+	// Nobody waits for one that takes too long.
+	touch("slow")
+	d.compact()
+	d.until("it to begin", func() bool { a := d.agent(); return a.Compaction != nil && a.Compaction.Began != nil })
+	if took := d.passes("the end of it", func() bool { return d.agent().Compaction == nil }); took < 10*time.Minute || took > 12*time.Minute {
+		t.Errorf("it took %s", took)
+	}
+	over("done|stopped|failed(late)")
+	d.compact()
+	d.until("it to begin", func() bool { a := d.agent(); return a.Compaction != nil && a.Compaction.Began != nil })
+	d.stopRoom()
+	over("done|stopped|failed(late)|stopped")
+	remove("slow")
+
+	// A process that ended in the middle may have done it: it is not done again.
+	touch("dies")
+	d.compact()
+	over("done|stopped|failed(late)|stopped|failed(ended)")
+	remove("dies")
+	if got := d.left("compactions"); len(got) != 4 {
+		t.Errorf("it was done %d times", len(got))
+	}
+
+	d.rests()
+	remove("session-*")
+	d.compact()
+	over("done|stopped|failed(late)|stopped|failed(ended)|failed(nothing)")
+	if err := d.host.Compact(t.Context(), d.room); !errors.Is(err, codingagent.ErrNothing) {
+		t.Errorf("without a session: %v", err)
+	}
+	if got := d.talk(); got != "Kim: Hello.|It: Hello.|Kim: hold|stopped" {
+		t.Errorf("they said %s", got)
+	}
+	if got := d.did(); got != "done|stopped words/unanswered:holding" || d.agent().Problem != nil {
+		t.Errorf("it did %s, with %+v", got, d.agent().Problem)
+	}
 }
 
 // kill ends the toy as the machine would when it has no memory left.
@@ -827,7 +919,7 @@ func TestLookingAtRoomsTakesFewQueries(t *testing.T) {
 	if err != nil || len(found) != 5 || found[all[4]].Turn.At.Text != "holding" {
 		t.Errorf("found %v %v", found, err)
 	}
-	if n := c.n.Load(); n != 5 {
+	if n := c.n.Load(); n != 6 {
 		t.Errorf("%d queries", n)
 	}
 	c.n.Store(0)

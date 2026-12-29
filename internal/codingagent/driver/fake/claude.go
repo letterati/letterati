@@ -27,6 +27,7 @@ type claude struct {
 	mu            sync.Mutex
 	inputs        []string // the ids of all the session had
 	queue         []claudeInput
+	compacts      []string // the inputs that are to make its context shorter
 	taken         []string // those of the turn that runs
 	running       bool
 	stop          context.CancelFunc
@@ -209,18 +210,56 @@ func (c *claude) said(in claudeInput) {
 		return
 	}
 	c.lifecycle(in.id, "queued")
-	c.queue = append(c.queue, in)
+	if in.text == "/compact" {
+		c.compacts = append(c.compacts, in.id)
+	} else {
+		c.queue = append(c.queue, in)
+	}
+	c.next()
+}
+
+// shorten makes its context shorter. Its result does not say how that went.
+func (c *claude) shorten(ctx context.Context, id string) {
+	c.lifecycle(id, "started")
+	c.system("status", obj{"status": "compacting"})
+	why := shortens(ctx)
+	if ctx.Err() != nil {
+		why = "API Error: Request was aborted."
+	}
+	went := obj{"status": nil, "compact_result": "success"}
+	if why != "" {
+		went["compact_result"], went["compact_error"] = "failed", why
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.system("status", went)
+	c.system("init", obj{"cwd": c.cwd, "model": c.model, "permissionMode": c.mode, "claude_code_version": claudeVersion})
+	if why == "" {
+		c.system("compact_boundary", obj{"compact_metadata": obj{"trigger": "manual", "pre_tokens": 1000}})
+	} else {
+		c.put(obj{"type": "assistant", "parent_tool_use_id": nil, "message": obj{"id": named("msg_"), "model": "<synthetic>", "role": "assistant", "content": []obj{{"type": "text", "text": "Error during compaction: " + why}}}})
+	}
+	c.echo(claudeInput{id, "/compact"})
+	c.put(obj{"type": "result", "subtype": "success", "is_error": false, "num_turns": 0, "result": "", "user_message_uuids": []string{id}, "local_command": "compact"})
+	c.lifecycle(id, "completed")
+	c.running = false
 	c.next()
 }
 
 // next begins a turn when there is something to do and none runs. mu is held.
 func (c *claude) next() {
-	if c.running || len(c.queue) == 0 && len(c.ended) == 0 {
+	if c.running || len(c.queue) == 0 && len(c.ended) == 0 && len(c.compacts) == 0 {
 		return
 	}
 	c.running, c.taken = true, nil
 	ctx, stop := context.WithCancel(context.Background())
 	c.stop = stop
+	if len(c.compacts) > 0 {
+		id := c.compacts[0]
+		c.compacts = c.compacts[1:]
+		go c.shorten(ctx, id)
+		return
+	}
 	alone := len(c.queue) == 0
 	var steps []string
 	if alone {

@@ -5,6 +5,8 @@ import { type ReactNode, useMemo } from "react"
 
 import { Aside, Beside, PaneButton, usePane } from "@/aside"
 import { Asks } from "@/coding-asks"
+import { Compacted, useCompact } from "@/coding-compaction"
+import { ContextButton } from "@/coding-context"
 import { Steps } from "@/coding-steps"
 import { Composer } from "@/composer"
 import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
@@ -29,7 +31,6 @@ import {
   type CodingProblem,
   CodingProblem_Kind as Problem,
   CodingStep_Kind as Kind,
-  type CodingTurn,
 } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
 import { Button, buttonVariants } from "@/ui/button"
@@ -47,7 +48,7 @@ export function CodingRoom({
   archived: boolean
 }) {
   const { id, topic, codingAgent: coding, formerCodingAgents: former } = room
-  const { turn, requests = [], problem, away = false, spaceName = "" } = coding ?? {}
+  const { turn, compaction, requests = [], problem, away = false, spaceName = "" } = coding ?? {}
   const directory = coding?.directory ?? room.place?.directory ?? ""
   const who = coding && personOf(coding)
   const people = faces(room, agents)
@@ -71,7 +72,8 @@ export function CodingRoom({
     [id, directory],
   )
   const [request] = requests
-  const busy = !!turn && !request && !away
+  const busy = (!!turn || !!compaction) && !request && !away
+  const compact = useCompact(id)
   const tasks = coding?.tasks.length ?? 0
   const pane = usePane(id)
   const toTasks = () => pane.open("details")
@@ -112,6 +114,19 @@ export function CodingRoom({
     )
   }
 
+  const compacted: Work["compacted"] = (of) => {
+    const by = program(of.codingAgentId)
+    return (
+      <Compacted
+        of={of}
+        who={personOf(by)}
+        coding={{ own: false, ...by }}
+        waits={!!turn}
+        {...facts}
+      />
+    )
+  }
+
   return (
     <Beside
       pane={pane}
@@ -141,10 +156,26 @@ export function CodingRoom({
         told
         nudge={nudging}
         // Where it waits for somebody else, it is not at work.
-        work={{ turns, draw, by: (of) => personOf(program(of.codingAgentId)), present: who, busy }}
+        work={{
+          turns,
+          draw,
+          compacted,
+          by: (of) => personOf(program(of.codingAgentId)),
+          present: who,
+          busy,
+        }}
         head={
           <>
             <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
+            {coding?.context && who && (
+              <ContextButton
+                name={who.name}
+                room={id}
+                archived={archived}
+                coding={coding}
+                context={coding.context}
+              />
+            )}
             <Present room={room} people={people} nudge={nudging} />
             <PaneButton pane={pane} />
           </>
@@ -209,6 +240,9 @@ export function CodingRoom({
             recipient={speaksTo?.id}
             speakTo={(one) => speakTo(id, one)}
             nudge={archived ? undefined : (one) => nudge(id, one)}
+            compact={
+              who && { name: who.name, open: !!compaction, begin: () => compact.mutateAsync() }
+            }
             placeholder={
               (turn || working) && !several
                 ? m.chat_say_more()
@@ -217,10 +251,10 @@ export function CodingRoom({
                   : m.room_say_nobody()
             }
             above={
-              turn || working ? (
+              turn || compaction || working ? (
                 <AtWork
                   room={id}
-                  coding={coding && turn && { ...coding, turn }}
+                  coding={coding && (turn || compaction) && coding}
                   who={who}
                   named={named}
                   member={working}
@@ -283,8 +317,8 @@ function AtWork({
   more,
 }: {
   room: string
-  /** The coding agent, if it has a turn. */
-  coding?: CodingAgent & { turn: CodingTurn }
+  /** The coding agent, if it has a turn or makes its conversation shorter. */
+  coding?: CodingAgent
   who?: Person
   /** It is not the only one who can be at work. */
   named: boolean
@@ -303,12 +337,12 @@ function AtWork({
         </Doing>
       )
     )
-  const { requests, stopping, away, turn } = coding
+  const { requests, stopping, away, turn, compaction } = coding
   const [request] = requests
   const waits = !stopping && !!request
   if (member && agent && !stopping && !waits && !away) {
     const both = [agent, who].map((p) => p.name).join(m.list_separator())
-    const since = [member.workingSince, turn.startedAt]
+    const since = [member.workingSince, turn ? turn.startedAt : compaction?.beganAt]
       .flatMap((at) => at ?? [])
       .toSorted((a, b) => timestampMs(a) - timestampMs(b))[0]
     return (
@@ -317,8 +351,12 @@ function AtWork({
       </Doing>
     )
   }
-  const at = !stopping && !waits && !away ? turn.at : undefined
-  const since = waits ? request.askedAt : (at?.startedAt ?? turn.startedAt)
+  const at = !stopping && !waits && !away ? turn?.at : undefined
+  const since = waits
+    ? request.askedAt
+    : turn
+      ? (at?.startedAt ?? turn.startedAt)
+      : compaction?.beganAt
   const heard = at?.kind === Kind.HEARD ? place.said(at.event) : undefined
   return (
     // An agent can still be stopped while the coding agent stops already.
@@ -328,6 +366,8 @@ function AtWork({
         m.coding_stopping()
       ) : waits ? (
         <span className="label bg-waiting px-1.5 py-0.5 text-on-waiting">{m.coding_waits()}</span>
+      ) : !turn && !away ? (
+        m.step_compacting()
       ) : at ? (
         <Sentence of={words(at, place.directory, heard)} />
       ) : (

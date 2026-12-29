@@ -63,6 +63,9 @@ const (
 	// CodingAgentServiceEndCodingTasksProcedure is the fully-qualified name of the CodingAgentService's
 	// EndCodingTasks RPC.
 	CodingAgentServiceEndCodingTasksProcedure = "/letterati.v1.CodingAgentService/EndCodingTasks"
+	// CodingAgentServiceCompactCodingAgentProcedure is the fully-qualified name of the
+	// CodingAgentService's CompactCodingAgent RPC.
+	CodingAgentServiceCompactCodingAgentProcedure = "/letterati.v1.CodingAgentService/CompactCodingAgent"
 	// CodingAgentServiceListAsksProcedure is the fully-qualified name of the CodingAgentService's
 	// ListAsks RPC.
 	CodingAgentServiceListAsksProcedure = "/letterati.v1.CodingAgentService/ListAsks"
@@ -108,6 +111,12 @@ type CodingAgentServiceClient interface {
 	// or not. What has ended by now, or is ending, is left alone. That they are gone from
 	// there tells of the end.
 	EndCodingTasks(context.Context, *connect.Request[v1.EndCodingTasksRequest]) (*connect.Response[v1.EndCodingTasksResponse], error)
+	// CompactCodingAgent has it make the conversation shorter for its model, which loses
+	// details: once the turn that runs has ended, and before what is said meanwhile. It
+	// does nothing when that is asked for already. RoomService.Stop ends it. It fails
+	// with FailedPrecondition when there is nothing to make shorter, as it has not been
+	// told anything, or the room is archived.
+	CompactCodingAgent(context.Context, *connect.Request[v1.CompactCodingAgentRequest]) (*connect.Response[v1.CompactCodingAgentResponse], error)
 	// ListAsks returns what the coding agents that are or were in a room asked the user
 	// to approve, and what they answered, the latest first.
 	ListAsks(context.Context, *connect.Request[v1.ListAsksRequest]) (*connect.Response[v1.ListAsksResponse], error)
@@ -184,6 +193,12 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(codingAgentServiceMethods.ByName("EndCodingTasks")),
 			connect.WithClientOptions(opts...),
 		),
+		compactCodingAgent: connect.NewClient[v1.CompactCodingAgentRequest, v1.CompactCodingAgentResponse](
+			httpClient,
+			baseURL+CodingAgentServiceCompactCodingAgentProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("CompactCodingAgent")),
+			connect.WithClientOptions(opts...),
+		),
 		listAsks: connect.NewClient[v1.ListAsksRequest, v1.ListAsksResponse](
 			httpClient,
 			baseURL+CodingAgentServiceListAsksProcedure,
@@ -195,17 +210,18 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 
 // codingAgentServiceClient implements CodingAgentServiceClient.
 type codingAgentServiceClient struct {
-	lookAround        *connect.Client[v1.LookAroundRequest, v1.LookAroundResponse]
-	listDirectories   *connect.Client[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse]
-	openCodingRoom    *connect.Client[v1.OpenCodingRoomRequest, v1.OpenCodingRoomResponse]
-	inviteCodingAgent *connect.Client[v1.InviteCodingAgentRequest, v1.InviteCodingAgentResponse]
-	changeCodingAgent *connect.Client[v1.ChangeCodingAgentRequest, v1.ChangeCodingAgentResponse]
-	listTurns         *connect.Client[v1.ListTurnsRequest, v1.ListTurnsResponse]
-	listSteps         *connect.Client[v1.ListStepsRequest, v1.ListStepsResponse]
-	getStep           *connect.Client[v1.GetStepRequest, v1.GetStepResponse]
-	answer            *connect.Client[v1.AnswerRequest, v1.AnswerResponse]
-	endCodingTasks    *connect.Client[v1.EndCodingTasksRequest, v1.EndCodingTasksResponse]
-	listAsks          *connect.Client[v1.ListAsksRequest, v1.ListAsksResponse]
+	lookAround         *connect.Client[v1.LookAroundRequest, v1.LookAroundResponse]
+	listDirectories    *connect.Client[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse]
+	openCodingRoom     *connect.Client[v1.OpenCodingRoomRequest, v1.OpenCodingRoomResponse]
+	inviteCodingAgent  *connect.Client[v1.InviteCodingAgentRequest, v1.InviteCodingAgentResponse]
+	changeCodingAgent  *connect.Client[v1.ChangeCodingAgentRequest, v1.ChangeCodingAgentResponse]
+	listTurns          *connect.Client[v1.ListTurnsRequest, v1.ListTurnsResponse]
+	listSteps          *connect.Client[v1.ListStepsRequest, v1.ListStepsResponse]
+	getStep            *connect.Client[v1.GetStepRequest, v1.GetStepResponse]
+	answer             *connect.Client[v1.AnswerRequest, v1.AnswerResponse]
+	endCodingTasks     *connect.Client[v1.EndCodingTasksRequest, v1.EndCodingTasksResponse]
+	compactCodingAgent *connect.Client[v1.CompactCodingAgentRequest, v1.CompactCodingAgentResponse]
+	listAsks           *connect.Client[v1.ListAsksRequest, v1.ListAsksResponse]
 }
 
 // LookAround calls letterati.v1.CodingAgentService.LookAround.
@@ -258,6 +274,11 @@ func (c *codingAgentServiceClient) EndCodingTasks(ctx context.Context, req *conn
 	return c.endCodingTasks.CallUnary(ctx, req)
 }
 
+// CompactCodingAgent calls letterati.v1.CodingAgentService.CompactCodingAgent.
+func (c *codingAgentServiceClient) CompactCodingAgent(ctx context.Context, req *connect.Request[v1.CompactCodingAgentRequest]) (*connect.Response[v1.CompactCodingAgentResponse], error) {
+	return c.compactCodingAgent.CallUnary(ctx, req)
+}
+
 // ListAsks calls letterati.v1.CodingAgentService.ListAsks.
 func (c *codingAgentServiceClient) ListAsks(ctx context.Context, req *connect.Request[v1.ListAsksRequest]) (*connect.Response[v1.ListAsksResponse], error) {
 	return c.listAsks.CallUnary(ctx, req)
@@ -303,6 +324,12 @@ type CodingAgentServiceHandler interface {
 	// or not. What has ended by now, or is ending, is left alone. That they are gone from
 	// there tells of the end.
 	EndCodingTasks(context.Context, *connect.Request[v1.EndCodingTasksRequest]) (*connect.Response[v1.EndCodingTasksResponse], error)
+	// CompactCodingAgent has it make the conversation shorter for its model, which loses
+	// details: once the turn that runs has ended, and before what is said meanwhile. It
+	// does nothing when that is asked for already. RoomService.Stop ends it. It fails
+	// with FailedPrecondition when there is nothing to make shorter, as it has not been
+	// told anything, or the room is archived.
+	CompactCodingAgent(context.Context, *connect.Request[v1.CompactCodingAgentRequest]) (*connect.Response[v1.CompactCodingAgentResponse], error)
 	// ListAsks returns what the coding agents that are or were in a room asked the user
 	// to approve, and what they answered, the latest first.
 	ListAsks(context.Context, *connect.Request[v1.ListAsksRequest]) (*connect.Response[v1.ListAsksResponse], error)
@@ -375,6 +402,12 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 		connect.WithSchema(codingAgentServiceMethods.ByName("EndCodingTasks")),
 		connect.WithHandlerOptions(opts...),
 	)
+	codingAgentServiceCompactCodingAgentHandler := connect.NewUnaryHandler(
+		CodingAgentServiceCompactCodingAgentProcedure,
+		svc.CompactCodingAgent,
+		connect.WithSchema(codingAgentServiceMethods.ByName("CompactCodingAgent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	codingAgentServiceListAsksHandler := connect.NewUnaryHandler(
 		CodingAgentServiceListAsksProcedure,
 		svc.ListAsks,
@@ -403,6 +436,8 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 			codingAgentServiceAnswerHandler.ServeHTTP(w, r)
 		case CodingAgentServiceEndCodingTasksProcedure:
 			codingAgentServiceEndCodingTasksHandler.ServeHTTP(w, r)
+		case CodingAgentServiceCompactCodingAgentProcedure:
+			codingAgentServiceCompactCodingAgentHandler.ServeHTTP(w, r)
 		case CodingAgentServiceListAsksProcedure:
 			codingAgentServiceListAsksHandler.ServeHTTP(w, r)
 		default:
@@ -452,6 +487,10 @@ func (UnimplementedCodingAgentServiceHandler) Answer(context.Context, *connect.R
 
 func (UnimplementedCodingAgentServiceHandler) EndCodingTasks(context.Context, *connect.Request[v1.EndCodingTasksRequest]) (*connect.Response[v1.EndCodingTasksResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.EndCodingTasks is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) CompactCodingAgent(context.Context, *connect.Request[v1.CompactCodingAgentRequest]) (*connect.Response[v1.CompactCodingAgentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.CompactCodingAgent is not implemented"))
 }
 
 func (UnimplementedCodingAgentServiceHandler) ListAsks(context.Context, *connect.Request[v1.ListAsksRequest]) (*connect.Response[v1.ListAsksResponse], error) {

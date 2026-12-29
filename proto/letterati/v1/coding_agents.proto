@@ -50,6 +50,12 @@ service CodingAgentService {
   // or not. What has ended by now, or is ending, is left alone. That they are gone from
   // there tells of the end.
   rpc EndCodingTasks(EndCodingTasksRequest) returns (EndCodingTasksResponse);
+  // CompactCodingAgent has it make the conversation shorter for its model, which loses
+  // details: once the turn that runs has ended, and before what is said meanwhile. It
+  // does nothing when that is asked for already. RoomService.Stop ends it. It fails
+  // with FailedPrecondition when there is nothing to make shorter, as it has not been
+  // told anything, or the room is archived.
+  rpc CompactCodingAgent(CompactCodingAgentRequest) returns (CompactCodingAgentResponse);
   // ListAsks returns what the coding agents that are or were in a room asked the user
   // to approve, and what they answered, the latest first.
   rpc ListAsks(ListAsksRequest) returns (ListAsksResponse);
@@ -212,6 +218,32 @@ message CodingAgent {
   repeated CodingTask tasks = 14;
   // How long the conversation is for its model; not set when nobody knows.
   CodingContext context = 15;
+  // The conversation is to be made shorter, or is just being; not set when that is over.
+  CodingCompaction compaction = 16;
+}
+
+message CompactCodingAgentRequest {
+  string room_id = 1;
+}
+
+message CompactCodingAgentResponse {}
+
+// CodingCompaction is that the conversation is made shorter for its model because the user
+// wants that. It is no turn, and no agent is told of it.
+message CodingCompaction {
+  string id = 1;
+  // Whose conversation it is.
+  string coding_agent_id = 2;
+  CodingState state = 3;
+  // Not set while it waits for the end of a turn, or for the program.
+  google.protobuf.Timestamp began_at = 4;
+  // Why it failed. The conversation is as it was then.
+  CodingProblem problem = 5;
+  // It is shown behind this event of the room; 0 while it waits: then it comes last.
+  int64 after_event = 6;
+  // How long the conversation was, and is now, in tokens; 0 when that is not known.
+  int64 tokens_before = 7;
+  int64 tokens_after = 8;
 }
 
 // CodingContext is how long the conversation of a coding agent is, in tokens, without
@@ -284,6 +316,10 @@ message CodingProblem {
     KIND_LEFT = 11;
     // It was in an agent's own Space, which was taken back or is shared now.
     KIND_TAKEN = 12;
+    // Of a compaction: there is nothing to make shorter.
+    KIND_NOTHING = 13;
+    // Of a compaction: it took too long, and was stopped.
+    KIND_LATE = 14;
   }
   Kind kind = 1;
   // What the vendor or the machine said, in its own words.
@@ -332,6 +368,9 @@ message ListTurnsRequest {
 message ListTurnsResponse {
   repeated CodingTurn turns = 1;
   bool more = 2;
+  // Those that were after the first of these turns, or before it when there are no more
+  // turns, in their order.
+  repeated CodingCompaction compactions = 3;
 }
 
 message ListStepsRequest {

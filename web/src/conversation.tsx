@@ -14,7 +14,11 @@ import {
   useState,
 } from "react"
 
-import { CodingState, type CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+import {
+  type CodingCompaction,
+  CodingState,
+  type CodingTurn,
+} from "@rpc/letterati/v1/coding_agents_pb"
 import type {
   Event,
   Invited as InvitedTo,
@@ -72,6 +76,8 @@ export interface Work {
     to?: string[],
     face?: ReactNode,
   ): ReactNode
+  /** Draws that a conversation was made shorter for its model, or is to be. */
+  compacted(compaction: CodingCompaction): ReactNode
   by(turn: CodingTurn): Person
   /** The one that is there, whose light it is. */
   present?: Person
@@ -424,7 +430,8 @@ function Said({
   const reached = new Map<string, string>()
   for (const { line, turn } of nudge ? rows : [])
     if (turn) reached.set(work!.by(turn).id, turn.id)
-    else if (!line.own && !line.follows && line.text !== undefined) reached.set(line.by, line.key)
+    else if (line && !line.own && !line.follows && line.text !== undefined)
+      reached.set(line.by, line.key)
   const face = (one: Person, key: string, className?: string) =>
     nudge?.near.includes(one.id) && (
       <Nudge
@@ -491,7 +498,13 @@ function Said({
   const markOf = (at: number) =>
     isLit(at) ? cn(mark, at + 1 !== cut && isLit(at + 1) && marksOn) : undefined
 
-  function drawn({ line, turn }: (typeof rows)[number], at: number) {
+  function drawn({ line, turn, compaction }: (typeof rows)[number], at: number) {
+    if (compaction)
+      return (
+        <div key={compaction.id} className={cn("min-w-0", marks, markOf(at))}>
+          {work!.compacted(compaction)}
+        </div>
+      )
     if (turn) {
       const running = turn.state === CodingState.RUNNING
       const end = rows[at + 1]?.line
@@ -1166,7 +1179,7 @@ function useWanted(
   const want = wanted.use()
   const turnId = want?.room === id ? want.turnId : undefined
   const there = rows.some(({ turn }) => turn?.id === turnId)
-  const first = rows[0]?.line?.key ?? rows[0]?.turn?.id
+  const first = rows[0]?.line?.key ?? rows[0]?.turn?.id ?? rows[0]?.compaction?.id
   /** From where it was gone back already. */
   const asked = useRef<string>(undefined)
   useEffect(() => {

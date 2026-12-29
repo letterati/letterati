@@ -177,6 +177,10 @@ func (p *piAgent) line(raw []byte) {
 	case "clear_queue":
 		p.queue = nil
 		answer(obj{"steering": []string{}, "followUp": []string{}})
+	case "compact":
+		p.stop() // whatever runs
+		p.ctx, p.stop = context.WithCancel(context.Background())
+		go p.shorten(p.ctx, func() { answer(obj{"summary": "…"}) }, refuse)
 	case "abort":
 		p.stop()
 		p.idle = append(p.idle, func() { answer(nil) })
@@ -185,6 +189,29 @@ func (p *piAgent) line(raw []byte) {
 		}
 	default:
 		refuse("Unknown command: " + in.Type)
+	}
+}
+
+// shorten makes its context shorter.
+func (p *piAgent) shorten(ctx context.Context, answer func(), refuse func(string)) {
+	put(obj{"type": "compaction_start", "reason": "manual"})
+	why := shortens(ctx)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	end := obj{"type": "compaction_end", "reason": "manual", "aborted": ctx.Err() != nil, "willRetry": false}
+	switch {
+	case ctx.Err() != nil:
+		put(end)
+		refuse("Compaction cancelled")
+	case why != "":
+		end["errorMessage"] = "Compaction failed: " + why
+		put(end)
+		refuse(why)
+	default:
+		p.uses(0) // how much is left, it does not know before the next answer
+		end["result"] = obj{"summary": "…"}
+		put(end)
+		answer()
 	}
 }
 

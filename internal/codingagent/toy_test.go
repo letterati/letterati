@@ -28,6 +28,10 @@ import (
 //	edit <path>   a file that it changed, and one it could not with "fails"
 //	runs <text>   a command that it ran in its directory
 //
+// When it is to make its conversation shorter, it does so after the turn: at once, or
+// with the file "slow" in the directory below when it is told to stop, or never with
+// "dies" there, for it ends then.
+//
 // The last of what it is told is its answer. In its home directory it keeps
 // its sessions, all it has heard, and the answers it got.
 type toy struct{}
@@ -41,9 +45,14 @@ else
 	session=$(uuid); touch ~/toy/session-$session
 fi
 echo "opened $session"
-turn=; asked=; stubborn=; later=; key=0
+turn=; asked=; stubborn=; later=; wanted=; slow=; key=0
+shorten() {
+	wanted=; echo compacting; echo x >>~/toy/compactions
+	if [ -e ~/toy/dies ]; then echo "it hurts" >&2; exit 3; fi
+	if [ -e ~/toy/slow ]; then slow=1; else echo "compacted done"; fi
+}
 begin() { turn=$(uuid); echo "began $turn $1"; }
-finish() { echo "ended $turn done $1"; turn=; if [ -n "$later" ]; then later=; begin alone; echo "ended $turn done by itself"; turn=; fi; }
+finish() { echo "ended $turn done $1"; turn=; if [ -n "$later" ]; then later=; begin alone; echo "ended $turn done by itself"; turn=; fi; [ -z "$wanted" ] || shorten; }
 obey() {
 	local rest="$1; " one last= hold=
 	while [ -n "$rest" ]; do
@@ -74,7 +83,9 @@ while read -r what id text; do
 		echo "taken $id $turn"
 		echo "$text" >>~/toy/heard
 		obey "$text" ;;
-	stop) if [ -n "$turn" ] && [ -z "$stubborn" ]; then [ -z "$asked" ] || echo "withdrawn $asked"; asked=; echo "ended $turn stopped "; turn=; fi ;;
+	compact) if [ -n "$turn" ]; then wanted=1; else shorten; fi ;;
+	stop) if [ -n "$wanted$slow" ]; then wanted=; slow=; echo "compacted stopped"; fi
+		if [ -n "$turn" ] && [ -z "$stubborn" ]; then [ -z "$asked" ] || echo "withdrawn $asked"; asked=; echo "ended $turn stopped "; turn=; fi ;;
 	answer) [ "$id" = "$asked" ] || continue; echo "$text" >>~/toy/answers; asked=; case "$text" in approved_room*) echo "granted $text" ;; esac; finish "$text" ;;
 	settle) model="$id" ;;
 	esac
@@ -85,6 +96,8 @@ type toySession struct {
 	Turn string
 	// Unread are the inputs there is no sign of yet.
 	Unread []string
+	// Compacts says that its conversation is to be made shorter, Began that it is.
+	Compacts, Began bool
 }
 
 func quoted(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -158,6 +171,12 @@ func (s *toySession) Line(line []byte) driver.Result {
 		h = driver.Asked{Turn: id, Request: driver.Request{ID: request, Kind: driver.Command, Command: text, Scope: map[bool]string{true: "all"}[strings.HasPrefix(text, "often")]}}
 	case "withdrawn":
 		h = driver.Withdrawn{Request: id}
+	case "compacting":
+		s.Began = true
+		h = driver.Compacting{Tokens: 1000}
+	case "compacted":
+		s.Compacts, s.Began = false, false
+		h = driver.Compacted{State: driver.State(id)}
 	case "granted":
 		h = driver.Granted{Grant: json.RawMessage(`{"a":1}`)}
 	case "ended":
@@ -175,8 +194,13 @@ func (s *toySession) Say(in driver.Input, _ driver.Settings) driver.Result {
 	return driver.Result{Write: []byte("say " + in.ID + " " + strings.ReplaceAll(in.Text, "\n", " ") + "\n")}
 }
 
+func (s *toySession) Compact() driver.Result {
+	s.Compacts = true
+	return driver.Result{Write: []byte("compact\n")}
+}
+
 func (s *toySession) Stop() driver.Result {
-	if s.Turn == "" {
+	if s.Turn == "" && !s.Compacts {
 		return driver.Result{}
 	}
 	return driver.Result{Write: []byte("stop\n")}
@@ -191,6 +215,9 @@ func (s *toySession) Settle(o driver.Settings) driver.Result {
 }
 
 func (s *toySession) Ended(said string) driver.Result {
+	if s.Began {
+		return driver.Result{What: []driver.Happening{driver.Compacted{State: driver.Failed, Problem: &driver.Problem{Kind: driver.ProblemEnded, Detail: said}}}}
+	}
 	if s.Turn == "" {
 		return driver.Result{}
 	}
@@ -207,5 +234,5 @@ func (*toySession) Untold() []string { return nil }
 
 func (*toySession) Context() *driver.Context { return nil }
 
-func (s *toySession) Busy() bool       { return s.Turn != "" }
+func (s *toySession) Busy() bool       { return s.Turn != "" || s.Compacts }
 func (s *toySession) Unanswered() bool { return len(s.Unread) > 0 }

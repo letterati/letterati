@@ -1,6 +1,7 @@
 package codingagent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -92,6 +93,14 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 			return err
 		}
 	}
+	ended := false
+	if c.StoppingAt != nil && w.compacts() && w.mem.Compaction == uuid.Nil && w.row.CompactionStopping {
+		// The session was not told of it, and will not be.
+		if err := w.compacted(ctx, a.q, driver.Compacted{State: driver.Stopped}); err != nil {
+			return err
+		}
+		ended = true
+	}
 	quiet, tasks := f != nil || w.quiet(), []task(nil)
 	if f == nil {
 		tasks = w.tasks()
@@ -100,13 +109,22 @@ func (w *worker) save(ctx context.Context, tx pgx.Tx, ch change, process string,
 	if a.session == "" {
 		length = driver.Context{} // nothing of the one before goes on
 	}
+	done := slices.ContainsFunc(ch.what, func(h happened) bool {
+		k, ok := h.Happening.(driver.Compacted)
+		return ok && k.State == driver.Done
+	})
+	if length.Tokens > 0 && (done || length.Tokens != w.row.CodingAgent.ContextTokens) {
+		if err := a.q.MeasureCompaction(ctx, dbq.MeasureCompactionParams{CodingAgentID: w.id, Tokens: length.Tokens}); err != nil {
+			return fmt.Errorf("write down what a compaction left: %w", err)
+		}
+	}
 	news := f != nil || !slices.Equal(tasks, w.listed) || length != contextOf(w.row.CodingAgent)
 	if f != nil || !slices.Equal(tasks, w.listed) {
 		if err := a.goOn(ctx, tasks); err != nil {
 			return err
 		}
 	}
-	w.news = quiet || news || len(ch.what) > 0
+	w.news = quiet || news || ended || len(ch.what) > 0
 	w.row.CodingAgent.ContextTokens, w.row.CodingAgent.ContextWindow, w.row.CodingAgent.ContextLimit = length.Tokens, length.Window, length.Limit
 	// The next change may come before the row is read again.
 	w.row.CodingAgent.SessionID, w.row.CodingAgent.Grants = a.session, db.CleanJSON(encode(a.grants), "\uFFFD")
@@ -171,11 +189,43 @@ func (a *applying) happened(ctx context.Context, one happened) error {
 		}
 	case driver.Resisted:
 		return a.q.CodingTaskResisted(ctx, dbq.CodingTaskResistedParams{CodingAgentID: a.id, TurnID: a.uid(h.Turn), Key: stepKey(h.Key)})
+	case driver.Compacting:
+		now := a.Clock.Now()
+		a.mem.Lively, a.mem.Failed, a.row.CompactionBegan = true, 0, &now
+		if err := a.q.BeginCompaction(ctx, dbq.BeginCompactionParams{ID: a.row.Compaction, Now: now, Tokens: cmp.Or(h.Tokens, a.row.CodingAgent.ContextTokens)}); err != nil {
+			return fmt.Errorf("begin a compaction: %w", err)
+		}
+	case driver.Compacted:
+		ended := h.State == driver.Failed && h.Problem != nil && h.Problem.Kind == driver.ProblemEnded
+		switch {
+		case !a.mem.Late.IsZero() && h.State != driver.Done && !a.row.CompactionStopping:
+			h = driver.Compacted{State: driver.Failed, Problem: &driver.Problem{Kind: ProblemLate}}
+		case ended && a.byUser:
+			h = driver.Compacted{State: driver.Stopped}
+			if because := a.uncompacted(); because != nil {
+				h = *because
+			}
+		}
+		return a.compacted(ctx, a.q, h)
 	case driver.Granted:
 		a.grants = append(a.grants, h.Grant)
 	case driver.TurnEnded:
 		return a.ended(ctx, h)
 	}
+	return nil
+}
+
+// compacted writes down the end of the compaction there is. Whoever calls it holds the row.
+func (w *worker) compacted(ctx context.Context, q *dbq.Queries, h driver.Compacted) error {
+	var problem []byte
+	if h.Problem != nil {
+		problem = encodeProblem(*h.Problem)
+	}
+	if err := q.EndCompaction(ctx, dbq.EndCompactionParams{ID: w.row.Compaction, State: string(h.State), Problem: problem, Now: w.Clock.Now()}); err != nil {
+		return fmt.Errorf("end a compaction: %w", err)
+	}
+	w.row.Compaction, w.row.CompactionStopping, w.row.CompactionBegan = uuid.Nil, false, nil
+	w.mem.Compaction, w.mem.Late = uuid.Nil, time.Time{}
 	return nil
 }
 
@@ -407,13 +457,34 @@ func (a *applying) finish(ctx context.Context, f finished) error {
 		return err
 	}
 	failed := a.mem.Failed
-	if in := a.mem.Given; len(in) > 0 && !a.mem.Lively && !a.byUser && !a.mem.Useless {
+	if a.compacts() {
+		// It waits for the next process, unless that cannot be.
+		over := a.uncompacted()
+		switch {
+		case over != nil:
+		case a.session == "":
+			over = &driver.Compacted{State: driver.Failed, Problem: &driver.Problem{Kind: driver.ProblemNothing}}
+		case a.row.CompactionBegan != nil:
+			over = &driver.Compacted{State: driver.Failed, Problem: &driver.Problem{Kind: driver.ProblemEnded, Detail: f.problem.Detail}}
+		}
+		if over != nil {
+			if err := a.compacted(ctx, a.q, *over); err != nil {
+				return err
+			}
+		}
+	}
+	if in := a.mem.Given; (len(in) > 0 || a.mem.Compaction != uuid.Nil) && !a.mem.Lively && !a.byUser && !a.mem.Useless {
 		// It has not even begun. That may be an accident.
 		if !f.chance {
 			failed++
 		}
 		if failed >= tries || f.missing {
 			failed = 0
+			if a.mem.Compaction != uuid.Nil {
+				if err := a.compacted(ctx, a.q, driver.Compacted{State: driver.Failed, Problem: &f.problem}); err != nil {
+					return err
+				}
+			}
 			inbox, err := a.q.CodingInbox(ctx, a.row.MemberID)
 			if err != nil {
 				return err
@@ -424,8 +495,10 @@ func (a *applying) finish(ctx context.Context, f finished) error {
 					known = m.Event.ID
 				}
 			}
-			if err := a.unbegun(ctx, a.tx, f.problem, known, authors(inbox)); err != nil {
-				return err
+			if len(in) > 0 {
+				if err := a.unbegun(ctx, a.tx, f.problem, known, authors(inbox)); err != nil {
+					return err
+				}
 			}
 		}
 	}

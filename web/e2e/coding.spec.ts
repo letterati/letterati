@@ -174,6 +174,28 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   close()
 })
 
+test("the context of a coding agent is made shorter when the user wants that", async ({ page }) => {
+  await open(page, "Codex", "~/code/plants", "context 120000", "say Ready.")
+  await expect(log(page).getByText("Ready.", { exact: true })).toBeVisible()
+
+  // It takes no words with it, and is said to nobody.
+  await say(page, "/compact and keep the roses")
+  await expect(page.getByRole("alert")).toHaveText("Not sent: /compact takes no further words.")
+  await say(page, "/compact")
+  await expect(log(page).getByText("Codex compacted its context · 120k →")).toBeVisible()
+  await expect(box(page)).toHaveValue("")
+  await expect(log(page).getByText("/compact")).toHaveCount(0)
+
+  await say(page, "compacting waits", "say Again.")
+  await expect(log(page).getByText("Again.", { exact: true })).toBeVisible()
+  const details = await aside.open(page, "Details")
+  await details.getByRole("button", { name: "Compact context" }).click()
+  await expect(log(page).getByText("Codex is compacting its context")).toBeVisible()
+  await button(page, "Stop").click()
+  await expect(log(page).getByText("stopped, and left as it was")).toBeVisible()
+  await expect(details.getByRole("button", { name: "Compact context" })).toBeEnabled()
+})
+
 /** A repository on a branch of its own with something of everything in it, and a
  * second worktree. */
 const garden = `

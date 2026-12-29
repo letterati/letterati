@@ -276,6 +276,13 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 		ctx := t.begin()
 		turn := t.turn
 		return obj{"turn": turn.shown()}, func() { go t.work(ctx, turn, nil) }, nil
+	case "thread/compact/start":
+		if t.turn != nil {
+			t.stop() // it is lost, and nothing is to come of that here
+		}
+		ctx := t.begin()
+		turn := t.turn
+		return obj{}, func() { go t.shorten(ctx, turn) }, nil
 	case "turn/steer":
 		switch {
 		case t.turn == nil:
@@ -378,6 +385,33 @@ func (t *codexThread) work(ctx context.Context, turn *codexTurn, steps []string)
 	end["error"] = why
 	s.notify("turn/completed", obj{"threadId": t.ID, "turn": end})
 	return a
+}
+
+// shorten makes its context shorter, which looks like a turn.
+func (t *codexThread) shorten(ctx context.Context, turn *codexTurn) {
+	s := t.s
+	s.notify("turn/started", obj{"threadId": t.ID, "turn": turn.shown()})
+	item := obj{"type": "contextCompaction", "id": uuid()}
+	t.item("started", turn.ID, item, nil)
+	var problem any
+	status := "completed"
+	why := shortens(ctx)
+	switch {
+	case ctx.Err() != nil:
+		status = "interrupted"
+	case why != "":
+		status, problem = "failed", codexFailure(&failure{"", why}, t.Model)
+	default:
+		t.uses(turn.ID, 0)
+		t.item("completed", turn.ID, item, nil)
+	}
+	s.mu.Lock()
+	turn.Status, t.turn = status, nil
+	t.save()
+	s.mu.Unlock()
+	end := turn.shown()
+	end["error"] = problem
+	s.notify("turn/completed", obj{"threadId": t.ID, "turn": end})
 }
 
 // standing is why no turn can come to anything now.

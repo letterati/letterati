@@ -12,6 +12,25 @@ import (
 	"github.com/google/uuid"
 )
 
+const askCompaction = `-- name: AskCompaction :execrows
+INSERT INTO coding_compactions (id, coding_agent_id, asked_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+`
+
+type AskCompactionParams struct {
+	ID            uuid.UUID
+	CodingAgentID uuid.UUID
+	Now           time.Time
+}
+
+// None when there is one already.
+func (q *Queries) AskCompaction(ctx context.Context, arg AskCompactionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, askCompaction, arg.ID, arg.CodingAgentID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const askInstead = `-- name: AskInstead :exec
 UPDATE coding_agents SET permission = 'config' WHERE id = $1 AND own
 `
@@ -103,6 +122,22 @@ func (q *Queries) BeginCodingTurn(ctx context.Context, arg BeginCodingTurnParams
 		arg.Permission,
 		arg.Now,
 	)
+	return err
+}
+
+const beginCompaction = `-- name: BeginCompaction :exec
+UPDATE coding_compactions SET state = 'running', began_at = $1::timestamptz, after_event_id = last_event_of(coding_agent_id), tokens_before = $2
+WHERE id = $3 AND state = 'waiting'
+`
+
+type BeginCompactionParams struct {
+	Now    time.Time
+	Tokens int64
+	ID     uuid.UUID
+}
+
+func (q *Queries) BeginCompaction(ctx context.Context, arg BeginCompactionParams) error {
+	_, err := q.db.Exec(ctx, beginCompaction, arg.Now, arg.Tokens, arg.ID)
 	return err
 }
 
@@ -813,6 +848,54 @@ func (q *Queries) CodingWhereabouts(ctx context.Context, id uuid.UUID) ([]Coding
 	return items, nil
 }
 
+const compactionsBetween = `-- name: CompactionsBetween :many
+SELECT k.id, k.coding_agent_id, k.state, k.stopping, k.problem, k.asked_at, k.began_at, k.ended_at, k.after_event_id, k.tokens_before, k.tokens_after FROM coding_compactions k
+WHERE k.coding_agent_id = ANY($1::uuid[])
+  AND ($2::uuid IS NULL OR COALESCE(k.began_at, k.ended_at, k.asked_at) >= (SELECT t.started_at FROM coding_turns t WHERE t.id = $2))
+  AND ($3::uuid IS NULL OR COALESCE(k.began_at, k.ended_at, k.asked_at) < (SELECT t.started_at FROM coding_turns t WHERE t.id = $3))
+ORDER BY k.asked_at, k.id
+`
+
+type CompactionsBetweenParams struct {
+	Ids    []uuid.UUID
+	Since  *uuid.UUID
+	Before *uuid.UUID
+}
+
+// In the order they were done: those from the beginning of one turn on, and before that
+// of another; from the first, or to the last, when it is not named.
+func (q *Queries) CompactionsBetween(ctx context.Context, arg CompactionsBetweenParams) ([]CodingCompaction, error) {
+	rows, err := q.db.Query(ctx, compactionsBetween, arg.Ids, arg.Since, arg.Before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingCompaction
+	for rows.Next() {
+		var i CodingCompaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.CodingAgentID,
+			&i.State,
+			&i.Stopping,
+			&i.Problem,
+			&i.AskedAt,
+			&i.BeganAt,
+			&i.EndedAt,
+			&i.AfterEventID,
+			&i.TokensBefore,
+			&i.TokensAfter,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countCommands = `-- name: CountCommands :one
 SELECT count(*) AS commands, count(*) FILTER (WHERE s.state = 'failed' OR (s.body->>'exit_code')::integer <> 0) AS failed
 FROM coding_steps s WHERE s.turn_id = $1 AND s.kind = 'command'
@@ -939,6 +1022,28 @@ func (q *Queries) EndCodingTurn(ctx context.Context, arg EndCodingTurnParams) (i
 	return result.RowsAffected(), nil
 }
 
+const endCompaction = `-- name: EndCompaction :exec
+UPDATE coding_compactions SET state = $1, problem = $2, ended_at = $3::timestamptz, after_event_id = COALESCE(after_event_id, last_event_of(coding_agent_id))
+WHERE id = $4 AND ended_at IS NULL
+`
+
+type EndCompactionParams struct {
+	State   string
+	Problem []byte
+	Now     time.Time
+	ID      uuid.UUID
+}
+
+func (q *Queries) EndCompaction(ctx context.Context, arg EndCompactionParams) error {
+	_, err := q.db.Exec(ctx, endCompaction,
+		arg.State,
+		arg.Problem,
+		arg.Now,
+		arg.ID,
+	)
+	return err
+}
+
 const findCodingTurn = `-- name: FindCodingTurn :one
 SELECT t.id, t.coding_agent_id, t.model, t.effort, t.permission, t.state, t.problem, t.started_at, t.ended_at, t.after_event_id, t.asked_by_user, c.vendor, c.directory FROM coding_turns t
 JOIN coding_agents c ON c.id = t.coding_agent_id
@@ -1041,27 +1146,33 @@ const getCodingAgent = `-- name: GetCodingAgent :one
 SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, c.context_tokens, c.context_window, c.context_limit, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
     COALESCE((SELECT a.person_id FROM members o JOIN agents a ON a.person_id = o.person_id
-        WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL ORDER BY o.joined_at, o.id LIMIT 1), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id
+        WHERE o.conversation_id = m.conversation_id AND o.left_at IS NULL ORDER BY o.joined_at, o.id LIMIT 1), '00000000-0000-0000-0000-000000000000')::uuid AS agent_id,
+    COALESCE(k.id, '00000000-0000-0000-0000-000000000000')::uuid AS compaction, COALESCE(k.stopping, false)::boolean AS compaction_stopping, k.began_at AS compaction_began
 FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
+LEFT JOIN coding_compactions k ON k.coding_agent_id = c.id AND k.ended_at IS NULL
 WHERE c.id = $1
 `
 
 type GetCodingAgentRow struct {
-	CodingAgent    CodingAgent
-	MemberID       uuid.UUID
-	ConversationID uuid.UUID
-	Archived       bool
-	Shut           string
-	Connectors     string
-	AgentID        uuid.UUID
+	CodingAgent        CodingAgent
+	MemberID           uuid.UUID
+	ConversationID     uuid.UUID
+	Archived           bool
+	Shut               string
+	Connectors         string
+	AgentID            uuid.UUID
+	Compaction         uuid.UUID
+	CompactionStopping bool
+	CompactionBegan    *time.Time
 }
 
 // With the room it is in or was, why it cannot work there, if it cannot, whether it
 // has the connectors of its account there, and the agent that is there with it, or the
 // UUID that is all zeros. Beside one that was taken out there may be several, and of
-// these it is the first.
+// these it is the first. With compaction the conversation is to be made shorter; that is
+// all zeros, too, when it is not.
 func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAgentRow, error) {
 	row := q.db.QueryRow(ctx, getCodingAgent, id)
 	var i GetCodingAgentRow
@@ -1096,6 +1207,9 @@ func (q *Queries) GetCodingAgent(ctx context.Context, id uuid.UUID) (GetCodingAg
 		&i.Shut,
 		&i.Connectors,
 		&i.AgentID,
+		&i.Compaction,
+		&i.CompactionStopping,
+		&i.CompactionBegan,
 	)
 	return i, err
 }
@@ -1189,15 +1303,17 @@ const listCodingDue = `-- name: ListCodingDue :many
 SELECT c.id FROM coding_agents c
 JOIN members m ON m.coding_agent_id = c.id
 JOIN conversations v ON v.id = m.conversation_id
-WHERE c.process_id <> '' OR (c.problem IS NULL AND v.archived_at IS NULL AND EXISTS (
+WHERE c.process_id <> '' OR EXISTS (SELECT FROM coding_compactions k WHERE k.coding_agent_id = c.id AND k.ended_at IS NULL)
+  OR (c.problem IS NULL AND v.archived_at IS NULL AND EXISTS (
     SELECT FROM deliveries d JOIN events e ON e.id = d.event_id
     WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes
       AND (coding_shut(c.id) = ''
         OR EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id WHERE a.id = e.author_id AND a.left_at IS NULL))))
 `
 
-// Those whose process has to be looked after, or that something is said to and
-// that could hear it. An agent that has said it is told when that cannot be.
+// Those whose process has to be looked after, or whose conversation is to be made
+// shorter, or that something is said to and that could hear it. An agent that has said it
+// is told when that cannot be.
 func (q *Queries) ListCodingDue(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listCodingDue)
 	if err != nil {
@@ -1262,6 +1378,61 @@ func (q *Queries) MayWorkForRoom(ctx context.Context, arg MayWorkForRoomParams) 
 	var place_shut string
 	err := row.Scan(&place_shut)
 	return place_shut, err
+}
+
+const measureCompaction = `-- name: MeasureCompaction :exec
+UPDATE coding_compactions k SET tokens_after = $1
+WHERE k.id = (SELECT l.id FROM coding_compactions l WHERE l.coding_agent_id = $2 ORDER BY l.asked_at DESC, l.id DESC LIMIT 1)
+  AND k.state = 'done' AND k.tokens_after = 0
+  AND NOT EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = k.coding_agent_id AND t.started_at >= k.began_at)
+`
+
+type MeasureCompactionParams struct {
+	Tokens        int64
+	CodingAgentID uuid.UUID
+}
+
+// How long the conversation is now is what the last one left, as long as no turn has
+// made it longer.
+func (q *Queries) MeasureCompaction(ctx context.Context, arg MeasureCompactionParams) error {
+	_, err := q.db.Exec(ctx, measureCompaction, arg.Tokens, arg.CodingAgentID)
+	return err
+}
+
+const openCompactions = `-- name: OpenCompactions :many
+SELECT id, coding_agent_id, state, stopping, problem, asked_at, began_at, ended_at, after_event_id, tokens_before, tokens_after FROM coding_compactions WHERE coding_agent_id = ANY($1::uuid[]) AND ended_at IS NULL
+`
+
+func (q *Queries) OpenCompactions(ctx context.Context, ids []uuid.UUID) ([]CodingCompaction, error) {
+	rows, err := q.db.Query(ctx, openCompactions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodingCompaction
+	for rows.Next() {
+		var i CodingCompaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.CodingAgentID,
+			&i.State,
+			&i.Stopping,
+			&i.Problem,
+			&i.AskedAt,
+			&i.BeganAt,
+			&i.EndedAt,
+			&i.AfterEventID,
+			&i.TokensBefore,
+			&i.TokensAfter,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const putCodingRequest = `-- name: PutCodingRequest :exec
@@ -1559,10 +1730,16 @@ func (q *Queries) StepsUnderWay(ctx context.Context, turns []uuid.UUID) ([]Steps
 }
 
 const stopCoding = `-- name: StopCoding :one
-WITH told AS (
-    UPDATE coding_agents c SET stopping_at = COALESCE(stopping_at, $2::timestamptz), revision = nextval('coding_revision')
-    WHERE id = $1 AND process_id <> ''
-      AND (state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running'))
+WITH open AS (
+    SELECT k.id FROM coding_compactions k WHERE k.coding_agent_id = $1 AND k.ended_at IS NULL
+), told AS (
+    UPDATE coding_agents c SET stopping_at = CASE WHEN process_id = '' THEN stopping_at ELSE COALESCE(stopping_at, $2::timestamptz) END, revision = nextval('coding_revision')
+    WHERE id = $1 AND (EXISTS (SELECT FROM open)
+      OR process_id <> '' AND (state ? 'given' OR EXISTS (SELECT FROM coding_turns t WHERE t.coding_agent_id = c.id AND t.state = 'running')))
+), compactions AS (
+    UPDATE coding_compactions k SET stopping = true, state = CASE WHEN c.process_id = '' THEN 'stopped' ELSE k.state END,
+        ended_at = CASE WHEN c.process_id = '' THEN $2::timestamptz END, after_event_id = COALESCE(k.after_event_id, last_event_of(c.id))
+    FROM coding_agents c WHERE c.id = k.coding_agent_id AND k.id IN (SELECT id FROM open)
 )
 SELECT count(*) FROM coding_turns r WHERE r.coding_agent_id = $1 AND r.state = 'running'
 `
@@ -1572,8 +1749,9 @@ type StopCodingParams struct {
 	Now time.Time
 }
 
-// Tells how many turns run. One without a process has nothing to stop, nor has one
-// whose process rests and was given nothing.
+// Tells how many turns run. One without a process has nothing to stop but that its
+// conversation is to be made shorter, which is over at once then; nor has one whose
+// process rests and was given nothing.
 func (q *Queries) StopCoding(ctx context.Context, arg StopCodingParams) (int64, error) {
 	row := q.db.QueryRow(ctx, stopCoding, arg.ID, arg.Now)
 	var count int64

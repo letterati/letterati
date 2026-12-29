@@ -60,6 +60,9 @@ type acpVendor struct {
 	// turn it began by itself, too. When it has nothing to say in between, the
 	// turn is over.
 	Idle string
+	// Compact is a prompt with which it makes the conversation shorter. When that works
+	// it says nothing, and else why not.
+	Compact string
 	// End is a command for a shell that ends one of its commands, by the name of
 	// the tool call, for the protocol has no way to; empty when there is none.
 	End func(call string) string
@@ -146,6 +149,8 @@ type acpSession struct {
 	// Background are the commands that went on when their turn was over.
 	Background map[string]open
 	Grants     []acpGrant
+	// Aside is what it said to that the conversation is to be made shorter.
+	Aside string
 }
 
 type acpCall struct{ What, Value string }
@@ -260,7 +265,7 @@ func (s *acpSession) next() {
 		s.Waiting = nil
 		return
 	}
-	if len(s.Waiting) == 0 || slices.ContainsFunc(slices.Collect(maps.Values(s.Calls)), func(c acpCall) bool { return c.What != "idle" }) {
+	if len(s.Waiting) == 0 && s.Short == "" || slices.ContainsFunc(slices.Collect(maps.Values(s.Calls)), func(c acpCall) bool { return c.What != "idle" }) {
 		return
 	}
 	if !s.Ready {
@@ -275,6 +280,12 @@ func (s *acpSession) next() {
 	want := cmp.Or(s.Settings.Effort, s.Own.Effort)
 	if want != s.Now.Effort && (s.Settings.Effort != "" || slices.Contains(s.Efforts, want)) {
 		s.set("effort", s.EffortOption, want)
+		return
+	}
+	if s.Short == shorterWanted {
+		s.Short, s.Aside = shorterAsked, ""
+		s.put("compact", "", s.vendor.Compact)
+		s.call(acpCall{What: "compacting"}, "_letterati/sign", map[string]any{})
 		return
 	}
 	s.Now.Free = s.Settings.Free
@@ -293,6 +304,12 @@ func (s *acpSession) set(what, option, value string) {
 	s.call(acpCall{what, value}, "session/set_config_option", map[string]any{"sessionId": s.Name, "configId": option, "value": value})
 }
 
+func (s *acpSession) Compact() Result {
+	s.wantsShorter()
+	s.next()
+	return s.take()
+}
+
 func (s *acpSession) Settle(st Settings) Result {
 	s.Settings = st // it hears of it with the next turn
 	return s.take()
@@ -301,8 +318,11 @@ func (s *acpSession) Settle(st Settings) Result {
 // Stop ends all that it does: the protocol knows no difference between what it
 // waits for and what it left in the background.
 func (s *acpSession) Stop() Result {
+	if s.halts() && s.Turn == "" {
+		s.cancels()
+	}
 	if s.Lost || s.Turn == "" || s.Stopping {
-		return Result{}
+		return s.take()
 	}
 	s.Stopping = true
 	for _, p := range s.Requests {
@@ -352,8 +372,12 @@ func (s *acpSession) End(key string) Result {
 	return s.take()
 }
 
-func (s *acpSession) cancel() {
+func (s *acpSession) cancels() {
 	s.write(map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]any{"sessionId": s.Name}})
+}
+
+func (s *acpSession) cancel() {
+	s.cancels()
 	if s.calls("prompt") {
 		s.sign("")
 		return
@@ -427,12 +451,12 @@ func (s *acpSession) Ended(errors string) Result {
 }
 
 func (s *acpSession) Busy() bool {
-	return s.Turn != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
+	return s.Turn != "" || s.Short != "" || len(s.Written)+len(s.Waiting)+len(s.Open)+len(s.Requests)+len(s.Background) > 0
 }
 
 func (s *acpSession) Unanswered() bool {
 	for _, c := range s.Calls {
-		if c.What != "prompt" && c.What != "idle" { // each has a sign, or needs none
+		if c.What != "prompt" && c.What != "idle" && c.What != "compact" { // each has a sign, or needs none
 			return !s.Lost
 		}
 	}
@@ -528,6 +552,13 @@ func (s *acpSession) answered(l *acpLine) {
 	switch c.What {
 	case "sign":
 		s.took(c.Value)
+	case "compacting":
+		s.compacting()
+		if s.Halting {
+			s.cancels() // one that comes right behind its prompt gets lost
+		}
+	case "compact":
+		s.shorter(l.Result.Stop, p)
 	case "ended":
 		s.end(c.Value, Stopped, nil)
 	case "open":
@@ -537,8 +568,7 @@ func (s *acpSession) answered(l *acpLine) {
 			s.offers(l.Result.Options)
 			s.Own.Model, s.Own.Effort = cmp.Or(s.Own.Model, s.Now.Model), cmp.Or(s.Own.Effort, s.Now.Effort)
 		case s.Name != "" && s.vendor.Lost(l.Error.Code, l.Error.Message):
-			s.Lost, s.Waiting, s.Written = true, nil, nil
-			s.tell(Lost{})
+			s.forget()
 		default:
 			s.refuse(*p)
 		}
@@ -566,6 +596,30 @@ func (s *acpSession) answered(l *acpLine) {
 		}
 	case "prompt":
 		s.prompted(c.Value, l.Result.Stop, p)
+	}
+}
+
+// shorter takes in the end of making the conversation shorter. How long it is now, the
+// next call to the model shows.
+func (s *acpSession) shorter(stop string, p *Problem) {
+	said := strings.TrimSpace(s.Aside)
+	s.Aside = ""
+	why, failed := s.vendor.Failed(said)
+	switch {
+	case p != nil:
+		s.compacted(Failed, p)
+	case stop == "cancelled":
+		s.compacted(Stopped, nil)
+	case failed:
+		s.compacted(Failed, &Problem{Kind: s.vendor.Problem(why), Detail: why})
+	case said != "" || stop != "end_turn":
+		s.compacted(Failed, &Problem{Kind: ProblemOther, Detail: cmp.Or(said, stop)})
+	default:
+		s.shortened()
+		s.compacted(Done, nil)
+	}
+	if s.Turn != "" && !s.Stopping {
+		s.rests() // one that it began by itself, of whose end nothing tells
 	}
 }
 
@@ -702,6 +756,12 @@ func (s *acpSession) told(l *acpLine) {
 		if u.Message == "" && s.calls("idle") && !s.calls("prompt") {
 			return // the answer to that
 		}
+		if s.shortening() && s.Turn == "" {
+			if u.Kind == "agent_message_chunk" {
+				s.Aside += piece.Text
+			}
+			return
+		}
 		s.stirs()
 		thought := u.Kind == "agent_thought_chunk"
 		if s.Saying.Thought != thought || s.Saying.Message != u.Message {
@@ -715,6 +775,9 @@ func (s *acpSession) told(l *acpLine) {
 			s.rests()
 		}
 	case "usage_update":
+		if s.shortening() && s.Turn == "" {
+			return // of the call that makes it shorter
+		}
 		if u.Used > 0 { // as the conversation is opened it says 0
 			s.measured(Context{Tokens: u.Used, Window: u.Size})
 		}
