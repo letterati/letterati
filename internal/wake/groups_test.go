@@ -104,7 +104,7 @@ func TestAGroup(t *testing.T) {
 	var id string
 	m.must(m.pool.QueryRow(t.Context(), "SELECT platform_id FROM im_outgoing WHERE event_id = $1", said).Scan(&id))
 	// The reply tells how that begins, too.
-	m.mind("Bea", "chat: Bea knows.", call("say", map[string]any{"text": []string{"I do."}, "to": nil, "reply_to": said}))
+	m.mind("Bea", "chat: Bea knows.", call("say", map[string]any{"text": []string{quote(said) + "I do."}, "to": nil}))
 	m.carrier.Write("Bea", im.Incoming{ID: "reply", From: mira, Text: "Do you, Bea?", At: m.clock.Now(), In: &garden, Meant: true, ReplyTo: &im.Replied{ID: id, From: &im.Person{ID: "Ada", Name: "Ada", Bot: true}, Text: "Bea knows."}})
 	m.until("it is sent", func() bool {
 		m.clock.Advance(100 * time.Millisecond)
@@ -246,7 +246,7 @@ func TestAWhisperInAGroup(t *testing.T) {
 		for rows.Next() {
 			var id int64
 			m.must(rows.Scan(&id))
-			c := call("say", map[string]any{"text": []string{fmt.Sprintf("About %d.", id)}, "reply_to": id})
+			c := call("say", map[string]any{"text": []string{fmt.Sprintf("%sAbout %d.", quote(id), id)}})
 			c.ID = fmt.Sprintf("say-%d", id)
 			out = append(out, c)
 			c = call("react", map[string]any{"message": id, "emoji": "🎉"})

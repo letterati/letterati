@@ -115,7 +115,7 @@ To {{.To}}
 {{- else if eq .What "astray"}}{{template "astray" .}}
 {{- else}}{{if .Sticker}}{{if eq .Reason "unknown"}}It is not certain that a sticker you sent got to {{template "platform" .Via.Name}}{{else}}A sticker you sent did not get to {{template "platform" .Via.Name}}{{end}}: “{{plain .Sticker}}”
 {{- else if .File}}{{if eq .Reason "unknown"}}It is not certain that a file you sent got to {{template "platform" .Via.Name}}{{else}}A file you sent did not get to {{template "platform" .Via.Name}}{{end}}: “{{plain .File}}”
-{{- else}}{{if eq .Reason "unknown"}}It is not certain that something you said got to {{template "platform" .Via.Name}}, or all of it{{else}}Something you said did not get to {{template "platform" .Via.Name}}, or not all of it{{end}}: “{{.Text}}”{{end}}. {{template "im_reason" .}}{{if .Rest}} What you said at once with it did not go there either.{{end}}{{if ne .Reason "gone"}} It does stand on the web, but {{template "user" $}} may not have seen it.{{end}} If it still matters, bring it up when you next talk.
+{{- else}}{{if eq .Reason "unknown"}}It is not certain that something you said got to {{template "platform" .Via.Name}}, or all of it{{else}}Something you said did not get to {{template "platform" .Via.Name}}, or not all of it{{end}}: “{{.Text}}”{{end}}. {{template "im_reason" .}}{{if .Rest}} What you said at once after it did not go there either, up to the next that quotes a message.{{end}}{{if ne .Reason "gone"}} It does stand on the web, but {{template "user" $}} may not have seen it.{{end}} If it still matters, bring it up when you next talk.
 {{- end}}{{if .Unsent}} Of what you said, {{.Unsent}} {{if eq .Unsent 1}}message was{{else}}messages were{{end}} still to be sent there, and {{if eq .Unsent 1}}stands{{else}}stand{{end}} on the web only.{{end}}{{end}}{{end}}
 {{define "rebuilt"}}{{template "noted" .}}
 The Space “{{plain .Rebuilt.Space}}” {{if .Rebuilt.Empty}}is a new machine now, since the one before was gone. Nothing of that is left: no files, nothing you installed, and nothing that was running there.{{else}}was made anew. Its home directory is as it was. All else is gone: what was installed or changed outside of it, and whatever was running there.{{end}}{{end}}
@@ -291,7 +291,7 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "cut"}}Your last step was too long and was cut off. The tool calls in it did not run. Write less, or take several steps.{{end}}
 
 {{define "say"}}Say something to {{template "user" .}}.{{end}}
-{{define "say_text"}}What to say, sent one by one in this order. A message may have several lines. {{template "say_emoji"}} The list may be empty when {{if .Spaces}}files or a sticker are sent; files go with the last message otherwise{{else}}a sticker is sent{{end}}.{{end}}
+{{define "say_text"}}What to say, sent one by one in this order. A message may have several lines. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when {{if .Spaces}}files or a sticker are sent; files go with the last message otherwise{{else}}a sticker is sent{{end}}.{{end}}
 {{define "say_emoji"}}A custom emoji of your library is written as <emoji>its name</emoji>, but not in code.{{end}}
 {{define "say_sticker"}}The name of a sticker in your library, which goes out after the rest as a message of its own; null for none.{{end}}
 {{define "say_voice"}}true to say all of text aloud, in your voice, as one voice message; {{if .Spaces}}files and a sticker follow{{else}}a sticker follows{{end}} it. Write only what can be read out: at most {{maxAloud}} characters, no tables, code or custom emoji, and no links. When to do so is yours to judge. If it fails, nothing is said, not in writing either. null otherwise.{{end}}
@@ -299,6 +299,7 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{- if eq . "none"}}you have no voice that can be used now.
 {{- else if eq . "emoji"}}there can be no custom emoji in what is said aloud.
 {{- else if eq . "rich"}}tables and code cannot be said aloud.
+{{- else if eq . "quotes"}}a voice message quotes one message at most, at its very beginning.
 {{- else if eq . "words"}}at most {{maxAloud}} characters can be said aloud at once.
 {{- else if eq . "long"}}it is too long for the speech service.
 {{- else if or (eq . "auth") (eq . "not_connected")}}the speech service refuses the key, which has to be entered again under Administration → Providers.
@@ -320,12 +321,12 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "why_not_emoji"}}It would go to {{template "platform" .Route.Platform}}, where Letterati cannot send custom emoji.{{end}}
 {{define "why_not_other"}}It would go to {{template "platform" .Route.Platform}}, and “{{.Stickers.Name}}” is a custom emoji of another platform.{{end}}
 {{define "why_not_bare"}}It would go to {{template "platform" .Route.Platform}}, and nothing is known of the emoji that “{{.Stickers.Name}}” stands for, without which it cannot be sent there.{{end}}
-{{define "say_reply_to"}}null as a rule. To reply to one message, its id, which stands at the head of it. {{.Here "say_reply_where"}} It is not needed to go on talking, nor to answer what was just said: use it when it would not be clear which message you mean, since much was said in between, or several things came at once and you answer them one by one, or you come back to something from before. Of several messages, the first is the reply.{{end}}
-{{define "say_reply_where"}}It can be anybody's in this conversation, your own too.{{end}}
-{{define "room/say_reply_where"}}It can be anybody's in this room, your own too. Whoever said it is spoken to with this, as if named in to.{{end}}
-{{define "reply_invalid"}}Nothing was said: reply_to is the id of a message, such as message_4821, or null.{{end}}
-{{define "reply_unknown"}}Nothing was said: there is no {{id "message" .Room.Number}} in this conversation. Say in words which one you mean, or leave reply_to null.{{end}}
-{{define "reply_elsewhere"}}Nothing was said: it would go to {{template "platform" .Route.Platform}}, and {{id "message" .Number}} is not there. Say in words which one you mean, or leave reply_to null.{{end}}
+{{define "say_quote"}}An item that begins with <quote>message_4821</quote> has that message shown above it.{{end}}
+{{define "room/say_quote"}}An item that begins with <quote>message_4821</quote> has that message shown above it, and is also for whoever said that.{{end}}
+{{define "quote_invalid"}}Nothing was said: between <quote> and </quote> goes the id of a message, such as message_4821. To show people the tag <quote> itself, write it in code.{{end}}
+{{define "quote_alone"}}Nothing was said: there are no words of yours yet below a message that you quote.{{end}}
+{{define "reply_unknown"}}Nothing was said: there is no {{id "message" .Room.Number}} in this conversation. Say in words which one you mean, or quote none.{{end}}
+{{define "reply_elsewhere"}}Nothing was said: it would go to {{template "platform" .Route.Platform}}, and {{id "message" .Number}} is not there. Say in words which one you mean, or quote none.{{end}}
 {{define "say_files"}}Files to send along from a Space, by their paths, relative to {{template "begins" .}}; at most {{maxFiles}}, each of at most {{size .MaxFile}}. They go as they are at this moment. Only PNG, JPEG, GIF and WebP are shown as pictures. Anything else, an SVG too, arrives as a file to be opened, so make a PNG of what is to be looked at.{{end}}
 {{define "say_space"}}The Space the files are in; null for the one you work in unless you name another.{{end}}
 {{define "say_unsent"}}Nothing was said, since a message goes only with all of its files.{{end}}

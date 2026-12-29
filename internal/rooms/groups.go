@@ -721,32 +721,45 @@ func (c Call) Group(ctx context.Context, q dbq.DBTX) (GroupHere, error) {
 }
 
 // TopicFor is the topic of the group that something goes to which the agent says now: that
-// of the message it is a reply to, or else of the last one it has heard in this wake. It is
-// nil for the main one.
-func (c Call) TopicFor(ctx context.Context, tx pgx.Tx, reply *events.Reply) (*events.Topic, error) {
+// of the messages it is a reply to, or else of the last one it has heard in this wake. It is
+// nil for the main one. What is said at once goes to one topic, so when they are in several
+// it returns what to answer.
+func (c Call) TopicFor(ctx context.Context, tx pgx.Tx, quoted []*events.Reply) (*events.Topic, *Result, error) {
 	q := dbq.New(tx)
-	var e dbq.Event
-	var err error
-	if reply != nil && reply.Event != 0 {
-		e, err = q.MessageIn(ctx, dbq.MessageInParams{ConversationID: c.Conversation, ID: reply.Event})
-	} else {
-		e, err = q.LatestHeard(ctx, c.Member)
+	in := func(e dbq.Event, err error) (*events.Topic, error) {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("where in %s something is said: %w", c.Conversation, err)
+		}
+		var m events.Message
+		err = events.FromRow(e, nil).Decode(&m)
+		return m.Topic, err
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+	if len(quoted) == 0 {
+		topic, err := in(q.LatestHeard(ctx, c.Member))
+		return topic, nil, err
 	}
-	if err != nil {
-		return nil, fmt.Errorf("where in %s something is said: %w", c.Conversation, err)
+	var first *events.Topic
+	for i, r := range quoted {
+		topic, err := in(q.MessageIn(ctx, dbq.MessageInParams{ConversationID: c.Conversation, ID: r.Event}))
+		if err != nil {
+			return nil, nil, err
+		}
+		if i == 0 {
+			first = topic
+		} else if (topic == nil) != (first == nil) || topic != nil && topic.ID != first.ID {
+			return nil, &Result{Say: "quote_topics", Refused: true}, nil
+		}
 	}
-	var m events.Message
-	err = events.FromRow(e, nil).Decode(&m)
-	return m.Topic, err
+	return first, nil, nil
 }
 
 // Named are the other agents in the group that something is for: those with these names,
 // and whoever said what it is a reply to. It returns them as members, or what to answer
 // when one is not there.
-func (c Call) Named(ctx context.Context, tx pgx.Tx, to []string, reply *events.Reply) ([]uuid.UUID, []uuid.UUID, *Result, error) {
+func (c Call) Named(ctx context.Context, tx pgx.Tx, to []string, quoted []*events.Reply) ([]uuid.UUID, []uuid.UUID, *Result, error) {
 	p, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return nil, nil, nil, err
@@ -761,9 +774,7 @@ func (c Call) Named(ctx context.Context, tx pgx.Tx, to []string, reply *events.R
 		bad.Say = "group_not_here"
 		return nil, nil, bad, nil
 	}
-	if one := p.answers(reply, c.Member); one != uuid.Nil && !slices.Contains(members, one) {
-		members = append(members, one)
-	}
+	members = p.with(members, quoted, c.Member)
 	var agents []uuid.UUID
 	for _, m := range p.members {
 		if slices.Contains(members, m.ID) {

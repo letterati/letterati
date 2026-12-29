@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -93,6 +94,17 @@ func (p place) answers(r *events.Reply, by uuid.UUID) uuid.UUID {
 		}
 	}
 	return uuid.Nil
+}
+
+// with adds to those that something is for whoever said what it is a reply to: they are
+// spoken to, as if named.
+func (p place) with(named []uuid.UUID, quoted []*events.Reply, by uuid.UUID) []uuid.UUID {
+	for _, r := range quoted {
+		if one := p.answers(r, by); one != uuid.Nil && !slices.Contains(named, one) {
+			named = append(named, one)
+		}
+	}
+	return named
 }
 
 // Replied is the message with a number in the conversation the agent is in, for a reply

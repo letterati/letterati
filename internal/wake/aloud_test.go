@@ -181,7 +181,11 @@ func TestAnAgentSpeaksAloud(t *testing.T) {
 	}
 	s.refuse("lost", "")
 	m.carrier.Answer(im.Answer{Outcome: im.Refused, Reason: im.ReasonNoVoice})
-	hears("Once more.", aloud("It is late."))
+	s.was()
+	hears("Once more.", aloud(quote(m.event("And now?"))+"It is late."))
+	if got := s.was(); !strings.HasSuffix(got, ": It is late.") {
+		t.Errorf("the provider was asked %q", got)
+	}
 	m.until("it is refused", func() bool {
 		return m.count("SELECT count(*) FROM im_outgoing WHERE state = 'failed'") > 0
 	})

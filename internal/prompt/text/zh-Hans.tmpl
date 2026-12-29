@@ -115,7 +115,7 @@
 {{- else if eq .What "astray"}}{{template "astray" .}}
 {{- else}}{{if .Sticker}}{{if eq .Reason "unknown"}}你发的一张贴纸，不确定有没有发到 {{template "platform" .Via.Name}}{{else}}你发的一张贴纸没有发到 {{template "platform" .Via.Name}}{{end}}：「{{plain .Sticker}}」
 {{- else if .File}}{{if eq .Reason "unknown"}}你发的一个文件，不确定有没有发到 {{template "platform" .Via.Name}}{{else}}你发的一个文件没有发到 {{template "platform" .Via.Name}}{{end}}：「{{plain .File}}」
-{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{template "platform" .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{template "platform" .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if .Rest}}和它一次说的后面几条也没有发过去。{{end}}{{if ne .Reason "gone"}}网页上有，但{{template "user" $}}可能还没看到。{{end}}要是现在还要紧，下次说话时再提。
+{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到 {{template "platform" .Via.Name}}，或者有没有发全{{else}}你说过的一条话没有发到 {{template "platform" .Via.Name}}，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{template "im_reason" .}}{{if .Rest}}和它一次说的，接在它后面、没有另外引用消息的，也没有发过去。{{end}}{{if ne .Reason "gone"}}网页上有，但{{template "user" $}}可能还没看到。{{end}}要是现在还要紧，下次说话时再提。
 {{- end}}{{if .Unsent}}你说过的话里还有 {{.Unsent}} 条没来得及发到那边，只在网页上。{{end}}{{end}}{{end}}
 {{define "rebuilt"}}{{template "noted" .}}
 Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器，原来那台没有了。原来的东西都不在了：文件、装过的东西，还有当时在跑的程序。{{else}}重建过了。家目录还是原来的样子，别的都没有了：装在家目录之外的、在那里改过的，还有当时在跑的程序。{{end}}{{end}}
@@ -291,7 +291,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "cut"}}你上一步写得太长，被截断了，里面的工具调用没有执行。写短一点，或者分成几步。{{end}}
 
 {{define "say"}}对{{template "user" .}}说话。{{end}}
-{{define "say_text"}}要说的话，按顺序逐条发出；一条里可以换行。{{template "say_emoji"}}有{{if .Spaces}}文件或{{end}}贴纸要发时列表可以是空的{{if .Spaces}}；不空时，文件跟着最后一条{{end}}。{{end}}
+{{define "say_text"}}要说的话，按顺序逐条发出；一条里可以换行。{{.Here "say_quote"}}{{template "say_emoji"}}有{{if .Spaces}}文件或{{end}}贴纸要发时列表可以是空的{{if .Spaces}}；不空时，文件跟着最后一条{{end}}。{{end}}
 {{define "say_emoji"}}贴纸库里的自定义表情写成 <emoji>名字</emoji>，不能写在代码里。{{end}}
 {{define "say_sticker"}}贴纸库里一张贴纸的名字，作为单独一条在最后发出；不发就写 null。{{end}}
 {{define "say_voice"}}true 是把 text 合成一条语音，用你的声音说；{{if .Spaces}}文件和{{end}}贴纸跟在后面。只写适合念出来的话，最多 {{maxAloud}} 字，不能有表格、代码和自定义表情，也不要写链接。何时用由你判断。没说成就什么都不发，也不会改发文字。不用就写 null。{{end}}
@@ -299,6 +299,7 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{- if eq . "none"}}你现在没有能用的声音。
 {{- else if eq . "emoji"}}语音里不能有自定义表情。
 {{- else if eq . "rich"}}表格和代码不能用语音说。
+{{- else if eq . "quotes"}}一条语音只能引用一条消息，写在最前面。
 {{- else if eq . "words"}}用语音一次最多说 {{maxAloud}} 字。
 {{- else if eq . "long"}}语音服务嫌这段话太长，要说得短一点。
 {{- else if or (eq . "auth") (eq . "not_connected")}}语音服务不接受现在的密钥，要在「管理后台 → 服务商」里重新填写。
@@ -320,12 +321,12 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{define "why_not_emoji"}}这次要发到 {{template "platform" .Route.Platform}}，Letterati 在那边发不了自定义表情。{{end}}
 {{define "why_not_other"}}这次要发到 {{template "platform" .Route.Platform}}，而「{{.Stickers.Name}}」是另一个平台的自定义表情。{{end}}
 {{define "why_not_bare"}}这次要发到 {{template "platform" .Route.Platform}}，而「{{.Stickers.Name}}」没有记下它代表的 emoji，那边发不了。{{end}}
-{{define "say_reply_to"}}平常写 null。要回复某一条消息，就写它的 id，在那条消息开头。{{.Here "say_reply_where"}}接着聊、回答刚发来的话，都不用它；隔了好几条、对方一次说了几件事要分开答、要指回以前的话，不写就分不清你在说哪一条时才用。一次说几条时，第一条是回复。{{end}}
-{{define "say_reply_where"}}这个对话里谁说的都可以，包括你自己的。{{end}}
-{{define "room/say_reply_where"}}这个聊天室里谁说的都可以，包括你自己的。那条是谁说的，这句话就也是对谁说的，和在 to 里提及了一样。{{end}}
-{{define "reply_invalid"}}什么都没有说：reply_to 要写一条消息的 id，比如 message_4821，或者 null。{{end}}
-{{define "reply_unknown"}}什么都没有说：这个对话里没有 {{id "message" .Room.Number}}。用话说明是哪一条，或者把 reply_to 写成 null。{{end}}
-{{define "reply_elsewhere"}}什么都没有说：这次要发到 {{template "platform" .Route.Platform}}，那边没有 {{id "message" .Number}} 这一条。用话说明是哪一条，或者把 reply_to 写成 null。{{end}}
+{{define "say_quote"}}一项以 <quote>message_4821</quote> 开头，那条消息就会显示在它上面。{{end}}
+{{define "room/say_quote"}}一项以 <quote>message_4821</quote> 开头，那条消息就会显示在它上面，这句话也就是对说那条的人说的。{{end}}
+{{define "quote_invalid"}}什么都没有说：<quote> 和 </quote> 之间要写一条消息的 id，比如 message_4821。要让人看到 <quote> 这几个字，就写在代码里。{{end}}
+{{define "quote_alone"}}什么都没有说：引用的消息下面还没有要说的话。{{end}}
+{{define "reply_unknown"}}什么都没有说：这个对话里没有 {{id "message" .Room.Number}}。用话说明是哪一条，或者不引用。{{end}}
+{{define "reply_elsewhere"}}什么都没有说：这次要发到 {{template "platform" .Route.Platform}}，那边没有 {{id "message" .Number}} 这一条。用话说明是哪一条，或者不引用。{{end}}
 {{define "say_files"}}一起发的文件，写它们在 Space 里的路径，相对路径从{{template "begins" .}}算；最多 {{maxFiles}} 个，每个最大 {{size .MaxFile}}。发出去的是它们这一刻的样子。只有 PNG、JPEG、GIF 和 WebP 会直接显示成图片，别的都只是要点开的文件，SVG 也一样；想让人直接看到，就先转成 PNG。{{end}}
 {{define "say_space"}}文件在哪个 Space；null 是不写明时的那一台。{{end}}
 {{define "say_unsent"}}什么都没有说：文件都能发出去，消息才会发。{{end}}

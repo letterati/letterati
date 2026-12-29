@@ -1168,11 +1168,12 @@ func (v Voice) Fixed(c timeline.Context) int {
 const MaxAloud = 1_000
 
 // Why words cannot be said aloud: there is a custom emoji in them, a table or a block of
-// code, or they are more than MaxAloud. What else may be in the way internal/voices names.
+// code, or they are more than MaxAloud, or something further on quotes a message. What else may be in the way internal/voices names.
 const (
-	UnspokenEmoji = "emoji"
-	UnspokenRich  = "rich"
-	UnspokenWords = "words"
+	UnspokenEmoji  = "emoji"
+	UnspokenRich   = "rich"
+	UnspokenWords  = "words"
+	UnspokenQuotes = "quotes"
 )
 
 // Unspoken tells the agent that nothing was said, since it could not be said aloud, and why.

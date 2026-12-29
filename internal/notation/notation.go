@@ -44,8 +44,7 @@ var (
 // place and about an agent may also write a name or a word.
 var fields = map[string]string{
 	Message: Message, File: File, Process: Process, Room: Room, Turn: Turn,
-	"reply_to": Message,
-	"place":    Room, "about": Room,
+	"place": Room, "about": Room,
 }
 
 // ID writes an id with its kind, unless it has that already.

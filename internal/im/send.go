@@ -179,17 +179,14 @@ func onPlatform(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, event int6
 
 // Queue writes down what is to be sent of what an agent said at once, in the
 // transaction that says it. It returns the files that the platform does not take: they
-// are on the web only. all are the messages, and events theirs. When the first is a
-// reply, whatever is sent first shows that, and the rest needs it.
+// are on the web only. all are the messages, and events theirs. When one is a reply,
+// whatever is sent first of it shows that, and all needs it up to the next that is one.
 func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, all []rooms.Saying, said []int64) ([]events.File, error) {
 	if to.Via == nil {
 		return nil, nil
 	}
 	var left []events.File
 	var reply, needs *int64
-	if r := all[0].ReplyTo; r != nil {
-		reply = &r.Event
-	}
 	add := func(o dbq.AddOutgoingParams) error {
 		o.AccountID, o.PeerID, o.Topic, o.ReplyTo, o.NeedsID, o.Now = to.account, to.peer, to.topic, reply, needs, s.Clock.Now()
 		id, err := dbq.New(tx).AddOutgoing(ctx, o)
@@ -202,6 +199,9 @@ func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, all []rooms.Sa
 		return nil
 	}
 	for i, one := range all {
+		if one.ReplyTo != nil {
+			reply, needs = &one.ReplyTo.Event, nil
+		}
 		text := ""
 		if !one.Aloud { // of which only the recording goes there
 			text = to.calling(events.EmojiByID(one.Text, one.Emoji))

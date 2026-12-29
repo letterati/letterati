@@ -64,9 +64,8 @@ Do not write anything that did not happen.{{end}}
 {{define "private_last"}}The other can wake you {{.Most}} times within 24 hours at most, and this was the last. What they say after this comes to you at about {{.When}}, all of it together. If they should know, tell them now.{{end}}
 
 {{define "private/say"}}Say something in this private chat. Others see only what you say this way.{{end}}
-{{define "private/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. {{template "say_emoji"}} The list may be empty when a sticker is sent.{{end}}
-{{define "private/say_reply_where"}}It can be anybody's in this private chat, your own too, but what was whispered only in a whisper: the other does not see it.{{end}}
-{{define "reply_whispered"}}Nothing was said: {{id "message" .Room.Number}} is a whisper, which the other does not see. Reply to it in a whisper, or leave reply_to null.{{end}}
+{{define "private/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when a sticker is sent.{{end}}
+{{define "reply_whispered"}}Nothing was said: {{id "message" .Room.Number}} is a whisper, which the other does not see. Whisper about it, or quote none.{{end}}
 {{define "say_whisper"}}true for a whisper: only {{template "user" .}} sees it, on the web, and the other does not. false or null to speak to the other.{{end}}
 {{define "private/said_where"}}{{with .Route}}Said, and on its way to the other on {{template "platform" .Platform}}; {{template "user" $}} can see it on the web too.{{if .Stuck}} {{template "platform" .Platform}} cannot be reached just now. It will be tried again for a day, and you will be told if it does not get there.{{end}}{{end}}{{template "numbers" .}}{{end}}
 {{define "whispered"}}Whispered; the other does not see it. {{if .Present}}{{template "user" .}} has this private chat open now.{{else}}{{template "user" .}} does not have this private chat open now. They see it when they next open it, and are not notified; if it cannot wait, pass it on to yourself in your main conversation with pass_on and say it there.{{end}}{{template "numbers" .}}{{end}}

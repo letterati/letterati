@@ -61,12 +61,14 @@ func (w *wake) spoken(tx pgx.Tx) ([]events.File, error) {
 }
 
 // unspeakable is why some texts cannot be said aloud together, or empty.
-func (w *wake) unspeakable(all texts) string {
+func (w *wake) unspeakable(all []saying) string {
 	text := aloud(all)
 	switch {
 	case !w.voice.Speaks:
 		return voices.ProblemNone
-	case slices.ContainsFunc(all, func(t string) bool { return strings.Contains(t, "<emoji") }):
+	case slices.ContainsFunc(all[1:], func(one saying) bool { return one.quote != 0 }):
+		return prompt.UnspokenQuotes
+	case strings.Contains(text, "<emoji"):
 		return prompt.UnspokenEmoji
 	case voices.Unreadable(text):
 		return prompt.UnspokenRich
@@ -77,12 +79,10 @@ func (w *wake) unspeakable(all texts) string {
 }
 
 // aloud are texts as they are said in one voice message.
-func aloud(all texts) string {
+func aloud(all []saying) string {
 	var out []string
-	for _, text := range all {
-		if text = events.Clean(text); text != "" {
-			out = append(out, text)
-		}
+	for _, one := range all {
+		out = append(out, one.text)
 	}
 	return strings.Join(out, "\n")
 }

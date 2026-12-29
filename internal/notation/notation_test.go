@@ -36,8 +36,8 @@ func TestIDsAreReadBack(t *testing.T) {
 			t.Errorf("%q: %d, %v", given, got, ok)
 		}
 	}
-	if m, is := notation.Mistake(json.RawMessage(`{"reply_to":"file_7"}`)); !is || m.Kind != notation.Message {
-		t.Errorf("a file to reply to: %+v", m)
+	if m, is := notation.Mistake(json.RawMessage(`{"message":"file_7"}`)); !is || m.Kind != notation.Message {
+		t.Errorf("a file for a message: %+v", m)
 	}
 	if m, is := notation.Mistake(json.RawMessage(`{"file":"reminder_2","text":"room_0123abcd"}`)); !is || m != (notation.Mistaken{Field: "file", Kind: "file", Given: "reminder_2"}) {
 		t.Errorf("a reminder for a file: %+v", m)

@@ -1,7 +1,6 @@
 package wake_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -15,11 +14,8 @@ import (
 	"github.com/letterati/letterati/internal/rooms"
 )
 
-// sayReply says some things as a reply; to is written as models write numbers.
-func sayReply(to any, texts ...string) llm.ToolCall {
-	args, _ := json.Marshal(map[string]any{"text": texts, "reply_to": to})
-	return llm.ToolCall{ID: "say-" + texts[0], Name: "say", Args: args}
-}
+// quote is how an agent begins what it says about a message.
+func quote(message int64) string { return fmt.Sprintf("<quote>message_%d</quote>", message) }
 
 func (h *house) event(text string) (id int64) {
 	h.t.Helper()
@@ -47,15 +43,15 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	if err := h.pool.QueryRow(t.Context(), "SELECT id FROM events WHERE kind = 'letter' AND conversation_id = $1", home).Scan(&letter); err != nil {
 		t.Fatal(err)
 	}
-	h.mind("Ada", "home: Did you get my letter?", sayReply(letter, "I did."))
+	h.mind("Ada", "home: Did you get my letter?", say(quote(letter)+"I did."))
 	h.tells(home, "Did you get my letter?")
 	h.passed()
 	if got := h.talk(home); !strings.Contains(got, "I did.") {
 		t.Errorf("at home %s", got)
 	}
 
-	// The user replies to it, and it to what was said before.
-	h.mind("Ada", "home: Why?", sayReply(fmt.Sprintf("message_%d", which), "It is calm.", "And it was there."))
+	// The user replies to it, and it to several things at once, each above its own words.
+	h.mind("Ada", "home: Why?", call("say", map[string]any{"text": []string{quote(which) + "\nIt is calm.", "And it was there. " + quote(letter), "As you wrote."}}))
 	if err := h.agents.Say(t.Context(), agents.Said{Conversation: home, ID: uuid.New(), Text: "Why?", TZ: "Asia/Shanghai", ReplyTo: &rooms.ReplyTo{Event: blue}}); err != nil {
 		t.Fatal(err)
 	}
@@ -64,24 +60,28 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	if got, want := asked[len(asked)-2].Messages[asked[len(asked)-2].History-1].Text, fmt.Sprintf("[message_%d, 2026-12-23 Wed 17:00, Kim]\n[In reply to message_%d, by you]\n> Blue.\nWhy?", h.event("Why?"), blue); got != want {
 		t.Errorf("she hears %q, not %q", got, want)
 	}
-	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf("These are message_%d, message_%d.", h.event("It is calm."), h.event("And it was there.")); !strings.Contains(got, want) {
+	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf("These are message_%d, message_%d, message_%d.", h.event("It is calm."), h.event("And it was there."), h.event("As you wrote.")); !strings.Contains(got, want) {
 		t.Errorf("told %q", got)
 	}
-	var to, second *int64
-	if err := h.pool.QueryRow(t.Context(), "SELECT (SELECT (payload->'reply_to'->>'event')::bigint FROM events WHERE payload->>'text' = 'It is calm.'), (SELECT (payload->'reply_to'->>'event')::bigint FROM events WHERE payload->>'text' = 'And it was there.')").Scan(&to, &second); err != nil || to == nil || *to != which || second != nil {
-		t.Errorf("a reply to %v and %v, %v", to, second, err)
+	var to, second, third *int64
+	if err := h.pool.QueryRow(t.Context(), "SELECT (SELECT (payload->'reply_to'->>'event')::bigint FROM events WHERE payload->>'text' = 'It is calm.'), (SELECT (payload->'reply_to'->>'event')::bigint FROM events WHERE payload->>'text' = 'And it was there.'), (SELECT (payload->'reply_to'->>'event')::bigint FROM events WHERE payload->>'text' = 'As you wrote.')").Scan(&to, &second, &third); err != nil || to == nil || *to != which || second != nil || third == nil || *third != letter {
+		t.Errorf("a reply to %v, %v and %v, %v", to, second, third, err)
 	}
 
-	// One that is not there, and nothing that is a number: nothing is said, and it can
-	// put that right.
+	// One that is not there, no id, and no words below it: nothing is said, and it can put
+	// that right.
 	h.open("Elsewhere.", "Bea")
 	h.passed()
 	for i, c := range []struct {
-		to   any
+		said string
 		want string
-	}{{h.event("Elsewhere."), "Nothing was said: there is no message_"}, {"the first", "Nothing was said: reply_to is the id of a message"}} {
+	}{
+		{quote(which) + "No.\n" + quote(h.event("Elsewhere.")) + "No.", "Nothing was said: there is no message_"},
+		{"<quote>the first</quote>No.", "Nothing was said: between <quote> and </quote> goes the id"},
+		{"No." + quote(which), "Nothing was said: there are no words of yours"},
+	} {
 		text := fmt.Sprintf("Try %d.", i)
-		h.mind("Ada", "home: "+text, sayReply(c.to, "No."))
+		h.mind("Ada", "home: "+text, say(c.said))
 		h.tells(home, text)
 		h.passed()
 		if got := last(latest(h.asked("Ada"))); !strings.HasPrefix(got, c.want) {
@@ -100,14 +100,14 @@ func TestAReplyOnAPlatform(t *testing.T) {
 	m.tells(home, "On the web.")
 	m.passed()
 	m.connect("Ada", "carrier", &there)
-	m.mind("Ada", "home: From afar.", sayReply(m.event("On the web."), "Yes."))
+	m.mind("Ada", "home: From afar.", say(quote(m.event("On the web."))+"Yes."))
 	m.carrier.Write("Ada", im.Incoming{ID: "7", From: there, Text: "From afar.", At: m.clock.Now()})
 	m.until("it is heard", func() bool { return strings.Contains(m.talk(home), "From afar.") })
 	m.passed()
 	if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, "Nothing was said: it would go to Carrier, and message_") {
 		t.Errorf("told %q", got)
 	}
-	m.mind("Ada", "home: Well?", sayReply(m.event("From afar."), "Hello, Kim."))
+	m.mind("Ada", "home: Well?", say(quote(m.event("From afar."))+"Hello, Kim."))
 	m.carrier.Write("Ada", im.Incoming{ID: "8", From: there, Text: "Well?", At: m.clock.Now()})
 	m.until("it is sent", func() bool {
 		m.clock.Advance(100 * time.Millisecond)
@@ -127,7 +127,7 @@ func TestAWhisperIsNotRepliedToAloud(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.passed()
-	m.mind("Ada", "chat: And now?", sayReply(m.event("Be kind."), "I will."))
+	m.mind("Ada", "chat: And now?", say(quote(m.event("Be kind."))+"I will."))
 	m.writes(mira, "Ada", "And now?")
 	m.passed()
 	if got := last(latest(m.inside("Ada"))); !strings.Contains(got, "is a whisper, which the other does not see") {
