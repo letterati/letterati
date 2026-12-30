@@ -16,9 +16,9 @@ import (
 	"github.com/letterati/letterati/internal/events"
 )
 
-// maxSaid is how long one message of a coding agent's may be that it says with
+// MaxSaid is how long one message of a coding agent's may be that it says with
 // a tool.
-const maxSaid = 20_000
+const MaxSaid = 20_000
 
 // CodingCall is a coding agent at work in its room: what it does there with one
 // call of a tool. It is the counterpart of Call, which is an agent's.
@@ -61,7 +61,7 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	if text = events.Clean(text); text == "" && len(files) == 0 {
 		return Result{Say: "say_empty", Refused: true}, nil
 	}
-	if utf8.RuneCountInString(text) > maxSaid {
+	if utf8.RuneCountInString(text) > MaxSaid {
 		return Result{Say: "say_long", Refused: true}, nil
 	}
 	people, err := p.people(ctx, tx, c.User, c.Self)

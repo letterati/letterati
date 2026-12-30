@@ -60,7 +60,7 @@ func TestTimesAreReadBack(t *testing.T) {
 		t.Errorf("a date alone: %v, %v", clock, err)
 	}
 	_, _, err := notation.ReadTime("2027-01-18 Tue 09:00")
-	if wrong, ok := errors.AsType[*notation.WeekdayError](err); !ok || wrong.Day() != "Mon" {
+	if wrong, ok := errors.AsType[*notation.WeekdayError](err); !ok || wrong.Is != time.Monday || wrong.Wrote != time.Tuesday {
 		t.Errorf("another weekday: %v", err)
 	}
 	for _, s := range []string{"", "tomorrow", "2027-02-30 09:00", "2027-01-18 Mun 09:00", "2027-01-18 25:00"} {

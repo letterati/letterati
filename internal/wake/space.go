@@ -47,7 +47,7 @@ func (w *wake) fetch(step int64, i int, c llm.ToolCall) (ids []uuid.UUID, done b
 		return ids, false, err
 	}
 	return nil, true, w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) {
-		return w.voice.Say("say_unsent") + " " + w.voice.Space(res), false, nil
+		return w.voice.Unsent(res), false, nil
 	})
 }
 

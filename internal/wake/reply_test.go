@@ -34,7 +34,7 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	which, blue := h.event("Which colour?"), h.event("Blue.")
 	raw := func(req llm.Request) string { return req.Messages[req.History-1].Result.Text }
 	asked := h.asked("Ada")
-	if got := raw(asked[len(asked)-1]); !strings.Contains(got, fmt.Sprintf(" It is message_%d.", blue)) {
+	if got := raw(asked[len(asked)-1]); !strings.Contains(got, fmt.Sprintf(`"message":"message_%d"`, blue)) {
 		t.Errorf("told %q", got)
 	}
 
@@ -60,7 +60,7 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	if got, want := asked[len(asked)-2].Messages[asked[len(asked)-2].History-1].Text, fmt.Sprintf("[message_%d, 2026-12-23 Wed 17:00, Kim]\n[In reply to message_%d, by you]\n> Blue.\nWhy?", h.event("Why?"), blue); got != want {
 		t.Errorf("she hears %q, not %q", got, want)
 	}
-	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf("These are message_%d, message_%d, message_%d.", h.event("It is calm."), h.event("And it was there."), h.event("As you wrote.")); !strings.Contains(got, want) {
+	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf(`"messages":["message_%d","message_%d","message_%d"]`, h.event("It is calm."), h.event("And it was there."), h.event("As you wrote.")); !strings.Contains(got, want) {
 		t.Errorf("told %q", got)
 	}
 	var to, second, third *int64
@@ -76,9 +76,9 @@ func TestAReplyOfAnAgent(t *testing.T) {
 		said string
 		want string
 	}{
-		{quote(which) + "No.\n" + quote(h.event("Elsewhere.")) + "No.", "Nothing was said: there is no message_"},
-		{"<quote>the first</quote>No.", "Nothing was said: between <quote> and </quote> goes the id"},
-		{"No." + quote(which), "Nothing was said: there are no words of yours"},
+		{quote(which) + "No.\n" + quote(h.event("Elsewhere.")) + "No.", `{"error":"message_not_found",`},
+		{"<quote>the first</quote>No.", `{"error":"invalid_quote",`},
+		{"No." + quote(which), `{"error":"quote_without_text"}`},
 	} {
 		text := fmt.Sprintf("Try %d.", i)
 		h.mind("Ada", "home: "+text, say(c.said))
@@ -104,7 +104,7 @@ func TestAReplyOnAPlatform(t *testing.T) {
 	m.carrier.Write("Ada", im.Incoming{ID: "7", From: there, Text: "From afar.", At: m.clock.Now()})
 	m.until("it is heard", func() bool { return strings.Contains(m.talk(home), "From afar.") })
 	m.passed()
-	if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, "Nothing was said: it would go to Carrier, and message_") {
+	if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, `{"error":"message_not_on_platform",`) {
 		t.Errorf("told %q", got)
 	}
 	m.mind("Ada", "home: Well?", say(quote(m.event("From afar."))+"Hello, Kim."))
@@ -130,7 +130,7 @@ func TestAWhisperIsNotRepliedToAloud(t *testing.T) {
 	m.mind("Ada", "chat: And now?", say(quote(m.event("Be kind."))+"I will."))
 	m.writes(mira, "Ada", "And now?")
 	m.passed()
-	if got := last(latest(m.inside("Ada"))); !strings.Contains(got, "is a whisper, which the other does not see") {
+	if got := last(latest(m.inside("Ada"))); !strings.Contains(got, `"error":"message_is_whisper"`) {
 		t.Errorf("told %q", got)
 	}
 	for _, sent := range m.carrier.Sent("Ada") {

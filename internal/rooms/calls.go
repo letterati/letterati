@@ -346,6 +346,9 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 		res.Woken = p.woken(there, named)
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
 			res.Name = CodingNames[coding.Vendor]
+			if res.Room.From, err = c.opened(ctx, tx, p.Conversation); err != nil {
+				return Result{}, err
+			}
 		} else if coding != nil {
 			// Nobody would ever tell the agent that nothing comes of it.
 			rows, err := dbq.New(tx).CodingAgentsIn(ctx, []uuid.UUID{p.ID})
@@ -506,7 +509,7 @@ func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, 
 			return nil, nil, fmt.Errorf("count the rooms it opened: %w", err)
 		}
 		if opened >= MaxOpen {
-			return nil, &Result{Say: "room_too_many", Max: MaxOpen}, nil
+			return nil, &Result{Say: "room_too_many", Size: int(opened), Max: MaxOpen}, nil
 		}
 		return there, nil, nil
 	})

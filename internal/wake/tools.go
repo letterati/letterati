@@ -49,7 +49,7 @@ const (
 	toolCollectSticker = "collect_sticker"
 	toolWebSearch      = "web_search"
 
-	maxSay = 20_000
+	maxSay = rooms.MaxSaid
 )
 
 // param is a parameter of a tool: its name and the type it has. Each has to
@@ -274,7 +274,7 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 		}
 		w.did = ok
 		if w.lastBut && (ok || c.Name == toolReact) {
-			answer += "\n" + w.voice.Say("say_last")
+			answer = w.voice.Last(answer)
 		}
 		_, err = t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, timeline.Result{CallID: c.ID, Name: c.Name, Text: answer, Error: !ok, Pictures: w.pictures})
 		return err

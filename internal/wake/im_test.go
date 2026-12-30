@@ -139,7 +139,7 @@ func TestATalkOnAPlatform(t *testing.T) {
 			t.Errorf("she does not read %q in %s", want, got)
 		}
 	}
-	if got := last(asked[1]); !strings.HasPrefix(got, "Said. It is being sent to Kim on Carrier, and stands on the web as well.") {
+	if got := last(asked[1]); !strings.Contains(got, `"shown_on":["web"],"sending_to":"Carrier"`) {
 		t.Errorf("told %q", got)
 	}
 	// What she was shown before is as it was, so that it need not be read anew.
@@ -148,7 +148,7 @@ func TestATalkOnAPlatform(t *testing.T) {
 	}
 	m.tells(m.home("Ada").Conversation, "On the web.")
 	m.passed()
-	if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.HasPrefix(got, "Said, on the web only, since that is where Kim wrote to you.") {
+	if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.Contains(got, `"shown_on":["web"],"why":"asked_on_web"`) {
 		t.Errorf("told %q", got)
 	}
 	if got := m.talk(m.home("Ada").Conversation); got != "Kim: Good morning.|Kim: Hello from afar.|Ada: Hello yourself.|Kim: On the web.|Ada: On the web as well." {
@@ -182,7 +182,7 @@ func TestSeveralMessagesAtOnce(t *testing.T) {
 			results = append(results, one.Result.Text)
 		}
 	}
-	for i, want := range []string{"Said.", "Not said again", "", "Said.", "Nothing was said: text is empty"} {
+	for i, want := range []string{`{"ok":true,`, `{"error":"already_said"}`, `{"ok":true,`, `{"ok":true,`, `{"error":"empty","field":"text"}`} {
 		if i >= len(results) || !strings.HasPrefix(results[i], want) {
 			t.Fatalf("told %q", results)
 		}
@@ -200,7 +200,6 @@ func TestFilesOnAPlatform(t *testing.T) {
 	m.connect("Ada", "pigeon", &there)
 	home := m.home("Ada").Conversation
 	const line = "Sent by Ada, to be seen in Letterati on the web: b.txt"
-	const only = " Pigeon does not take “b.txt”: that is on the web only, and Letterati says so there."
 	hears := func(asked, text string, files []string, ask func(), wantSent, wantTold string) {
 		t.Helper()
 		before := len(m.pigeon.Sent("Ada"))
@@ -218,16 +217,16 @@ func TestFilesOnAPlatform(t *testing.T) {
 		if got != wantSent {
 			t.Errorf("%s: sent %s", asked, got)
 		}
-		if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, wantTold) {
+		if got := last(latest(m.asked("Ada"))); !strings.Contains(got, wantTold) {
 			t.Errorf("%s: told %q", asked, got)
 		}
 	}
 	pigeon := func(asked string) func() { return func() { m.pigeon.Write("Ada", incoming(asked, asked)) } }
 	web := func(asked string) func() { return func() { m.tells(home, asked) } }
 	both := []string{"a.txt", "b.txt"}
-	hears("Send them.", "Here they are.", both, pigeon("Send them."), "Here they are.||a.txt=one\n"+line+"|", "Said. It is being sent to Kim on Pigeon, and stands on the web as well."+only)
-	hears("Without a word.", "", both[:1], pigeon("Without a word."), "|a.txt=one\n", "Said. It is being sent to Kim on Pigeon, and stands on the web as well.")
-	hears("I am off.", "", both, web("I am off."), "", "Said, on the web only, since that is where Kim wrote to you.")
+	hears("Send them.", "Here they are.", both, pigeon("Send them."), "Here they are.||a.txt=one\n"+line+"|", `"shown_on":["web"],"sending_to":"Pigeon","web_only_files":["b.txt"]}`)
+	hears("Without a word.", "", both[:1], pigeon("Without a word."), "|a.txt=one\n", `"shown_on":["web"],"sending_to":"Pigeon"}`)
+	hears("I am off.", "", both, web("I am off."), "", `"shown_on":["web"],"why":"asked_on_web"}`)
 	if got := m.sent(home); got != "a.txt,b.txt|a.txt|a.txt,b.txt" {
 		t.Errorf("on the web %s", got)
 	}

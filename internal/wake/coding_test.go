@@ -113,7 +113,7 @@ func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
 			if n := w.count("SELECT count(*) FROM coding_turns"); n != 2 {
 				t.Errorf("%d turns", n)
 			}
-			if got := all(latest(w.asked("Ada"))); !strings.Contains(got, "with "+name+", and said your message there, which it begins to work on.") {
+			if got := all(latest(w.asked("Ada"))); !strings.Contains(got, `"members":["`+name+`"]`) {
 				t.Errorf("she was told %s", got)
 			}
 		})
@@ -143,34 +143,34 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 	other, _ := w.AttachAnother("Atelier")
 	w.Attach()
 	// Without a Space she reads nothing of all this.
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "there is no agent called “Codex” whom you could bring. There are: Bea.")
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), `"error":"agent_not_found","name":"Codex","available":["Bea"]`)
 	if req := latest(w.asked("Ada")); strings.Contains(req.System+toolsOf(req), "oding agent") {
 		t.Errorf("without a Space she is told %s %s", req.System, toolsOf(req))
 	}
 
 	// In her own she can help herself.
 	w.Give(other.ID, w.ids["Ada"], space.Exclusive)
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "Codex is not installed in the Space “Atelier”. That Space is your own, so you can install it there yourself with this command, and then try again: curl ")
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), `"run_by":"you","run_on":"Atelier"`)
 	w.gives("Ada", space.Authorized)
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), "say in space which one you mean: “Atelier”, “Test”.")
-	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Codex")), "Codex is not installed in the Space “Test”. Kim can install it there with this command: curl ")
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), `"spaces":["Atelier","Test"]`)
+	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Codex")), `"run_by":"Kim","run_on":"Test"`)
 	codingtest.Install(t, w.Fixture)
 	stands := func(text string) {
 		w.Machine.Root("mkdir -p " + w.Machine.Home + "/.fake-coding && echo '" + text + "' > " + w.Machine.Home + "/.fake-coding/settings.json && chown -R " + w.Machine.User + " " + w.Machine.Home + "/.fake-coding")
 	}
 	stands(`{"codex": {"signed_out": true}}`)
-	wants(tries(openWith("The door", "Fix it.", "test", nil, "Codex")), "in the Space “Test”, Codex is not signed in. Only Kim can do that, by running this command there. Tell Kim so, and try again once it is done: codex login --device-auth")
-	wants(tries(openWith("The door", "Fix it.", "Elsewhere", nil, "Codex")), "you have no Space called “Elsewhere”. You have: “Atelier”, “Test”.")
-	wants(tries(openWith("The door", "Fix it.", "Test", "nowhere", "Codex")), "there is no directory nowhere in the Space “Test”")
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Bea")), "beside a coding agent there can be no other agent")
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Claude Code")), "nor a second coding agent")
-	wants(tries(openWith("The door", " ", nil, nil, "Codex")), "text is empty")
-	wants(tries(openWith(" ", "Fix it.", "Test", nil, "Claude Code")), "topic is empty")
-	wants(tries(openWith("The door", "Fix it.", nil, nil, "Cody")), "There are: Bea, Antigravity, Claude Code, Codex, Pi.")
+	wants(tries(openWith("The door", "Fix it.", "test", nil, "Codex")), `"error":"not_signed_in","name":"Codex","space":"Test","sign_in_command":"codex login --device-auth","run_by":"Kim","run_on":"Test"`)
+	wants(tries(openWith("The door", "Fix it.", "Elsewhere", nil, "Codex")), `"spaces":["Atelier","Test"]`)
+	wants(tries(openWith("The door", "Fix it.", "Test", "nowhere", "Codex")), `"error":"directory_not_found","space":"Test","directory":"nowhere"`)
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Bea")), `"error":"coding_agent_needs_room_alone"`)
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Claude Code")), `"error":"coding_agent_needs_room_alone"`)
+	wants(tries(openWith("The door", " ", nil, nil, "Codex")), `"error":"empty_or_too_long","field":"text"`)
+	wants(tries(openWith(" ", "Fix it.", "Test", nil, "Claude Code")), `"error":"empty","field":"topic"`)
+	wants(tries(openWith("The door", "Fix it.", nil, nil, "Cody")), `"available":["Bea","Antigravity","Claude Code","Codex","Pi"]`)
 	w.Wire.Silence(true)
 	w.Wire.Cut()
 	w.until("the machine to be away", func() bool { return !w.Connected(w.ID) })
-	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Claude Code")), "the connection to the Space “Test” is lost")
+	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Claude Code")), `"space":"Test"`)
 	w.Wire.Silence(false)
 	w.Await(space.StateConnected)
 	if n := w.count("SELECT (SELECT count(*) FROM coding_agents) + (SELECT count(*) FROM conversations WHERE topic <> '')"); n != 0 {
@@ -178,9 +178,9 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 	}
 	// What has been put right since the last look is seen.
 	stands(`{}`)
-	wants(tries(openWith("The door", "say Done.", "Test", nil, "Codex")), "Opened the room “The door”")
+	wants(tries(openWith("The door", "say Done.", "Test", nil, "Codex")), `"ok":true,"room":"`)
 	// Other agents are brought as before.
-	wants(tries(openWith("Paint", "Which colour?", nil, nil, "Bea")), "with Bea, and said your message there")
+	wants(tries(openWith("Paint", "Which colour?", nil, nil, "Bea")), `"members":["Bea"]`)
 }
 
 // It goes on alone in a room of its own: there its tools begin in the directory of the
@@ -203,7 +203,7 @@ func TestAnAgentGoesOnInARoomOfItsOwn(t *testing.T) {
 	if got := w.talk(room); got != "Ada pass|Ada: They creak." {
 		t.Errorf("in the room %s", got)
 	}
-	if got := all(latest(slices.DeleteFunc(w.asked("Ada"), inRoom))); !strings.Contains(got, "/rooms/"+room.String()+")") {
+	if got := all(latest(slices.DeleteFunc(w.asked("Ada"), inRoom))); !strings.Contains(got, `"/rooms/`+room.String()+`"`) {
 		t.Errorf("she is told %s", got)
 	}
 
@@ -259,7 +259,7 @@ func TestAnAgentInvitesACodingAgent(t *testing.T) {
 				if got := toolsOf(first); !strings.Contains(toolNames(first), "invite") || !strings.Contains(got, "Bring another agent or a coding agent into this room.") || !strings.Contains(got, "Not here now: Bea. Or “Codex”") {
 					t.Errorf("she could do %s", got)
 				}
-				for _, want := range []string{name + " is in the room now, and has nothing to do yet.", "a coding agent is in this room. Beside it no other agent can come"} {
+				for _, want := range []string{`"joined":"` + name + `","working":false`, `"error":"coding_agent_needs_room_alone"`} {
 					if !strings.Contains(told, want) {
 						t.Errorf("she is told %s\nand not %s", told, want)
 					}
@@ -268,7 +268,7 @@ func TestAnAgentInvitesACodingAgent(t *testing.T) {
 				if tools := toolNames(then); strings.Contains(tools, "invite") || !strings.Contains(toolsOf(then), "to read what a coding agent did in that turn") || !strings.Contains(then.System, "# Working with "+name) {
 					t.Errorf("she can %s, and is told %s", tools, then.System)
 				}
-				if got := all(then); !strings.Contains(got, "The door creaks.") || !strings.Contains(got, "has nothing to do yet") || !strings.HasSuffix(last(then), "]\nOiled.") {
+				if got := all(then); !strings.Contains(got, "The door creaks.") || !strings.Contains(got, `"working":false`) || !strings.HasSuffix(last(then), "]\nOiled.") {
 					t.Errorf("she remembers %s", got)
 				}
 			})
@@ -291,14 +291,14 @@ func TestACodingAgentCannotBeInvited(t *testing.T) {
 	}
 	two, one := w.open("Hello, you two.", "Ada", "Bea"), w.open("Hello, Ada.", "Ada")
 	w.coded()
-	try(two, "Get help.", "a coding agent can only be in a room with one agent, and there are more here")
-	try(one, "Get help.", "a coding agent works in a Space of yours, and you have none now")
+	try(two, "Get help.", `"error":"coding_agent_needs_room_alone"`)
+	try(one, "Get help.", `"error":"no_space"`)
 	w.gives("Ada", space.Exclusive)
-	try(one, "And now?", "Codex is not installed in the Space “Test”. That Space is your own")
+	try(one, "And now?", `"run_by":"you","run_on":"Test"`)
 	if err := w.rooms.Remove(t.Context(), two, w.ids["Bea"]); err != nil {
 		t.Fatal(err)
 	}
-	try(two, "Alone now.", "Codex is not installed in the Space “Test”")
+	try(two, "Alone now.", `"error":"not_installed","name":"Codex","space":"Test"`)
 	if n := w.count("SELECT count(*) FROM coding_agents"); n != 0 {
 		t.Errorf("%d came", n)
 	}
@@ -340,7 +340,7 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 		return last(latest(slices.DeleteFunc(w.asked("Ada"), inRoom)))
 	}
 	got := reads("How is it going?", map[string]any{"before": nil, "turn": nil})
-	if !regexp.MustCompile(`\n\nClaude Code is at work now: turn_[0-9a-f]{8}, begun 2026-12-23 Wed 17:\d\d, under way for [\dms.]+\.\nWaits until Kim approves it: to run rm -rf x`).MatchString(got) {
+	if !regexp.MustCompile(`\n\n\{"name":"Claude Code","state":"working","turn":"turn_[0-9a-f]{8}","took":"[\dms.]+","connected":true,"waits_for":"Kim"\}\n- .*to run rm -rf x`).MatchString(got) {
 		t.Errorf("she sees %s", got)
 	}
 	id := regexp.MustCompile(`(turn_[0-9a-f]{8})`).FindStringSubmatch(got)[1]
@@ -349,14 +349,14 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 	}
 
 	got = reads("What has it done?", map[string]any{"before": nil, "turn": strings.ToUpper(id)})
-	before := regexp.MustCompile(`read on with the same turn and before = (\d+)\.`).FindStringSubmatch(got)
+	before := regexp.MustCompile(`"before":(\d+),`).FindStringSubmatch(got)
 	if before == nil || !strings.Contains(got, "it asked for approval of this: to run rm -rf x") || !strings.Contains(got, "It still waits for the answer") || !strings.Contains(got, "at the end:\n  …") || !strings.Contains(got, "\n  8000\n") || strings.Contains(got, "seq 1 2000") || len(got) > 8000 {
 		t.Fatalf("she reads %s", got)
 	}
-	if got = reads("And before?", map[string]any{"before": json.RawMessage(before[1]), "turn": id}); !strings.Contains(got, "- command: seq 1 2000\n  exit code 0; it printed, at the end:") || strings.Contains(got, "8000") || strings.Contains(got, "read on") {
+	if got = reads("And before?", map[string]any{"before": json.RawMessage(before[1]), "turn": id}); !strings.Contains(got, "- command: seq 1 2000\n  exit code 0; it printed, at the end:") || strings.Contains(got, "8000") || !strings.Contains(got, `"before":null`) {
 		t.Errorf("then she reads %s", got)
 	}
-	if got = reads("Another?", map[string]any{"before": nil, "turn": "00000000"}); !strings.Contains(got, "There is no turn with this id") {
+	if got = reads("Another?", map[string]any{"before": nil, "turn": "00000000"}); !strings.Contains(got, `"error":"turn_not_found"`) {
 		t.Errorf("for a wrong id %s", got)
 	}
 	// She listens for its end twice, sees both and takes one back.
@@ -368,7 +368,7 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 	w.mind("Ada", "home: Tell me when it is done.", listen("Tell Kim."), listen("Tell Bea."), call("cancel_wake", map[string]any{"id": "listener_2"}), call("list_wakes", map[string]any{}))
 	w.tells(home, "Tell me when it is done.")
 	w.passed()
-	if got = last(latest(slices.DeleteFunc(w.asked("Ada"), inRoom))); !strings.Contains(got, "- listener_1: coding_agent in the room “Begin.” (room_"+room.String()[:8]+"), once. You wrote: Tell Kim.") || strings.Contains(got, "listener_2") || !strings.Contains(got, "- reminder_1: ") || !strings.Contains(got, "You have no rules of your own.") {
+	if got = last(latest(slices.DeleteFunc(w.asked("Ada"), inRoom))); !strings.Contains(got, "- listener_1: coding_agent in the room “Begin.” (room_"+room.String()[:8]+"), once. You wrote: Tell Kim.") || strings.Contains(got, "listener_2") || !strings.Contains(got, "- reminder_1: ") || !strings.Contains(got, `"rules":0`) {
 		t.Errorf("what is to wake her: %s", got)
 	}
 	if err := w.coding.Answer(t.Context(), waiting()[0].ID, driver.Deny, "Never."); err != nil {
@@ -378,7 +378,7 @@ func TestAnAgentLooksAtACodingAgent(t *testing.T) {
 	if n := w.count("SELECT count(*) FROM events WHERE kind = 'listener'"); n != 1 {
 		t.Errorf("she hears %d times of what she gave it", n)
 	}
-	if got = reads("And now?", map[string]any{"before": nil, "turn": nil}); !strings.HasSuffix(got, "\n\nClaude Code is not at work now.") {
+	if got = reads("And now?", map[string]any{"before": nil, "turn": nil}); !strings.HasSuffix(got, "\n"+`{"name":"Claude Code","state":"idle","connected":true}`) {
 		t.Errorf("at the end %s", got)
 	}
 	if got = reads("Did it?", map[string]any{"before": nil, "turn": id}); !strings.Contains(got, "It was refused: Never.") {

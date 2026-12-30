@@ -114,7 +114,7 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 			w.mind("Bea", "room: Ask her.", sayTo("Is it blue?", "Ada"))
 			w.tells(room, "Ask her.", "Bea")
 			w.passed()
-			w.once("Bea", "Which colour?", "Kim has paused Ada, who will only see this after going on again.")
+			w.once("Bea", "Which colour?", `"dormant":["Ada"]`)
 		}},
 		{"a model can be tried again", func() {
 			if err := w.agents.TryAgain(t.Context()); err != nil {
@@ -265,7 +265,7 @@ func TestPausingInTheMiddleOfACommand(t *testing.T) {
 	w.resumes("Ada")
 	w.ended()
 	got := w.sees("Ada", "")
-	if strings.Count(got, "\nStopped after ") != 2 || strings.Count(got, "or Kim stopped or paused you, or you two said goodbye") != 1 || !strings.Contains(got, "in the background of the Space “Test”") {
+	if strings.Count(got, `{"state":"stopped","took":`) != 2 || strings.Count(got, `{"error":"interrupted",`) != 1 || !strings.Contains(got, "in the background of the Space “Test”") {
 		t.Errorf("she sees %s", got)
 	}
 	if got := w.talk(home); got != "Kim: Build it.|Kim paused|Kim resumed|Ada: I see." {

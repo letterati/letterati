@@ -173,10 +173,10 @@ func TestACodingAgentSendsFiles(t *testing.T) {
 		}
 		before := d.count("SELECT count(*) FROM events")
 		for path, why := range map[string]string{
-			"link": "outside your project", "../.ssh/key": "outside your project", "~/.ssh/key": "outside your project", "/etc/passwd": "outside your project",
-			"none": "There is no such file", "out": "is not a regular file", "": "path is empty",
+			"link": "outside_project", "../.ssh/key": "outside_project", "~/.ssh/key": "outside_project", "/etc/passwd": "outside_project",
+			"none": "file_not_found", "out": "is not a regular file", "": `"field":"path"`,
 		} {
-			if a := call(uuid.NewString(), "out/a.txt", path); !a.Failed || !strings.HasPrefix(a.Text, "Nothing was said, since a message goes only with all of its files. ") || !strings.Contains(a.Text, why) {
+			if a := call(uuid.NewString(), "out/a.txt", path); !a.Failed || !strings.Contains(a.Text, why) {
 				t.Errorf("%q: %+v", path, a)
 			}
 		}

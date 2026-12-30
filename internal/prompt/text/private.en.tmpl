@@ -49,7 +49,6 @@ You wrote this yourself. It is as it was when this context began; for what chang
 
 {{.Text}}{{end}}
 
-
 {{define "private/im"}}{{template "noted" .}}
 {{with .IM}}{{if eq .What "astray"}}{{template "astray" .}}{{else}}{{if .Sticker}}{{if eq .Reason "unknown"}}It is not certain that a sticker you sent the other got to {{template "platform" .Via.Name}}{{else}}A sticker you sent the other did not get to {{template "platform" .Via.Name}}{{end}}: “{{plain .Sticker}}”
 {{- else}}{{if eq .Reason "unknown"}}It is not certain that something you said to the other got to {{template "platform" .Via.Name}}, or all of it{{else}}Something you said to the other did not get to {{template "platform" .Via.Name}}, or not all of it{{end}}: “{{.Text}}”{{end}}. {{template "im_reason" .}}{{if .Rest}} What you said at once with it did not go there either.{{end}} If it still matters, bring it up when you next talk.{{end}}{{end}}{{end}}
@@ -60,19 +59,12 @@ It is for yourself, later, in this private chat. Your earlier summaries stay, so
 - What {{template "user" .}} whispered, in their own words as far as possible, and that it was a whisper.
 - Where the conversation stands, and what is not finished yet.
 Do not write anything that did not happen.{{end}}
-{{define "private/interrupted"}}Not run: Letterati stopped, or your work in this private chat was ended, before it could. Call it again if it is still needed.{{end}}
 {{define "private_last"}}The other can wake you {{.Most}} times within 24 hours at most, and this was the last. What they say after this comes to you at about {{.When}}, all of it together. If they should know, tell them now.{{end}}
 
 {{define "private/say"}}Say something in this private chat. Others see only what you say this way.{{end}}
 {{define "private/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when a sticker is sent.{{end}}
-{{define "reply_whispered"}}Nothing was said: {{id "message" .Room.Number}} is a whisper, which the other does not see. Whisper about it, or quote none.{{end}}
 {{define "say_whisper"}}true for a whisper: only {{template "user" .}} sees it, on the web, and the other does not. false or null to speak to the other.{{end}}
-{{define "private/said_where"}}{{with .Route}}Said, and on its way to the other on {{template "platform" .Platform}}; {{template "user" $}} can see it on the web too.{{if .Stuck}} {{template "platform" .Platform}} cannot be reached just now. It will be tried again for a day, and you will be told if it does not get there.{{end}}{{end}}{{template "numbers" .}}{{end}}
-{{define "whispered"}}Whispered; the other does not see it. {{if .Present}}{{template "user" .}} has this private chat open now.{{else}}{{template "user" .}} does not have this private chat open now. They see it when they next open it, and are not notified; if it cannot wait, pass it on to yourself in your main conversation with pass_on and say it there.{{end}}{{template "numbers" .}}{{end}}
 {{define "watched"}}{{template "user" .}} {{if .Present}}has this private chat open now{{else}}does not have this private chat open now{{end}}.{{end}}
-{{define "private/say_again"}}Not said again: you have just said exactly this.{{end}}
-{{define "private_shut"}}Nothing done: {{template "user" .}} does not let “{{.Room.Name}}” talk with you in private now, so nothing you say gets to them. Only {{template "user" .}} can change that.{{end}}
-{{define "private_unreachable"}}Not said: it cannot get to the other now. Your bot on that platform was disconnected, or is not paired with {{template "user" .}}, and only {{template "user" .}} can change that. You can still whisper.{{end}}
 
 {{define "private/read_memory"}}Read what you keep about the other, all of it as it is now. A long text comes in parts.{{end}}
 {{define "private/edit_memory"}}Change what you keep about the other: {{template "replaces"}}
@@ -80,11 +72,7 @@ You write it for yourself, later, and have it in front of you whenever you talk 
 {{define "private/search_past"}}Look up what was said in this private chat before, word for word: by the other, by you, by {{template "user" .}} in whispers, and in the summaries you wrote here. Files are found by their names, and stickers also by the emoji they stand for. For details that are not in sight, look here first instead of answering from a vague impression. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}
 {{define "private/set_reminder"}}Set a reminder. When it is due, it wakes you here and shows you what you wrote; what you do then, and whether you say anything, you decide then. When somebody asks you to remind them, set it like this too, and tell them when it is due. To change one, cancel it and set another.{{end}}
 {{define "private/list_wakes"}}See the reminders you set here that are still to come.{{end}}
-{{define "private/reminder_text_long"}}Not set: text is {{.Reminder.Size}} characters long, and {{maxReminder}} are the most. Write down what is long with edit_memory, and say in text where to look.{{end}}
-{{define "private/reminder_full"}}Not set: you have too many reminders still to come. {{maxPending}} are the most, with those you set elsewhere. Cancel what is of no more use first.{{end}}
-{{define "private/file_unknown"}}Nothing done: there is no {{range .Files}}{{id "file" .Number}}{{end}} in this private chat.{{end}}
 {{define "private/room_history"}}Read what was said in this private chat, word for word, the latest part first. It has everything from the beginning.{{end}}
-{{define "private/history"}}{{with .Room}}Said here, in order of time; the times are those of {{.Page.Zone}}.{{if .Page.Before}} There is more before this: read on with before = {{.Page.Before}}.{{end}}{{template "history_cut" .}}{{end}}{{template "history_lines" .}}{{end}}
 {{define "private/pass_on"}}Tell yourself something in your main conversation with {{template "user" .}}: what {{template "user" .}} has to decide, what you need to know about them, or what they should know. Say who wants what of {{template "user" .}}, both by name and nobody as “you”: it is you who reads it there, not {{template "user" .}}. There you have your memory and can ask {{template "user" .}}, and once there is an answer you can pass it back. {{template "user" .}} can see it here; the other cannot.{{end}}
 
 {{/* From here on in the main conversation. */}}
@@ -102,15 +90,4 @@ To say something there, tell yourself there with pass_on, and you say it there. 
 {{- else if .Open}}{{template "user" $}} changed the default for private chats: anybody on whom nothing else is decided can talk with you in private from now on.
 {{- else}}{{template "user" $}} changed the default for private chats: nobody on whom nothing else is decided can talk with you in private from now on.{{end}}{{end}}{{end}}
 {{define "list_rooms_refused"}}true to list only the people who want to talk with you in private and whom {{template "user" .}} does not let{{if .Grouped}}, and the groups in which you may not speak{{end}}; otherwise false or null.{{end}}
-{{define "private_listed"}}{{with .Room}}{{if or .Open .Shut}}{{if .Size}}
-
-{{end}}{{if .Private}}People who can talk with you in private: {{.Open}}.{{if lt (len .Private) .Open}} These are the {{len .Private}} with whom something was said last.{{end}} Each line has their name, the id of the private chat, the platform and when something was last said{{if not .Size}}; the times are those of {{.Page.Zone}}{{end}}.
-{{- template "private_rows" $}}{{else}}Nobody can talk with you in private now.{{end}}{{if .Shut}}
-People who want to and whom {{template "user" $}} does not let: {{.Shut}}. To see who they are, set refused to true.{{end}}{{end}}{{end}}{{end}}
-{{define "private_refused"}}{{with .Room}}{{if .Private}}People who want to talk with you in private and whom {{template "user" $}} does not let: {{.Shut}}.{{if lt (len .Private) .Shut}} These are the {{len .Private}} who said something last.{{end}} room_history reads what they said. The times are those of {{.Page.Zone}}.
-{{- template "private_refused_rows" $}}{{else if not .Groups}}There is nobody like that{{if $.Grouped}}, and no such group{{end}}.{{end}}{{end}}{{template "groups_refused" .}}{{end}}
 {{define "read_memory_about"}}To read what you keep about somebody{{if .Grouped}} or a group{{end}}, their name as list_rooms gives it, or the id of the private chat{{if .Grouped}} or group{{end}}; otherwise null. You can only read it here, and change it in the private chat with them{{if .Grouped}} or in the group{{end}}.{{end}}
-{{define "person_none"}}You keep nothing about “{{.Memory.About}}”.{{end}}
-{{define "private_none"}}Nothing done: nobody called “{{.Room.Name}}” has a private chat with you{{if .Grouped}}, and you are in no group of that name{{end}}. list_rooms tells who there is.{{end}}
-{{define "private_several"}}Nothing done: several people who have a private chat with you are called “{{.Room.Name}}”. Give the id instead: {{range $i, $id := .Room.Names}}{{if $i}}, {{end}}{{id "room" $id}}{{end}}.{{end}}
-{{define "passed_to_private"}}Passed on to yourself in the private chat with “{{.Room.Room.Topic}}”.{{end}}

@@ -166,9 +166,8 @@ func (h *Host) fetch(ctx context.Context, c space.Call, id string, paths []strin
 		return nil, "", err // call says what becomes of it
 	}
 	v := prompt.Voice{Language: row.CodingAgent.Language}
-	unsent := func(res spacetools.Result) string { return v.Say("say_unsent") + " " + v.Space(res) }
 	if len(paths) > events.MaxFiles {
-		return nil, unsent(spacetools.Result{Say: "files_many"}), nil
+		return nil, v.Unsent(spacetools.Result{Say: "files_many"}), nil
 	}
 	for _, path := range paths {
 		f, res, err := h.fetchOne(ctx, row.CodingAgent, c.Space, path)
@@ -176,7 +175,7 @@ func (h *Host) fetch(ctx context.Context, c space.Call, id string, paths []strin
 			return nil, "", err
 		}
 		if res.Refused {
-			return nil, unsent(res), nil
+			return nil, v.Unsent(res), nil
 		}
 		ids = append(ids, f.ID)
 	}

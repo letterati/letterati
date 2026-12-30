@@ -218,8 +218,8 @@ one by one. */}}
 {{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if eq .Standing "blocked"}}; blocked, and your account is leaving{{else if eq .Standing "muted"}}; {{template "user" $}} does not let you speak{{else}}; not decided yet{{end}}{{if .Noted}}; you keep something about it{{end}}{{end}}{{end}}
 {{define "rule_rows"}}{{range .Room.Rules.Own}}
 - {{if .On}}{{.On}}{{else}}every event{{end}}, {{template "rule_place" .}}: {{template "rule_how" .}}{{end}}{{end}}
-{{define "default_rows"}}{{range defaults}}{{if and (or $.Outside (ne .On "outside")) (or $.Grouped (and (ne .On "group_mention") (ne .On "group_all"))) (or $.KnowsCoding (and (ne .On "coding_agent") (ne .On "away"))) (or $.Spaces (and (ne .On "command") (ne .On "program")))}}
-- {{.On}}: {{template "rule_how" .}}{{end}}{{end}}{{end}}
+{{define "default_rows"}}{{range .Defaults}}
+- {{.On}}: {{template "rule_how" .}}{{end}}{{end}}
 {{define "rule_how"}}{{if eq .How "quiet"}}quiet, {{length .Quiet}}{{else}}{{.How}}{{end}}{{end}}
 {{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}place {{.Place}}{{else}}everywhere{{end}}{{end}}
 {{define "listener_one"}}{{id "listener" .Number}}: {{.On}}{{if .ID}}{{template "listener_place" .}}{{else}} everywhere{{end}}{{if .Once}}, once{{end}}{{end}}

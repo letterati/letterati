@@ -119,18 +119,18 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	h.mind("Ada", "home: Look at it again.", call("search_past", map[string]any{"words": "cat.png plan", "from": nil, "to": nil}), call("view_picture", map[string]any{"id": fmt.Sprintf("file_%d", cat.Number)}))
 	h.shows(home, "Look at it again.")
 	got := latest(h.asked("Ada"))
-	if n := len(pictures(t, got)); n != 2 || !strings.Contains(all(got), fmt.Sprintf("This is file_%d: cat.png, picture, 60 × 40", cat.Number)) {
+	if n := len(pictures(t, got)); n != 2 || !strings.Contains(all(got), fmt.Sprintf("file_%d: cat.png, picture, 60 × 40", cat.Number)) {
 		t.Errorf("she sees %d, and is told %s", n, all(got))
 	}
 	h.mind("Ada", "home: And the plan?", call("view_picture", map[string]any{"id": fmt.Sprint(plan.Number)}))
 	h.shows(home, "And the plan?")
-	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, "is no picture") {
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, `"error":"not_a_picture_or_unreadable"`) {
 		t.Errorf("she is told %s", got)
 	}
 	// Nobody else does.
 	h.mind("Bea", "home: Look at it.", call("view_picture", map[string]any{"id": fmt.Sprintf("file_%d", cat.Number)}))
 	h.shows(h.home("Bea").Conversation, "Look at it.")
-	if got := latest(h.asked("Bea")); !strings.Contains(all(got), fmt.Sprintf("there is no file_%d in any conversation you are in now", cat.Number)) || len(pictures(t, got)) != 0 {
+	if got := latest(h.asked("Bea")); !strings.Contains(all(got), fmt.Sprintf(`"error":"file_not_found","file":"file_%d"`, cat.Number)) || len(pictures(t, got)) != 0 {
 		t.Errorf("Bea is told %s", all(got))
 	}
 }
@@ -242,7 +242,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 	if got := w.talk(home); got != "Kim: Send me both.|Ada: Here they are." || w.sent(home) != "a.txt,b.txt" {
 		t.Errorf("they said %s, with %s", got, w.sent(home))
 	}
-	if got := latest(w.asked("Ada")); !strings.HasPrefix(last(got), "Said;") {
+	if got := latest(w.asked("Ada")); !strings.HasPrefix(last(got), `{"ok":true,`) {
 		t.Errorf("she is told %s", last(got))
 	}
 
@@ -255,14 +255,14 @@ func TestAnAgentSendsFiles(t *testing.T) {
 	}
 	for heard, c := range map[string]struct {
 		path, why string
-	}{"One is missing.": {"c.txt", "c.txt"}, "One is big.": {"big", "1.0 MB is the most"}, "One is a directory.": {".", "is not a regular file"}} {
+	}{"One is missing.": {"c.txt", "c.txt"}, "One is big.": {"big", `"max":"1.0 MB"`}, "One is a directory.": {".", "is not a regular file"}} {
 		w.mu.Lock()
 		w.minds["Ada"] = map[string][]llm.ToolCall{"home: " + heard: {sayWith("Here.", "a.txt", c.path)}}
 		w.mu.Unlock()
 		tries := 0
 		w.mu.Lock()
 		w.before = func(_ context.Context, _ string, req llm.Request) error {
-			if tries++; strings.Contains(last(req), "Nothing was said") {
+			if tries++; strings.Contains(last(req), "files_not_sent") {
 				w.mu.Lock()
 				w.minds["Ada"] = map[string][]llm.ToolCall{}
 				w.mu.Unlock()
@@ -273,7 +273,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 		w.tells(home, heard)
 		w.passed()
 		got := last(latest(w.asked("Ada")))
-		if !strings.HasPrefix(got, "Nothing was said, since a message goes only with all of its files. ") || !strings.Contains(got, c.why) || strings.HasSuffix(w.talk(home), "Here.") {
+		if !strings.HasPrefix(got, `{"error":"files_not_sent",`) || !strings.Contains(got, c.why) || strings.HasSuffix(w.talk(home), "Here.") {
 			t.Errorf("%s she is told %q", heard, got)
 		}
 	}

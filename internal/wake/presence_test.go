@@ -70,19 +70,19 @@ func TestWhereItGoesForEachReasonToWake(t *testing.T) {
 				})
 				m.passed()
 				m.until("all is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
-				want, told := "", "Said, on the web only, since Kim is there now. It is message_"
+				want, told := "", `"why":"user_on_web"`
 				switch {
 				case c.there:
-					want, told = words, "Said. It is being sent to Kim on Carrier, and stands on the web as well. It is message_"
+					want, told = words, `"sending_to":"Carrier"`
 				case c.web:
-					told = "Said, on the web only, since that is where Kim wrote to you. It is message_"
+					told = `"why":"asked_on_web"`
 				case !present:
-					want, told = words, "Said. Since Kim is not at the web now, it is being sent to Carrier too. It is message_"
+					want, told = words, `"sending_to":"Carrier"`
 				}
 				if got := sent(m.carrier.Sent("Ada")); got != want {
 					t.Errorf("sent %q", got)
 				}
-				if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.HasPrefix(got, told) {
+				if got := last(m.asked("Ada")[len(m.asked("Ada"))-1]); !strings.Contains(got, told) {
 					t.Errorf("told %q", got)
 				}
 			})

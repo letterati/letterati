@@ -123,7 +123,9 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 		err = errTo
 	}
 	if wrong, ok := errors.AsType[*notation.WeekdayError](err); ok {
-		return Result{Say: "search_weekday", Refused: true, Given: wrong.Date, Day: wrong.Day()}, nil
+		res := Result{Say: "search_weekday", Refused: true, Given: wrong.Date}
+		res.Day, res.Wrote = wrong.Days()
+		return res, nil
 	}
 	switch {
 	case err != nil:

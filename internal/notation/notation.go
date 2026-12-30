@@ -182,14 +182,14 @@ var ErrTime = errors.New("not a time")
 // WeekdayError means that a date is not on the weekday that was written with it: one of
 // the two is not what was meant.
 type WeekdayError struct {
-	Date string
-	Is   time.Weekday
+	Date      string
+	Is, Wrote time.Weekday
 }
 
 func (e *WeekdayError) Error() string { return e.Date + " is a " + e.Is.String() }
 
-// Day is the weekday as it is written in a time.
-func (e *WeekdayError) Day() string { return e.Is.String()[:3] }
+// Days are the weekday that it is on and the one that was written, as they are in a time.
+func (e *WeekdayError) Days() (is, wrote string) { return e.Is.String()[:3], e.Wrote.String()[:3] }
 
 var written = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})(?:\s+(\p{L}+))?(?:[\sT]+(\d{2}:\d{2})(?::\d{2})?)?$`)
 
@@ -224,7 +224,7 @@ func ReadTime(s string) (at time.Time, clock bool, err error) {
 			return time.Time{}, false, ErrTime
 		}
 		if at.Weekday() != day {
-			return time.Time{}, false, &WeekdayError{Date: m[1], Is: at.Weekday()}
+			return time.Time{}, false, &WeekdayError{Date: m[1], Is: at.Weekday(), Wrote: day}
 		}
 	}
 	return at, clock, nil

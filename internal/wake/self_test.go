@@ -127,7 +127,7 @@ func TestAnAgentIsChangedWhileItThinks(t *testing.T) {
 			t.Errorf("in the same wake it is told %.100s and sees %s", req.System, all(req))
 		}
 	}
-	if got := results(latest(h.asked("Ada")), "change_self"); len(got) != 1 || !strings.HasPrefix(got[0], "Nothing changed: Kim has just changed something about you.") {
+	if got := results(latest(h.asked("Ada")), "change_self"); len(got) != 1 || !strings.HasPrefix(got[0], `{"error":"changed_by_user_meanwhile","by":"Kim"`) {
 		t.Errorf("it is answered %q", got)
 	}
 	h.tells(home, "And now?")
@@ -164,7 +164,7 @@ func TestAnAgentChangesItself(t *testing.T) {
 		t.Errorf("she is %+v", a)
 	}
 	ada := latest(h.asked("Ada"))
-	if got := results(ada, "change_self"); len(got) != 2 || !strings.HasPrefix(got[0], "Written down. It counts from your next wake") || !strings.HasPrefix(ada.System, "You are Ada.") {
+	if got := results(ada, "change_self"); len(got) != 2 || !strings.HasPrefix(got[0], `{"ok":true,"effective":"next_wake"`) || !strings.HasPrefix(ada.System, "You are Ada.") {
 		t.Errorf("she is told %.100s and answered %q", ada.System, got)
 	}
 	if got := h.talk(room); !strings.HasSuffix(got, "|Ada named") {
@@ -180,17 +180,17 @@ func TestAnAgentChangesItself(t *testing.T) {
 	h.tells(home, "Again.")
 	h.passed()
 	ada = latest(h.asked("Ada"))
-	if got := results(ada, "change_self"); !strings.HasPrefix(ada.System, "You are Ferney.") || !strings.HasPrefix(got[len(got)-1], "Nothing changed: a name has to fit on one line") || strings.Contains(all(ada), "has changed this about you") {
+	if got := results(ada, "change_self"); !strings.HasPrefix(ada.System, "You are Ferney.") || !strings.HasPrefix(got[len(got)-1], `{"error":"invalid_name"`) || strings.Contains(all(ada), "has changed this about you") {
 		t.Errorf("she is told %.100s and answered %q", ada.System, got)
 	}
 	for _, each := range []struct {
 		call llm.ToolCall
 		want string
 	}{
-		{becomes("Ferney", "Wren", "", ""), "Nothing changed: that is how it is already."},
-		{becomes(" bea", nil, nil, "And hail."), "Nothing changed: another agent is called that already."},
-		{becomes(nil, nil, "I like fog.", "I like hail."), "Nothing changed: old_text does not occur in the words on who you are. It has to match"},
-		{becomes(nil, 7, nil, nil), "Not run: the arguments"},
+		{becomes("Ferney", "Wren", "", ""), `{"error":"unchanged"}`},
+		{becomes(" bea", nil, nil, "And hail."), `{"error":"name_taken","name":"bea"}`},
+		{becomes(nil, nil, "I like fog.", "I like hail."), `{"error":"old_text_not_found","memory":"self"}`},
+		{becomes(nil, 7, nil, nil), `{"error":"invalid_arguments"}`},
 	} {
 		h.mind("Ada", "home: "+each.want+"?", each.call)
 		h.tells(home, each.want+"?")
@@ -279,8 +279,8 @@ func TestAnAgentIsWhatItWas(t *testing.T) {
 		t.Errorf("she sees %s", got)
 	}
 	got := results(req, "change_self")
-	if len(got) != 3 || !strings.Contains(got[0], "Version 3, ") || !strings.Contains(got[0], "by Kim, going back to version 1: as you are now.") || !strings.Contains(got[0], "\n  - Taken out: I like rain.") ||
-		!strings.HasPrefix(got[1], "Nothing changed: there is no such version.") || !strings.HasPrefix(got[2], "You went back to version 2, ") || !strings.Contains(got[2], ", by Kim. The words on who you are begin:\n  About Ada. I like rain.\n") {
+	if len(got) != 3 || !strings.Contains(got[0], `{"version":3,`) || !strings.Contains(got[0], `"by":"Kim","restored_from":1,"same_as_now":true}`) || !strings.Contains(got[0], "\n  - Taken out: I like rain.") ||
+		!strings.HasPrefix(got[1], `{"error":"version_not_found","version":9}`) || !strings.HasPrefix(got[2], `{"ok":true,"version":2,`) || !strings.Contains(got[2], `"by":"Kim","began":"About Ada. I like rain."`) {
 		t.Errorf("she is answered %q", got)
 	}
 	versions, err := h.agents.Versions(t.Context(), a.ID)
@@ -311,7 +311,7 @@ func TestTheUserChoosesAColour(t *testing.T) {
 	h.mind("Ada", "home: Without, please.", call("change_self", map[string]any{"hue": -1}), call("change_self", map[string]any{"hue": nil}))
 	h.tells(a.Conversation, "Without, please.")
 	h.passed()
-	if got := all(latest(h.asked("Ada"))); strings.Count(got, "- Your colour is hue 250 now.") != 1 || !strings.Contains(got, "Name: Ada\n") || !strings.Contains(got, "Colour: none\n") || !is(-1) {
+	if got := all(latest(h.asked("Ada"))); strings.Count(got, "- Your colour is hue 250 now.") != 1 || !strings.Contains(got, `{"name":"Ada",`) || !strings.Contains(got, `"hue":null,"avatar"`) || !is(-1) {
 		t.Errorf("she has a colour, or sees %s", got)
 	}
 }

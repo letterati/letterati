@@ -166,14 +166,14 @@ func TestAnAgentSpeaksAloud(t *testing.T) {
 	}
 
 	// Nobody can say this, and nobody is asked.
-	if got := hears("A table?", aloud("| a | b |\n|---|---|\n| 1 | 2 |")); !strings.Contains(got, "Nothing was said") || s.was() != "" {
+	if got := hears("A table?", aloud("| a | b |\n|---|---|\n| 1 | 2 |")); !strings.Contains(got, `"error":"not_spoken","reason":"table_or_code"`) || s.was() != "" {
 		t.Errorf("told %q", got)
 	}
 	// The first voice is left alone for a minute after it failed. Without credit another
 	// one of the same account is not asked.
 	m.clock.Advance(time.Minute)
 	s.refuse("lost", "BILLING_INSUFFICIENT_CREDIT")
-	if got := hears("And now?", aloud("The secret words.")); !strings.Contains(got, "Nothing was said, and it was not sent in writing either: the credit") || strings.Contains(got, "secret words") {
+	if got := hears("And now?", aloud("The secret words.")); !strings.Contains(got, `"error":"not_spoken","reason":"quota_used_up"`) || strings.Contains(got, "secret words") {
 		t.Errorf("told %q", got)
 	}
 	if got := s.was(); got != "lost: The secret words." {
@@ -233,7 +233,7 @@ func TestACoreIsKilledWhileAnAgentSpeaks(t *testing.T) {
 	m.mu.Unlock()
 	m.run()
 	m.passed()
-	if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, "Not run: Letterati stopped in between") {
+	if got := last(latest(m.asked("Ada"))); !strings.HasPrefix(got, `{"error":"interrupted","ran":false}`) {
 		t.Errorf("told %q", got)
 	}
 	if got := s.was(); got != "" || strings.Contains(m.talk(home), "Here I am.") {
