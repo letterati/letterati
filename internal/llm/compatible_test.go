@@ -45,7 +45,7 @@ func TestACompatibleServerWithoutAKeyOrACount(t *testing.T) {
 		if _, has := r.Header["Authorization"]; has || r.URL.Path != "/v1/chat/completions" {
 			t.Errorf("%s with %v", r.URL.Path, r.Header)
 		}
-		if body["max_tokens"] != 4000.0 {
+		if body["max_tokens"] != 16384.0 {
 			t.Errorf("room for %v", body["max_tokens"])
 		}
 		// It never says [DONE], gives two calls one index, and arguments that are no
@@ -54,7 +54,7 @@ func TestACompatibleServerWithoutAKeyOrACount(t *testing.T) {
 			`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"ready","arguments":{"word":"yes"}}}]}}]}`,
 			`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"b","function":{"name":"ready","arguments":""}}]},"finish_reason":"tool_calls"}]}`)
 	})
-	res, err := c.Generate(t.Context(), llm.Target{Provider: local, Model: "m", Context: 32_000}, hi)
+	res, err := c.Generate(t.Context(), llm.Target{Provider: local, Model: "m"}, hi)
 	if err != nil {
 		t.Fatal(err)
 	}

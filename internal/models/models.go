@@ -142,7 +142,11 @@ func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access
 		if err := q.PutProvider(ctx, row); err != nil || len(list) == 0 || llm.IsCompatible(row.ID) {
 			return err
 		}
-		return q.AddModelIfNone(ctx, dbq.AddModelIfNoneParams{Usage: Chat, Provider: row.ID, Model: list[0].ID, Most: MaxModels})
+		first := slices.IndexFunc(list, func(m llm.Model) bool { return m.Context == 0 || m.Context >= llm.SmallestContext })
+		if first < 0 {
+			return nil // the user has to say that one of these will do
+		}
+		return q.AddModelIfNone(ctx, dbq.AddModelIfNoneParams{Usage: Chat, Provider: row.ID, Model: list[first].ID, Most: MaxModels})
 	})
 	if err != nil {
 		return fmt.Errorf("keep the provider: %w", err)

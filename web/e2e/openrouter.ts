@@ -35,6 +35,7 @@ export async function openRouter(birds = ["swift-1", "swift-2"]) {
     const models = birds.map((id) => ({
       id: `birds/${id}`,
       name: id,
+      context_length: 200_000,
       supported_parameters: ["tools"],
       reasoning: { supported_efforts: ["max", "high", "low"] },
       architecture: { input_modalities: ["text", "image"] },

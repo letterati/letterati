@@ -20,8 +20,8 @@ SELECT * FROM model_lists ORDER BY agent_id NULLS FIRST, usage, place;
 
 -- name: ModelsOf :many
 -- An agent's own list for a use, or the default when it has none.
-SELECT l.provider, l.model, l.effort, (p.id IS NOT NULL)::boolean AS connected, COALESCE(n.listed_context_length, 0)::integer AS listed_context_length, COALESCE(n.custom_context_length, 0)::integer AS custom_context_length
-FROM model_lists l LEFT JOIN providers p ON p.id = l.provider LEFT JOIN provider_models n ON n.provider = l.provider AND n.model = l.model
+SELECT l.provider, l.model, l.effort, (p.id IS NOT NULL)::boolean AS connected
+FROM model_lists l LEFT JOIN providers p ON p.id = l.provider
 WHERE l.usage = @usage AND l.agent_id IS NOT DISTINCT FROM (SELECT o.agent_id FROM model_lists o WHERE o.agent_id = @agent_id AND o.usage = @usage LIMIT 1)
 ORDER BY l.place;
 
@@ -42,19 +42,11 @@ HAVING count(p.id) = 0 AND count(*) < @most::integer;
 -- name: DeleteModelsOfProvider :exec
 DELETE FROM model_lists WHERE provider = @provider::text;
 
--- name: ListProviderModels :many
-SELECT * FROM provider_models ORDER BY provider, model;
+-- name: IsModelConfirmed :one
+SELECT EXISTS (SELECT 1 FROM confirmed_models WHERE provider = @provider AND model = @model);
 
--- name: GetProviderModel :one
-SELECT * FROM provider_models WHERE provider = @provider AND model = @model;
-
--- name: PutListedContextLength :exec
-INSERT INTO provider_models (provider, model, listed_context_length) VALUES (@provider, @model, @listed_context_length)
-ON CONFLICT (provider, model) DO UPDATE SET listed_context_length = excluded.listed_context_length;
-
--- name: PutCustomContextLength :exec
-INSERT INTO provider_models (provider, model, custom_context_length) VALUES (@provider, @model, @custom_context_length)
-ON CONFLICT (provider, model) DO UPDATE SET custom_context_length = excluded.custom_context_length;
+-- name: ConfirmModel :exec
+INSERT INTO confirmed_models (provider, model) VALUES (@provider, @model) ON CONFLICT DO NOTHING;
 
 -- name: LockProvider :one
 SELECT * FROM providers WHERE id = @id FOR UPDATE;

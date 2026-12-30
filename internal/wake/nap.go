@@ -108,8 +108,7 @@ func (w *wake) rest() error {
 	if err != nil {
 		return err
 	}
-	_, latest := w.limits()
-	latest = min(latest, keepNap)
+	latest := min(w.r.Keep, keepNap)
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
 		if err := w.replace(tx, t, s, keep(before, w.recent(before, latest))); err != nil {
 			return err

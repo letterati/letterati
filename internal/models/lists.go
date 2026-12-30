@@ -181,7 +181,7 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 		if r.Provider == nil {
 			continue
 		}
-		t := llm.Target{Provider: *r.Provider, Model: *r.Model, Effort: r.Effort, Context: Length{Listed: int(r.ListedContextLength), Said: int(r.CustomContextLength)}.context()}
+		t := llm.Target{Provider: *r.Provider, Model: *r.Model, Effort: r.Effort}
 		if l.all = append(l.all, t); r.Connected {
 			l.connected = append(l.connected, t)
 		}
@@ -191,8 +191,8 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 }
 
 // SetList replaces the default list for a use, or with agent that one's own. What was in
-// it stays there, connected or not, and what is new to it has to be connected. That is
-// tried first where its provider is a compatible one.
+// it stays there, connected or not, and what is new to it has to be connected and is tried
+// first (Try).
 //
 // Those that are in keeps as well have the effort they had there, whatever list says:
 // whoever only adds or moves one need not know of the others' efforts.
@@ -233,6 +233,8 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 			err = s.tryHearing(ctx, t)
 		case Draw:
 			err = s.findPainter(ctx, t)
+		case Search: // it is asked one question
+			s.Outages.Worked(t)
 		default:
 			err = s.Try(ctx, t)
 		}

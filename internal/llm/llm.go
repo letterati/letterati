@@ -246,27 +246,16 @@ type Target struct {
 	Model    string
 	// Effort is the reasoning effort, empty for the model's default.
 	Effort string
-	// Context is how many tokens the model takes, the reply included; 0 where
-	// nobody said.
-	Context int
 }
 
-// SumUpAt is how many tokens a conversation has when an agent sums it up, unless
-// the user said how much its model takes. Most models take more, but each wake
-// costs as much as the conversation is long.
-const SumUpAt = 100_000
+// SmallestContext is how many tokens a model has to take, the reply included. Everything
+// an agent is told is made to fit into that, and nothing asks how much more one takes.
+// Many are said to take 128,000 that take 131,072.
+const SmallestContext = 128_000
 
-// maxReply caps a reply, reasoning included: some hosts' reasoning never ends.
-const maxReply = 16384
-
-// Reply is how many tokens a reply may have: no more than an eighth of what the
-// model takes, so that most of that is left for what it is shown.
-func (t Target) Reply() int {
-	if t.Context == 0 {
-		return maxReply
-	}
-	return min(t.Context/8, maxReply)
-}
+// MaxReply caps the reply of a model of OpenRouter's or a compatible provider's, reasoning
+// included: some hosts' reasoning never ends.
+const MaxReply = 16384
 
 // Searches reports whether a model can search the web by what its provider has for
 // that: a tool of the provider's own or, at OpenRouter, a plugin that does it for any
@@ -351,9 +340,10 @@ const (
 	KindNoTools ErrorKind = "no_tools"
 	// KindEffort means that the model does not take the effort that was asked for.
 	KindEffort ErrorKind = "effort"
-	// KindTooSmall means that the model takes less than an agent needs, by the
-	// provider's list. Only internal/models tells it.
-	KindTooSmall ErrorKind = "too_small"
+	// KindContext means that the model takes less than SmallestContext by the provider's
+	// list, or that this does not say, and that the user has not said that it will do. Only
+	// internal/models tells it.
+	KindContext ErrorKind = "context"
 	// KindUnknown is anything else.
 	KindUnknown ErrorKind = "unknown"
 )
@@ -372,7 +362,10 @@ type Error struct {
 	// RetryAfter is how long the provider wants to be left alone; 0 when it did
 	// not say.
 	RetryAfter time.Duration
-	Err        error
+	// Context is how many tokens the model takes by the list, with KindContext; 0 where
+	// that does not say.
+	Context int
+	Err     error
 }
 
 func (e *Error) Error() string {

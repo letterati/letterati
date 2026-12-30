@@ -21,7 +21,7 @@ const provider = createServer((req, res) => {
   res.end(
     JSON.stringify(
       good
-        ? { data: [{ id: "swift-1" }, { id: "swift-2" }] }
+        ? { data: [{ id: "swift-1", context_length: 200_000 }, { id: "swift-2" }] }
         : { error: { message: "This key was revoked" } },
     ),
   )
@@ -67,12 +67,20 @@ test("an API key is checked, gives a model to choose from, and can be removed", 
   // The first one it suggests is there to talk with. Another comes behind it, and takes
   // its place once that is taken out.
   await page.goto("/admin/models")
-  const { rows, adder, press, add } = modelsFor(page)
+  const { rows, adder, press } = modelsFor(page)
   await expect(rows).toHaveText([/swift/])
   await adder.click()
   await expect(page.getByRole("option")).toHaveText(["swift-2"])
   await page.keyboard.press("Escape")
-  await add("swift-2")
+  // Nobody says how much that one takes, so the user has to.
+  await adder.fill("swift-2")
+  await page.getByRole("option", { name: "swift-2", exact: true }).click()
+  await expect(
+    page.getByText("The context length of swift-2 could not be found out."),
+  ).toBeVisible()
+  await expect(rows).toHaveText([/swift/])
+  await page.getByRole("button", { name: "Use it anyway" }).click()
+  await expect(rows).toHaveCount(2)
   await expect(adder).toHaveValue("")
   await press("Remove swift-1").click()
   await expect(rows).toHaveText([/swift-2OpenAI/])

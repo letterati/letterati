@@ -159,7 +159,7 @@ func TestWhichFailuresTheNextOneHelpsWith(t *testing.T) {
 		llm.KindNoModel:      {1, true, true, false},
 		llm.KindEffort:       {1, true, true, false},
 		llm.KindNoTools:      {1, true, false, false},
-		llm.KindTooSmall:     {1, true, false, false},
+		llm.KindContext:      {1, true, false, false},
 		llm.KindUnknown:      {1, true, false, false},
 		llm.KindBadRequest:   {1, false, false, false},
 	} {
@@ -408,28 +408,6 @@ func TestTheUserChangesTheListMeanwhile(t *testing.T) {
 	}
 	if got := l.replaced(); got != "head by two, limit" {
 		t.Errorf("told %s", got)
-	}
-}
-
-// The next one may take less than the first: then the conversation is summed up before,
-// as it is when the user chooses such a one, and by that one.
-func TestTheNextOneTakesLess(t *testing.T) {
-	const whole = 32_000
-	small := llm.Target{Provider: "compatible:1", Model: "small", Context: whole}
-	l := inLine(t, map[string][]reply{"head": slices.Repeat([]reply{rests}, 8)}, head, small)
-	for range 8 {
-		l.hears(strings.Repeat("and so on and on ", 1_200)) // 5,100 tokens
-	}
-	l.plays(map[string][]reply{"head": {breaks(head, llm.KindLimit)}, "small": {writes("A long story."), calls(say("Here.")), rests}})
-	l.hears("Are you there?")
-	l.wereAsked(head, small, small, small)
-	if got := l.steps(); !strings.HasSuffix(got, "|head|small for head, limit|small for head, limit|small for head, limit") || l.count(summaries) != 1 {
-		t.Errorf("steps %s", got)
-	}
-	for _, req := range l.requests[1:] {
-		if n := length(req); n > whole*7/8+200 {
-			t.Errorf("sent %d tokens", n)
-		}
 	}
 }
 

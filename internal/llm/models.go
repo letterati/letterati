@@ -20,8 +20,8 @@ type Model struct {
 	Name string
 	// Blind means that the provider says it takes no pictures.
 	Blind bool
-	// Context is how many tokens it takes, as a compatible provider's list says;
-	// 0 where that does not, and with every other provider.
+	// Context is how many tokens it takes, as the provider's list says; 0 where that does
+	// not, as with OpenAI's.
 	Context int
 	// Efforts are the levels of reasoning effort to offer for it, the least first. There
 	// are none where the provider says that it takes none.
@@ -182,11 +182,7 @@ func (l lister) anthropic(ctx context.Context) ([]Model, error) {
 					return json.Unmarshal(m.Can.Effort[level], &is) != nil || !is.Supported
 				})
 			}
-			is := Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Efforts: takes}
-			if IsCompatible(l.provider) {
-				is.Context = int(m.Max)
-			}
-			models = append(models, is)
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Context: int(m.Max), Efforts: takes})
 		}
 		if !page.HasMore || page.LastID == "" || page.LastID == query.Get("after_id") {
 			break
@@ -205,34 +201,37 @@ func forText(id string) bool {
 }
 
 func (l lister) openAI(ctx context.Context) ([]Model, error) {
+	type entry struct {
+		ID      string `json:"id"`
+		Created int64  `json:"created"`
+		lengths        // OpenAI says nothing of it, but another address may
+	}
 	var list struct {
-		Data []struct {
-			ID      string `json:"id"`
-			Created int64  `json:"created"`
-		} `json:"data"`
+		Data []entry `json:"data"`
 	}
 	if err := l.get(ctx, "/models", nil, &list); err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(list.Data, func(a, b struct {
-		ID      string `json:"id"`
-		Created int64  `json:"created"`
-	}) int {
-		return cmp.Compare(b.Created, a.Created)
-	})
+	slices.SortStableFunc(list.Data, func(a, b entry) int { return cmp.Compare(b.Created, a.Created) })
 	var models []Model
 	for _, m := range list.Data {
 		// The list has everything OpenAI sells and says no more about it.
 		// Behind another address there may be models of any name.
 		if l.wants(m.ID) && (l.access.BaseURL != "" || strings.HasPrefix(m.ID, "gpt-")) {
 			takes := Efforts(l.provider)
-			if l.access.BaseURL == "" && (strings.HasPrefix(m.ID, "gpt-3") || strings.HasPrefix(m.ID, "gpt-4")) {
+			if l.access.BaseURL == "" && BeforeGPT5(m.ID) {
 				takes = nil // reasoning came with GPT-5
 			}
-			models = append(models, Model{ID: m.ID, Name: m.ID, Efforts: takes})
+			models = append(models, Model{ID: m.ID, Name: m.ID, Context: m.context(), Efforts: takes})
 		}
 	}
 	return models, nil
+}
+
+// BeforeGPT5 reports whether a model of OpenAI's is older than that. Some of them take no
+// more than 8,192 tokens, and OpenAI's list says so of none.
+func BeforeGPT5(id string) bool {
+	return strings.HasPrefix(id, "gpt-3") || strings.HasPrefix(id, "gpt-4")
 }
 
 func (l lister) gemini(ctx context.Context) ([]Model, error) {
@@ -245,7 +244,8 @@ func (l lister) gemini(ctx context.Context) ([]Model, error) {
 				Display string   `json:"displayName"`
 				Methods []string `json:"supportedGenerationMethods"`
 				// It is left out where it is not so.
-				Thinks bool `json:"thinking"`
+				Thinks bool   `json:"thinking"`
+				Max    length `json:"inputTokenLimit"`
 			} `json:"models"`
 			Next string `json:"nextPageToken"`
 		}
@@ -259,7 +259,7 @@ func (l lister) gemini(ctx context.Context) ([]Model, error) {
 				if m.Thinks || l.access.BaseURL != "" { // another address may not say it
 					takes = Efforts(l.provider)
 				}
-				models = append(models, Model{ID: id, Name: cmp.Or(m.Display, id), Efforts: takes})
+				models = append(models, Model{ID: id, Name: cmp.Or(m.Display, id), Context: int(m.Max), Efforts: takes})
 			}
 		}
 		if page.Next == "" || page.Next == query.Get("pageToken") {
@@ -280,6 +280,7 @@ func (l lister) openRouter(ctx context.Context) ([]Model, error) {
 		Data []struct {
 			ID         string   `json:"id"`
 			Name       string   `json:"name"`
+			Context    length   `json:"context_length"`
 			Parameters []string `json:"supported_parameters"`
 			Takes      struct {
 				Input []string `json:"input_modalities"`
@@ -303,7 +304,7 @@ func (l lister) openRouter(ctx context.Context) ([]Model, error) {
 					takes = r.Efforts.or(takes)
 				}
 			}
-			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Blind: !slices.Contains(m.Takes.Input, "image"), Efforts: takes})
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Context: int(m.Context), Blind: !slices.Contains(m.Takes.Input, "image"), Efforts: takes})
 		}
 	}
 	return models, nil

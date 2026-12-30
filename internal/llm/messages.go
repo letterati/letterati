@@ -144,7 +144,7 @@ func messagesBody(t Target, req Request, turns []turn) object {
 		"thinking": object{"type": "adaptive"},
 	}
 	if c.other {
-		body["max_tokens"] = t.Reply()
+		body["max_tokens"] = MaxReply
 	}
 	if len(c.system) > 0 {
 		body["system"] = c.system

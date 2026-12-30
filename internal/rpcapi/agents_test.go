@@ -4,6 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -202,7 +205,11 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 	c.login(t, h)
 	ctx := t.Context()
 	people, talks := letterativ1connect.NewAgentServiceClient(h, c.URL+rpcapi.Prefix), letterativ1connect.NewConversationServiceClient(h, c.URL+rpcapi.Prefix)
-	if _, err := c.pool.Exec(ctx, "INSERT INTO providers (id, credential, connected_at) VALUES ('openai', '', now())"); err != nil {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[{"id":"m-1","context_length":200000}]}`)
+	}))
+	t.Cleanup(provider.Close)
+	if _, err := letterativ1connect.NewModelServiceClient(h, c.URL+rpcapi.Prefix).Connect(ctx, connect.NewRequest(&letterativ1.ConnectRequest{Provider: "openai", Key: "good", BaseUrl: provider.URL})); err != nil {
 		t.Fatal(err)
 	}
 	own := &letterativ1.ChosenModel{Provider: "openai", Model: "m-1", Effort: proto.String("low")}

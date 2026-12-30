@@ -41,7 +41,7 @@ func provider(t *testing.T) string {
 			http.Error(w, `{"error":{"message":"no"}}`, http.StatusUnauthorized)
 			return
 		}
-		_, _ = io.WriteString(w, `{"data":[{"id":"m-1"},{"id":"m-2"}]}`)
+		_, _ = io.WriteString(w, `{"data":[{"id":"m-1","context_length":200000,"max_input_tokens":200000},{"id":"m-2","context_length":200000,"max_input_tokens":200000}]}`)
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL

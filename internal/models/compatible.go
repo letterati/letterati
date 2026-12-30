@@ -82,14 +82,13 @@ func (s *Service) ConnectCompatible(ctx context.Context, c Compatible) (string, 
 	return c.ID, nil
 }
 
-// Try finds out whether a model of a compatible provider is there and calls tools,
+// Try finds out whether a model is of use to an agent: whether it takes enough
+// (llm.KindContext), and with a compatible provider whether it is there and calls tools,
 // without which an agent could not even speak. Nobody else could say so before it
 // is chosen. It may take minutes, while a local model is loaded.
 //
-// It also writes down how much the model takes by the provider's list, and refuses
-// one that takes too little by that, unless the user has said that it takes more.
-// Whoever chooses a model tries it first, so this is there with every choice, and
-// what kept the model from being asked until now is forgotten with it.
+// Whoever chooses a model tries it first, so what kept the model from being asked until
+// now is forgotten with it.
 //
 // It does not try an effort. Whether that is taken is found out as with any provider,
 // when the model is asked (llm.KindEffort).
@@ -98,31 +97,18 @@ func (s *Service) Try(ctx context.Context, t llm.Target) error {
 	if llm.OnlySpeaks(t.Provider) {
 		return ErrUnknown
 	}
-	if !llm.IsCompatible(t.Provider) {
-		s.Outages.Worked(t)
-		return nil
-	}
 	access, err := s.Access(ctx, t.Provider)
 	if err != nil {
 		return err
 	}
-	listed, known := s.listedLength(ctx, t, access)
-	if tooSmall(listed) {
-		if l, err := s.length(ctx, t.Provider, t.Model); err != nil {
-			return err
-		} else if l.CustomContextLength == 0 {
-			return &llm.Error{Kind: llm.KindTooSmall, Provider: t.Provider, Name: access.Name}
-		}
-	}
-	if err := s.client.Try(ctx, t, prompt.Trial()); err != nil {
-		if e, ok := errors.AsType[*llm.Error](err); ok {
-			e.Name = access.Name
-		}
+	if err := s.takesEnough(ctx, t, access); err != nil {
 		return err
 	}
-	if known {
-		err := dbq.New(s.pool).PutListedContextLength(ctx, dbq.PutListedContextLengthParams{Provider: t.Provider, Model: t.Model, ListedContextLength: listed})
-		if err := chosen(t.Provider, err); err != nil {
+	if llm.IsCompatible(t.Provider) {
+		if err := s.client.Try(ctx, t, prompt.Trial()); err != nil {
+			if e, ok := errors.AsType[*llm.Error](err); ok {
+				e.Name = access.Name
+			}
 			return err
 		}
 	}

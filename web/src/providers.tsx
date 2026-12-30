@@ -23,7 +23,6 @@ import {
   useModels,
   useOffers,
   usesOf,
-  written,
 } from "@/lib/models"
 import { when } from "@/lib/when"
 import { Actions, looking, Outside, Why } from "@/models"
@@ -129,7 +128,6 @@ function ProviderRow({ provider, all }: { provider: Provider; all: GetModelsResp
           </div>
         )}
       </div>
-      {compatible && <Lengths provider={id} />}
       {open === "disconnect" && <Disconnect id={id} all={all} close={close} />}
       {open === "connect" &&
         (compatible ? (
@@ -190,106 +188,6 @@ const inWords = (uses: ReturnType<typeof usesOf>, speaking: Agent[] = []) =>
 /** Who has a voice of a provider's. */
 const speakingWith = (provider: string, agents: Agent[]) =>
   agents.filter(({ voices }) => voices.some((v) => v.provider === provider))
-
-/** How much each model of a compatible provider takes that is in use, by default or
- * by an agent. Those that share a model share its length. */
-function Lengths({ provider }: { provider: string }) {
-  const id = useId()
-  const { data } = useModels()
-  const agents = useAgents()
-  const used = (["chat", "outside"] as const)
-    .flatMap((use) => [listOf(data, use), ...(agents ?? []).map((a) => a[use]?.models ?? [])])
-    .flat()
-    .flatMap((to) => (to.provider === provider ? [to.model] : []))
-  if (used.length === 0) return null
-  return (
-    <div className="grid gap-1.5 pt-2 pb-1">
-      <div id={id} className="label text-muted-foreground">
-        {m.compatible_context()}
-      </div>
-      {[...new Set(used)].map((of) => (
-        <Length key={of} provider={provider} model={of} what={id} note={`${id}-note`} />
-      ))}
-      <p id={`${id}-note`} className="remark text-muted-foreground">
-        {m.compatible_context_note()}
-      </p>
-    </div>
-  )
-}
-
-/** One of them. It is kept as soon as one is done with the field. */
-function Length({
-  provider,
-  model: of,
-  what,
-  note,
-}: {
-  provider: string
-  model: string
-  /** The ids of what says that this is a length, and what it means. */
-  what: string
-  note: string
-}) {
-  const id = useId()
-  const { data } = useModels()
-  const { listed = 0, said = 0 } =
-    data?.lengths.find((l) => l.provider === provider && l.model === of) ?? {}
-  const least = data?.smallestContext ?? 0
-  const kept = said ? `${said}` : ""
-  // What is typed and not kept yet.
-  const [typed, setTyped] = useState<string>()
-  const [small, setSmall] = useState(false)
-  const save = useChange((to: string) =>
-    api.setModelLength({ provider, model: of, said: Number(to) }),
-  )
-
-  function done() {
-    if (typed === undefined || (save.isPending && save.variables === typed)) return
-    if (typed === kept) return setTyped(undefined)
-    const little = !!typed && Number(typed) < least
-    setSmall(little)
-    if (!little)
-      save.mutate(typed, {
-        // One may have typed on meanwhile.
-        onSuccess: () => setTyped((now) => (now === typed ? undefined : now)),
-      })
-  }
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        done()
-      }}
-      className="grid gap-1"
-    >
-      <div className="flex items-center justify-between gap-4">
-        <label id={`${id}-model`} htmlFor={id} className="ui min-w-0 break-all">
-          {of}
-        </label>
-        <Input
-          id={id}
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder={listed ? written(listed) : undefined}
-          value={typed ?? kept}
-          onChange={(e) => {
-            setTyped(e.target.value.replace(/\D/g, "").slice(0, 8))
-            setSmall(false)
-            save.reset()
-          }}
-          onBlur={done}
-          aria-labelledby={`${what} ${id}-model`}
-          aria-invalid={small || undefined}
-          aria-describedby={note}
-          className="code w-36 shrink-0 max-md:h-11"
-        />
-      </div>
-      {small && <FieldError>{m.compatible_context_small({ least: written(least) })}</FieldError>}
-      {save.error && <Why reason={reason(save.error) ?? { text: m.models_failed() }} />}
-    </form>
-  )
-}
 
 /** Another server that speaks as OpenAI or Anthropic does. There may be any number. */
 function NewCompatible() {
