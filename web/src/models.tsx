@@ -6,6 +6,8 @@ import { setOwnModels } from "@/lib/agents"
 import {
   briefly,
   canDraw,
+  confirmModel,
+  doubt,
   effortsOf,
   hasModels,
   isCompatible,
@@ -41,6 +43,7 @@ import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { GetModelsResponse, ModelProblem_Kind } from "@rpc/letterati/v1/models_pb"
+import { Button } from "@/ui/button"
 import {
   Combobox,
   ComboboxCollection,
@@ -422,9 +425,12 @@ export function ModelPicker({
   // would go back to what is chosen as soon as what was typed adds to the list.
   const [text, setText] = useState<string>()
   const typed = text?.trim()
-  const choose = useChange(async (to: Model) =>
-    save(to.id ? { provider: to.provider, model: to.id } : undefined),
-  )
+  const choose = useChange(async ({ to, sure }: { to: Model; sure?: boolean }) => {
+    if (sure) await confirmModel({ provider: to.provider, model: to.id })
+    return save(to.id ? { provider: to.provider, model: to.id } : undefined)
+  })
+  const asked = choose.variables?.to
+  const question = choose.error && asked && doubt(choose.error, asked.label)
   const named = useNamed({ use })
   const none = unset === undefined ? undefined : model("", "", unset)
   // A compatible provider may have more than it lists, and need not list any: what
@@ -447,7 +453,7 @@ export function ModelPicker({
     })
     .filter((g) => g.items.length)
   if (none) groups.unshift({ value: "", items: [none] })
-  const now = choose.isPending ? choose.variables : chosen ? named(chosen) : none
+  const now = choose.isPending ? asked : chosen ? named(chosen) : none
 
   return (
     <>
@@ -459,7 +465,7 @@ export function ModelPicker({
               items={groups}
               value={now ?? null}
               // Emptying the field is how one starts to search, not a choice.
-              onValueChange={(next: Model | null) => next && choose.mutate(next)}
+              onValueChange={(next: Model | null) => next && choose.mutate({ to: next })}
               inputValue={text ?? now?.label ?? ""}
               onInputValueChange={(next, { reason: why }) =>
                 setText(why === "input-change" || why === "input-clear" ? next : undefined)
@@ -501,12 +507,26 @@ export function ModelPicker({
           </div>
         )}
       </div>
-      {choose.isPending && isCompatible(choose.variables.provider) && (
+      {choose.isPending && asked && isCompatible(asked.provider) && (
         <output className="caption text-muted-foreground">
-          {m.models_trying({ model: choose.variables.label })}
+          {m.models_trying({ model: asked.label })}
         </output>
       )}
-      {choose.error && <Why reason={reason(choose.error) ?? { text: m.models_failed() }} />}
+      {question && (
+        <div role="alert" className="grid justify-items-start gap-2">
+          <p className="ui text-pretty wrap-anywhere">{question}</p>
+          <Button
+            variant="outline"
+            className="max-md:h-11"
+            onClick={() => choose.mutate({ to: asked, sure: true })}
+          >
+            {m.context_confirm()}
+          </Button>
+        </div>
+      )}
+      {choose.error && !question && (
+        <Why reason={reason(choose.error) ?? { text: m.models_failed() }} />
+      )}
     </>
   )
 }

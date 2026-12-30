@@ -84,7 +84,7 @@ func compatibleBody(t Target, req Request, turns []turn) object {
 	said()
 	body := object{
 		"model": t.Model, "messages": msgs, "stream": true,
-		"stream_options": object{"include_usage": true}, "max_tokens": t.Reply(),
+		"stream_options": object{"include_usage": true}, "max_tokens": MaxReply,
 	}
 	if t.Effort != "" {
 		body["reasoning_effort"] = t.Effort
@@ -174,6 +174,20 @@ func noList(err error) bool {
 	return ok && slices.Contains([]int{http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented}, we.status)
 }
 
+// lengths are how much a model takes, which has no common name. These are OpenRouter's and
+// Together's, vLLM's, Groq's, and Mistral's. What llama.cpp lists is what the
+// model was trained with, and not what the server gives it.
+type lengths struct {
+	ContextLength    length `json:"context_length"`
+	MaxModelLen      length `json:"max_model_len"`
+	ContextWindow    length `json:"context_window"`
+	MaxContextLength length `json:"max_context_length"`
+}
+
+func (l lengths) context() int {
+	return int(cmp.Or(l.ContextLength, l.MaxModelLen, l.ContextWindow, l.MaxContextLength))
+}
+
 // compatible lists all a server has. It says little about what they are good
 // for, and one without a list is told by hand which model to use.
 func (l lister) compatible(ctx context.Context) ([]Model, error) {
@@ -188,13 +202,7 @@ func (l lister) compatible(ctx context.Context) ([]Model, error) {
 	type entry struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
-		// How much a model takes has no common name. These are OpenRouter's and
-		// Together's, vLLM's, Groq's, and Mistral's. What llama.cpp lists is what the
-		// model was trained with, and not what the server gives it.
-		ContextLength    length `json:"context_length"`
-		MaxModelLen      length `json:"max_model_len"`
-		ContextWindow    length `json:"context_window"`
-		MaxContextLength length `json:"max_context_length"`
+		lengths
 	}
 	var list struct {
 		Data []entry `json:"data"`
@@ -212,7 +220,7 @@ func (l lister) compatible(ctx context.Context) ([]Model, error) {
 		if m.ID != "" {
 			models = append(models, Model{
 				ID: m.ID, Name: cmp.Or(m.Name, m.ID),
-				Context: int(cmp.Or(m.ContextLength, m.MaxModelLen, m.ContextWindow, m.MaxContextLength)),
+				Context: m.context(),
 				Efforts: Efforts(l.provider), // which it takes has no common name either
 			})
 		}

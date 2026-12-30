@@ -233,9 +233,21 @@ export const servesNow = (line: Target[], all: GetModelsResponse) =>
   line.find((of) => !troubleOf(of, all))
 
 /** Makes sure of a model that is chosen later on, as the core does when one is
- * chosen: it says why when a compatible provider's is of no use to an agent. */
-export const tryModel = async (to: { provider: string; model: string }) => {
-  if (isCompatible(to.provider)) await api.tryModel(to)
+ * chosen: it says why when one is of no use to an agent. */
+export const tryModel = (to: { provider: string; model: string }) => api.tryModel(to)
+
+/** Keeps the user's word that a model takes enough, for which the core has asked. */
+export const confirmModel = (of: { provider: string; model: string }) => api.confirmModel(of)
+
+/** What to ask the user before a model is taken of which nobody else can say that it takes
+ * enough; nothing when the error is about something else. */
+export function doubt(error: unknown, called: string) {
+  const problem = ConnectError.from(error).findDetails(ModelProblemSchema)[0]
+  if (problem?.kind !== ModelProblem_Kind.CONTEXT) return
+  const words = { model: called, least: written(told()?.smallestContext ?? 0) }
+  return problem.context
+    ? m.context_small({ ...words, length: written(problem.context) })
+    : m.context_unknown(words)
 }
 
 const offered = async (provider: string, signal?: AbortSignal, draw = false) => {
@@ -297,7 +309,7 @@ export const isAboutModel = ({ kind }: ModelProblem) =>
   kind === ModelProblem_Kind.BAD_REQUEST ||
   kind === ModelProblem_Kind.NO_MODEL ||
   kind === ModelProblem_Kind.NO_TOOLS ||
-  kind === ModelProblem_Kind.TOO_SMALL ||
+  kind === ModelProblem_Kind.CONTEXT ||
   kind === ModelProblem_Kind.EFFORT
 
 /** Why a model does not answer, in as few words as go beside its name. */
@@ -312,7 +324,7 @@ export const briefly = (kind: ModelProblem_Kind) =>
     [ModelProblem_Kind.BAD_REQUEST]: m.why_failed,
     [ModelProblem_Kind.NO_MODEL]: m.why_no_model,
     [ModelProblem_Kind.NO_TOOLS]: m.why_no_tools,
-    [ModelProblem_Kind.TOO_SMALL]: m.why_too_small,
+    [ModelProblem_Kind.CONTEXT]: m.why_context,
     [ModelProblem_Kind.EFFORT]: m.why_effort,
   })[kind]()
 
@@ -337,12 +349,9 @@ export function explain({
     [ModelProblem_Kind.BAD_REQUEST]: m.problem_unknown,
     [ModelProblem_Kind.NO_MODEL]: m.problem_no_model_there,
     [ModelProblem_Kind.NO_TOOLS]: m.problem_no_tools,
-    [ModelProblem_Kind.TOO_SMALL]: m.problem_too_small,
+    [ModelProblem_Kind.CONTEXT]: m.problem_context,
     [ModelProblem_Kind.EFFORT]: m.problem_effort,
   }[kind]
-  const words = {
-    provider: called || providerName(id),
-    least: written(told()?.smallestContext ?? 0),
-  }
+  const words = { provider: called || providerName(id) }
   return { text: (text ?? m.problem_unknown)(words), detail }
 }

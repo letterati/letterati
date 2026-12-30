@@ -184,6 +184,11 @@ type CodingTurn struct {
 	AskedByUser   bool
 }
 
+type ConfirmedModel struct {
+	Provider string
+	Model    string
+}
+
 type ContainerCleanup struct {
 	SpaceID uuid.UUID
 	Since   time.Time
@@ -544,13 +549,6 @@ type Provider struct {
 	BaseURL     string
 	ConnectedAt time.Time
 	Name        string
-}
-
-type ProviderModel struct {
-	Provider            string
-	Model               string
-	ListedContextLength int32
-	CustomContextLength int32
 }
 
 type PublicMemory struct {

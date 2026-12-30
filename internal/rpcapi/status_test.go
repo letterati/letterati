@@ -82,7 +82,7 @@ func TestAPageHasTheStatus(t *testing.T) {
 	var asked atomic.Int32
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		asked.Add(1)
-		_, _ = io.WriteString(w, `{"data":[{"id":"m-1"},{"id":"m-2"}]}`)
+		_, _ = io.WriteString(w, `{"data":[{"id":"m-1","context_length":200000,"max_input_tokens":200000},{"id":"m-2","context_length":200000,"max_input_tokens":200000}]}`)
 	}))
 	t.Cleanup(provider.Close)
 	for _, id := range []string{llm.ProviderOpenAI, llm.ProviderAnthropic} {
@@ -147,6 +147,9 @@ func TestAPageHasTheStatus(t *testing.T) {
 	asked.Store(0)
 	// Six uses, two bots, two Spaces and one agent's Skills.
 	expect("all is in order", 11)
+	if n := asked.Load(); n != 0 {
+		t.Errorf("a provider was asked %d times", n)
+	}
 
 	running, stop := context.WithCancel(ctx)
 	over := make(chan struct{})
@@ -190,6 +193,7 @@ func TestAPageHasTheStatus(t *testing.T) {
 	exec("UPDATE im_accounts SET problem = 'refused' WHERE agent_id <> $1", ids["Ada"])
 	exec("UPDATE im_accounts SET peer_id = NULL, paired_at = NULL WHERE agent_id = $1", ids["Ada"])
 	exec(`UPDATE skill_syncs SET refused = '[{"name":"kept","why":"not_put_back"},{"name":"a","why":"name"},{"name":"b","why":"big"}]', problem = 'machine'`)
+	asked.Store(0) // a model that is chosen has its provider's list read
 	broken := []string{
 		desk, "anthropic KIND_AUTH", "Ada vocu KIND_AUTH", "Ada Telegram IM_PROBLEM_UNSPECIFIED", "Bea Telegram IM_PROBLEM_REFUSED", "Ada PROBLEM_MACHINE xx",
 	}

@@ -455,7 +455,7 @@ func TestAProviderGoesAwayWhileItIsUsed(t *testing.T) {
 		t.Errorf("problem %+v, said %q", p, w.said())
 	}
 	w.mu.Lock()
-	w.target = llm.Target{Provider: "compatible:1", Model: "m", Context: 32_000}
+	w.target = llm.Target{Provider: "compatible:1", Model: "m"}
 	w.mu.Unlock()
 	if err := w.agents.TryAgain(t.Context()); err != nil {
 		t.Fatal(err)
@@ -681,30 +681,32 @@ func length(req llm.Request) int {
 	return wide*9/10 + n/4
 }
 
-// A model that takes little is never sent more than it takes, whatever is said to
-// it, though its server counts no tokens; and the conversation goes on.
-func TestAConversationWithASmallModel(t *testing.T) {
+// A model that takes no more than any has to refuses what is longer. An agent goes on with
+// it all the same, whatever comes at once.
+func TestAConversationWithTheSmallestContext(t *testing.T) {
 	w := newWorld(t)
 	w.stop()
-	const whole = 32_000
-	w.target = llm.Target{Provider: "compatible:1", Model: "small", Context: whole}
-	summed, answers := 0, 0
-	w.others = map[string]reply{"small": func(_ context.Context, req llm.Request) (llm.Result, error) {
-		if n := length(req); n > whole*7/8+200 {
-			t.Errorf("sent %d tokens", n)
-		}
+	w.long, w.keep = 0, 0 // as it is by default
+	w.target = llm.Target{Provider: "compatible:1", Model: "small"}
+	refused, summed := 0, 0
+	w.others = map[string]reply{"small": func(ctx context.Context, req llm.Request) (llm.Result, error) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
+		if length(req) > llm.SmallestContext-llm.MaxReply {
+			refused++
+			return llm.Result{}, &llm.Error{Kind: llm.KindBadRequest, Provider: "compatible:1", Err: errors.New("too long")}
+		}
 		w.asked = append(w.asked, req)
-		if req.NoTools {
+		var res llm.Result
+		switch {
+		case req.NoTools:
 			summed++
-			return llm.Result{Text: fmt.Sprint("Summary ", summed, strings.Repeat(" and more", 400))}, nil
+			res.Text = "A summary."
+		case req.Messages[req.History-1].Result == nil:
+			res, _ = calls(say(fmt.Sprint("Answer ", len(w.asked))))(ctx, req)
 		}
-		if req.Messages[req.History-1].Result != nil {
-			return llm.Result{}, nil
-		}
-		answers++
-		return calls(say(fmt.Sprint("Answer ", answers)))(context.Background(), req)
+		res.Usage.Input = int64(length(req))
+		return res, nil
 	}}
 	w.run()
 	w.write(letter("Ferney", "The letter."))
@@ -712,48 +714,40 @@ func TestAConversationWithASmallModel(t *testing.T) {
 	w.rested()
 	says := func(text string) {
 		w.t.Helper()
-		w.mu.Lock()
-		want := fmt.Sprint("Answer ", answers+1)
-		w.mu.Unlock()
+		before := w.said()
 		w.message(text)
-		w.until(want, func() bool { w.clock.Advance(time.Second); return strings.HasSuffix(w.said(), want) })
+		w.until("an answer", func() bool { w.clock.Advance(time.Second); return w.said() != before })
 		w.until("rest", func() bool {
 			rows, err := dbq.New(w.pool).ListWakes(context.Background())
 			return err == nil && len(rows) == 0
 		})
 	}
-	for i := range 12 {
-		says(fmt.Sprintf("Part %d.%s", i, strings.Repeat(" and so on and on", 1_200))) // 5,100 tokens
+	for range 12 {
+		says(strings.Repeat("长", 10_000)) // 9,000 tokens
 	}
-	if summed < 2 || summed > 6 {
-		t.Errorf("summed up %d times", summed)
-	}
-	if got := all(w.asked[len(w.asked)-1]); !strings.Contains(got, "Part 11.") || !strings.Contains(got, fmt.Sprint("Summary ", summed)) || strings.Contains(got, "Part 1.") || strings.Contains(got, "left something out") {
-		t.Errorf("at the end it sees %.3000s", got)
+	if refused != 0 || summed != 1 {
+		t.Errorf("refused %d times, summed up %d times", refused, summed)
 	}
 
-	// As long as a message may be: more than it takes at all.
-	says("开头。" + strings.Repeat("长", 49_990) + "结尾。")
-	long := all(w.asked[len(w.asked)-1])
-	if !strings.Contains(long, "开头。") || !strings.Contains(long, "结尾。") || !strings.Contains(long, "Letterati left something out here") {
-		t.Errorf("it sees %.3000s", long)
+	// As much at once as nobody could sum up before.
+	w.stop()
+	for range 3 {
+		w.message("开头。" + strings.Repeat("长", 49_990) + "结尾。")
 	}
+	w.run()
 	says("Thank you.")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if refused == 0 || !slices.ContainsFunc(w.asked, func(req llm.Request) bool {
+		got := all(req)
+		return strings.Contains(got, "开头。") && strings.Contains(got, "结尾。") && strings.Contains(got, "Letterati left something out here")
+	}) {
+		t.Errorf("refused %d times, and never asked with less", refused)
+	}
 	if a := w.agent(); a.Problem != nil {
 		t.Errorf("%+v", a.Problem)
 	}
-
 	w.retold(w.agent(), w.asked)
-
-	// One that takes as much as nobody said goes on without a summary.
-	before := summed
-	w.mu.Lock()
-	w.target.Context = 0
-	w.mu.Unlock()
-	says("And now?")
-	if got := all(w.asked[len(w.asked)-1]); summed != before || strings.Contains(got, "left something out") {
-		t.Errorf("summed up %d times, and it sees %.3000s", summed-before, got)
-	}
 }
 
 // What is said while the agent is at work is heard before it rests.

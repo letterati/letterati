@@ -98,15 +98,15 @@ type Options struct {
 	Notices *notices.Box
 	// MaxContext is how many tokens a context may take before the agent
 	// sums it up, and Keep how many of the latest it then still sees in
-	// full. Zero means the defaults. They are for the models of which nobody
-	// said how much they take; see limits.
+	// full. Zero means the defaults.
 	MaxContext, Keep int
 }
 
-// The models people connect take 128,000 tokens and more. This leaves room
-// for one long message and the answer.
+// Every model takes llm.SmallestContext, and this leaves room in that for the answer and
+// what comes before the next summary. Most take more, but each wake costs as much as the
+// conversation is long.
 const (
-	defaultMaxContext = llm.SumUpAt
+	defaultMaxContext = 100_000
 	defaultKeep       = 20_000
 )
 

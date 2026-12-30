@@ -54,7 +54,7 @@ func TestAPageArrangesTheModels(t *testing.T) {
 	_, h := c.page()
 	c.login(t, h)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"data":[{"id":"m-1"},{"id":"m-2"},{"id":"gpt-image-9"}]}`)
+		_, _ = io.WriteString(w, `{"data":[{"id":"m-1","context_length":200000,"max_input_tokens":200000},{"id":"m-2","context_length":200000,"max_input_tokens":200000},{"id":"gpt-image-9"}]}`)
 	}))
 	t.Cleanup(provider.Close)
 	ctx, url := t.Context(), c.URL+rpcapi.Prefix

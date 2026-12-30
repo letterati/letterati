@@ -37,7 +37,7 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 		}
 	}
 	res := &letterativ1.GetModelsResponse{
-		SmallestContext: models.SmallestContext,
+		SmallestContext: llm.SmallestContext,
 		Chat:            modelList(lists.Default[models.Chat]), Search: modelList(lists.Default[models.Search]), Hearing: modelList(hearing),
 		Outside: modelList(lists.Default[models.Outside]), Draw: modelList(lists.Default[models.Draw]),
 		Background: modelList(lists.Default[models.Background]),
@@ -52,15 +52,6 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	}
 	for _, p := range connected {
 		res.Providers = append(res.Providers, provider(p))
-	}
-	lengths, err := s.Models.Lengths(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, l := range lengths {
-		res.Lengths = append(res.Lengths, &letterativ1.ModelLength{
-			Provider: l.Provider, Model: l.Model, Listed: int32(l.Listed), Said: int32(l.Said), //nolint:gosec // kept in 32 bits
-		})
 	}
 	for _, o := range s.Models.Outages.List() {
 		res.Outages = append(res.Outages, s.outage(o))
@@ -225,12 +216,11 @@ func (s *modelService) TryModel(ctx context.Context, req *connect.Request[letter
 	return connect.NewResponse(&letterativ1.TryModelResponse{}), nil
 }
 
-func (s *modelService) SetModelLength(ctx context.Context, req *connect.Request[letterativ1.SetModelLengthRequest]) (*connect.Response[letterativ1.SetModelLengthResponse], error) {
-	if err := s.Models.SetLength(ctx, req.Msg.GetProvider(), req.Msg.GetModel(), int(req.Msg.GetSaid())); err != nil {
+func (s *modelService) ConfirmModel(ctx context.Context, req *connect.Request[letterativ1.ConfirmModelRequest]) (*connect.Response[letterativ1.ConfirmModelResponse], error) {
+	if err := s.Models.Confirm(ctx, req.Msg.GetProvider(), req.Msg.GetModel()); err != nil {
 		return nil, modelError(err)
 	}
-	s.tryAgain(ctx)
-	return connect.NewResponse(&letterativ1.SetModelLengthResponse{}), nil
+	return connect.NewResponse(&letterativ1.ConfirmModelResponse{}), nil
 }
 
 // kinds are the failures the page has words for, with the code each goes out
@@ -248,12 +238,12 @@ var kinds = map[llm.ErrorKind]struct {
 	llm.KindNoModel:      {letterativ1.ModelProblem_KIND_NO_MODEL, connect.CodeFailedPrecondition},
 	llm.KindNoTools:      {letterativ1.ModelProblem_KIND_NO_TOOLS, connect.CodeFailedPrecondition},
 	llm.KindEffort:       {letterativ1.ModelProblem_KIND_EFFORT, connect.CodeFailedPrecondition},
-	llm.KindTooSmall:     {letterativ1.ModelProblem_KIND_TOO_SMALL, connect.CodeFailedPrecondition},
+	llm.KindContext:      {letterativ1.ModelProblem_KIND_CONTEXT, connect.CodeFailedPrecondition},
 	llm.KindUnknown:      {letterativ1.ModelProblem_KIND_UNSPECIFIED, connect.CodeUnknown},
 }
 
 func modelProblem(e *llm.Error) *letterativ1.ModelProblem {
-	p := &letterativ1.ModelProblem{Kind: kinds[e.Kind].kind, Provider: e.Provider, ProviderName: e.Name}
+	p := &letterativ1.ModelProblem{Kind: kinds[e.Kind].kind, Provider: e.Provider, ProviderName: e.Name, Context: int32(e.Context)} //nolint:gosec // internal/llm keeps it in 32 bits
 	if e.Err != nil {
 		p.Detail = e.Err.Error()
 	}
@@ -268,7 +258,7 @@ func modelError(err error) error {
 		}
 		return out
 	}
-	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrNoDrawing) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrLength) || errors.Is(err, models.ErrEffort) || errors.Is(err, models.ErrList) || errors.Is(err, voices.ErrVoices) {
+	if errors.Is(err, models.ErrUnknown) || errors.Is(err, models.ErrNoSearch) || errors.Is(err, models.ErrDeaf) || errors.Is(err, models.ErrNoDrawing) || errors.Is(err, models.ErrBaseURL) || errors.Is(err, models.ErrCompatible) || errors.Is(err, models.ErrEffort) || errors.Is(err, models.ErrList) || errors.Is(err, voices.ErrVoices) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, chatgpt.ErrNotCallback) {

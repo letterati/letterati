@@ -55,9 +55,9 @@ const (
 	ModelServiceSetModelsProcedure = "/letterati.v1.ModelService/SetModels"
 	// ModelServiceTryModelProcedure is the fully-qualified name of the ModelService's TryModel RPC.
 	ModelServiceTryModelProcedure = "/letterati.v1.ModelService/TryModel"
-	// ModelServiceSetModelLengthProcedure is the fully-qualified name of the ModelService's
-	// SetModelLength RPC.
-	ModelServiceSetModelLengthProcedure = "/letterati.v1.ModelService/SetModelLength"
+	// ModelServiceConfirmModelProcedure is the fully-qualified name of the ModelService's ConfirmModel
+	// RPC.
+	ModelServiceConfirmModelProcedure = "/letterati.v1.ModelService/ConfirmModel"
 )
 
 // ModelServiceClient is a client for the letterati.v1.ModelService service.
@@ -85,9 +85,10 @@ type ModelServiceClient interface {
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
-	// SetModels replaces the list of models for a use. A compatible provider's model
-	// that is new to it is tried first: whether it is there, takes enough and calls
-	// tools, or for "hearing" with a second of silence. That takes minutes where a local
+	// SetModels replaces the list of models for a use. One that is new to it has to take
+	// enough by its provider's list, or by the user's word (ConfirmModel), but for "search",
+	// "draw" and "hearing". A compatible provider's is also tried first: whether it is there
+	// and calls tools, or for "hearing" with a second of silence. That takes minutes where a local
 	// model has to be loaded. One for "draw" has to be in its provider's list of those that
 	// do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
 	// for one that is there twice or cannot do it, for an effort that is none, and for an
@@ -95,10 +96,9 @@ type ModelServiceClient interface {
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
 	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
-	// SetModelLength says how much a compatible provider's model takes, or takes
-	// that back. It fails with InvalidArgument and no ModelProblem for a length that
-	// cannot be one.
-	SetModelLength(context.Context, *connect.Request[v1.SetModelLengthRequest]) (*connect.Response[v1.SetModelLengthResponse], error)
+	// ConfirmModel keeps that the user said a model takes enough for an agent, after it was
+	// refused with KIND_CONTEXT. From then on it is chosen as any other.
+	ConfirmModel(context.Context, *connect.Request[v1.ConfirmModelRequest]) (*connect.Response[v1.ConfirmModelResponse], error)
 }
 
 // NewModelServiceClient constructs a client for the letterati.v1.ModelService service. By default,
@@ -166,10 +166,10 @@ func NewModelServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(modelServiceMethods.ByName("TryModel")),
 			connect.WithClientOptions(opts...),
 		),
-		setModelLength: connect.NewClient[v1.SetModelLengthRequest, v1.SetModelLengthResponse](
+		confirmModel: connect.NewClient[v1.ConfirmModelRequest, v1.ConfirmModelResponse](
 			httpClient,
-			baseURL+ModelServiceSetModelLengthProcedure,
-			connect.WithSchema(modelServiceMethods.ByName("SetModelLength")),
+			baseURL+ModelServiceConfirmModelProcedure,
+			connect.WithSchema(modelServiceMethods.ByName("ConfirmModel")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -186,7 +186,7 @@ type modelServiceClient struct {
 	listProviderModels *connect.Client[v1.ListProviderModelsRequest, v1.ListProviderModelsResponse]
 	setModels          *connect.Client[v1.SetModelsRequest, v1.SetModelsResponse]
 	tryModel           *connect.Client[v1.TryModelRequest, v1.TryModelResponse]
-	setModelLength     *connect.Client[v1.SetModelLengthRequest, v1.SetModelLengthResponse]
+	confirmModel       *connect.Client[v1.ConfirmModelRequest, v1.ConfirmModelResponse]
 }
 
 // GetModels calls letterati.v1.ModelService.GetModels.
@@ -234,9 +234,9 @@ func (c *modelServiceClient) TryModel(ctx context.Context, req *connect.Request[
 	return c.tryModel.CallUnary(ctx, req)
 }
 
-// SetModelLength calls letterati.v1.ModelService.SetModelLength.
-func (c *modelServiceClient) SetModelLength(ctx context.Context, req *connect.Request[v1.SetModelLengthRequest]) (*connect.Response[v1.SetModelLengthResponse], error) {
-	return c.setModelLength.CallUnary(ctx, req)
+// ConfirmModel calls letterati.v1.ModelService.ConfirmModel.
+func (c *modelServiceClient) ConfirmModel(ctx context.Context, req *connect.Request[v1.ConfirmModelRequest]) (*connect.Response[v1.ConfirmModelResponse], error) {
+	return c.confirmModel.CallUnary(ctx, req)
 }
 
 // ModelServiceHandler is an implementation of the letterati.v1.ModelService service.
@@ -264,9 +264,10 @@ type ModelServiceHandler interface {
 	Disconnect(context.Context, *connect.Request[v1.DisconnectRequest]) (*connect.Response[v1.DisconnectResponse], error)
 	// ListProviderModels asks the provider, so it takes a while and may fail.
 	ListProviderModels(context.Context, *connect.Request[v1.ListProviderModelsRequest]) (*connect.Response[v1.ListProviderModelsResponse], error)
-	// SetModels replaces the list of models for a use. A compatible provider's model
-	// that is new to it is tried first: whether it is there, takes enough and calls
-	// tools, or for "hearing" with a second of silence. That takes minutes where a local
+	// SetModels replaces the list of models for a use. One that is new to it has to take
+	// enough by its provider's list, or by the user's word (ConfirmModel), but for "search",
+	// "draw" and "hearing". A compatible provider's is also tried first: whether it is there
+	// and calls tools, or for "hearing" with a second of silence. That takes minutes where a local
 	// model has to be loaded. One for "draw" has to be in its provider's list of those that
 	// do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
 	// for one that is there twice or cannot do it, for an effort that is none, and for an
@@ -274,10 +275,9 @@ type ModelServiceHandler interface {
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
 	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
-	// SetModelLength says how much a compatible provider's model takes, or takes
-	// that back. It fails with InvalidArgument and no ModelProblem for a length that
-	// cannot be one.
-	SetModelLength(context.Context, *connect.Request[v1.SetModelLengthRequest]) (*connect.Response[v1.SetModelLengthResponse], error)
+	// ConfirmModel keeps that the user said a model takes enough for an agent, after it was
+	// refused with KIND_CONTEXT. From then on it is chosen as any other.
+	ConfirmModel(context.Context, *connect.Request[v1.ConfirmModelRequest]) (*connect.Response[v1.ConfirmModelResponse], error)
 }
 
 // NewModelServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -341,10 +341,10 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(modelServiceMethods.ByName("TryModel")),
 		connect.WithHandlerOptions(opts...),
 	)
-	modelServiceSetModelLengthHandler := connect.NewUnaryHandler(
-		ModelServiceSetModelLengthProcedure,
-		svc.SetModelLength,
-		connect.WithSchema(modelServiceMethods.ByName("SetModelLength")),
+	modelServiceConfirmModelHandler := connect.NewUnaryHandler(
+		ModelServiceConfirmModelProcedure,
+		svc.ConfirmModel,
+		connect.WithSchema(modelServiceMethods.ByName("ConfirmModel")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/letterati.v1.ModelService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -367,8 +367,8 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 			modelServiceSetModelsHandler.ServeHTTP(w, r)
 		case ModelServiceTryModelProcedure:
 			modelServiceTryModelHandler.ServeHTTP(w, r)
-		case ModelServiceSetModelLengthProcedure:
-			modelServiceSetModelLengthHandler.ServeHTTP(w, r)
+		case ModelServiceConfirmModelProcedure:
+			modelServiceConfirmModelHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -414,6 +414,6 @@ func (UnimplementedModelServiceHandler) TryModel(context.Context, *connect.Reque
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.TryModel is not implemented"))
 }
 
-func (UnimplementedModelServiceHandler) SetModelLength(context.Context, *connect.Request[v1.SetModelLengthRequest]) (*connect.Response[v1.SetModelLengthResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetModelLength is not implemented"))
+func (UnimplementedModelServiceHandler) ConfirmModel(context.Context, *connect.Request[v1.ConfirmModelRequest]) (*connect.Response[v1.ConfirmModelResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.ConfirmModel is not implemented"))
 }

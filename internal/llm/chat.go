@@ -61,7 +61,7 @@ func chatBody(t Target, req Request, turns []turn) object {
 		}
 	}
 	body := object{
-		"model": t.Model, "messages": msgs, "max_tokens": maxReply,
+		"model": t.Model, "messages": msgs, "max_tokens": MaxReply,
 		"stream": true, "stream_options": object{"include_usage": true}, "usage": object{"include": true},
 	}
 	chatTools(body, req)

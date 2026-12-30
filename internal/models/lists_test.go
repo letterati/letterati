@@ -82,6 +82,7 @@ func TestWhoIsAskedInWhichOrder(t *testing.T) {
 
 	// What is no list changes nothing.
 	many := []llm.Target{gpt, mini, claude, haiku, {Provider: llm.ProviderOpenAI, Model: "m-3"}, {Provider: llm.ProviderOpenAI, Model: "m-4"}}
+	confirmed(t, s, llm.ProviderOpenAI, "m-3", "m-4")
 	nobody := uuid.New()
 	for name, c := range map[string]struct {
 		agent *uuid.UUID
@@ -250,13 +251,12 @@ func TestConnectingWhenNoModelIsConnected(t *testing.T) {
 	}
 }
 
-// What a compatible provider lists of a model's length counts wherever the model stands,
-// and only one that is new to the list is tried.
+// Only one that is new to the list is.
 func TestACompatibleModelIsTriedOnce(t *testing.T) {
 	t.Parallel()
 	ctx, pool, url := t.Context(), testpg.Pool(t), provider(t)
 	s, ada := service(t, pool), somebody(t, pool)
-	o, list := newOllama(t, ""), `{"data":[{"id":"calls","context_length":128000},{"id":"speaks"}]}`
+	o, list := newOllama(t, ""), `{"data":[{"id":"calls","context_length":128000},{"id":"speaks","context_length":128000}]}`
 	close(o.loaded)
 	o.list.Store(&list)
 	id, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "Rack", BaseURL: o.URL + "/v1"})
@@ -279,7 +279,7 @@ func TestACompatibleModelIsTriedOnce(t *testing.T) {
 			t.Errorf("tried %d times, before %d (%v)", o.asked.Load(), tried, err)
 		}
 	}
-	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !reflect.DeepEqual(got, []llm.Target{{Provider: id, Model: "calls", Context: 128_000}, gpt}) {
+	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !reflect.DeepEqual(got, []llm.Target{{Provider: id, Model: "calls"}, gpt}) {
 		t.Errorf("asks %+v %v", got, err)
 	}
 }

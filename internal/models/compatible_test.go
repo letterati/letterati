@@ -71,6 +71,16 @@ func newOllama(t *testing.T, key string) *ollama {
 	return o
 }
 
+// confirmed has the user say that these take enough, which such a server does not.
+func confirmed(t *testing.T, s *models.Service, provider string, all ...string) {
+	t.Helper()
+	for _, model := range all {
+		if err := s.Confirm(t.Context(), provider, model); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestCompatibleProvidersSideBySide(t *testing.T) {
 	t.Parallel()
 	ctx, s := t.Context(), service(t, testpg.Pool(t))
@@ -104,6 +114,7 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 	}
 
 	// What does not work is not chosen.
+	confirmed(t, s, first, "speaks", "gone", "calls")
 	for model, why := range map[string]llm.ErrorKind{"speaks": llm.KindNoTools, "gone": llm.KindNoModel} {
 		err := s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: first, Model: model}})
 		if e, _ := errors.AsType[*llm.Error](err); e == nil || e.Kind != why || e.Name != "My computer" {
@@ -166,6 +177,7 @@ func TestAProviderThatSpeaksAsAnthropicDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	of := llm.Target{Provider: id, Model: "deepseek-flash"}
+	confirmed(t, s, id, of.Model)
 	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{of}); err != nil {
 		t.Error(err)
 	}
@@ -210,6 +222,7 @@ func TestChoosingAModelThatTakesLong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	confirmed(t, s, id, "calls")
 	chosen := make(chan error)
 	go func() { chosen <- s.SetList(ctx, nil, models.Chat, []llm.Target{{Provider: id, Model: "calls"}}) }()
 	for o.asked.Load() == 0 {

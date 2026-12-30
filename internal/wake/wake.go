@@ -765,8 +765,9 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 		note = w.voice.Now(began, w.zone)
 	}
 	var sent *timeline.Sent
+	tight := false
 	generate := func() (llm.Result, bool, error) {
-		req, v, shows, err := w.request(items, note)
+		req, v, shows, err := w.request(items, note, tight)
 		if err != nil {
 			return llm.Result{}, shows, err
 		}
@@ -783,6 +784,16 @@ func (w *wake) ask(items []timeline.Entry, noTools bool) (answer, error) {
 		return res, shows, err
 	}
 	res, shows, err := generate()
+	if e, ok := errors.AsType[*llm.Error](err); ok && (e.Kind == llm.KindBadRequest || e.Kind == llm.KindUnknown || llm.IsCompatible(e.Provider) && e.Status >= 500) && w.longest(w.voice, items) > 0 {
+		// Much came at once, before it could be summed up, and the model may take no more
+		// than any has to. One that takes more has been shown all of it.
+		w.r.Log.Warn("a model refused a long request; once more with less", "model", target.String(), "err", err)
+		tight = true
+		if again, _, e := generate(); e == nil {
+			res, err = again, nil
+		}
+		tight = false
+	}
 	if e, ok := errors.AsType[*llm.Error](err); ok && shows && (e.Kind == llm.KindBadRequest || llm.IsCompatible(e.Provider) && e.Status >= 500) {
 		// It may be the pictures that it does not take. Not every provider says
 		// so in a way that could be told from other reasons, and to some
@@ -808,7 +819,7 @@ func (w *wake) sent(v prompt.Voice, items []timeline.Entry) (*timeline.Sent, err
 		}
 	}
 	s, err := v.Put(w.now, items, before)
-	s.Most, _ = w.limits()
+	s.Most = w.r.MaxContext
 	return &s, err
 }
 
@@ -843,15 +854,14 @@ const (
 // reports in whose voice, and whether it has any. Those that cannot be had are left out, and the
 // agent is told that it does not see them.
 //
-// What does not fit into a model of which it is known how much it takes is
-// shortened, each entry by itself, the longest first. That is where a single
-// message is too long for it, or another one was chosen meanwhile that takes less.
-func (w *wake) request(items []timeline.Entry, note string) (llm.Request, prompt.Voice, bool, error) {
+// With tight it fits into a model that takes no more than any has to: what is too long for
+// that is shortened, each entry by itself, the longest first.
+func (w *wake) request(items []timeline.Entry, note string, tight bool) (llm.Request, prompt.Voice, bool, error) {
 	v := w.voice
 	v.Hidden = map[uuid.UUID]bool{}
 	most := maxPictures
-	if whole := w.model.Context; whole > 0 {
-		most = min(most, max(whole/tokensPerPicture, 1))
+	if tight {
+		most = llm.SmallestContext / tokensPerPicture
 	}
 	for {
 		req, err := v.Request(w.now, items, note)
@@ -893,7 +903,10 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, prompt
 		if slices.ContainsFunc(pictures, func(p *llm.Picture) bool { return p.Data == nil }) {
 			continue
 		}
-		if v.Longest = w.longest(v, items); v.Longest > 0 {
+		if tight {
+			v.Longest = w.longest(v, items)
+		}
+		if v.Longest > 0 {
 			if req, err = v.Request(w.now, items, note); err != nil {
 				return llm.Request{}, v, false, err
 			}
@@ -913,13 +926,10 @@ func (w *wake) request(items []timeline.Entry, note string) (llm.Request, prompt
 // largest have about 5,000 tokens, so all of them together have a third at most.
 const tokensPerPicture = 16_000
 
-// longest is how many characters of each entry fit into the model, with room for
-// the reply; 0 when all do, or nobody knows.
+// longest is how many characters of each entry fit into the least that a model takes, with
+// room for the reply; 0 when all do.
 func (w *wake) longest(v prompt.Voice, items []timeline.Entry) int {
-	if w.model.Context == 0 {
-		return 0
-	}
-	room := w.model.Context - w.model.Reply() - v.Fixed(w.now)
+	room := llm.SmallestContext - llm.MaxReply - v.Fixed(w.now)
 	if v.Tokens(items) <= room {
 		return 0
 	}

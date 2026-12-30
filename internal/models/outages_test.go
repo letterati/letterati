@@ -17,7 +17,7 @@ func TestWhatIsKnownOfOutages(t *testing.T) {
 	t.Parallel()
 	c := clock.NewFake(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC))
 	o := models.NewOutages(c)
-	gpt, mini, claude := llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1", Context: 5}, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}
+	gpt, mini, claude := llm.Target{Provider: llm.ProviderOpenAI, Model: "m-1"}, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-2"}, llm.Target{Provider: llm.ProviderAnthropic, Model: "m-1"}
 	fails := func(of llm.Target, kind llm.ErrorKind, after time.Duration) {
 		o.Failed(of, &llm.Error{Kind: kind, Provider: of.Provider, RetryAfter: after})
 	}
