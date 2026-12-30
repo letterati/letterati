@@ -354,6 +354,9 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 			return fmt.Errorf("have a coding agent ask: %w", err)
 		}
 	}
+	if h.Problem != nil && h.Problem.Kind == driver.ProblemLimit && a.row.CodingAgent.SpaceID != nil {
+		a.doubt(program{*a.row.CodingAgent.SpaceID, a.row.CodingAgent.Vendor})
+	}
 	now := a.Clock.Now()
 	n, err := a.q.EndCodingTurn(ctx, dbq.EndCodingTurnParams{
 		ID: id, CodingAgentID: a.id, ConversationID: &a.row.ConversationID, State: string(h.State), Problem: problem, AskedBy: a.mem.For, Now: now,

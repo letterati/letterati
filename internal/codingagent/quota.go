@@ -1,7 +1,9 @@
 package codingagent
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -20,6 +22,8 @@ const (
 	maxPlan    = 60
 	// farthest is how long a window may be, and how far ahead it may begin anew.
 	farthest = 366 * 24 * time.Hour
+	// pressed is how long the vendor is not asked again though the user wants that.
+	pressed = time.Minute
 )
 
 // Account is what a program in a Space is paid by and how much of that is used, as it
@@ -39,15 +43,14 @@ type Accounts struct {
 }
 
 // accounts remembers what was found, so that the vendors are not asked each time that
-// an agent wants to know. As for looks, what is in an agent's own Space is kept apart,
-// and the pages have nothing of any of it.
+// an agent or a page wants to know. As for looks, it is the same for whoever may look.
 type accounts struct {
 	mu    sync.Mutex
 	found map[program]*known
 }
 
 type program struct {
-	looker
+	space  uuid.UUID
 	vendor string
 }
 
@@ -56,6 +59,8 @@ type known struct {
 	// waits for that.
 	asking chan struct{}
 	last   Account
+	// counted is the last that had a quota.
+	counted Account
 }
 
 // Accounts finds out for an agent how the programs stand in each of its Spaces, and how
@@ -71,14 +76,14 @@ func (h *Host) Accounts(ctx context.Context, agent uuid.UUID) ([]Accounts, error
 	out := make([]Accounts, len(mine))
 	var all sync.WaitGroup
 	for i, s := range mine {
-		as, by := h.Spaces.ForUser(), looker{space: s.ID}
+		as := h.Spaces.ForUser()
 		if s.Mode == space.Exclusive {
-			as, by.agent = h.Spaces.ForOwn(agent), agent
+			as = h.Spaces.ForOwn(agent)
 		}
 		found := make([]Account, len(Vendors))
 		for j, vendor := range Vendors {
 			all.Go(func() {
-				found[j] = h.account(ctx, as.Quietly(), program{by, vendor}, s.State == space.StateConnected)
+				found[j], _ = h.account(ctx, as.Quietly(), program{s.ID, vendor}, s.State == space.StateConnected, false)
 			})
 		}
 		out[i] = Accounts{s, found}
@@ -90,11 +95,50 @@ func (h *Host) Accounts(ctx context.Context, agent uuid.UUID) ([]Accounts, error
 	return out, nil
 }
 
+// AccountIn finds out for the user what the coding agent in a room is paid by and how
+// much of its quota is used, whoever has the Space where it works. It asks no model and
+// starts no machine that is stopped. again asks the vendor also when what is known is of
+// late, but no more than once in a while. Where the quota cannot be found out now, it is
+// that of before, of the time that At says, and why says what is wrong. ErrNone means that
+// the room has no coding agent with a Space, and space.ErrNotConnected that nothing is
+// known of one that is not connected.
+func (h *Host) AccountIn(ctx context.Context, room uuid.UUID, again bool) (a Account, why driver.Reason, err error) {
+	ctx, cancel := context.WithTimeout(ctx, looksWithin)
+	defer cancel()
+	row, err := h.inRoom(ctx, room)
+	if err != nil {
+		return a, "", err
+	}
+	as := h.Spaces.ForCoding(row.ID).Quietly()
+	// It also says whether the coding agent may work there still.
+	_, away := as.Stat(ctx, *row.SpaceID, "~")
+	if away != nil && !errors.Is(away, space.ErrNotConnected) {
+		return a, "", away
+	}
+	a, counted := h.account(ctx, as, program{*row.SpaceID, row.Vendor}, away == nil, again)
+	if a.At.IsZero() {
+		return a, "", away
+	}
+	why = cmp.Or(a.Failure, a.Unknown)
+	if why != "" && len(counted.Windows) > 0 {
+		a = counted
+	}
+	return a, why, nil
+}
+
+// doubt forgets what was found of a program: its vendor has just said something else.
+func (h *Host) doubt(p program) {
+	h.accounts.mu.Lock()
+	delete(h.accounts.found, p)
+	h.accounts.mu.Unlock()
+}
+
 // account asks one program, unless the Space is not connected or what is known is of
 // late. That is told again only of one that is signed in, and only when the vendor
 // answered, if with a refusal to be asked so often: whatever else is missing, the user
-// may have put right by now.
-func (h *Host) account(ctx context.Context, as space.Agent, p program, connected bool) Account {
+// may have put right by now. again asks sooner, unless there was such a refusal. counted
+// is the last answer that had a quota.
+func (h *Host) account(ctx context.Context, as space.Agent, p program, connected, again bool) (a, counted Account) {
 	h.accounts.mu.Lock()
 	k := h.accounts.found[p]
 	if k == nil {
@@ -109,12 +153,15 @@ func (h *Host) account(ctx context.Context, as space.Agent, p program, connected
 	case k.asking <- struct{}{}:
 		defer func() { <-k.asking }()
 	case <-ctx.Done():
-		return Account{Vendor: p.vendor, At: h.Clock.Now(), Account: driver.Account{Failure: driver.ReasonLate}}
+		return Account{Vendor: p.vendor, At: h.Clock.Now(), Account: driver.Account{Failure: driver.ReasonLate}}, Account{}
 	}
 
-	now := h.Clock.Now()
-	if !connected || k.last.SignedIn && now.Before(k.last.At.Add(remembered)) {
-		return k.last
+	now, late := h.Clock.Now(), remembered
+	if again && k.last.Unknown != driver.ReasonTooOften {
+		late = pressed
+	}
+	if !connected || k.last.SignedIn && now.Before(k.last.At.Add(late)) {
+		return k.last, k.counted
 	}
 	out := Account{Vendor: p.vendor, At: now, Account: driver.Account{Failure: driver.ReasonOther}}
 	if d := h.Drivers[p.vendor]; d != nil {
@@ -123,9 +170,12 @@ func (h *Host) account(ctx context.Context, as space.Agent, p program, connected
 	switch {
 	case out.Failure != "":
 	case out.Unknown == "" || out.Unknown == driver.ReasonNoWay || out.Unknown == driver.ReasonTooOften:
-		k.last = out
+		// Whoever is signed in now, or pays by use, has nothing of the quota of before.
+		if k.last = out; len(out.Windows) > 0 || out.Unknown == "" {
+			k.counted = out
+		}
 	}
-	return out
+	return out, k.counted
 }
 
 // bounded keeps what a machine says of an account within what can be: it may say

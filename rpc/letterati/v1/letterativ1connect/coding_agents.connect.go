@@ -36,6 +36,9 @@ const (
 	// CodingAgentServiceLookAroundProcedure is the fully-qualified name of the CodingAgentService's
 	// LookAround RPC.
 	CodingAgentServiceLookAroundProcedure = "/letterati.v1.CodingAgentService/LookAround"
+	// CodingAgentServiceGetCodingAccountProcedure is the fully-qualified name of the
+	// CodingAgentService's GetCodingAccount RPC.
+	CodingAgentServiceGetCodingAccountProcedure = "/letterati.v1.CodingAgentService/GetCodingAccount"
 	// CodingAgentServiceListDirectoriesProcedure is the fully-qualified name of the
 	// CodingAgentService's ListDirectories RPC.
 	CodingAgentServiceListDirectoriesProcedure = "/letterati.v1.CodingAgentService/ListDirectories"
@@ -75,9 +78,14 @@ const (
 type CodingAgentServiceClient interface {
 	// LookAround says which of them can be opened in a Space, which takes some
 	// seconds the first time. It fails with FailedPrecondition when the Space is
-	// not connected or belongs to an agent alone. Of a coding agent in such a Space
-	// it says how that one stood when it came, and asks the machine nothing.
+	// not connected or belongs to an agent alone. Of the coding agent in a room it says
+	// that in either kind of Space, and starts no machine for it.
 	LookAround(context.Context, *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error)
+	// GetCodingAccount says what the coding agent in a room is paid by, and how much of its
+	// quota is used. That takes some seconds unless the vendor was asked lately. It asks no
+	// model and starts no machine. It fails with FailedPrecondition when the Space is not
+	// connected and nothing is known from before.
+	GetCodingAccount(context.Context, *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error)
 	// ListDirectories lists what is in a directory of a Space, for the user to
 	// choose where to work. NotFound when there is no such directory.
 	ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error)
@@ -137,6 +145,12 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			httpClient,
 			baseURL+CodingAgentServiceLookAroundProcedure,
 			connect.WithSchema(codingAgentServiceMethods.ByName("LookAround")),
+			connect.WithClientOptions(opts...),
+		),
+		getCodingAccount: connect.NewClient[v1.GetCodingAccountRequest, v1.GetCodingAccountResponse](
+			httpClient,
+			baseURL+CodingAgentServiceGetCodingAccountProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("GetCodingAccount")),
 			connect.WithClientOptions(opts...),
 		),
 		listDirectories: connect.NewClient[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse](
@@ -211,6 +225,7 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 // codingAgentServiceClient implements CodingAgentServiceClient.
 type codingAgentServiceClient struct {
 	lookAround         *connect.Client[v1.LookAroundRequest, v1.LookAroundResponse]
+	getCodingAccount   *connect.Client[v1.GetCodingAccountRequest, v1.GetCodingAccountResponse]
 	listDirectories    *connect.Client[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse]
 	openCodingRoom     *connect.Client[v1.OpenCodingRoomRequest, v1.OpenCodingRoomResponse]
 	inviteCodingAgent  *connect.Client[v1.InviteCodingAgentRequest, v1.InviteCodingAgentResponse]
@@ -227,6 +242,11 @@ type codingAgentServiceClient struct {
 // LookAround calls letterati.v1.CodingAgentService.LookAround.
 func (c *codingAgentServiceClient) LookAround(ctx context.Context, req *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error) {
 	return c.lookAround.CallUnary(ctx, req)
+}
+
+// GetCodingAccount calls letterati.v1.CodingAgentService.GetCodingAccount.
+func (c *codingAgentServiceClient) GetCodingAccount(ctx context.Context, req *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error) {
+	return c.getCodingAccount.CallUnary(ctx, req)
 }
 
 // ListDirectories calls letterati.v1.CodingAgentService.ListDirectories.
@@ -288,9 +308,14 @@ func (c *codingAgentServiceClient) ListAsks(ctx context.Context, req *connect.Re
 type CodingAgentServiceHandler interface {
 	// LookAround says which of them can be opened in a Space, which takes some
 	// seconds the first time. It fails with FailedPrecondition when the Space is
-	// not connected or belongs to an agent alone. Of a coding agent in such a Space
-	// it says how that one stood when it came, and asks the machine nothing.
+	// not connected or belongs to an agent alone. Of the coding agent in a room it says
+	// that in either kind of Space, and starts no machine for it.
 	LookAround(context.Context, *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error)
+	// GetCodingAccount says what the coding agent in a room is paid by, and how much of its
+	// quota is used. That takes some seconds unless the vendor was asked lately. It asks no
+	// model and starts no machine. It fails with FailedPrecondition when the Space is not
+	// connected and nothing is known from before.
+	GetCodingAccount(context.Context, *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error)
 	// ListDirectories lists what is in a directory of a Space, for the user to
 	// choose where to work. NotFound when there is no such directory.
 	ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error)
@@ -346,6 +371,12 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 		CodingAgentServiceLookAroundProcedure,
 		svc.LookAround,
 		connect.WithSchema(codingAgentServiceMethods.ByName("LookAround")),
+		connect.WithHandlerOptions(opts...),
+	)
+	codingAgentServiceGetCodingAccountHandler := connect.NewUnaryHandler(
+		CodingAgentServiceGetCodingAccountProcedure,
+		svc.GetCodingAccount,
+		connect.WithSchema(codingAgentServiceMethods.ByName("GetCodingAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
 	codingAgentServiceListDirectoriesHandler := connect.NewUnaryHandler(
@@ -418,6 +449,8 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 		switch r.URL.Path {
 		case CodingAgentServiceLookAroundProcedure:
 			codingAgentServiceLookAroundHandler.ServeHTTP(w, r)
+		case CodingAgentServiceGetCodingAccountProcedure:
+			codingAgentServiceGetCodingAccountHandler.ServeHTTP(w, r)
 		case CodingAgentServiceListDirectoriesProcedure:
 			codingAgentServiceListDirectoriesHandler.ServeHTTP(w, r)
 		case CodingAgentServiceOpenCodingRoomProcedure:
@@ -451,6 +484,10 @@ type UnimplementedCodingAgentServiceHandler struct{}
 
 func (UnimplementedCodingAgentServiceHandler) LookAround(context.Context, *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.LookAround is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) GetCodingAccount(context.Context, *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.GetCodingAccount is not implemented"))
 }
 
 func (UnimplementedCodingAgentServiceHandler) ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error) {

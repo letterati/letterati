@@ -13,9 +13,14 @@ import "google/protobuf/timestamp.proto";
 service CodingAgentService {
   // LookAround says which of them can be opened in a Space, which takes some
   // seconds the first time. It fails with FailedPrecondition when the Space is
-  // not connected or belongs to an agent alone. Of a coding agent in such a Space
-  // it says how that one stood when it came, and asks the machine nothing.
+  // not connected or belongs to an agent alone. Of the coding agent in a room it says
+  // that in either kind of Space, and starts no machine for it.
   rpc LookAround(LookAroundRequest) returns (LookAroundResponse);
+  // GetCodingAccount says what the coding agent in a room is paid by, and how much of its
+  // quota is used. That takes some seconds unless the vendor was asked lately. It asks no
+  // model and starts no machine. It fails with FailedPrecondition when the Space is not
+  // connected and nothing is known from before.
+  rpc GetCodingAccount(GetCodingAccountRequest) returns (GetCodingAccountResponse);
   // ListDirectories lists what is in a directory of a Space, for the user to
   // choose where to work. NotFound when there is no such directory.
   rpc ListDirectories(ListDirectoriesRequest) returns (ListDirectoriesResponse);
@@ -112,7 +117,7 @@ message CodingStanding {
 
 message LookAroundRequest {
   string space_id = 1;
-  // Instead of a Space, the room of a coding agent that has own set.
+  // Instead of a Space, a room with a coding agent: how that one stands where it works.
   string room_id = 3;
   // Look again instead of saying what was found lately.
   bool again = 2;
@@ -122,6 +127,63 @@ message LookAroundResponse {
   repeated CodingStanding standings = 1;
   // Directories that rooms in this Space work in, the latest first.
   repeated string recent = 2;
+}
+
+message GetCodingAccountRequest {
+  string room_id = 1;
+  // Ask the vendor again, unless that was done within the last minute or it does not want
+  // to be asked so often.
+  bool again = 2;
+}
+
+message GetCodingAccountResponse {
+  CodingAccount account = 1;
+  // Why the quota could not be found out now. If account has one all the same, it is from
+  // before.
+  CodingUnknown unknown = 2;
+}
+
+// CodingAccount is what a coding agent on a machine is paid by. It does not say whose
+// account it is.
+message CodingAccount {
+  bool signed_in = 1;
+  // It is paid by what is used, with a key for example, and has no quota.
+  bool by_use = 2;
+  // What the vendor calls the subscription; empty when it does not tell.
+  string plan = 3;
+  // Those of one group stand together.
+  repeated CodingQuota quotas = 4;
+  // When that was so.
+  google.protobuf.Timestamp at = 5;
+}
+
+// CodingQuota is how much of what there is for a time is used.
+message CodingQuota {
+  // The models that count, as the vendor calls them together; empty when all do.
+  string group = 1;
+  // How long that time is; 0 when the vendor does not tell.
+  int32 minutes = 2;
+  // In percent, from 0 to 100.
+  double used = 3;
+  // When it begins anew; not set when the vendor does not tell.
+  google.protobuf.Timestamp resets_at = 4;
+}
+
+enum CodingUnknown {
+  CODING_UNKNOWN_UNSPECIFIED = 0;
+  // The program cannot be asked for it.
+  CODING_UNKNOWN_NO_WAY = 1;
+  // The vendor was asked too often.
+  CODING_UNKNOWN_TOO_OFTEN = 2;
+  // The login does not hold any more.
+  CODING_UNKNOWN_SIGNED_OUT = 3;
+  // The account may not ask.
+  CODING_UNKNOWN_NOT_ALLOWED = 4;
+  // There was no answer in time.
+  CODING_UNKNOWN_LATE = 5;
+  // The vendor could not be reached.
+  CODING_UNKNOWN_NETWORK = 6;
+  CODING_UNKNOWN_OTHER = 7;
 }
 
 message ListDirectoriesRequest {

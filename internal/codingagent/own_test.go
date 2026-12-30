@@ -173,8 +173,8 @@ func TestAnOwnSpaceIsTakenWhileAway(t *testing.T) {
 }
 
 // Nothing a page can ask for reaches a Space that an agent has to itself, whatever
-// goes on there for a coding agent, nor what was found there once it is shared. What
-// is seen of where the coding agent works is in TestWhereItWorksInAnOwnSpace.
+// goes on there for a coding agent. What is seen of where the coding agent works is in
+// TestWhereItWorksInAnOwnSpace, and of its program in TestThePagesAreToldOfAProgram.
 func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 	d := newDesk(t)
 	d.met()
@@ -219,7 +219,7 @@ func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 	if list, err := d.As(d.Agent).Processes(t.Context(), d.ID); err != nil || len(list) != 0 {
 		t.Errorf("her commands are %+v %v", list, err)
 	}
-	// What a page is told of it was found when it came.
+	// Of the program of the one in a room it is told.
 	if found, in, err := d.host.Found(t.Context(), d.room); err != nil || in != d.ID || found.Vendor != "claude" || found.Version != "toy 1" {
 		t.Errorf("found %+v in %s, %v", found, in, err)
 	}
@@ -230,14 +230,9 @@ func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 	d.until("its end there", func() bool {
 		return d.count(running) == 0 && d.count("SELECT count(*) FROM space_commands WHERE ending") == 0
 	})
-	looks := func() int { return d.count("SELECT count(*) FROM space_commands WHERE by_user") }
-	before := looks()
 	_, recent, err := d.host.LookAround(t.Context(), d.ID, false)
 	if err != nil || len(recent) != 0 {
 		t.Errorf("once it is shared the page is told of %v %v", recent, err)
-	}
-	if looks() == before {
-		t.Error("the page is told what she found")
 	}
 }
 

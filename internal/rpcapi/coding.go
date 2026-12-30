@@ -98,6 +98,37 @@ func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Reques
 	return connect.NewResponse(res), nil
 }
 
+var unknowns = map[driver.Reason]letterativ1.CodingUnknown{
+	"":                      letterativ1.CodingUnknown_CODING_UNKNOWN_UNSPECIFIED,
+	driver.ReasonNoWay:      letterativ1.CodingUnknown_CODING_UNKNOWN_NO_WAY,
+	driver.ReasonTooOften:   letterativ1.CodingUnknown_CODING_UNKNOWN_TOO_OFTEN,
+	driver.ReasonSignedOut:  letterativ1.CodingUnknown_CODING_UNKNOWN_SIGNED_OUT,
+	driver.ReasonNotAllowed: letterativ1.CodingUnknown_CODING_UNKNOWN_NOT_ALLOWED,
+	driver.ReasonLate:       letterativ1.CodingUnknown_CODING_UNKNOWN_LATE,
+	driver.ReasonNetwork:    letterativ1.CodingUnknown_CODING_UNKNOWN_NETWORK,
+	driver.ReasonOther:      letterativ1.CodingUnknown_CODING_UNKNOWN_OTHER,
+}
+
+func (s *codingAgentService) GetCodingAccount(ctx context.Context, req *connect.Request[letterativ1.GetCodingAccountRequest]) (*connect.Response[letterativ1.GetCodingAccountResponse], error) {
+	id, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	a, why, err := s.Coding.AccountIn(ctx, id[0], req.Msg.GetAgain())
+	if err != nil {
+		return nil, codingError(err)
+	}
+	out := &letterativ1.CodingAccount{SignedIn: a.SignedIn, ByUse: a.Paid == driver.ByUse, Plan: a.Plan, At: timestamppb.New(a.At)}
+	for _, w := range a.Windows {
+		one := &letterativ1.CodingQuota{Group: w.Group, Minutes: int32(w.Minutes), Used: w.Used} //nolint:gosec // it is a year at most
+		if !w.Resets.IsZero() {
+			one.ResetsAt = timestamppb.New(w.Resets)
+		}
+		out.Quotas = append(out.Quotas, one)
+	}
+	return connect.NewResponse(&letterativ1.GetCodingAccountResponse{Account: out, Unknown: unknowns[why]}), nil
+}
+
 func (s *codingAgentService) ListDirectories(ctx context.Context, req *connect.Request[letterativ1.ListDirectoriesRequest]) (*connect.Response[letterativ1.ListDirectoriesResponse], error) {
 	id, err := parse(req.Msg.GetSpaceId())
 	if err != nil {

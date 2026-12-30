@@ -411,3 +411,70 @@ func TestAQuotaIsNotAskedForAgain(t *testing.T) {
 	}
 	asked(2)
 }
+
+// The user is told of the program in a room wherever it works, but only for as long as it
+// may work there, and the vendor is asked no more often for it than it has to be.
+func TestThePagesAreToldOfAProgram(t *testing.T) {
+	t.Parallel()
+	for name, own := range map[string]bool{"own": true, "shared": false} {
+		t.Run(name, func(t *testing.T) {
+			ctx, d := t.Context(), withVendors(t, "claude")
+			d.met()
+			d.Give(d.ID, d.Agent, map[bool]space.Mode{true: space.Exclusive, false: space.Authorized}[own])
+			home := d.Machine.Home + "/.fake-coding"
+			stands := func(settings string) {
+				d.Machine.Root("mkdir -p " + home + " && echo '" + settings + "' > " + home + "/settings.json && chown -R " + d.Machine.User + " " + home)
+			}
+			d.brings(own, "say One.")
+			d.wakes(1, "One.")
+			ask := func(again bool, asked int) (codingagent.Account, driver.Reason) {
+				t.Helper()
+				a, why, err := d.host.AccountIn(ctx, d.room, again)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n := strings.Count(d.Machine.Root("cat "+home+"/quotas"), "claude"); n != asked {
+					t.Errorf("Claude Code was asked %d times, not %d", n, asked)
+				}
+				return a, why
+			}
+			first, why := ask(false, 1)
+			if len(first.Windows) != 3 || why != "" {
+				t.Errorf("it has %+v, %s", first, why)
+			}
+			ask(true, 1)
+			d.clock.Advance(2 * time.Minute)
+			ask(false, 1)
+			if a, _ := ask(true, 2); !a.At.After(first.At) {
+				t.Errorf("asked again it is of %s", a.At)
+			}
+			// Once it is used up, what was found before is wrong.
+			d.sayTo("fail limit", "claude")
+			d.until("the quota to be used up", func() bool { turns := d.turns(); return turns[len(turns)-1].Problem != nil })
+			last, _ := ask(false, 3)
+			// What is known stays, with why there is nothing newer.
+			stands(`{"claude": {"refuses": "429 Too Many Requests"}}`)
+			d.clock.Advance(6 * time.Minute)
+			for range 2 {
+				if a, why := ask(true, 4); why != driver.ReasonTooOften || !reflect.DeepEqual(a, last) {
+					t.Errorf("refused it has %+v, %s", a, why)
+				}
+				d.clock.Advance(2 * time.Minute)
+			}
+
+			if s, in, err := d.host.Found(ctx, d.room); err != nil || in != d.ID || s.Vendor != "claude" || len(s.Models) < 2 {
+				t.Errorf("found %+v in %s, %v", s, in, err)
+			}
+			if own {
+				if err := d.rooms.Remove(ctx, d.room, d.Agent); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := d.ChangeGrant(ctx, d.ID, d.Agent, space.Exclusive, ""); err != nil {
+				t.Fatal(err)
+			}
+			if a, _, err := d.host.AccountIn(ctx, d.room, false); !errors.Is(err, space.ErrNotFound) {
+				t.Errorf("where it may not work any more it has %+v, %v", a, err)
+			}
+		})
+	}
+}

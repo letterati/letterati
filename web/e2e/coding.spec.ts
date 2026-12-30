@@ -433,6 +433,9 @@ test("an agent brings one into its own Space, where it asks nobody", async ({ pa
   await expect(model).toContainText("Fake-small")
   await expect(details.getByText("This is Ferney’s own Space.")).toBeVisible()
   await expect(details.getByText("Nothing Codex does there needs your approval.")).toBeVisible()
+  // What is left of the quota is told there as anywhere.
+  await expect(details.getByRole("heading", { name: "Quota left · Pro" })).toBeVisible()
+  await expect(details.getByText("10% left")).toBeAttached()
 
   // It works there only while Ferney is here, and has the Space.
   await (await aside.removing(page, "Ferney")).click()
