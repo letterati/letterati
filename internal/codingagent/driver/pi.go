@@ -25,6 +25,11 @@ func Pi() Driver { return pi{} }
 
 type pi struct{}
 
+// PiPath is the PATH to run Pi with. Its installer puts it into ~/.local/bin only when
+// that is on the PATH already, and otherwise into a directory of its own, which it adds
+// in ~/.bashrc: only shells that somebody types into read that, and ours is none.
+const PiPath = `PATH="$HOME/.pi/agent/bin:$PATH"`
+
 //go:embed pi_extension.js
 var piExtension string
 
@@ -38,7 +43,7 @@ func (pi) Command(o Open, errors string) string {
 	}
 	// The directory of the errors is this process's own, and goes with it.
 	line := "exec 2>" + errors + "\nprintf %s " + quoted("const given = "+string(mustJSON(given))+"\n"+piExtension) + " >" + errors + ".js || exit\n" +
-		"exec pi --mode rpc -e " + errors + ".js"
+		PiPath + "\nexec pi --mode rpc -e " + errors + ".js"
 	if o.Session != "" {
 		// Another way to name it would ask on the terminal when it is not there.
 		line += " --session-id " + quoted(o.Session)
@@ -886,7 +891,8 @@ func piProblem(why string) string {
 
 // piLook asks for what a session would begin with, and for the models there is
 // a key for.
-const piLook = `command -v pi >/dev/null || exit 127
+const piLook = PiPath + `
+command -v pi >/dev/null || exit 127
 pi --version </dev/null 2>/dev/null | tail -n 1
 exec pi --mode rpc --no-session --no-mcp 2>&1`
 
