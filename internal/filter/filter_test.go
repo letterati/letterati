@@ -36,7 +36,7 @@ func TestRun(t *testing.T) {
 		{`e.text.includes("release")`, all, "ReferenceError: e is not defined"},
 		{"e =>\n e.text.includes(", all, "SyntaxError"},
 		{`e => { try { for (;;); } finally { for (;;); } }`, all, "it takes too long"},
-		{`e => { const all = []; for (;;) all.push([all.length]) }`, all, "it takes too much memory"},
+		{`e => { let all = "ab"; for (;;) all += all }`, all, "it takes too much memory"},
 		{`e => { const f = () => f() + 1; return f() }`, all, "RangeError"},
 		{`e => fetch("https://example.org")`, all, "ReferenceError: fetch is not defined"},
 		{`e => eval("true")`, all, "EvalError"},
