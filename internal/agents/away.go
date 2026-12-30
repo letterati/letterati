@@ -163,7 +163,7 @@ func part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, now time.Time) error 
 	if ended.Reminders, err = reminders.CancelAll(ctx, tx, agent, now); err != nil {
 		return err
 	}
-	if ended.Awaits, err = q.EndAwaitsOf(ctx, agent); err != nil {
+	if ended.Listeners, err = q.EndListenersOf(ctx, agent); err != nil {
 		return err
 	}
 	// Also those in the Spaces that stay its own.

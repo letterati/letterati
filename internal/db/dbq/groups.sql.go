@@ -190,7 +190,7 @@ func (q *Queries) DropMember(ctx context.Context, id uuid.UUID) error {
 }
 
 const eventByRequest = `-- name: EventByRequest :one
-SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz FROM events WHERE request_id = $1
+SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz, because_of FROM events WHERE request_id = $1
 `
 
 func (q *Queries) EventByRequest(ctx context.Context, requestID string) (Event, error) {
@@ -205,6 +205,7 @@ func (q *Queries) EventByRequest(ctx context.Context, requestID string) (Event, 
 		&i.Payload,
 		&i.OccurredAt,
 		&i.Tz,
+		&i.BecauseOf,
 	)
 	return i, err
 }
@@ -429,7 +430,7 @@ func (q *Queries) GroupMemoryVersions(ctx context.Context, arg GroupMemoryVersio
 }
 
 const groupMessageOf = `-- name: GroupMessageOf :one
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz FROM group_messages g JOIN events e ON e.id = g.event_id WHERE g.account_id = $1 AND g.platform_id = $2
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of FROM group_messages g JOIN events e ON e.id = g.event_id WHERE g.account_id = $1 AND g.platform_id = $2
 `
 
 type GroupMessageOfParams struct {
@@ -450,6 +451,7 @@ func (q *Queries) GroupMessageOf(ctx context.Context, arg GroupMessageOfParams) 
 		&i.Payload,
 		&i.OccurredAt,
 		&i.Tz,
+		&i.BecauseOf,
 	)
 	return i, err
 }
@@ -608,23 +610,6 @@ func (q *Queries) GroupsToLeave(ctx context.Context, arg GroupsToLeaveParams) ([
 	return items, nil
 }
 
-const hurryGroups = `-- name: HurryGroups :exec
-UPDATE pending_wakes w SET due_at = LEAST(w.due_at, $1)
-FROM members m JOIN group_chats g ON g.conversation_id = m.conversation_id
-WHERE m.id = w.member_id AND m.person_id = $2::uuid AND m.problem IS NULL AND w.due_at > $1
-`
-
-type HurryGroupsParams struct {
-	Now     time.Time
-	AgentID uuid.UUID
-}
-
-// As HurryPrivate, for the groups an agent is in.
-func (q *Queries) HurryGroups(ctx context.Context, arg HurryGroupsParams) error {
-	_, err := q.db.Exec(ctx, hurryGroups, arg.Now, arg.AgentID)
-	return err
-}
-
 const insertGroupMemory = `-- name: InsertGroupMemory :exec
 INSERT INTO group_memories (agent_id, conversation_id, version, text, step, created_at) VALUES ($1, $2, $3, $4, $5, $6)
 `
@@ -701,7 +686,7 @@ func (q *Queries) LatestGroupMemory(ctx context.Context, arg LatestGroupMemoryPa
 }
 
 const latestHeard = `-- name: LatestHeard :one
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz FROM deliveries d JOIN events e ON e.id = d.event_id
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of FROM deliveries d JOIN events e ON e.id = d.event_id
 WHERE d.member_id = $1 AND d.state = 'seen' AND e.kind = 'message' AND NOT e.payload ? 'whisper'
 ORDER BY e.id DESC LIMIT 1
 `
@@ -720,6 +705,7 @@ func (q *Queries) LatestHeard(ctx context.Context, memberID uuid.UUID) (Event, e
 		&i.Payload,
 		&i.OccurredAt,
 		&i.Tz,
+		&i.BecauseOf,
 	)
 	return i, err
 }
@@ -920,6 +906,20 @@ type MoveInvitationsParams struct {
 // What tells agents of the group in their main conversations.
 func (q *Queries) MoveInvitations(ctx context.Context, arg MoveInvitationsParams) error {
 	_, err := q.db.Exec(ctx, moveInvitations, arg.Kept, arg.ConversationID)
+	return err
+}
+
+const moveListeners = `-- name: MoveListeners :exec
+UPDATE listeners SET conversation_id = $1::uuid WHERE conversation_id = $2::uuid
+`
+
+type MoveListenersParams struct {
+	Kept           uuid.UUID
+	ConversationID uuid.UUID
+}
+
+func (q *Queries) MoveListeners(ctx context.Context, arg MoveListenersParams) error {
+	_, err := q.db.Exec(ctx, moveListeners, arg.Kept, arg.ConversationID)
 	return err
 }
 
@@ -1201,7 +1201,7 @@ func (q *Queries) SaidByAccount(ctx context.Context, arg SaidByAccountParams) (i
 }
 
 const sameInGroup = `-- name: SameInGroup :one
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz FROM events e
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of FROM events e
 WHERE e.conversation_id = $1::uuid AND e.kind = 'message' AND e.author_id = $2::uuid
   AND (e.payload->>'text' = $3::text OR e.payload->'files'->0 ? 'voice' AND right(e.payload->>'text', length($3::text)) = $3::text)
   AND EXISTS (SELECT 1 FROM group_messages g WHERE g.event_id = e.id AND g.said_at = $4 AND g.account_id <> $5::uuid)
@@ -1238,6 +1238,7 @@ func (q *Queries) SameInGroup(ctx context.Context, arg SameInGroupParams) (Event
 		&i.Payload,
 		&i.OccurredAt,
 		&i.Tz,
+		&i.BecauseOf,
 	)
 	return i, err
 }

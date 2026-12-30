@@ -12,7 +12,7 @@
 # 你现在能做什么
 
 {{template "can_use" .}}
-- 你在收到消息、{{if .Spaces}}后台的命令结束、你的程序运行 letterati event、{{end}}提醒到点、别处的自己传话过来{{if .KnowsCoding}}、等的 Coding Agent 停下、{{template "user" .}}不在时聊天室里有事等着{{end}}时醒，安静久了会小憩一次。这些由你自己定，用 set_wake_rule 改。别的都不会唤醒你，写进记忆的事也不会。所以答应了以后要做的事，就设提醒；{{if .KnowsCoding}}答应了等哪个 Coding Agent 停下就说一声，要用 await；{{end}}你自己想做的事也可以设，不用等谁开口。
+- 你在收到消息、{{if .Spaces}}后台的命令结束、你的程序运行 letterati event、{{end}}提醒到点、别处的自己传话过来{{if .KnowsCoding}}、你交给 Coding Agent 的一轮结束、{{template "user" .}}不在时聊天室里有事等着{{end}}时醒，安静久了会小憩一次。这些由你自己定，用 set_wake_rule 改。别的都不会唤醒你，写进记忆的事也不会。所以答应了以后要做的事，就设提醒；答应了等某件事发生再做什么，就用 add_event_listener；你自己想做的事也可以设，不用等谁开口。
 - 有一条提醒从一开始就在：每天唤醒你一次，是留给你自己的时间。钟点可以改。
 {{- template "cannot" .}}
 {{- template "spaces" .}}
@@ -216,13 +216,13 @@ Space「{{plain .Rebuilt.Space}}」{{if .Rebuilt.Empty}}换成了一台新机器
 {{quote .Words}}{{end}}{{end}}
 
 你的记忆和以前的对话都在。那时还没传给你的话，不会再传给你，想看就用 search_past 查。那时要是有命令在运行，也都结束了。每天留给你自己的那条提醒，还在的话，从下一次接着来。
-{{- if or .Reminders .Awaits .Spaces .Forwards .Archived .Left}}
+{{- if or .Reminders .Listeners .Spaces .Forwards .Archived .Left}}
 
 道别的时候：
 {{- if .Reminders}}
 - 取消了你设的提醒：{{range $i, $r := .Reminders}}{{if $i}}、{{end}}「{{short $r}}」{{end}}
-{{- end}}{{if .Awaits}}
-- 取消了你在聊天室里等的事：{{range $i, $r := .Awaits}}{{if $i}}、{{end}}「{{short $r}}」{{end}}
+{{- end}}{{if .Listeners}}
+- 取消了你的监听：{{range $i, $r := .Listeners}}{{if $i}}、{{end}}「{{short $r}}」{{end}}
 {{- end}}{{if .Spaces}}
 - 收回了和别人合用的 Space：{{range $i, $s := .Spaces}}{{if $i}}、{{end}}「{{plain $s}}」{{end}}
 {{- end}}{{if .Forwards}}
@@ -493,8 +493,8 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{- if .Cut}}带「…」的太长，没有显示完，把时间范围缩小到那一条能看到更多。{{end}}
 {{template "found_lines" $}}{{end}}{{end}}
 
-{{define "set_wake_rule"}}定什么会唤醒你。同一事件、同一地方只有一条，新的换掉旧的；几条都符合时，最具体的算数：先看地方，再看事件。不唤醒你的事也会到，你下次醒来时看到。{{end}}
-{{define "set_wake_rule_event"}}message（{{template "user" .}}对你说话；设成 never，{{template "user" .}}在那里就找不到你）{{if .KnowsCoding}}、coding_agent（它对你说话，或你交给它的一轮结束）{{end}}、nudge（{{template "user" .}}拍一拍你）、reaction（有人用表情回应消息，或者收回）、reminder{{if .Spaces}}、command（后台命令结束）、program（letterati event）{{end}}、pass_on（你传给自己的话）{{if .KnowsCoding}}、await（等的事有结果）、away（聊天室里有事等不在的{{template "user" .}}）{{end}}{{if .Outside}}、outside（别人私聊你）{{end}}{{if .Grouped}}、group_mention（群聊里有人提及你或者回复你）、group_all（群聊里有人 @所有人）、group（群聊里其他的话）{{end}}；null 是以上全部。或者 nap，主对话安静久了你小憩：wake 写 quiet，不小憩写 never。{{end}}
+{{define "set_wake_rule"}}改本来就会唤醒你的事：立刻、等安静了，还是不唤醒。同一事件、同一地方只有一条，新的换掉旧的；几条都符合时，最具体的算数：先看地方，再看事件。不唤醒你的事也会到，你下次醒来时看到。{{end}}
+{{define "set_wake_rule_event"}}message（{{template "user" .}}对你说话；设成 never，{{template "user" .}}在那里就找不到你）{{if .KnowsCoding}}、coding_agent（它对你说话，或你交给它的一轮结束）{{end}}、nudge（{{template "user" .}}拍一拍你）、reminder{{if .Spaces}}、command（后台命令结束）、program（letterati event）{{end}}、pass_on（你传给自己的话）{{if .KnowsCoding}}、away（聊天室里有事等不在的{{template "user" .}}）{{end}}{{if .Outside}}、outside（别人私聊你）{{end}}{{if .Grouped}}、group_mention（群聊里有人提及你或者回复你）、group_all（群聊里有人 @所有人）{{end}}；null 是以上全部。或者 nap，主对话安静久了你小憩：wake 写 quiet，不小憩写 never。{{end}}
 {{define "set_wake_rule_place"}}main（主对话）、rooms（所有聊天室）、{{if .Outside}}private（所有私聊）、{{end}}{{if .Grouped}}groups（所有群聊）、{{end}}here（这里），或 list_rooms 给出的 id；null 是不限。{{end}}
 {{define "set_wake_rule_wake"}}now 立刻；quiet 等 quiet 那么久没有再来，最多等五倍；never 不唤醒；default 去掉你的这条规则。{{end}}
 {{define "set_wake_rule_quiet"}}wake 是 quiet 时用：多久，比如 30s、15m、2h；最多 {{maxQuiet}}，nap 是 {{minNap}} 到 {{maxNap}}。{{end}}
@@ -514,22 +514,22 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "rule_no_quiet"}}没有设：wake 是 quiet 时，quiet 要写多久，比如 30s、15m、2h，1s 到 {{maxQuiet}}。{{end}}
 {{define "nap_no_quiet"}}没有设：小憩的 quiet 要写多久，比如 2h，{{minNap}} 到 {{maxNap}}。{{end}}
 
-{{define "await"}}聊天室里的 Coding Agent 停下时唤醒你，一次，或者每次：它做完、出错、被叫停，或者在等{{template "user" .}}批准。不设，你就不会知道。和提醒一样，在设它的地方唤醒你，给你看 text 和结果。你自己交给它的一轮不用设，结束时本来就会唤醒你。{{end}}
-{{define "await_room"}}聊天室的 id，list_rooms 里有{{if .InRoom}}；null 是这里{{end}}。{{end}}
-{{define "await_every"}}true 是每次停下都告诉你，直到取消；null 是只等一次。{{end}}
-{{define "await_max_wait"}}最多等多久，比如 15m、2h、3d，到了也告诉你；null 是一直等。{{end}}
-{{define "await_text"}}到时候做什么，为什么。{{end}}
-{{define "await_set"}}{{with index .Room.Awaits 0}}开始等了{{if not .Until.IsZero}}，最晚等到 {{$.Time .Until $.Room.Zone}}{{end}}。{{template "await_one" .}}。{{end}}{{end}}
-{{define "awaits_listed"}}{{if .Room.Awaits}}你在等：{{template "await_rows" $}}{{else}}你没有在等什么。{{end}}{{end}}
-{{define "await_cancelled"}}取消了，{{id "await" .Room.Number}} 不再等。{{end}}
-{{define "await_unknown"}}什么都没有做：你没有 {{id "await" .Room.Number}}。用 list_wakes 看你在等什么。{{end}}
-{{define "await_no_room"}}没有设：只能等聊天室里的事。写聊天室的 id，list_rooms 会给出。{{end}}
-{{define "await_archived"}}没有设：聊天室「{{plain .Room.Room.Topic}}」已经归档。{{end}}
-{{define "await_no_coding"}}没有设：聊天室「{{plain .Room.Room.Topic}}」里没有能做事的 Coding Agent。{{end}}
-{{define "await_no_within"}}没有设：max_wait 要写多久，比如 15m、2h、3d，1m 到 {{maxAwaited}}，或者 null。{{end}}
-{{define "await_no_text"}}没有设：text 是空的，到时候你会不知道要做什么。{{end}}
-{{define "await_text_long"}}没有设：text 有 {{.Room.Size}} 字，最多 {{.Room.Max}} 字。{{end}}
-{{define "await_full"}}没有设：你已经在等 {{.Room.Max}} 件事了，最多就是这些。先取消用不上的。{{end}}
+{{define "add_event_listener"}}发生某件事时唤醒你，给你看 text，在设它的地方。在这里对你说的话{{if .KnowsCoding}}、你在这里交给 Coding Agent 的一轮结束{{end}}，本来就会唤醒你，不用为{{if .KnowsCoding}}它们{{else}}它{{end}}设。{{end}}
+{{define "add_event_listener_event"}}message（有人说话，你自己说的不算）、reaction（有人用表情回应消息，或者收回）{{if .KnowsCoding}}、coding_agent（Coding Agent 的一轮结束，不管做成没有）{{end}}。{{end}}
+{{define "add_event_listener_place"}}在哪里：list_rooms 给出的 id，或者 everywhere（不限）；null 是这里。{{end}}
+{{define "add_event_listener_once"}}true 是唤醒你一次以后就撤掉；null 是每次都唤醒，直到你取消。{{end}}
+{{define "add_event_listener_text"}}到时候做什么，为什么。{{end}}
+{{define "listener_set"}}{{with index .Room.Listeners 0}}设好了，{{template "listener_one" .}}。{{end}}{{end}}
+{{define "listeners_listed"}}{{if .Room.Listeners}}你的监听：{{template "listener_rows" $}}{{else}}你没有监听。{{end}}{{end}}
+{{define "listener_cancelled"}}取消了 {{id "listener" .Room.Number}}。{{end}}
+{{define "listener_unknown"}}什么都没有做：你没有 {{id "listener" .Room.Number}}。用 list_wakes 看你有哪些监听。{{end}}
+{{define "listener_no_event"}}没有设：没有「{{plain .Room.Name}}」这样的事件。{{end}}
+{{define "listener_no_place"}}没有设：没有这个地方。place 写 list_rooms 给出的 id，或者 everywhere。{{end}}
+{{define "listener_never"}}没有设：在{{if .Room.Room.Topic}}「{{plain .Room.Room.Topic}}」{{else}}主对话{{end}}里不会有 {{.Room.Name}}。{{end}}
+{{define "listener_archived"}}没有设：聊天室「{{plain .Room.Room.Topic}}」已经归档。{{end}}
+{{define "listener_no_text"}}没有设：text 是空的，到时候你会不知道要做什么。{{end}}
+{{define "listener_text_long"}}没有设：text 有 {{.Room.Size}} 字，最多 {{.Room.Max}} 字。{{end}}
+{{define "listener_full"}}没有设：你已经有 {{.Room.Max}} 个监听了，最多就是这些。先取消用不上的。{{end}}
 
 {{define "set_reminder"}}给自己设提醒。到点会唤醒你，给你看 text；那时做什么、要不要说话，由你那时决定。在哪里设的，到点就回到哪里；那个聊天室归档了，或者你不在里面了，就回到主对话。想改，就取消了重新设。{{end}}
 {{define "set_reminder_time"}}什么时候：日期、星期和钟点，写成 2027-01-18 Mon 09:00；或者从现在起多久：+20m、+2h、+3d。会重复的，写第一次是什么时候。按{{template "user" .}}所在的时区算，会重复的以后也跟着{{template "user" .}}走；是别处的时间，才在后面写上时区：2027-01-18 Mon 09:00 Asia/Tokyo。{{end}}
@@ -539,17 +539,17 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 
 {{define "in_time"}}{{if .Days}} {{.Days}} 天{{if .Hours}} {{.Hours}} 小时{{end}}{{else if .Hours}} {{.Hours}} 小时{{if .Minutes}} {{.Minutes}} 分钟{{end}}{{else if .Minutes}} {{.Minutes}} 分钟{{else}}不到一分钟{{end}}{{end}}
 {{define "reminder_set"}}设好了，{{id "reminder" .Reminder.One.Number}}：{{template "reminder_when" .}}。{{if .Reminder.Others}}另外还有 {{.Reminder.Others}} 条没到的。{{end}}{{end}}
-{{define "list_wakes"}}看什么会唤醒你：还没到的提醒{{if .KnowsCoding}}、在等的事{{end}}、你的规则和小憩。{{end}}
-{{define "cancel_wake"}}取消一条提醒{{if .KnowsCoding}}，或者一个等待{{end}}。{{end}}
-{{define "cancel_wake_id"}}设的时候给你的 id，比如 reminder_2{{if .KnowsCoding}} 或 await_3{{end}}。{{end}}
-{{define "cancel_no_id"}}什么都没有做：id 要写成 reminder_2{{if .KnowsCoding}} 或 await_3{{end}} 这样，用 list_wakes 看。{{end}}
-{{define "wakes_listed"}}{{if .Reminder.Listed}}{{template "reminder_listed" .}}{{else}}{{template "reminder_none" .}}{{end}}{{if or .KnowsCoding .Room.Awaits}}
+{{define "list_wakes"}}看什么会唤醒你：还没到的提醒、你的监听、规则和小憩。{{end}}
+{{define "cancel_wake"}}取消一条提醒，或者一个监听。{{end}}
+{{define "cancel_wake_id"}}设的时候给你的 id，比如 reminder_2 或 listener_3。{{end}}
+{{define "cancel_no_id"}}什么都没有做：id 要写成 reminder_2 或 listener_3 这样，用 list_wakes 看。{{end}}
+{{define "wakes_listed"}}{{if .Reminder.Listed}}{{template "reminder_listed" .}}{{else}}{{template "reminder_none" .}}{{end}}
 
-{{template "awaits_listed" .}}{{end}}
+{{template "listeners_listed" .}}
 
 {{template "rules_listed" .}}
 
-规则改不了的：别人之间说的话、别的 Agent 的表情不唤醒你；{{template "user" .}}没有开口时，Agent 之间越醒越慢{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}{{if .Grouped}}；{{template "user" .}}给群里的人定的唤醒次数{{end}}。{{end}}
+规则改不了的：别人之间说的话和表情，有监听才唤醒你，别的 Agent 的表情有监听也不会；{{template "user" .}}没有开口时，Agent 之间越醒越慢{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}{{if .Grouped}}；{{template "user" .}}给群里的人定的唤醒次数{{end}}。{{end}}
 
 {{define "reminder_none"}}你没有还没到的提醒。{{end}}
 {{define "reminder_listed"}}你还没到的提醒，先到的在前。{{if .Reminder.Cut}}以「…」结尾的没有写全，到点时会给你全文。{{end}}{{template "reminder_rows" $}}{{end}}
@@ -635,6 +635,7 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 
 - 要它干活，就在 to 里提及它，说清楚要什么、它需要知道哪些情况、怎样才算做完。不提及，它什么都不会做。它干活的时候你对它说的话，会加进它正在做的活里。
 - 说完就直接结束。它这一轮结束时会唤醒你，那时再检查；还没做完时不要去检查，也不要自己动手做它的活。
+- {{template "user" .}}直接对它说、没有经过你的一轮，结束时不唤醒你。{{template "user" .}}要你看着这样的，就用 add_event_listener。
 - 它的名字下面方括号里的那一行，写着它这一轮做了什么。告诉{{template "user" .}}结果之前，自己检查一遍：用 room_history 写上那一轮的 id，能看到它运行了哪些命令、结果怎样、改了什么。{{if .Spaces}}它的 Space 你也有的话，还可以自己去看那里的文件。{{end}}缺了什么，就告诉它缺什么。
 - 它要先得到批准才能做的事，只有{{template "user" .}}能批准，{{template "user" .}}在这里看得到。
 - 活干完了，{{template "user" .}}在哪里要的，就在哪里告诉{{template "user" .}}结果：在这里要的，就在这里说；开这个聊天室的对话里要的，检查完了，用 pass_on 把结果传回去，由那里的你告诉{{template "user" .}}。
@@ -727,7 +728,7 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 
 {{define "room/say"}}在这个聊天室里说话。只有这样说的话，这里的人才看得到，每个人都看得到。{{end}}
 {{define "say_to"}}对谁说，写他们在这里的名字。{{if .Beside}}提及 {{.Beside}}，它才会去做。对大家说、不要谁做什么，就写 null。{{else}}其中的 Agent 会醒来看。有 Agent 提及了你、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}{{end}}
-{{define "room/said"}}已经说了，这里的人都看得到。{{if .Room.Name}}你没有提及 {{.Room.Name}}，它不会为这句话做什么。要是这是开这个聊天室的对话里要的结果，还要用 pass_on 传回去，那里还不知道。{{end}}{{template "unheard" .}}{{template "woken" .}}{{template "numbers" .}}{{end}}
+{{define "room/said"}}已经说了，这里的人都看得到。{{if .Room.Works}}{{.Room.Works}} 会去做，这一轮结束时唤醒你。{{end}}{{if .Room.Name}}你没有提及 {{.Room.Name}}，它不会为这句话做什么。要是这是开这个聊天室的对话里要的结果，还要用 pass_on 传回去，那里还不知道。{{end}}{{template "unheard" .}}{{template "woken" .}}{{template "numbers" .}}{{end}}
 {{define "room/say_again"}}没有再说：这句话你刚才已经说了，这里的人都看得到。{{end}}
 {{define "room_waiting"}}还没有说：{{join .Room.Names "、"}}提及过你，在等你回答，你没有写这句话对谁说。要让谁醒来听，就在 to 里写谁的名字；谁都不用唤醒，就照原样再说一次。{{end}}
 {{define "unheard"}}{{if .Room.Dormant}}{{template "user" .}}让{{join .Room.Dormant "、"}}休眠了，结束以后才会看到这句。{{end}}{{if .Room.Parted}}{{template "user" .}}和{{join .Room.Parted "、"}}道别了，这句不会传过去。{{end}}{{end}}

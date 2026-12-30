@@ -19,9 +19,9 @@ func (w *world) rules(name string, in uuid.UUID, r rooms.Ruling) string {
 	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Rule(ctx, tx, r) }).Say
 }
 
-func (w *world) awaits(name string, in uuid.UUID, a rooms.Awaiting) rooms.Result {
+func (w *world) listens(name string, in uuid.UUID, l rooms.Listening) string {
 	w.t.Helper()
-	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Await(ctx, tx, a) })
+	return w.as(name, in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Listen(ctx, tx, l) }).Say
 }
 
 // Of its own rules the one that says most about something counts, and none reaches
@@ -90,78 +90,86 @@ func TestAnAgentsOwnRules(t *testing.T) {
 	w.want("nobody else's", w.rules("Bea", w.main("Bea"), rooms.Ruling{On: events.OnMessage, Wake: "default"}), "rule_unknown")
 }
 
-func TestWaitingForSomethingInARoom(t *testing.T) {
-	w := newWorld(t, "Ada", "Bea")
-	room, home := w.coding("Fix the door.", "Ada"), w.main("Ada")
-	due := func() {
-		t.Helper()
-		list, err := rooms.AwaitsBy(t.Context(), w.pool, w.clock.Now())
-		w.must(err)
-		for _, d := range list {
-			w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error { return rooms.Awaited(t.Context(), tx, d, w.clock.Now()) }))
-		}
-	}
-	// told is what came of all that was waited for since the last time.
+// An agent listens for what others say and do where it is, and nowhere else. It hears each
+// of these once, where it asked for that, whomever it is for.
+func TestListening(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room, talk, theirs := w.coding("Fix the door.", "Ada"), w.open("Paint.", "Ada", "Bea"), w.open("Doors.", "Bea", "Cy")
+	home := w.main("Ada")
 	last := 0
 	told := func() string {
 		t.Helper()
-		rows, err := w.pool.Query(t.Context(), "SELECT concat_ws(' ', payload->>'number', NULLIF(payload->>'how', ''), NULLIF(payload->>'last', '')) FROM events WHERE kind = 'await' AND id > $1 ORDER BY id", last)
+		rows, err := w.pool.Query(t.Context(), `SELECT concat_ws(' ', p.name, e.payload->>'number', e.payload->>'by', e.payload->>'state', e.payload->>'said', e.payload->>'here')
+			FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id WHERE e.kind = 'listener' AND e.id > $1 ORDER BY e.id`, last)
 		w.must(err)
 		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		w.must(err)
 		last = w.count("SELECT max(id) FROM events")
 		return strings.Join(out, ", ")
 	}
-	// Whether the others are quiet can no longer be waited for, but what was set before is.
-	w.want("one from before", w.awaits("Ada", home, rooms.Awaiting{Room: room.String(), Every: true, Text: "Ask."}).Say, "await_set")
-	w.exec("UPDATE awaits SET quiet_seconds = 600, due_at = $1", w.clock.Now().Add(10*time.Minute))
-	w.want("whether it stops", w.awaits("Ada", room, rooms.Awaiting{Every: true, Text: "Look."}).Say, "await_set")
-	w.want("one that is given up", w.awaits("Ada", room, rooms.Awaiting{Within: "1h", Text: "Go on."}).Say, "await_set")
-	w.want("not in a room of others", w.awaits("Bea", w.main("Bea"), rooms.Awaiting{Room: room.String(), Text: "Look."}).Say, "room_none")
-
-	w.rest()
-	w.clock.Advance(9 * time.Minute)
-	w.must(w.user(room, "And the window.", "Codex"))
-	w.clock.Advance(9 * time.Minute)
-	w.says("Ada", room, "Do.", "Codex") // its own words are not what it waits for
-	due()
-	w.want("not yet", told(), "")
-	w.clock.Advance(time.Minute)
-	due()
-	due()
-	w.want("quiet, once", told(), "1 And the window.")
-	w.want("where it was set", w.wakes(home), "Ada 0s")
-	w.clock.Advance(20 * time.Minute)
-	due()
-	w.want("not for the same quiet again", told(), "")
-	w.codexSays("Which paint?")
-	w.clock.Advance(10 * time.Minute)
-	due()
-	w.want("who said it last", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE kind = 'await' AND payload->>'by' = 'Codex'"), " ", told()), "1 1 Which paint?")
-
-	end := func(id, state, text string) {
+	set := func(want, name string, in uuid.UUID, on, place string, once bool) {
 		t.Helper()
-		var member uuid.UUID
-		w.must(w.pool.QueryRow(t.Context(), "SELECT id FROM members WHERE coding_agent_id = $1", w.ids["Codex"]).Scan(&member))
+		w.want("listens for "+on, w.listens(name, in, rooms.Listening{On: on, Place: place, Text: "Look.", Once: once}), want)
+	}
+	set("listener_no_event", "Ada", home, "letter", "everywhere", false)
+	set("listener_no_place", "Ada", home, events.OnMessage, theirs.String()[:8], false)
+	set("listener_never", "Ada", home, events.OnCoding, "", false)
+	set("listener_never", "Ada", talk, events.OnCoding, "", false)
+	set("listener_set", "Ada", home, events.OnCoding, room.String()[:8], false)   // 1
+	set("listener_set", "Ada", room, events.OnCoding, "", true)                   // 2
+	set("listener_set", "Ada", home, events.OnMessage, talk.String()[:8], false)  // 3
+	set("listener_set", "Ada", talk, events.OnMessage, "", false)                 // 4
+	set("listener_set", "Ada", home, events.OnMessage, "", true)                  // 5
+	set("listener_set", "Cy", w.main("Cy"), events.OnMessage, "everywhere", true) // 1
+	w.rest()
+
+	end := func(id, state, text string, by ...uuid.UUID) {
+		t.Helper()
+		member := w.count2("SELECT id FROM members WHERE coding_agent_id IS NOT NULL")
 		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
-			return rooms.EndTurn(t.Context(), tx, rooms.TurnEnd{Conversation: room, Member: member, Request: id, Text: text, Turn: events.Turn{ID: id, State: state}, Now: w.clock.Now()})
+			return rooms.EndTurn(t.Context(), tx, rooms.TurnEnd{Conversation: room, Member: member, Request: id, Text: text, For: by, Turn: events.Turn{ID: id, State: state}, Now: w.clock.Now()})
 		}))
 	}
-	end("t1", "done", "All fixed.")
-	w.want("it stopped", told(), "2 done All fixed., 3 done All fixed.")
-	end("t2", "failed", "")
-	w.want("every time, and once", told(), "2 failed")
+	end("t1", "done", "Hers.", w.count2("SELECT m.id FROM members m JOIN members c ON c.conversation_id = m.conversation_id AND c.coding_agent_id IS NOT NULL JOIN agents a ON a.person_id = m.person_id"))
+	w.want("what she asked for herself", told(), "Ada 1 Codex done Hers., Ada 2 Codex done true")
+	end("t2", "done", "All fixed.")
+	w.want("what others did, and once", told(), "Ada 1 Codex done All fixed.")
+	w.want("where she set that", w.wakes(home)+", "+w.wakes(room), "Ada 0s, Ada 0s")
+	end("t3", "failed", "")
+	w.want("every time", told(), "Ada 1 Codex failed")
 
-	w.want("again", w.awaits("Ada", room, rooms.Awaiting{Within: "1h", Text: "Go on."}).Say, "await_set")
+	w.rest()
+	w.must(w.user(talk, "Red or blue?", "Ada"))
+	w.must(w.toAll(talk, "Well?"))
+	w.must(w.user(home, "Hello."))
+	w.want("what is for her", told(), "Ada 3 Red or blue?, Ada 4 true, Ada 3 Well?, Ada 4 true, Ada 5 true")
+	w.want("no more than one wake", w.wakes(talk), "Ada 3s, Bea 3s")
+	w.rest()
+	w.must(w.user(talk, "Bea, which?", "Bea"))
+	w.want("what is for another", told(), "Ada 3 Bea, which?, Ada 4 true")
+	w.want("once they are quiet", w.wakes(home)+", "+w.wakes(talk), "Ada 3s, Ada 3s, Bea 3s")
+	w.says("Ada", talk, "Blue.", "Bea")
+	w.want("not her own words", told(), "")
+	w.must(w.user(theirs, "Bea, doors.", "Bea"))
+	w.want("wherever she is, and nowhere else", told(), "Cy 1 Bea, doors.")
+	for i := range 7 {
+		w.says("Bea", talk, fmt.Sprint(i))
+	}
+	w.rest()
+	w.says("Bea", talk, "And?")
+	if got := w.wakes(home); got == "Ada 3s" || got == "" {
+		t.Errorf("agents by themselves wake her as fast as they like: %q", got)
+	}
+	told()
+
 	w.want("cancelled", w.as("Ada", home, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
-		return c.CancelAwait(ctx, tx, 1)
-	}).Say, "await_cancelled")
-	w.clock.Advance(time.Hour)
-	due()
-	due()
-	w.want("given up", told(), "4 expired")
+		_, err := c.CancelListener(ctx, tx, 3)
+		w.must(err)
+		return c.CancelListener(ctx, tx, 4)
+	}).Say, "listener_cancelled")
+	w.must(w.user(talk, "Bea?", "Bea"))
 	w.must(w.rooms.Archive(t.Context(), room))
-	end("t3", "stopped", "")
-	w.want("nobody waits for an archived room", told(), "")
-	w.want("nothing is left", fmt.Sprint(len(w.as("Ada", home, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Wakes(ctx, tx) }).Awaits)), "0")
+	end("t4", "stopped", "")
+	w.want("nobody listens any more", told(), "")
+	w.want("nothing is left", fmt.Sprint(len(w.as("Ada", home, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Wakes(ctx, tx) }).Listeners)), "0")
 }

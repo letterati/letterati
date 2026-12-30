@@ -296,6 +296,49 @@ func TestAWhisperInAGroup(t *testing.T) {
 	}
 }
 
+// An agent listens to a group from its main conversation. People there wake it no more often
+// than they may in the group, and it hears nothing of a whisper to another agent.
+func TestListeningToAGroup(t *testing.T) {
+	m, group := gardeners(t, "Ada", "Bea")
+	home := m.home("Ada").Conversation
+	if _, err := m.pool.Exec(t.Context(), "UPDATE agents SET group_limit = 1"); err != nil {
+		t.Fatal(err)
+	}
+	m.mind("Ada", "home: Tell me what they say.", call("add_event_listener", map[string]any{"event": "message", "place": "room_" + group.String()[:8], "once": nil, "text": "Tell Kim."}))
+	m.tells(home, "Tell me what they say.")
+	m.settled()
+	if got := m.sees("Ada", ""); !strings.Contains(got, "listener_1: message in the group “Garden” (room_"+group.String()[:8]+")") {
+		t.Fatalf("she listens: %s", got)
+	}
+	m.tells(group, "harbour xyzzy", "Bea")
+	m.settled()
+	if n := m.count("SELECT count(*) FROM events WHERE kind = 'listener'"); n != 0 {
+		t.Errorf("she hears %d whispers to Bea", n)
+	}
+	m.talks(noor, "The beans are up.")
+	m.settled()
+	if got := m.sees("Ada", ""); !strings.Contains(got, "listener_1, which you set for yourself") || !strings.Contains(got, "Tell Kim.\n\n[Noor said message_") || !strings.Contains(got, "The beans are up.") {
+		t.Errorf("she hears %s", got)
+	}
+	m.talks(noor, "So are the peas.")
+	m.settled()
+	if got := m.sees("Ada", ""); strings.Contains(got, "peas") || m.count("SELECT count(*) FROM events WHERE kind = 'listener'") != 2 {
+		t.Errorf("they wake her more often than they may: %s", got)
+	}
+	m.must(m.rooms.SetGroupRules(t.Context(), m.ids["Ada"], 2))
+	m.settled()
+	if got := m.sees("Ada", ""); !strings.Contains(got, "peas") {
+		t.Errorf("she may wake for them again, and sees %s", got)
+	}
+	m.talks(noor, "And the leeks.")
+	m.settled()
+	m.tells(home, "Anything new?")
+	m.settled()
+	if got := m.sees("Ada", ""); !strings.Contains(got, "leeks") || m.count("SELECT count(*) FROM group_wakes") != 2 {
+		t.Errorf("what she sees when the user wakes her counts, or is not there: %s", got)
+	}
+}
+
 // How often others can wake an agent there is limited, for each by itself. The user, and
 // what does not wake it, does not count.
 func TestTurnsInAGroup(t *testing.T) {

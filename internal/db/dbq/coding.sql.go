@@ -407,7 +407,7 @@ func (q *Queries) CodingEditsWhole(ctx context.Context, arg CodingEditsWholePara
 }
 
 const codingInbox = `-- name: CodingInbox :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, d.wakes,
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, COALESCE(m.person_id, m.coding_agent_id) AS author, d.wakes,
     EXISTS (SELECT FROM agents g WHERE g.person_id = m.person_id) AS by_agent,
     EXISTS (SELECT FROM members a JOIN agents g ON g.person_id = a.person_id
         WHERE a.id = e.author_id OR a.id IN (SELECT o.member_id FROM deliveries o WHERE o.event_id = e.id)) AS shared
@@ -446,6 +446,7 @@ func (q *Queries) CodingInbox(ctx context.Context, memberID uuid.UUID) ([]Coding
 			&i.Event.Payload,
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
+			&i.Event.BecauseOf,
 			&i.Author,
 			&i.Wakes,
 			&i.ByAgent,

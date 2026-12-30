@@ -86,6 +86,24 @@ themselves stand below, set in where they are not the agent's. */}}
 {{- end}}
 {{quote .Due.Text}}{{end}}
 {{define "every"}}{{if eq .Repeat "daily"}}every day{{else if eq .Repeat "weekdays"}}Monday to Friday{{else if eq .Repeat "weekly"}}every week{{else if eq .Repeat "monthly"}}every month{{else}}every {{.Repeat}}{{end}}{{if .Until}} until {{.Until}}{{end}}{{end}}
+{{define "listener_due"}}{{with .Listener}}[{{$.When}}, {{id "listener" .Number}}, which you set for yourself on {{$.Time .SetAt $.Zone}}{{if .Room}} in the room “{{plain .Room}}”; that is archived now, or you are not in it any more{{end}}; {{if $.InRoom}}nobody else here sees it{{else}}not something {{template "user" $}} said{{end}}]
+{{- if .Once}}
+[You wanted it to wake you once, so it is gone now.]
+{{- else}}
+[It wakes you the next time, too. Once it is of no more use, cancel it.]
+{{- end}}
+{{quote .Text}}
+
+[{{template "listener_heard" $}}{{if .Said}}:{{end}}]
+{{- if .Said}}
+{{quote .Said}}
+{{- end}}{{end}}{{end}}
+{{define "listener_heard"}}{{with .Listener}}{{if eq .On "coding_agent"}}{{template "listener_by" $}}{{template "listener_where" .}} {{if eq .State "done"}}is done with its turn{{else if eq .State "stopped"}}was stopped{{else if eq .State "unbegun"}}could not begin{{else}}failed{{end}}{{if .Said}}. {{if eq .State "failed" "unbegun"}}What it said last, or what went wrong{{else}}What it said last{{end}}{{end}}{{else if eq .On "reaction"}}{{template "listener_by" $}} {{if .Emoji}}reacted with {{join .Emoji " "}} to{{else}}took back their reaction to{{end}} {{id "message" .Message}}{{template "listener_where" .}}{{else}}{{template "listener_by" $}} said {{id "message" .Message}}{{template "listener_where" .}}{{end}}
+{{- if .Files}}, with {{range $i, $f := .Files}}{{if $i}}, {{end}}“{{plain $f}}”{{end}}{{end}}{{with .Sticker}}, a sticker{{with .Emoji}} that stands for {{plain .}}{{end}}{{end}}{{if .Cut}}; it goes on, and room_history shows all of it{{end}}{{end}}{{end}}
+{{define "listener_by"}}{{if .Listener.By}}{{plain .Listener.By}}{{else}}{{template "user" .}}{{end}}{{end}}
+{{define "listener_where"}}{{if .Here}} here{{else}}{{template "listener_place" .}}{{end}}{{end}}
+{{define "listener_place"}}{{if .Main}} in your main conversation{{else}} in {{if .Private}}the private chat with {{plain .Topic}}{{else if .Group}}the group “{{plain .Topic}}”{{else}}the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{end}}{{end}}
+{{/* This is only of what came before there were listeners. */}}
 {{define "await_due"}}{{with .Await}}[{{$.When}}, {{id "await" .Number}}, which you set for yourself on {{$.Time .SetAt $.Zone}}{{if .Room}} in the room “{{plain .Room}}”; that is archived now, or you are not in it any more{{end}}; {{if $.InRoom}}nobody else here sees it{{else}}not something {{template "user" $}} said{{end}}]
 [In the room “{{plain .Topic}}” ({{id "room" .ID}}) {{if eq .How "expired"}}it has not happened in the time you gave it. You do not wait for it any more.{{else if .QuietMS}}nobody else has said anything for {{length $.Still}}.{{else}}the coding agent {{if eq .How "done"}}is done with its turn{{else if eq .How "stopped"}}was stopped{{else if eq .How "asks"}}waits for {{template "user" $}} to approve something, which only {{template "user" $}} can do{{else if eq .How "unbegun"}}could not begin{{else}}failed{{end}}.{{end}}]
 {{- if .Every}}
@@ -178,7 +196,7 @@ one by one. */}}
 {{/* Rows of lists. */}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
 {{if eq .Kind "message"}}{{with .Number}}{{id "message" .}}, {{end}}{{end}}{{$.Time .At $.Room.Page.Zone}}, {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" ($.Turned .Turn)}}]{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}:{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
-{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" ($.Turned .Turn)}}]{{else if eq .Kind "pass"}}you, to yourself {{if or .ToMain .Out}}in{{else}}from{{end}} {{if .Other}}{{template "other" .}}{{else}}your main conversation{{end}}: {{.Text}}{{else if eq .Kind "command"}}(your command {{id "process" .Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
+{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" ($.Turned .Turn)}}]{{else if eq .Kind "pass"}}you, to yourself {{if or .ToMain .Out}}in{{else}}from{{end}} {{if .Other}}{{template "other" .}}{{else}}your main conversation{{end}}: {{.Text}}{{else if eq .Kind "command"}}(your command {{id "process" .Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "listener"}}(your {{id "listener" .Number}} heard something: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
 {{define "found_lines"}}{{range .Memory.Found.Entries}}
 {{if .Gap}}…
 {{end}}{{if .Hit}}» {{end}}{{with .Number}}{{id "message" .}}, {{end}}{{$.Time .At $.Memory.Found.Zone}}, {{if .Room}}{{if .Private}}private chat with {{else if .Group}}group {{end}}“{{.Room}}”{{if .Private}},{{end}} {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from another conversation{{end}}{{else if .Called}}“{{plain .Called}}” there{{else if .ByExternal}}they{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{if .Whisper}} (whispered){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "named" .Named}}: {{.Text}}{{end}}{{end}}
@@ -198,13 +216,13 @@ one by one. */}}
 {{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if eq .Standing "blocked"}}; blocked, and your account is leaving{{else if eq .Standing "muted"}}; {{template "user" $}} does not let you speak{{else}}; not decided yet{{end}}{{if .Noted}}; you keep something about it{{end}}{{end}}{{end}}
 {{define "rule_rows"}}{{range .Room.Rules.Own}}
 - {{if .On}}{{.On}}{{else}}every event{{end}}, {{template "rule_place" .}}: {{template "rule_how" .}}{{end}}{{end}}
-{{define "default_rows"}}{{range defaults}}{{if and (or $.Outside (ne .On "outside")) (or $.Grouped (and (ne .On "group") (ne .On "group_mention") (ne .On "group_all"))) (or $.KnowsCoding (and (ne .On "coding_agent") (ne .On "away"))) (or $.Spaces (and (ne .On "command") (ne .On "program")))}}
+{{define "default_rows"}}{{range defaults}}{{if and (or $.Outside (ne .On "outside")) (or $.Grouped (and (ne .On "group_mention") (ne .On "group_all"))) (or $.KnowsCoding (and (ne .On "coding_agent") (ne .On "away"))) (or $.Spaces (and (ne .On "command") (ne .On "program")))}}
 - {{.On}}: {{template "rule_how" .}}{{end}}{{end}}{{end}}
 {{define "rule_how"}}{{if eq .How "quiet"}}quiet, {{length .Quiet}}{{else}}{{.How}}{{end}}{{end}}
 {{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}place {{.Place}}{{else}}everywhere{{end}}{{end}}
-{{define "await_one"}}{{id "await" .Number}}: in the room “{{plain .Room.Topic}}” ({{id "room" .Room.ID}}), {{if .Quiet}}nobody else says anything for {{length .Quiet}}{{else}}the coding agent stops{{end}}{{if .Every}}, every time{{end}}{{end}}
-{{define "await_rows"}}{{range .Room.Awaits}}
-- {{template "await_one" .}}{{if not .Until.IsZero}}; until {{$.Time .Until $.Room.Zone}} at the latest{{end}}. You wrote: {{indent .Text}}{{end}}{{end}}
+{{define "listener_one"}}{{id "listener" .Number}}: {{.On}}{{if .ID}}{{template "listener_place" .}}{{else}} everywhere{{end}}{{if .Once}}, once{{end}}{{end}}
+{{define "listener_rows"}}{{range .Room.Listeners}}
+- {{template "listener_one" .}}. You wrote: {{indent .Text}}{{end}}{{end}}
 {{define "reminder_when"}}{{with .Reminder}}{{if .One.Zone}}{{$.Time .One.Due .One.Zone}} {{.One.Zone}}, which is {{$.Time .One.Due .Zone}} where {{template "user" $}} is{{else}}{{$.Time .One.Due .Zone}} ({{.Zone}}){{end}}; that is in {{length $.In}}{{if .One.Repeat}}; {{template "every" .One}}{{end}}{{end}}{{end}}
 {{define "reminder_rows"}}{{range .Reminder.Listed}}
 - {{id "reminder" .Number}}: {{template "reminder_when" ($.Of .)}}{{if .Room}}; set in {{if .Private}}the private chat with{{else if .Group}}the group{{else}}the room{{end}} “{{plain .Room}}”{{end}}. {{if .Preset}}The one that was there from the start: time of your own.{{else}}{{indent .Text}}{{end}}{{end}}{{end}}

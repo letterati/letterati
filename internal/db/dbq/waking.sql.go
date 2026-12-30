@@ -12,50 +12,37 @@ import (
 	"github.com/google/uuid"
 )
 
-const addAwait = `-- name: AddAwait :one
-INSERT INTO awaits (agent_id, number, member_id, conversation_id, every, text, until_at, set_at)
-SELECT $1, COALESCE(max(a.number), 0) + 1, $2, $3, $4, $5, $6, $7
-FROM awaits a WHERE a.agent_id = $1
-RETURNING agent_id, number, member_id, conversation_id, quiet_seconds, due_at, every, text, until_at, met, state, set_at
+const addListener = `-- name: AddListener :one
+INSERT INTO listeners (agent_id, number, member_id, event, conversation_id, once, text, set_at)
+SELECT $1, COALESCE(max(l.number), 0) + 1, $2, $3, $4, $5, $6, $7
+FROM listeners l WHERE l.agent_id = $1
+RETURNING number
 `
 
-type AddAwaitParams struct {
+type AddListenerParams struct {
 	AgentID        uuid.UUID
 	MemberID       uuid.UUID
-	ConversationID uuid.UUID
-	Every          bool
+	Event          string
+	ConversationID *uuid.UUID
+	Once           bool
 	Text           string
-	UntilAt        *time.Time
 	Now            time.Time
 }
 
 // Whoever calls this holds the agent's timeline, so that no number is given twice.
-func (q *Queries) AddAwait(ctx context.Context, arg AddAwaitParams) (Await, error) {
-	row := q.db.QueryRow(ctx, addAwait,
+func (q *Queries) AddListener(ctx context.Context, arg AddListenerParams) (int32, error) {
+	row := q.db.QueryRow(ctx, addListener,
 		arg.AgentID,
 		arg.MemberID,
+		arg.Event,
 		arg.ConversationID,
-		arg.Every,
+		arg.Once,
 		arg.Text,
-		arg.UntilAt,
 		arg.Now,
 	)
-	var i Await
-	err := row.Scan(
-		&i.AgentID,
-		&i.Number,
-		&i.MemberID,
-		&i.ConversationID,
-		&i.QuietSeconds,
-		&i.DueAt,
-		&i.Every,
-		&i.Text,
-		&i.UntilAt,
-		&i.Met,
-		&i.State,
-		&i.SetAt,
-	)
-	return i, err
+	var number int32
+	err := row.Scan(&number)
+	return number, err
 }
 
 const addWaitForUser = `-- name: AddWaitForUser :exec
@@ -79,78 +66,21 @@ func (q *Queries) AddWaitForUser(ctx context.Context, arg AddWaitForUserParams) 
 	return err
 }
 
-const awaitsDue = `-- name: AwaitsDue :many
-SELECT a.agent_id, a.number, LEAST(a.due_at, a.until_at)::timestamptz AS due_at FROM awaits a JOIN agents g ON g.person_id = a.agent_id
-WHERE a.state = 'waiting' AND LEAST(a.due_at, a.until_at) <= $1::timestamptz AND g.dormant_since IS NULL AND g.goodbye_at IS NULL
-ORDER BY 3, a.agent_id, a.number
+const cancelListener = `-- name: CancelListener :execrows
+UPDATE listeners SET state = 'cancelled' WHERE agent_id = $1 AND number = $2 AND state = 'on'
 `
 
-type AwaitsDueRow struct {
+type CancelListenerParams struct {
 	AgentID uuid.UUID
 	Number  int32
-	DueAt   time.Time
 }
 
-// Of all agents, those that come true or are given up by some time. As with
-// reminders, those of one that is dormant wait, and nothing is due any more for one
-// that is saying goodbye.
-func (q *Queries) AwaitsDue(ctx context.Context, by time.Time) ([]AwaitsDueRow, error) {
-	rows, err := q.db.Query(ctx, awaitsDue, by)
+func (q *Queries) CancelListener(ctx context.Context, arg CancelListenerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelListener, arg.AgentID, arg.Number)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	defer rows.Close()
-	var items []AwaitsDueRow
-	for rows.Next() {
-		var i AwaitsDueRow
-		if err := rows.Scan(&i.AgentID, &i.Number, &i.DueAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const awaitsStop = `-- name: AwaitsStop :many
-SELECT agent_id, number, member_id, conversation_id, quiet_seconds, due_at, every, text, until_at, met, state, set_at FROM awaits WHERE conversation_id = $1 AND state = 'waiting' AND quiet_seconds IS NULL
-ORDER BY agent_id, number FOR UPDATE
-`
-
-// Those that wait for the coding agent in a room to stop.
-func (q *Queries) AwaitsStop(ctx context.Context, conversationID uuid.UUID) ([]Await, error) {
-	rows, err := q.db.Query(ctx, awaitsStop, conversationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Await
-	for rows.Next() {
-		var i Await
-		if err := rows.Scan(
-			&i.AgentID,
-			&i.Number,
-			&i.MemberID,
-			&i.ConversationID,
-			&i.QuietSeconds,
-			&i.DueAt,
-			&i.Every,
-			&i.Text,
-			&i.UntilAt,
-			&i.Met,
-			&i.State,
-			&i.SetAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+	return result.RowsAffected(), nil
 }
 
 const deleteWakeRule = `-- name: DeleteWakeRule :execrows
@@ -177,42 +107,27 @@ func (q *Queries) DeleteWakeRule(ctx context.Context, arg DeleteWakeRuleParams) 
 	return result.RowsAffected(), nil
 }
 
-const endAwait = `-- name: EndAwait :exec
-UPDATE awaits SET state = $1 WHERE agent_id = $2 AND number = $3
+const endListenersIn = `-- name: EndListenersIn :exec
+UPDATE listeners SET state = 'over' WHERE conversation_id = $1::uuid AND state = 'on' AND ($2::uuid IS NULL OR agent_id = $2)
 `
 
-type EndAwaitParams struct {
-	State   string
-	AgentID uuid.UUID
-	Number  int32
-}
-
-func (q *Queries) EndAwait(ctx context.Context, arg EndAwaitParams) error {
-	_, err := q.db.Exec(ctx, endAwait, arg.State, arg.AgentID, arg.Number)
-	return err
-}
-
-const endAwaitsIn = `-- name: EndAwaitsIn :exec
-UPDATE awaits SET state = 'over' WHERE conversation_id = $1 AND state = 'waiting' AND ($2::uuid IS NULL OR agent_id = $2)
-`
-
-type EndAwaitsInParams struct {
+type EndListenersInParams struct {
 	ConversationID uuid.UUID
 	AgentID        *uuid.UUID
 }
 
-// Of everybody, or of one agent, in a room.
-func (q *Queries) EndAwaitsIn(ctx context.Context, arg EndAwaitsInParams) error {
-	_, err := q.db.Exec(ctx, endAwaitsIn, arg.ConversationID, arg.AgentID)
+// Of everybody, or of one agent, for what happens in a room.
+func (q *Queries) EndListenersIn(ctx context.Context, arg EndListenersInParams) error {
+	_, err := q.db.Exec(ctx, endListenersIn, arg.ConversationID, arg.AgentID)
 	return err
 }
 
-const endAwaitsOf = `-- name: EndAwaitsOf :many
-UPDATE awaits SET state = 'cancelled' WHERE agent_id = $1 AND state = 'waiting' RETURNING text
+const endListenersOf = `-- name: EndListenersOf :many
+UPDATE listeners SET state = 'cancelled' WHERE agent_id = $1 AND state = 'on' RETURNING text
 `
 
-func (q *Queries) EndAwaitsOf(ctx context.Context, agentID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, endAwaitsOf, agentID)
+func (q *Queries) EndListenersOf(ctx context.Context, agentID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, endListenersOf, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -247,106 +162,43 @@ func (q *Queries) EndWaitsForUser(ctx context.Context, arg EndWaitsForUserParams
 	return err
 }
 
-const holdAwait = `-- name: HoldAwait :one
-SELECT agent_id, number, member_id, conversation_id, quiet_seconds, due_at, every, text, until_at, met, state, set_at FROM awaits WHERE agent_id = $1 AND number = $2 FOR UPDATE
+const listListeners = `-- name: ListListeners :many
+SELECT l.agent_id, l.number, l.member_id, l.event, l.conversation_id, l.once, l.text, l.state, l.set_at, COALESCE(c.topic, '') AS topic, COALESCE(outside(c.id), '')::text AS outside,
+    EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = l.conversation_id)::boolean AS main
+FROM listeners l LEFT JOIN conversations c ON c.id = l.conversation_id
+WHERE l.agent_id = $1 AND l.state = 'on'
+ORDER BY l.number
 `
 
-type HoldAwaitParams struct {
-	AgentID uuid.UUID
-	Number  int32
+type ListListenersRow struct {
+	Listener Listener
+	Topic    string
+	Outside  string
+	Main     bool
 }
 
-func (q *Queries) HoldAwait(ctx context.Context, arg HoldAwaitParams) (Await, error) {
-	row := q.db.QueryRow(ctx, holdAwait, arg.AgentID, arg.Number)
-	var i Await
-	err := row.Scan(
-		&i.AgentID,
-		&i.Number,
-		&i.MemberID,
-		&i.ConversationID,
-		&i.QuietSeconds,
-		&i.DueAt,
-		&i.Every,
-		&i.Text,
-		&i.UntilAt,
-		&i.Met,
-		&i.State,
-		&i.SetAt,
-	)
-	return i, err
-}
-
-const lastHeardIn = `-- name: LastHeardIn :one
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
-FROM events e JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND e.kind = 'message' AND m.person_id IS DISTINCT FROM $2::uuid
-ORDER BY e.id DESC LIMIT 1
-`
-
-type LastHeardInParams struct {
-	ConversationID *uuid.UUID
-	AgentID        uuid.UUID
-}
-
-type LastHeardInRow struct {
-	Event  Event
-	Author *uuid.UUID
-	ByUser bool
-}
-
-// The last message in a room that is not an agent's own, with who said it.
-func (q *Queries) LastHeardIn(ctx context.Context, arg LastHeardInParams) (LastHeardInRow, error) {
-	row := q.db.QueryRow(ctx, lastHeardIn, arg.ConversationID, arg.AgentID)
-	var i LastHeardInRow
-	err := row.Scan(
-		&i.Event.ID,
-		&i.Event.RequestID,
-		&i.Event.Kind,
-		&i.Event.ConversationID,
-		&i.Event.AuthorID,
-		&i.Event.Payload,
-		&i.Event.OccurredAt,
-		&i.Event.Tz,
-		&i.Author,
-		&i.ByUser,
-	)
-	return i, err
-}
-
-const listAwaits = `-- name: ListAwaits :many
-SELECT a.agent_id, a.number, a.member_id, a.conversation_id, a.quiet_seconds, a.due_at, a.every, a.text, a.until_at, a.met, a.state, a.set_at, c.topic FROM awaits a JOIN conversations c ON c.id = a.conversation_id
-WHERE a.agent_id = $1 AND a.state = 'waiting'
-ORDER BY a.number
-`
-
-type ListAwaitsRow struct {
-	Await Await
-	Topic string
-}
-
-func (q *Queries) ListAwaits(ctx context.Context, agentID uuid.UUID) ([]ListAwaitsRow, error) {
-	rows, err := q.db.Query(ctx, listAwaits, agentID)
+func (q *Queries) ListListeners(ctx context.Context, agentID uuid.UUID) ([]ListListenersRow, error) {
+	rows, err := q.db.Query(ctx, listListeners, agentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListAwaitsRow
+	var items []ListListenersRow
 	for rows.Next() {
-		var i ListAwaitsRow
+		var i ListListenersRow
 		if err := rows.Scan(
-			&i.Await.AgentID,
-			&i.Await.Number,
-			&i.Await.MemberID,
-			&i.Await.ConversationID,
-			&i.Await.QuietSeconds,
-			&i.Await.DueAt,
-			&i.Await.Every,
-			&i.Await.Text,
-			&i.Await.UntilAt,
-			&i.Await.Met,
-			&i.Await.State,
-			&i.Await.SetAt,
+			&i.Listener.AgentID,
+			&i.Listener.Number,
+			&i.Listener.MemberID,
+			&i.Listener.Event,
+			&i.Listener.ConversationID,
+			&i.Listener.Once,
+			&i.Listener.Text,
+			&i.Listener.State,
+			&i.Listener.SetAt,
 			&i.Topic,
+			&i.Outside,
+			&i.Main,
 		); err != nil {
 			return nil, err
 		}
@@ -406,37 +258,60 @@ func (q *Queries) ListWakeRules(ctx context.Context, agentID uuid.UUID) ([]ListW
 	return items, nil
 }
 
-const meetAwait = `-- name: MeetAwait :exec
-UPDATE awaits SET met = met + 1, due_at = NULL, state = CASE WHEN every THEN state ELSE 'over' END WHERE agent_id = $1 AND number = $2
+const listenersFor = `-- name: ListenersFor :many
+SELECT agent_id, number, member_id, event, conversation_id, once, text, state, set_at FROM listeners l
+WHERE l.state = 'on' AND l.event = $1 AND (l.conversation_id IS NULL OR l.conversation_id = $2::uuid)
+ORDER BY l.agent_id, l.number
 `
 
-type MeetAwaitParams struct {
+type ListenersForParams struct {
+	Event          string
+	ConversationID uuid.UUID
+}
+
+// Those of all agents for something that happens in a conversation. Whether the agent is
+// there to hear it is for the caller to say.
+func (q *Queries) ListenersFor(ctx context.Context, arg ListenersForParams) ([]Listener, error) {
+	rows, err := q.db.Query(ctx, listenersFor, arg.Event, arg.ConversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Listener
+	for rows.Next() {
+		var i Listener
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Number,
+			&i.MemberID,
+			&i.Event,
+			&i.ConversationID,
+			&i.Once,
+			&i.Text,
+			&i.State,
+			&i.SetAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const meetListener = `-- name: MeetListener :exec
+UPDATE listeners SET state = 'over' WHERE agent_id = $1 AND number = $2 AND once
+`
+
+type MeetListenerParams struct {
 	AgentID uuid.UUID
 	Number  int32
 }
 
-// One that comes true every time waits on.
-func (q *Queries) MeetAwait(ctx context.Context, arg MeetAwaitParams) error {
-	_, err := q.db.Exec(ctx, meetAwait, arg.AgentID, arg.Number)
-	return err
-}
-
-const putOffAwaits = `-- name: PutOffAwaits :exec
-UPDATE awaits a SET due_at = ($1::timestamptz) + a.quiet_seconds * interval '1 second'
-FROM members m
-WHERE m.id = $2 AND a.conversation_id = $3 AND a.state = 'waiting' AND a.quiet_seconds IS NOT NULL AND m.person_id IS DISTINCT FROM a.agent_id
-`
-
-type PutOffAwaitsParams struct {
-	Now            time.Time
-	By             uuid.UUID
-	ConversationID uuid.UUID
-}
-
-// Somebody said something in a room. What an agent says itself does not count for
-// it, or one that waits every time would wake for its own words for ever.
-func (q *Queries) PutOffAwaits(ctx context.Context, arg PutOffAwaitsParams) error {
-	_, err := q.db.Exec(ctx, putOffAwaits, arg.Now, arg.By, arg.ConversationID)
+func (q *Queries) MeetListener(ctx context.Context, arg MeetListenerParams) error {
+	_, err := q.db.Exec(ctx, meetListener, arg.AgentID, arg.Number)
 	return err
 }
 

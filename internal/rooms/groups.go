@@ -160,18 +160,22 @@ func HearInGroup(ctx context.Context, tx pgx.Tx, m HeardInGroup, now time.Time) 
 		return q.TrimGroup(ctx, dbq.TrimGroupParams{ConversationID: p.ID, Most: maxUnheard})
 	}
 	for _, member := range there {
-		on := events.OnGroup
+		on := events.OnGroupAll
 		switch {
 		case m.Meant && member == self:
 			on = events.OnGroupMention
-		case m.ToAll:
-			on = events.OnGroupAll
+		case !m.ToAll:
+			if err := events.Deliver(ctx, tx, event, member); err != nil {
+				return err
+			}
+			continue
 		}
-		if err := p.hears(ctx, tx, event, member, on, m.By.User, now); err != nil {
+		if err := p.hears(ctx, tx, event, member, on, now); err != nil {
 			return err
 		}
 	}
-	return nil
+	_, err = p.heed(ctx, tx, happening{on: events.OnMessage, event: event, by: author, what: func() (*events.Listener, error) { return p.message(ctx, tx, event) }}, now)
+	return err
 }
 
 // knownIn is the event of what was taken in before, by what the account calls it or, where
@@ -236,23 +240,16 @@ func (p place) again(ctx context.Context, tx pgx.Tx, event int64, m HeardInGroup
 	if err != nil || n == 0 {
 		return err
 	}
-	return p.hears(ctx, tx, event, self, events.OnGroupMention, m.By.User, now)
+	return p.hears(ctx, tx, event, self, events.OnGroupMention, now)
 }
 
-// hears brings something that was said on the platform to an agent there. How often
-// anybody but the user can wake it is bounded.
-func (p place) hears(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, on string, byUser bool, now time.Time) error {
+// hears brings something that was said on the platform to an agent there.
+func (p place) hears(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, on string, now time.Time) error {
 	how, err := p.waking(ctx, tx, on)
 	if err != nil {
 		return err
 	}
-	var free Wakes
-	if !byUser {
-		if free, err = WakesOf(ctx, tx, member, now); err != nil {
-			return err
-		}
-	}
-	return events.Bring(ctx, tx, event, member, how(member), now, free.Next, 0)
+	return wake(ctx, tx, event, member, how(member), now, 0)
 }
 
 // write records what was said on the platform.
@@ -645,6 +642,9 @@ func merge(ctx context.Context, tx pgx.Tx, kept, dropped uuid.UUID, now time.Tim
 		func() error { return q.DropGroupMemories(ctx, dropped) },
 		func() error {
 			return q.MoveWakeRules(ctx, dbq.MoveWakeRulesParams{Kept: kept, ConversationID: dropped})
+		},
+		func() error {
+			return q.MoveListeners(ctx, dbq.MoveListenersParams{Kept: kept, ConversationID: dropped})
 		},
 		func() error { return q.MoveNotices(ctx, dbq.MoveNoticesParams{Kept: kept, ConversationID: dropped}) },
 		func() error { return q.DropGroupAgents(ctx, dropped) },

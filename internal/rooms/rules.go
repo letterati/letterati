@@ -207,14 +207,11 @@ func (c Call) Rule(ctx context.Context, tx pgx.Tx, r Ruling) (Result, error) {
 	return res, err
 }
 
-// Wakes tells what the agent waits for and which rules it has.
+// Wakes tells which listeners and which rules the agent has.
 func (c Call) Wakes(ctx context.Context, tx pgx.Tx) (Result, error) {
 	var res Result
 	var err error
-	if res.Awaits, err = c.awaits(ctx, tx); err != nil {
-		return Result{}, err
-	}
-	if res.Zone, err = dbq.New(tx).UserZone(ctx); err != nil {
+	if res.Listeners, err = c.listeners(ctx, tx); err != nil {
 		return Result{}, err
 	}
 	res.Rules, err = RulesOf(ctx, tx, c.Agent)

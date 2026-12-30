@@ -27,54 +27,39 @@ DELETE FROM wake_rules WHERE agent_id = @agent_id AND event = @event AND place =
 -- name: SetNap :exec
 UPDATE agents SET nap_minutes = sqlc.narg(minutes) WHERE person_id = @agent_id;
 
--- name: AddAwait :one
+-- name: AddListener :one
 -- Whoever calls this holds the agent's timeline, so that no number is given twice.
-INSERT INTO awaits (agent_id, number, member_id, conversation_id, every, text, until_at, set_at)
-SELECT @agent_id, COALESCE(max(a.number), 0) + 1, @member_id, @conversation_id, @every, @text, sqlc.narg(until_at), @now
-FROM awaits a WHERE a.agent_id = @agent_id
-RETURNING *;
+INSERT INTO listeners (agent_id, number, member_id, event, conversation_id, once, text, set_at)
+SELECT @agent_id, COALESCE(max(l.number), 0) + 1, @member_id, @event, sqlc.narg(conversation_id), @once, @text, @now
+FROM listeners l WHERE l.agent_id = @agent_id
+RETURNING number;
 
--- name: ListAwaits :many
-SELECT sqlc.embed(a), c.topic FROM awaits a JOIN conversations c ON c.id = a.conversation_id
-WHERE a.agent_id = @agent_id AND a.state = 'waiting'
-ORDER BY a.number;
+-- name: ListListeners :many
+SELECT sqlc.embed(l), COALESCE(c.topic, '') AS topic, COALESCE(outside(c.id), '')::text AS outside,
+    EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = l.conversation_id)::boolean AS main
+FROM listeners l LEFT JOIN conversations c ON c.id = l.conversation_id
+WHERE l.agent_id = @agent_id AND l.state = 'on'
+ORDER BY l.number;
 
--- name: AwaitsDue :many
--- Of all agents, those that come true or are given up by some time. As with
--- reminders, those of one that is dormant wait, and nothing is due any more for one
--- that is saying goodbye.
-SELECT a.agent_id, a.number, LEAST(a.due_at, a.until_at)::timestamptz AS due_at FROM awaits a JOIN agents g ON g.person_id = a.agent_id
-WHERE a.state = 'waiting' AND LEAST(a.due_at, a.until_at) <= @by::timestamptz AND g.dormant_since IS NULL AND g.goodbye_at IS NULL
-ORDER BY 3, a.agent_id, a.number;
+-- name: ListenersFor :many
+-- Those of all agents for something that happens in a conversation. Whether the agent is
+-- there to hear it is for the caller to say.
+SELECT * FROM listeners l
+WHERE l.state = 'on' AND l.event = @event AND (l.conversation_id IS NULL OR l.conversation_id = @conversation_id::uuid)
+ORDER BY l.agent_id, l.number;
 
--- name: HoldAwait :one
-SELECT * FROM awaits WHERE agent_id = @agent_id AND number = @number FOR UPDATE;
+-- name: MeetListener :exec
+UPDATE listeners SET state = 'over' WHERE agent_id = @agent_id AND number = @number AND once;
 
--- name: AwaitsStop :many
--- Those that wait for the coding agent in a room to stop.
-SELECT * FROM awaits WHERE conversation_id = @conversation_id AND state = 'waiting' AND quiet_seconds IS NULL
-ORDER BY agent_id, number FOR UPDATE;
+-- name: CancelListener :execrows
+UPDATE listeners SET state = 'cancelled' WHERE agent_id = @agent_id AND number = @number AND state = 'on';
 
--- name: PutOffAwaits :exec
--- Somebody said something in a room. What an agent says itself does not count for
--- it, or one that waits every time would wake for its own words for ever.
-UPDATE awaits a SET due_at = (@now::timestamptz) + a.quiet_seconds * interval '1 second'
-FROM members m
-WHERE m.id = @by AND a.conversation_id = @conversation_id AND a.state = 'waiting' AND a.quiet_seconds IS NOT NULL AND m.person_id IS DISTINCT FROM a.agent_id;
+-- name: EndListenersIn :exec
+-- Of everybody, or of one agent, for what happens in a room.
+UPDATE listeners SET state = 'over' WHERE conversation_id = @conversation_id::uuid AND state = 'on' AND (sqlc.narg(agent_id)::uuid IS NULL OR agent_id = sqlc.narg(agent_id));
 
--- name: MeetAwait :exec
--- One that comes true every time waits on.
-UPDATE awaits SET met = met + 1, due_at = NULL, state = CASE WHEN every THEN state ELSE 'over' END WHERE agent_id = @agent_id AND number = @number;
-
--- name: EndAwait :exec
-UPDATE awaits SET state = @state WHERE agent_id = @agent_id AND number = @number;
-
--- name: EndAwaitsIn :exec
--- Of everybody, or of one agent, in a room.
-UPDATE awaits SET state = 'over' WHERE conversation_id = @conversation_id AND state = 'waiting' AND (sqlc.narg(agent_id)::uuid IS NULL OR agent_id = sqlc.narg(agent_id));
-
--- name: EndAwaitsOf :many
-UPDATE awaits SET state = 'cancelled' WHERE agent_id = @agent_id AND state = 'waiting' RETURNING text;
+-- name: EndListenersOf :many
+UPDATE listeners SET state = 'cancelled' WHERE agent_id = @agent_id AND state = 'on' RETURNING text;
 
 -- name: AddWaitForUser :exec
 INSERT INTO user_waits (conversation_id, request_id, body, since) VALUES (@conversation_id, sqlc.narg(request_id), @body, @since);
@@ -109,10 +94,3 @@ ORDER BY (
     SELECT max(e.id) FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
     WHERE e.conversation_id = a.main_conversation_id AND e.kind IN ('letter', 'message') AND p.kind = 'user'
 ) DESC NULLS LAST, a.awake_at, a.person_id LIMIT 1;
-
--- name: LastHeardIn :one
--- The last message in a room that is not an agent's own, with who said it.
-SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user
-FROM events e JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND m.person_id IS DISTINCT FROM @agent_id::uuid
-ORDER BY e.id DESC LIMIT 1;

@@ -66,6 +66,9 @@ type Result struct {
 	// Woken are the agents that a message wakes, of those it names: not the user, nor a
 	// coding agent, nor anybody while the room is archived.
 	Woken []string
+	// Works is the coding agent that a message gives something to do, and that wakes the
+	// agent when its turn is over.
+	Works string
 	// Room is the one that was opened or changed, or something was passed on to, and
 	// Link is where the user finds it.
 	Room Listed
@@ -77,8 +80,8 @@ type Result struct {
 	Passed Passed
 	// Size is how long a text was, and Max how long it may be.
 	Size, Max int
-	// Number is that of the message which the call wanted to reply or react to, or of what the
-	// agent waits for that it named.
+	// Number is that of the message which the call wanted to reply or react to, or of the
+	// listener that it named.
 	Number int64
 	Listed []Listed
 	// Private are the agent's private chats: those that are open, or, when these were
@@ -96,11 +99,10 @@ type Result struct {
 	Alone     int
 	People    []Person
 	Page      Page
-	// Rules are what wakes the agent, and Awaits what it waits for, or the one it has
-	// just set. Zone is where the user is.
-	Rules  Rules
-	Awaits []Await
-	Zone   string
+	// Rules are what wakes the agent, and Listeners those it has, or the one it has just
+	// added.
+	Rules     Rules
+	Listeners []Listener
 	// Emoji is what the agent put on message Number; empty when it took that back.
 	Emoji string
 	// Events are what the call said in the conversation it was made in, one for each
@@ -350,6 +352,13 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 			}
 			if i := slices.IndexFunc(rows, func(r dbq.CodingAgentsInRow) bool { return r.Shut != "" }); i >= 0 {
 				return Result{Say: "room_coding_shut", Refused: true, Name: CodingNames[coding.Vendor], Problem: rows[i].Shut}, nil
+			}
+			how, err := p.waking(ctx, tx, events.OnCoding)
+			if err != nil {
+				return Result{}, err
+			}
+			if p.ArchivedAt == nil && how(c.Member).How != events.WakeNever {
+				res.Works = CodingNames[coding.Vendor]
 			}
 		}
 	}
@@ -808,7 +817,7 @@ func (c Call) pass(ctx context.Context, tx pgx.Tx, here, to place, text string) 
 		return false, err
 	}
 	self := to.of(c.Agent)
-	return how(self).How == events.WakeNever, events.Bring(ctx, tx, event, self, how(self), c.Now, c.Now, 0)
+	return how(self).How == events.WakeNever, wake(ctx, tx, event, self, how(self), c.Now, 0)
 }
 
 // Invite brings another agent into the room the agent is in.
@@ -1272,11 +1281,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		err = e.Decode(&r)
 		l.ReplyTo, l.ReplyBy, l.Number, l.Whisper = &r.Of, called[r.Of.By], r.Of.Event, r.Whisper
 		for _, one := range r.Emoji {
-			_, _, custom := events.CustomEmoji(one)
-			if _, ok := events.OneEmoji(one); !ok && !custom {
-				one = Plain(one, maxReaction)
-			}
-			l.Emoji = append(l.Emoji, one)
+			l.Emoji = append(l.Emoji, shown(one))
 		}
 		l.Pictures = r.Pictures
 	case events.KindPass:
@@ -1312,6 +1317,10 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		var a events.Await
 		err = e.Decode(&a)
 		l.Text, l.Topic = Quote(a.Text), a.Topic
+	case events.KindListener:
+		var h events.Listener
+		err = e.Decode(&h)
+		l.Text, l.Number = Quote(h.Text), int64(h.Number)
 	case events.KindProgram:
 		var p events.Program
 		err = e.Decode(&p)

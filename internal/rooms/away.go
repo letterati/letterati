@@ -32,6 +32,12 @@ func waitsForUser(ctx context.Context, tx pgx.Tx, room uuid.UUID, request *uuid.
 	return nil
 }
 
+// Asks writes down that a coding agent asks the user to approve something: request is the
+// id of that.
+func Asks(ctx context.Context, tx pgx.Tx, room, request uuid.UUID, w events.Waits, now time.Time) error {
+	return waitsForUser(ctx, tx, room, &request, w, now)
+}
+
 // WaitForUser is something that waits for the user.
 type WaitForUser = dbq.WaitsForUserRow
 

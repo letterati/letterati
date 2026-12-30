@@ -331,13 +331,13 @@ type words struct {
 // conversation, and says whom it is for: those it names. What the user says to
 // nobody in particular is for whoever they speak to there (Say), and what they say
 // to everybody is for all, one after another, and each time another one begins. The
-// others see it with the next thing that is for them.
+// others see it with the next thing that is for them, unless they listen (heed).
 //
 // An agent wakes for it by its own rules (waking), and the later, the more was said
 // without the user, whatever they say. A coding agent has no wakes: it is given what is for it as soon as it can take
 // it, together with the rest (internal/codingagent).
 func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
-	there, wait := p.agents(), time.Duration(0)
+	there := p.agents()
 	if w.whisper {
 		there = slices.DeleteFunc(there, func(m uuid.UUID) bool { return !slices.Contains(w.to, m) })
 	}
@@ -345,9 +345,6 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 		w.all, w.to = false, nil // it wakes nobody any more, and is there to be read
 	}
 	q := dbq.New(tx)
-	if err := q.PutOffAwaits(ctx, dbq.PutOffAwaitsParams{ConversationID: p.ID, By: w.by, Now: w.at}); err != nil {
-		return fmt.Errorf("put off who waits for quiet: %w", err)
-	}
 	// What agents say to each other wakes them by no rule of theirs.
 	how := func(uuid.UUID) events.Waking { return events.Waking{How: events.WakeNow} }
 	var err error
@@ -360,12 +357,9 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 		return err
 	}
 	if w.all {
-		there, err = p.turned(ctx, tx, there, w.event)
-	} else if !w.byUser && len(w.to) > 0 {
-		wait, err = slowness(ctx, tx, p.ID, w.event)
-	}
-	if err != nil {
-		return err
+		if there, err = p.turned(ctx, tx, there, w.event); err != nil {
+			return err
+		}
 	}
 	if c := p.coding(); c != nil && c.Awake && c.ID != w.by {
 		if !w.all && !slices.Contains(w.to, c.ID) {
@@ -386,7 +380,7 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 		case member == w.by:
 			continue
 		case meant:
-			err = events.Bring(ctx, tx, w.event, member, how(member), w.at, w.at.Add(wait), i)
+			err = wake(ctx, tx, w.event, member, how(member), w.at, i)
 		default:
 			err = events.Deliver(ctx, tx, w.event, member)
 		}
@@ -394,7 +388,12 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 			return err
 		}
 	}
-	return nil
+	h := happening{on: events.OnMessage, event: w.event, by: w.by, what: func() (*events.Listener, error) { return p.message(ctx, tx, w.event) }}
+	if w.whisper {
+		h.only = w.to
+	}
+	_, err = p.heed(ctx, tx, h, w.at)
+	return err
 }
 
 // turned is whose turn it is, one after another: the order in which they came,
@@ -423,6 +422,34 @@ func slowness(ctx context.Context, tx pgx.Tx, room uuid.UUID, event int64) (time
 		free = FreeCoding
 	}
 	return pause(int(n.Count), free), nil
+}
+
+// wake brings an event to an agent and wakes it as how says, in its place among several, as
+// soon as it may. Whatever wakes an agent goes through here: what bounds that is decided by
+// who is behind the event, in this one place, whichever way the agent comes to know of it.
+func wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, how events.Waking, now time.Time, nth int) error {
+	earliest := now
+	if how.How != events.WakeNever {
+		b, err := dbq.New(tx).Behind(ctx, dbq.BehindParams{EventID: event, MemberID: member})
+		if err != nil {
+			return fmt.Errorf("who is behind event %d: %w", event, err)
+		}
+		switch {
+		case b.CountedFor != uuid.Nil: // it counts once the agent turns to it (TakeWake)
+			free, err := WakesOf(ctx, tx, b.CountedFor, now)
+			if err != nil {
+				return err
+			}
+			earliest = free.Next
+		case b.ByOthers && b.ConversationID != nil: // agents must not wake each other for ever
+			wait, err := slowness(ctx, tx, *b.ConversationID, b.ID)
+			if err != nil {
+				return err
+			}
+			earliest = now.Add(wait)
+		}
+	}
+	return events.Bring(ctx, tx, event, member, how, now, earliest, nth)
 }
 
 // spread records what happened in a conversation and tells the agents there, but
@@ -588,13 +615,7 @@ func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any
 	if p.ArchivedAt != nil {
 		return events.Deliver(ctx, tx, id, brought)
 	}
-	var wait time.Duration
-	if by != p.user() {
-		if wait, err = slowness(ctx, tx, p.ID, id); err != nil {
-			return err
-		}
-	}
-	return events.Wake(ctx, tx, id, brought, now.Add(wait))
+	return wake(ctx, tx, id, brought, events.Waking{How: events.WakeNow}, now, 0)
 }
 
 // Ended tells an agent how a command ended that it started as a member: there, or
@@ -690,6 +711,21 @@ func note(ctx context.Context, tx pgx.Tx, agent uuid.UUID, n events.New) error {
 // is given the agent and, when it is told in its main conversation instead, what the
 // room is called.
 func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time.Time, what func(agent uuid.UUID, room string) events.New) error {
+	return aside(ctx, tx, member, now, func(p place, member uuid.UUID) (events.Waking, error) {
+		if on == "" {
+			return events.Waking{How: events.WakeNever}, nil
+		}
+		how, err := p.waking(ctx, tx, on)
+		if err != nil {
+			return events.Waking{}, err
+		}
+		return how(member), nil
+	}, func(agent uuid.UUID, _ place, room string) events.New { return what(agent, room) })
+}
+
+// aside does so for alone, and wakes the agent as how says, which is asked once it is known
+// where the agent is told.
+func aside(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time, how func(p place, member uuid.UUID) (events.Waking, error), what func(agent uuid.UUID, p place, room string) events.New) error {
 	q := dbq.New(tx)
 	was, err := q.GetAgentOfMember(ctx, member)
 	if err != nil {
@@ -702,7 +738,7 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time
 	var room string
 	if p.group && p.of(was.Person.ID) == uuid.Nil {
 		// Nothing of a group is told anywhere else, and it does not wake there now.
-		on = ""
+		how = nil
 	} else if p.of(was.Person.ID) == uuid.Nil || p.ArchivedAt != nil {
 		room = p.Topic
 		if p, err = enter(ctx, tx, was.Agent.MainConversationID); err != nil {
@@ -710,16 +746,16 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time
 		}
 		member = p.of(was.Person.ID)
 	}
-	if p.private && on != "" {
+	if p.private && how != nil {
 		here, err := PrivateHere(ctx, tx, p.ID)
 		if err != nil {
 			return err
 		}
 		if here.Access == Blocked {
-			on = "" // there is nobody to do it for
+			how = nil // there is nobody to do it for
 		}
 	}
-	n := what(was.Person.ID, room)
+	n := what(was.Person.ID, p, room)
 	n.Conversation, n.Author = p.ID, member
 	if n.TZ, err = q.UserZone(ctx); err != nil {
 		return err
@@ -728,14 +764,14 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time
 	switch {
 	case err != nil || !fresh:
 		return err
-	case on == "":
+	case how == nil:
 		return events.Deliver(ctx, tx, id, member)
 	}
-	how, err := p.waking(ctx, tx, on)
+	waking, err := how(p, member)
 	if err != nil {
 		return err
 	}
-	return events.Bring(ctx, tx, id, member, how(member), now, now, 0)
+	return wake(ctx, tx, id, member, waking, now, 0)
 }
 
 // bring makes somebody a member, or one again.
@@ -767,8 +803,10 @@ func (p *place) part(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.
 		return err
 	}
 	who := p.members[slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == member })].Who
-	if err := q.EndAwaitsIn(ctx, dbq.EndAwaitsInParams{ConversationID: p.ID, AgentID: &who}); err != nil {
-		return err
+	if !p.group { // whether an agent may be in one goes back and forth
+		if err := q.EndListenersIn(ctx, dbq.EndListenersInParams{ConversationID: p.ID, AgentID: &who}); err != nil {
+			return err
+		}
 	}
 	for i := range p.members {
 		if p.members[i].ID == member {
@@ -779,8 +817,8 @@ func (p *place) part(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.
 }
 
 // Rest ends a member's wake. When something came that it has not seen and has
-// to wake for, it wakes again when it is to wake for that. What somebody from outside
-// said waits until the agent may turn to it.
+// to wake for, it wakes again when it is to wake for that. What somebody from outside is
+// behind waits until the agent may turn to it.
 func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error {
 	q := dbq.New(tx)
 	if err := q.LockInstallation(ctx); err != nil {
@@ -796,8 +834,8 @@ func Rest(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) error
 	var due time.Time
 	for _, r := range reasons {
 		at := r.DueAt
-		if r.ByExternal {
-			free, err := WakesOf(ctx, tx, member, now)
+		if r.CountedFor != uuid.Nil {
+			free, err := WakesOf(ctx, tx, r.CountedFor, now)
 			if err != nil {
 				return err
 			}

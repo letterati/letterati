@@ -207,7 +207,7 @@ func (s stretch) goesOn(known map[int64]events.Event) bool {
 	}
 	switch why.Kind {
 	case "", events.KindCommand, events.KindAwait, events.KindTurn:
-		// Nothing was heard, or what the agent had set going or waited for has come.
+		// Nothing was heard, or what the agent had set going has come.
 		return true
 	case events.KindMessage:
 		// An agent or a coding agent answered. People from outside begin another, as the user
