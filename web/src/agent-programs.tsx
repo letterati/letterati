@@ -47,7 +47,8 @@ export function Programs({ space }: { space: Space }) {
         )}
       </div>
       {data ? (
-        <ul className="border-t">
+        // As wide as what a row shows under the pointer, with the words below the title.
+        <ul className="-mx-2 border-t">
           {data.map((p) => (
             <One key={p.standing!.vendor} space={space} program={p} />
           ))}
@@ -104,10 +105,10 @@ function One({ space, program }: { space: Space; program: CodingProgram }) {
       </span>
     </>
   )
-  const row = "ui flex min-h-8 min-w-0 flex-1 items-center gap-2 max-md:min-h-11"
+  const row = "ui flex min-h-10 min-w-0 flex-1 items-center gap-2 px-2 max-md:min-h-11"
   return (
     <li aria-label={name} className="grid grid-cols-[minmax(0,1fr)] border-b">
-      <div className={cn("flex items-center gap-3 md:py-1", out && "py-1")}>
+      <div className="flex">
         {detail ? (
           <button
             type="button"
@@ -127,15 +128,19 @@ function One({ space, program }: { space: Space; program: CodingProgram }) {
         ) : (
           <div className={row}>{line}</div>
         )}
-        {out && <SignInButton of={signIn} />}
+        {out && (
+          <div className="flex items-center py-1 pr-2 pl-1 empty:hidden">
+            <SignInButton of={signIn} />
+          </div>
+        )}
       </div>
       {out && (
-        <div className="py-2 empty:hidden">
+        <div className="px-2 py-2 empty:hidden">
           <SignInCode of={signIn} />
         </div>
       )}
       {shows && (
-        <div id={id} className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-1 pb-3">
+        <div id={id} className="grid grid-cols-[minmax(0,1fr)] gap-3 px-2 pt-1 pb-3">
           {failure ? (
             <Why
               reason={{
