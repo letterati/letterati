@@ -59,12 +59,20 @@ func where(p *letterativ1.TerminalPlace) (room, in uuid.UUID, err error) {
 	return uuid.Nil, ids[0], nil
 }
 
-// ofSpace is the terminal that a Space has of its own, or that to sign in with a program.
+// ofSpace is the terminal that a Space has of its own, or that to install a program or to
+// sign in with it.
 func (s *terminalService) ofSpace(p *letterativ1.TerminalPlace, in uuid.UUID) (space.Terminals, error) {
-	if p.GetSignsIn() == letterativ1.CodingVendor_CODING_VENDOR_UNSPECIFIED {
+	const none = letterativ1.CodingVendor_CODING_VENDOR_UNSPECIFIED
+	task, vendor := codingagent.SigningIn, p.GetSignsIn()
+	switch installs := p.GetInstalls(); {
+	case installs != none && vendor != none:
+		return space.Terminals{}, connect.NewError(connect.CodeInvalidArgument, errors.New("a terminal is there to install or to sign in"))
+	case installs != none:
+		task, vendor = codingagent.Installing, installs
+	case vendor == none:
 		return s.Spaces.OwnTerminal(in), nil
 	}
-	t, err := s.Coding.SignInTerminal(in, vendorOf(p.GetSignsIn()))
+	t, err := s.Coding.Terminal(in, task, vendorOf(vendor))
 	return t, terminalError(err)
 }
 

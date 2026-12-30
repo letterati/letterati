@@ -110,8 +110,7 @@ test("no page starts a machine that is stopped, but a button does", async ({ pag
   await button(page, "Start").click()
   await expect(page.getByText("Codex is not installed on Greenhouse.").first()).toBeVisible()
   expect(uses[0]).toBe("StartSpace")
-  // Nobody logs in there.
-  await expect(page.getByText("kibo, the command line tool")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Install Codex" })).toBeVisible()
 })
 
 test("the account goes after the machines, or with a word that they are given up", async ({

@@ -446,11 +446,10 @@ function Trouble({
   const { spaceId } = coding
   const toRun = !over && !!spaceId && (kind === Problem.SIGNED_OUT || kind === Problem.MISSING)
   const { standing } = useStanding(room, coding, toRun)
-  const on = useSpaces().data?.spaces.find((s) => s.id === spaceId)
   const again = useAgain(room, coding, !over && kind === Problem.LIMIT)
   const { text, todo } = trouble(problem, { name, space, directory, again }, coding)
-  // What was found on the machine may be older than what went wrong.
-  const steps = toRun && standing && { ...standing, installed: kind !== Problem.MISSING }
+  // As it is by now: it may have been installed since.
+  const steps = toRun && standing
   const detail = plain(problem.detail)
   return (
     <div
@@ -465,7 +464,7 @@ function Trouble({
         </p>
       )}
       {steps && (
-        <Steps standing={steps} spaceId={spaceId} space={space} on={on}>
+        <Steps standing={steps} spaceId={spaceId}>
           {m.coding_step_say()}
         </Steps>
       )}

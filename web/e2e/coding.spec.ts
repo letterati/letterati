@@ -483,15 +483,28 @@ test("a terminal beside the room is still there after the page is loaded anew", 
   await expect(page.locator("iframe")).toHaveCount(0)
 })
 
-test("one signs in with the coding agents on the page of an agent", async ({ page }) => {
+test("one installs the coding agents and signs in on the page of an agent", async ({ page }) => {
   const out = JSON.stringify({ codex: { signed_out: true }, claude: { signed_out: true } })
   run(`mkdir -p .fake-coding && cat > .fake-coding/settings.json`, out)
+  // What the vendor's installer would do, which nobody is asked for here.
+  const bin = "$HOME/.local/bin"
+  run(
+    `mv ${bin}/claude ${bin}/kept && cat > ${bin}/curl && chmod 755 ${bin}/curl`,
+    `#!/bin/sh\necho 'mv ${bin}/kept ${bin}/claude'\n`,
+  )
   // As with a machine of the user's own, so with one that is an agent's alone.
   await there.give(page, "Exclusive")
   await visit(page, "Ferney")
   const one = (name: string) => page.getByRole("listitem", { name, exact: true })
   await button(page, "Look again").click()
   await expect(one("Pi")).toContainText("Signed in")
+  await expect(one("Claude Code")).toContainText("Not installed")
+
+  const [installer] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.getByRole("link", { name: "Install Claude Code" }).click(),
+  ])
+  await installer.waitForEvent("close")
   await expect(one("Claude Code")).toContainText("Not signed in")
 
   const [terminal] = await Promise.all([

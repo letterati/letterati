@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -49,6 +50,8 @@ const (
 	letEnd = 3 * time.Second
 	// usedEvery is how exactly the disk knows when a terminal was last used.
 	usedEvery = 10 * time.Second
+	// firstPage is how long a command that is over waits for somebody to see what it said.
+	firstPage = 10 * time.Second
 )
 
 // terminalDir is one terminal's directory.
@@ -159,6 +162,7 @@ type terminal struct {
 	changed chan struct{} // closed and replaced when a follower has news
 	over    bool
 	killed  sync.WaitGroup
+	ending  atomic.Bool // somebody wants it to end
 
 	// Who uses it: a page, through one connection.
 	page, stream string
@@ -255,6 +259,9 @@ func holdTerminal(dir terminalDir) error {
 	case <-read:
 	case <-time.After(200 * time.Millisecond):
 	}
+	if sp.Command != "" {
+		t.awaitPage()
+	}
 	// Said on disk first: who hears it here may ask there at once.
 	err = os.WriteFile(dir.exited(), nil, 0o600)
 	t.mu.Lock()
@@ -263,6 +270,20 @@ func holdTerminal(dir terminalDir) error {
 	t.mu.Unlock()
 	time.Sleep(300 * time.Millisecond) // for the pages to hear it
 	return err
+}
+
+// awaitPage waits for the first page, unless the terminal is to end. A command may be over
+// before the page that opened it is connected, and what it said would be lost: why nothing
+// could be installed, for example.
+func (t *terminal) awaitPage() {
+	for begun := time.Now(); time.Since(begun) < firstPage && !t.ending.Load(); time.Sleep(20 * time.Millisecond) {
+		t.mu.Lock()
+		page := t.page
+		t.mu.Unlock()
+		if page != "" {
+			return
+		}
+	}
 }
 
 // initStart is when the first process on the machine started.
@@ -596,6 +617,7 @@ func sendPart(send func(terminalAnswer) bool, p part) bool {
 // kill ends every program of the terminal. It returns when none is left: until then the
 // terminal has not ended.
 func (t *terminal) kill() {
+	t.ending.Store(true)
 	begun, of := time.Now(), family{session: t.session}
 	in, _ := of.look()
 	for _, pid := range in {

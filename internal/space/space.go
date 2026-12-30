@@ -336,24 +336,6 @@ func (m *Manager) kick(id uuid.UUID) {
 	m.notifyLocked()
 }
 
-// Enter is how the user gets into a machine that nobody logs in to, since the core
-// has made it: a command that runs there what follows it, with a terminal. For a
-// container that is run on the computer that Letterati runs on, and for a machine of
-// Kibotos Cloud (cloud) wherever its program kibo is signed in. It is empty for any
-// other, and for one that is not there yet.
-func (m *Manager) Enter(ctx context.Context, id uuid.UUID) (command string, cloud bool, err error) {
-	_, c, err := m.load(ctx, id)
-	switch {
-	case err != nil:
-		return "", false, err
-	case c.Container != nil && c.Container.Name != "":
-		return "docker exec -it " + c.Container.Name, false, nil
-	case c.Kibotos != nil && c.Kibotos.ID != "":
-		return "kibo exec -it " + c.Kibotos.ID + " --", true, nil
-	}
-	return "", false, nil
-}
-
 // Spaces returns all there are, the oldest first.
 func (m *Manager) Spaces(ctx context.Context) ([]Space, error) {
 	q := dbq.New(m.o.Pool)

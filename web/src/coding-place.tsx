@@ -191,7 +191,6 @@ export function Place({
               name={who.name}
               space={space.place!.name}
               spaceId={space.id}
-              on={space}
               standing={standing}
               error={looked.error}
               looking={looked.isPending}
@@ -260,7 +259,6 @@ function Standing({
   name,
   space,
   spaceId,
-  on,
   standing,
   error,
   looking,
@@ -268,7 +266,6 @@ function Standing({
   name: string
   space: string
   spaceId: string
-  on: Space
   standing?: CodingStanding
   error: unknown
   looking: boolean
@@ -309,7 +306,7 @@ function Standing({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <p className="ui-strong text-pretty">{lacks(standing)({ name, space })}</p>
-      <Steps standing={standing} spaceId={spaceId} space={space} on={on}>
+      <Steps standing={standing} spaceId={spaceId}>
         {button}
       </Steps>
     </div>

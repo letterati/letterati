@@ -153,13 +153,13 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), `"run_by":"you","run_on":"Atelier"`)
 	w.gives("Ada", space.Authorized)
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex")), `"spaces":["Atelier","Test"]`)
-	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Codex")), `"run_by":"Kim","run_on":"Test"`)
+	wants(tries(openWith("The door", "Fix it.", "Test", nil, "Codex")), `"error":"not_installed","name":"Codex","space":"Test","needs":"Kim","to_do":"press “Install” beside Codex, under Test on Ada's page on the web"`)
 	codingtest.Install(t, w.Fixture)
 	stands := func(text string) {
 		w.Machine.Root("mkdir -p " + w.Machine.Home + "/.fake-coding && echo '" + text + "' > " + w.Machine.Home + "/.fake-coding/settings.json && chown -R " + w.Machine.User + " " + w.Machine.Home + "/.fake-coding")
 	}
 	stands(`{"codex": {"signed_out": true}}`)
-	wants(tries(openWith("The door", "Fix it.", "test", nil, "Codex")), `"error":"not_signed_in","name":"Codex","space":"Test","sign_in_command":"codex login --device-auth","run_by":"Kim","run_on":"Test"`)
+	wants(tries(openWith("The door", "Fix it.", "test", nil, "Codex")), `"error":"not_signed_in","name":"Codex","space":"Test","needs":"Kim","to_do":"press “Sign in” beside Codex`)
 	wants(tries(openWith("The door", "Fix it.", "Elsewhere", nil, "Codex")), `"spaces":["Atelier","Test"]`)
 	wants(tries(openWith("The door", "Fix it.", "Test", "nowhere", "Codex")), `"error":"directory_not_found","space":"Test","directory":"nowhere"`)
 	wants(tries(openWith("The door", "Fix it.", nil, nil, "Codex", "Bea")), `"error":"coding_agent_needs_room_alone"`)

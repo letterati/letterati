@@ -214,9 +214,6 @@ func TestAMachineInTheCloud(t *testing.T) {
 	if err := f.RemoveAccount(ctx, 9); !errors.Is(err, space.ErrAccountInUse) {
 		t.Errorf("remove the account: %v", err)
 	}
-	if command, cloud, err := f.Enter(ctx, id); err != nil || !cloud || command != "kibo exec -it "+m.ID+" --" {
-		t.Errorf("the way in is %q, %v, %v", command, cloud, err)
-	}
 
 	// The key is in no program's reach there, and nothing listens to the network.
 	if got := f.says("{ env; grep -rIl kb_test ~ /tmp /proc/[0-9]*/environ /proc/[0-9]*/cmdline; } 2>/dev/null | grep kb_test"); got != "" {

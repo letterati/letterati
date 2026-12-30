@@ -462,8 +462,8 @@ func TestThePagesAreToldOfAProgram(t *testing.T) {
 				d.clock.Advance(2 * time.Minute)
 			}
 
-			if s, in, err := d.host.Found(ctx, d.room); err != nil || in != d.ID || s.Vendor != "claude" || len(s.Models) < 2 {
-				t.Errorf("found %+v in %s, %v", s, in, err)
+			if s, err := d.host.Found(ctx, d.room); err != nil || s.Vendor != "claude" || len(s.Models) < 2 {
+				t.Errorf("found %+v, %v", s, err)
 			}
 			if own {
 				if err := d.rooms.Remove(ctx, d.room, d.Agent); err != nil {
@@ -479,9 +479,10 @@ func TestThePagesAreToldOfAProgram(t *testing.T) {
 	}
 }
 
-// The user signs in with the vendors' own programs, in an agent's own Space as well: with
-// a code, or in a terminal in which the program runs, which goes once that is done.
-func TestSigningIn(t *testing.T) {
+// The user installs the vendors' own programs and signs in with them, in an agent's own
+// Space as well: with a code, or in a terminal in which that runs, which goes once it is
+// done.
+func TestInstallingAndSigningIn(t *testing.T) {
 	d := withVendors(t, "codex")
 	d.Give(d.ID, d.Agent, space.Exclusive)
 	ctx, home := t.Context(), d.Machine.Home+"/.fake-coding"
@@ -522,30 +523,61 @@ func TestSigningIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at, err := d.host.SignInTerminal(d.ID, "claude")
-	if err != nil {
-		t.Fatal(err)
-	}
-	one, err := at.Open(ctx, nil, 80, 24)
-	if err != nil || one.ID == own.ID {
-		t.Fatalf("the terminal is %+v %v", one, err)
-	}
-	page, over := space.TerminalPage{Page: "page", Stream: "one"}, space.TerminalState("")
-	err = at.Follow(ctx, one.ID, space.TerminalFollow{TerminalPage: page, Count: 1}, func(e space.TerminalEvent) error {
-		over = e.Over
-		if e.CaughtUp {
-			return at.Write(ctx, one.ID, page, 1, []byte("right\r"))
+	// does has the user do something in a terminal, and says how many are left of it once
+	// somebody has looked how the program stands.
+	does := func(what codingagent.Doing, types string) int {
+		t.Helper()
+		at, err := d.host.Terminal(d.ID, what, "claude")
+		if err != nil {
+			t.Fatal(err)
 		}
-		return nil
-	})
-	if err != nil || over != space.TerminalExited {
-		t.Fatalf("it is over: %q %v", over, err)
+		one, err := at.Open(ctx, nil, 80, 24)
+		if err != nil || one.ID == own.ID {
+			t.Fatalf("the terminal is %+v %v", one, err)
+		}
+		time.Sleep(300 * time.Millisecond) // what it said is not lost, should it be over by now
+		page, over, said := space.TerminalPage{Page: "page", Stream: uuid.NewString()}, space.TerminalState(""), ""
+		err = at.Follow(ctx, one.ID, space.TerminalFollow{TerminalPage: page, Count: 1}, func(e space.TerminalEvent) error {
+			over = e.Over
+			if e.Output != nil {
+				said += string(e.Output.Data)
+			}
+			if e.CaughtUp && types != "" {
+				return at.Write(ctx, one.ID, page, 1, []byte(types))
+			}
+			return nil
+		})
+		if err != nil || over != space.TerminalExited || said == "" {
+			t.Fatalf("it is over: %q %v, after %q", over, err, said)
+		}
+		stands(1)
+		left, err := at.List(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range left {
+			if err := at.End(ctx, l.ID); err != nil {
+				t.Error(err)
+			}
+		}
+		return len(left)
 	}
-	if now := stands(1); !now.SignedIn {
-		t.Errorf("then Claude Code is %+v", now)
+	// What the vendor's installer would do, which nobody is asked for here.
+	bin := d.Machine.Home + "/.local/bin/"
+	installer := func(script string) {
+		d.Machine.Root("cat > " + bin + "curl <<'END'\n#!/bin/sh\necho '" + script + "'\nEND\nchmod 755 " + bin + "curl")
 	}
-	if left, err := at.List(ctx); err != nil || len(left) != 0 {
-		t.Errorf("of the terminal there is left %+v %v", left, err)
+	d.Machine.Root("mv " + bin + "claude " + bin + "kept")
+	installer("echo There is no room left.")
+	if left := does(codingagent.Installing, ""); left != 1 || stands(1).Installed {
+		t.Errorf("where nothing was installed %d terminals are left, and it is %+v", left, stands(1))
+	}
+	installer("cp " + bin + "kept " + bin + "claude; echo Installed.")
+	if left := does(codingagent.Installing, ""); left != 0 || !stands(1).Installed || stands(1).SignedIn {
+		t.Errorf("once it is installed %d terminals are left, and it is %+v", left, stands(1))
+	}
+	if left := does(codingagent.SigningIn, "right\r"); left != 0 || !stands(1).SignedIn {
+		t.Errorf("once somebody signed in %d terminals are left, and it is %+v", left, stands(1))
 	}
 	if left, err := d.OwnTerminal(d.ID).List(ctx); err != nil || len(left) != 1 || left[0].State != space.TerminalRunning {
 		t.Errorf("the user's own terminal is %+v %v", left, err)

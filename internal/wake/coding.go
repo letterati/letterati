@@ -203,22 +203,14 @@ func (w *wake) workplace(vendor, name, directory string, placed rooms.Place) (wo
 	if vendor == "" {
 		return out, nil
 	}
-	setup, err := w.r.Coding.Setup(w.ctx, in.ID, vendor)
-	if err != nil {
-		return workplace{}, err
-	}
-	told.Outside, told.Cloud = setup.Host, setup.Cloud
 	switch {
 	case stands.Failure != "":
 		told.Reason = rooms.Plain(stands.Failure, 300)
 		return wrong("coding_unclear")
 	case !stands.Installed:
-		if told.Command = setup.Install; told.Own {
-			told.Command = setup.Here
-		}
+		told.Command = codingagent.Installs(vendor)
 		return wrong("coding_missing")
 	case !stands.SignedIn:
-		told.Command = setup.SignIn
 		return wrong("coding_signed_out")
 	}
 	return out, nil

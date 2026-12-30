@@ -220,8 +220,8 @@ func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 		t.Errorf("her commands are %+v %v", list, err)
 	}
 	// Of the program of the one in a room it is told.
-	if found, in, err := d.host.Found(t.Context(), d.room); err != nil || in != d.ID || found.Vendor != "claude" || found.Version != "toy 1" {
-		t.Errorf("found %+v in %s, %v", found, in, err)
+	if found, err := d.host.Found(t.Context(), d.room); err != nil || found.Vendor != "claude" || found.Version != "toy 1" {
+		t.Errorf("found %+v, %v", found, err)
 	}
 
 	if err := d.ChangeGrant(t.Context(), d.ID, d.Agent, space.Authorized, ""); err != nil {

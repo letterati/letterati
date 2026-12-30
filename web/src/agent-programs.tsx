@@ -4,8 +4,7 @@ import { useId, useState } from "react"
 
 import { ReadAt, Tool } from "@/aside-work"
 import { called, lowOf, why, windowOf, Windows } from "@/coding-quota"
-import { SignInButton, SignInCode, useSignIn } from "@/coding-sign-in"
-import { Command } from "@/command"
+import { InstallButton, SignInButton, SignInCode, useSignIn } from "@/coding-sign-in"
 import { nameOf, usePrograms, useProgramsAgain, vendors } from "@/lib/coding"
 import { plain } from "@/lib/plain"
 import { inShort, leftOf, useAccountAt, useAccountAtAgain } from "@/lib/quota"
@@ -63,7 +62,7 @@ export function Programs({ space }: { space: Space }) {
 }
 
 function One({ space, program }: { space: Space; program: CodingProgram }) {
-  const { vendor, installed, signedIn, installCommand, failure } = program.standing!
+  const { vendor, installed, signedIn, failure } = program.standing!
   const { name, mark } = vendors[nameOf(vendor)]!
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -76,7 +75,8 @@ function One({ space, program }: { space: Space; program: CodingProgram }) {
   const { quotas = [], plan = "", byUse = false, at } = account ?? {}
   const refused = unknown === Unknown.SIGNED_OUT
   const out = installed && !failure && (!signedIn || refused)
-  const detail = !!failure || !installed || quotas.length > 0
+  const missing = !installed && !failure
+  const detail = !!failure || quotas.length > 0
   const shows = detail && open
   const line = (
     <>
@@ -128,9 +128,13 @@ function One({ space, program }: { space: Space; program: CodingProgram }) {
         ) : (
           <div className={row}>{line}</div>
         )}
-        {out && (
+        {(out || missing) && (
           <div className="flex items-center py-1 pr-2 pl-1 empty:hidden">
-            <SignInButton of={signIn} />
+            {out ? (
+              <SignInButton of={signIn} />
+            ) : (
+              <InstallButton spaceId={space.id} vendor={vendor} />
+            )}
           </div>
         )}
       </div>
@@ -148,8 +152,6 @@ function One({ space, program }: { space: Space; program: CodingProgram }) {
                 detail: plain(failure),
               }}
             />
-          ) : !installed ? (
-            <Install space={space} command={installCommand} />
           ) : (
             <>
               <div className="flex items-center gap-2 text-muted-foreground">
@@ -178,22 +180,6 @@ function One({ space, program }: { space: Space; program: CodingProgram }) {
         </div>
       )}
     </li>
-  )
-}
-
-/** The command that installs one, and where to run it. */
-function Install({ space, command }: { space: Space; command: string }) {
-  return (
-    <>
-      <p className="ui text-pretty">
-        {space.container
-          ? m.coding_run_host()
-          : space.kibotos
-            ? m.coding_run_kibo()
-            : m.coding_step_install({ space: space.place!.name })}
-      </p>
-      <Command>{command}</Command>
-    </>
   )
 }
 

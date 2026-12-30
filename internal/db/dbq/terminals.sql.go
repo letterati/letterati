@@ -65,15 +65,15 @@ func (q *Queries) DeleteTerminals(ctx context.Context, ids []uuid.UUID) error {
 }
 
 const getTerminalOf = `-- name: GetTerminalOf :one
-SELECT id, space_id, conversation_id, opened_at, machine_stopped_at, signs_in FROM terminals WHERE id = $1 AND space_id = $2 AND conversation_id IS NOT DISTINCT FROM $3::uuid
-  AND signs_in IS NOT DISTINCT FROM $4::text
+SELECT id, space_id, conversation_id, opened_at, machine_stopped_at, task FROM terminals WHERE id = $1 AND space_id = $2 AND conversation_id IS NOT DISTINCT FROM $3::uuid
+  AND task IS NOT DISTINCT FROM $4::text
 `
 
 type GetTerminalOfParams struct {
 	ID             uuid.UUID
 	SpaceID        uuid.UUID
 	ConversationID *uuid.UUID
-	SignsIn        *string
+	Task           *string
 }
 
 func (q *Queries) GetTerminalOf(ctx context.Context, arg GetTerminalOfParams) (Terminal, error) {
@@ -81,7 +81,7 @@ func (q *Queries) GetTerminalOf(ctx context.Context, arg GetTerminalOfParams) (T
 		arg.ID,
 		arg.SpaceID,
 		arg.ConversationID,
-		arg.SignsIn,
+		arg.Task,
 	)
 	var i Terminal
 	err := row.Scan(
@@ -90,29 +90,29 @@ func (q *Queries) GetTerminalOf(ctx context.Context, arg GetTerminalOfParams) (T
 		&i.ConversationID,
 		&i.OpenedAt,
 		&i.MachineStoppedAt,
-		&i.SignsIn,
+		&i.Task,
 	)
 	return i, err
 }
 
 const insertOwnTerminal = `-- name: InsertOwnTerminal :execrows
-INSERT INTO terminals (id, space_id, signs_in, opened_at) VALUES ($1, $2, $3, $4)
-ON CONFLICT (space_id, COALESCE(signs_in, '')) WHERE conversation_id IS NULL DO NOTHING
+INSERT INTO terminals (id, space_id, task, opened_at) VALUES ($1, $2, $3, $4)
+ON CONFLICT (space_id, COALESCE(task, '')) WHERE conversation_id IS NULL DO NOTHING
 `
 
 type InsertOwnTerminalParams struct {
 	ID      uuid.UUID
 	SpaceID uuid.UUID
-	SignsIn *string
+	Task    *string
 	Now     time.Time
 }
 
-// A Space has one of its own, and one to sign in with each program.
+// A Space has one of its own, and one for each task.
 func (q *Queries) InsertOwnTerminal(ctx context.Context, arg InsertOwnTerminalParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertOwnTerminal,
 		arg.ID,
 		arg.SpaceID,
-		arg.SignsIn,
+		arg.Task,
 		arg.Now,
 	)
 	if err != nil {
@@ -175,25 +175,25 @@ func (q *Queries) ListEndingTerminals(ctx context.Context, spaceID uuid.UUID) ([
 	return items, nil
 }
 
-const listSignIns = `-- name: ListSignIns :many
-SELECT signs_in::text AS program, opened_at FROM terminals WHERE space_id = $1 AND signs_in IS NOT NULL ORDER BY opened_at, id
+const listTaskTerminals = `-- name: ListTaskTerminals :many
+SELECT task::text AS task, opened_at FROM terminals WHERE space_id = $1 AND task IS NOT NULL ORDER BY opened_at, id
 `
 
-type ListSignInsRow struct {
-	Program  string
+type ListTaskTerminalsRow struct {
+	Task     string
 	OpenedAt time.Time
 }
 
-func (q *Queries) ListSignIns(ctx context.Context, spaceID uuid.UUID) ([]ListSignInsRow, error) {
-	rows, err := q.db.Query(ctx, listSignIns, spaceID)
+func (q *Queries) ListTaskTerminals(ctx context.Context, spaceID uuid.UUID) ([]ListTaskTerminalsRow, error) {
+	rows, err := q.db.Query(ctx, listTaskTerminals, spaceID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListSignInsRow
+	var items []ListTaskTerminalsRow
 	for rows.Next() {
-		var i ListSignInsRow
-		if err := rows.Scan(&i.Program, &i.OpenedAt); err != nil {
+		var i ListTaskTerminalsRow
+		if err := rows.Scan(&i.Task, &i.OpenedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -205,7 +205,7 @@ func (q *Queries) ListSignIns(ctx context.Context, spaceID uuid.UUID) ([]ListSig
 }
 
 const listTerminalsIn = `-- name: ListTerminalsIn :many
-SELECT id, space_id, conversation_id, opened_at, machine_stopped_at, signs_in FROM terminals WHERE space_id = $1 ORDER BY opened_at, id
+SELECT id, space_id, conversation_id, opened_at, machine_stopped_at, task FROM terminals WHERE space_id = $1 ORDER BY opened_at, id
 `
 
 func (q *Queries) ListTerminalsIn(ctx context.Context, spaceID uuid.UUID) ([]Terminal, error) {
@@ -223,7 +223,7 @@ func (q *Queries) ListTerminalsIn(ctx context.Context, spaceID uuid.UUID) ([]Ter
 			&i.ConversationID,
 			&i.OpenedAt,
 			&i.MachineStoppedAt,
-			&i.SignsIn,
+			&i.Task,
 		); err != nil {
 			return nil, err
 		}
@@ -236,20 +236,19 @@ func (q *Queries) ListTerminalsIn(ctx context.Context, spaceID uuid.UUID) ([]Ter
 }
 
 const listTerminalsOf = `-- name: ListTerminalsOf :many
-SELECT id, space_id, conversation_id, opened_at, machine_stopped_at, signs_in FROM terminals WHERE space_id = $1 AND conversation_id IS NOT DISTINCT FROM $2::uuid
-  AND signs_in IS NOT DISTINCT FROM $3::text ORDER BY opened_at, id
+SELECT id, space_id, conversation_id, opened_at, machine_stopped_at, task FROM terminals WHERE space_id = $1 AND conversation_id IS NOT DISTINCT FROM $2::uuid
+  AND task IS NOT DISTINCT FROM $3::text ORDER BY opened_at, id
 `
 
 type ListTerminalsOfParams struct {
 	SpaceID        uuid.UUID
 	ConversationID *uuid.UUID
-	SignsIn        *string
+	Task           *string
 }
 
-// Those of a room in a Space, or without one the Space's own, or that to sign in with a
-// program.
+// Those of a room in a Space, or without one the Space's own, or that for a task.
 func (q *Queries) ListTerminalsOf(ctx context.Context, arg ListTerminalsOfParams) ([]Terminal, error) {
-	rows, err := q.db.Query(ctx, listTerminalsOf, arg.SpaceID, arg.ConversationID, arg.SignsIn)
+	rows, err := q.db.Query(ctx, listTerminalsOf, arg.SpaceID, arg.ConversationID, arg.Task)
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +262,7 @@ func (q *Queries) ListTerminalsOf(ctx context.Context, arg ListTerminalsOfParams
 			&i.ConversationID,
 			&i.OpenedAt,
 			&i.MachineStoppedAt,
-			&i.SignsIn,
+			&i.Task,
 		); err != nil {
 			return nil, err
 		}
