@@ -46,7 +46,7 @@ var setup = map[string]struct{ install, signIn string }{
 	"claude":      {"curl -fsSL https://claude.ai/install.sh | bash", "claude auth login"},
 	"antigravity": {"curl -fsSL https://antigravity.google/cli/install.sh | bash", "agy login --no-browser"},
 	// It signs in from within: with /login, which the page says.
-	"pi": {"curl -fsSL https://pi.dev/install.sh | sh", "pi"},
+	"pi": {"curl -fsSL https://pi.dev/install.sh | sh", driver.PiPath + " pi"},
 }
 
 // Installs is the command with which an agent installs a program in a Space of its own.
