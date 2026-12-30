@@ -324,7 +324,7 @@ test("a subagent has a line in the conversation and a page beside it", async ({ 
   await lines.first().click()
   const pane = aside.pane(page)
   const steps = pane.getByRole("button", { name: /^Steps/ })
-  await expect(pane.getByText("The clay is dry.")).toBeVisible()
+  await expect(pane.getByText("The clay is dry.", { exact: true })).toBeVisible()
   await expect(steps).toHaveAttribute("aria-expanded", "false")
   // The other one is still at work, so what it does is seen at once.
   const others = pane.getByRole("navigation", { name: "Subagents sent out together" })
@@ -333,7 +333,7 @@ test("a subagent has a line in the conversation and a page beside it", async ({ 
   await expect(pane.getByRole("button", { name: /^Ran echo peat/ })).toBeVisible()
   // What it sent out itself has a page, too, and leads back.
   await pane.getByRole("button", { name: /^subagent.*Done/ }).click()
-  await expect(pane.getByText("Peat holds water.")).toBeVisible()
+  await expect(pane.getByText("Peat holds water.", { exact: true })).toBeVisible()
   await pane.getByRole("button", { name: "Back to “subagent”" }).click()
 
   // Its line hears that it was ended, though its turn was over long before.
@@ -344,7 +344,10 @@ test("a subagent has a line in the conversation and a page beside it", async ({ 
 
   // A file that one of them changed leads to its line.
   await aside.open(page, "Edits")
-  await pane.getByRole("button", { name: /^clay.txt/ }).click()
+  await pane
+    .getByRole("heading")
+    .getByRole("button", { name: /^clay.txt/ })
+    .click()
   await pane.getByRole("button", { name: "Go to the step" }).click()
   await expect(lines.first()).toBeFocused()
   await expect(turns(page)).toHaveAttribute("aria-expanded", "false")
