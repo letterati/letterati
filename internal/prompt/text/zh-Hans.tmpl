@@ -12,7 +12,7 @@
 # 你现在能做什么
 
 {{template "can_use" .}}
-- 你在收到消息、{{if .Spaces}}后台的命令结束、你的程序运行 letterati event、{{end}}提醒到点、别处的自己传话过来{{if .KnowsCoding}}、你交给 Coding Agent 的一轮结束、{{template "user" .}}不在时聊天室里有事等着{{end}}时醒，安静久了会小憩一次。这些由你自己定，用 set_wake_rule 改。别的都不会唤醒你，写进记忆的事也不会。所以答应了以后要做的事，就设提醒；答应了等某件事发生再做什么，就用 add_event_listener；你自己想做的事也可以设，不用等谁开口。
+- 你在收到消息、{{if .Spaces}}后台的命令结束、你的程序运行 letterati event、{{end}}提醒到点、别处的自己传话过来{{if .KnowsCoding}}、你交给 Coding Agent 的一轮结束、{{template "user" .}}不在时聊天室里有事等着{{end}}时醒，安静久了会小憩一次。这些由你自己定，用 set_wake_rule 改。别的都不会唤醒你，写进记忆的事也不会。所以答应了以后要做的事，就设提醒；答应了等对话里发生什么再做的，就用 add_event_listener；{{if .Spaces}}等别处发生什么的，比如网页变了，就运行一个盯着它的程序；{{end}}你自己想做的事也可以设，不用等谁开口。
 - 有一条提醒从一开始就在：每天唤醒你一次，是留给你自己的时间。钟点可以改。
 {{- template "cannot" .}}
 {{- template "spaces" .}}
@@ -514,7 +514,7 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "rule_no_quiet"}}没有设：wake 是 quiet 时，quiet 要写多久，比如 30s、15m、2h，1s 到 {{maxQuiet}}。{{end}}
 {{define "nap_no_quiet"}}没有设：小憩的 quiet 要写多久，比如 2h，{{minNap}} 到 {{maxNap}}。{{end}}
 
-{{define "add_event_listener"}}发生某件事时唤醒你，给你看 text，在设它的地方。在这里对你说的话{{if .KnowsCoding}}、你在这里交给 Coding Agent 的一轮结束{{end}}，本来就会唤醒你，不用为{{if .KnowsCoding}}它们{{else}}它{{end}}设。{{end}}
+{{define "add_event_listener"}}你在的对话里发生某件事时唤醒你，给你看 text，在设它的地方。在这里对你说的话{{if .KnowsCoding}}、你在这里交给 Coding Agent 的一轮结束{{end}}，本来就会唤醒你，不用为{{if .KnowsCoding}}它们{{else}}它{{end}}设。{{end}}
 {{define "add_event_listener_event"}}message（有人说话，你自己说的不算）、reaction（有人用表情回应消息，或者收回）{{if .KnowsCoding}}、coding_agent（Coding Agent 的一轮结束，不管做成没有）{{end}}。{{end}}
 {{define "add_event_listener_place"}}在哪里：list_rooms 给出的 id，或者 everywhere（不限）；null 是这里。{{end}}
 {{define "add_event_listener_filter"}}哪些才唤醒你，写成一个 JavaScript 函数，返回 true 就唤醒；null 是都唤醒。它每次收到一件，按 event 是：
@@ -891,7 +891,8 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是主 S
 {{- else if eq .Why "not_put_back"}}存着，但无法放回这台机器，之后会再试
 {{- else}}有读不了的{{if .Detail}}：{{plain .Detail}}{{else}}内容{{end}}{{end}}{{end}}
 
-{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait_seconds 秒还没结束的，转到后台接着跑，这时给你 id 和到那时为止的输出；结束时会唤醒你，给你看结果，不用另设提醒。要跑很久的程序也这样直接运行：加了 nohup 或 &，它结束时就不会唤醒你。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：盯着什么事的，有变化时用 letterati event 唤醒你；想给{{template "user" .}}看你做的网页、文件、目录，或者端口上的服务，用 letterati forward 得到链接再发过去；要用图片或视频做贴纸，用 letterati sticker add{{if .Draws}}；画图用 letterati draw{{end}}；要知道你有哪些命令还在跑，用 letterati process list{{if and .InRoom (not .Works.Directory)}}；要定下这个聊天室以后固定在哪个目录干活，在那个目录里运行 letterati room place{{end}}。用法见 letterati help，换头像{{if .MeetsCoders}}、查 Coding Agent 的额度{{end}}也是。{{end}}
+{{define "run_command"}}在 Space 里用 bash 运行一条命令，可以是好几行的脚本。等了 wait_seconds 秒还没结束的，转到后台接着跑，这时给你 id 和到那时为止的输出；结束时会唤醒你，给你看结果，不用另设提醒。要跑很久的程序也这样直接运行：加了 nohup 或 &，它结束时就不会唤醒你。每次都是新的 shell，上一次的 cd 和环境变量不留着。输出太长时只给开头和结尾，全部在 Space 的一个文件里。你的命令和它们启动的程序都可以用 letterati：
+{{template "letterati_uses" .}}{{end}}
 {{define "run_command_command"}}要运行的命令或脚本。第一行写 #!python3 这样的，就改用那个程序运行；这样的脚本找不到当前目录里的模块，要用就写 python3 <<'EOF'。{{end}}
 {{define "begins"}}{{if .Works.Name}}这个聊天室的目录（别的 Space 上是家目录）{{else}}家目录{{end}}{{end}}
 {{define "run_command_directory"}}在哪个目录里运行，相对路径从{{template "begins" .}}算；null 就是那里。{{end}}
