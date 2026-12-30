@@ -288,14 +288,18 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 			return nil, fmt.Errorf("the steps under way: %w", err)
 		}
 		for _, r := range steps {
-			s := Shown{ID: r.ID, Started: r.StartedAt, Brief: true}
+			s := Shown{ID: r.ID, Started: r.StartedAt, Ended: r.EndedAt, Brief: true}
 			if err := json.Unmarshal(r.Brief, &s.Step); err != nil {
 				return nil, fmt.Errorf("read step %d: %w", r.ID, err)
 			}
-			at[r.TurnID].At = &s
-		}
-		if err := sentOut(ctx, q, at); err != nil {
-			return nil, err
+			s.State = driver.State(r.State)
+			t := at[r.TurnID]
+			if s.Kind == driver.Agent {
+				t.Agents = append(t.Agents, s)
+			}
+			if s.State == driver.Running {
+				t.At = &s
+			}
 		}
 	}
 	tasks, err := q.CodingTasksOf(ctx, ids)

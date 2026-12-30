@@ -1735,19 +1735,22 @@ func (q *Queries) ShowCodingChange(ctx context.Context, id uuid.UUID) error {
 }
 
 const stepsUnderWay = `-- name: StepsUnderWay :many
-SELECT DISTINCT ON (turn_id) id, turn_id, brief, started_at FROM coding_steps
-WHERE turn_id = ANY($1::uuid[]) AND parent = '' AND state = 'running' AND kind <> 'asked'
-ORDER BY turn_id, id DESC
+SELECT id, turn_id, state, brief, started_at, ended_at FROM coding_steps
+WHERE turn_id = ANY($1::uuid[]) AND parent = '' AND (kind = 'agent' OR state = 'running' AND kind <> 'asked')
+ORDER BY id
 `
 
 type StepsUnderWayRow struct {
 	ID        int64
 	TurnID    uuid.UUID
+	State     string
 	Brief     []byte
 	StartedAt time.Time
+	EndedAt   *time.Time
 }
 
-// What some turns are at: of each the last step of its own that runs.
+// What some turns are at: the steps of their own that run, and all subagents that were
+// sent out in them, whether these run or not.
 func (q *Queries) StepsUnderWay(ctx context.Context, turns []uuid.UUID) ([]StepsUnderWayRow, error) {
 	rows, err := q.db.Query(ctx, stepsUnderWay, turns)
 	if err != nil {
@@ -1760,8 +1763,10 @@ func (q *Queries) StepsUnderWay(ctx context.Context, turns []uuid.UUID) ([]Steps
 		if err := rows.Scan(
 			&i.ID,
 			&i.TurnID,
+			&i.State,
 			&i.Brief,
 			&i.StartedAt,
+			&i.EndedAt,
 		); err != nil {
 			return nil, err
 		}
