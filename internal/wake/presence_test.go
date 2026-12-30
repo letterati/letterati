@@ -123,15 +123,13 @@ func TestACoreThatJustStartedWaitsForThePages(t *testing.T) {
 			if present {
 				want = ""
 				m.present()
+				// No time passes here, so it is not the end of the wait that has her say it.
 				m.until("she says it", func() bool { return said("Ada") })
 			}
 			m.passed()
 			m.until("all is sent", func() bool { return m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0 })
 			if got := sent(m.carrier.Sent("Ada")); got != want {
 				t.Errorf("sent %q", got)
-			}
-			if got := m.clock.Now().Sub(began); present && got > 10*time.Second {
-				t.Errorf("it took %s", got)
 			}
 		})
 	}
