@@ -12,7 +12,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/letterati/letterati/internal/agents"
-	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
@@ -551,7 +550,7 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 		if m.Topic != nil {
 			said.Topic = cmp.Or(m.Topic.Name, m.Topic.ID)
 		}
-		if turn, ok := strings.CutPrefix(e.RequestID, codingagent.TurnRequest); ok {
+		if turn, ok := strings.CutPrefix(e.RequestID, rooms.TurnRequest); ok {
 			said.TurnId = turn
 		}
 		for _, id := range m.To {

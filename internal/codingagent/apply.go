@@ -367,7 +367,7 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	if err := a.q.MarkHandled(ctx, a.row.MemberID); err != nil {
 		return fmt.Errorf("write down what was dealt with: %w", err)
 	}
-	end := rooms.TurnEnd{Conversation: a.row.ConversationID, Member: a.row.MemberID, Request: TurnRequest + id.String(), Text: events.Clean(kept(h.Say)), For: a.mem.For, Now: now}
+	end := rooms.TurnEnd{Conversation: a.row.ConversationID, Member: a.row.MemberID, Request: rooms.TurnRequest + id.String(), Text: events.Clean(kept(h.Say)), For: a.mem.For, Now: now}
 	if stands.CodingAgent.StoppingAt != nil {
 		end.For = nil // the user stopped the room, though it may go on by now
 	}

@@ -103,6 +103,8 @@ type Result struct {
 	// added.
 	Rules     Rules
 	Listeners []Listener
+	// Tried is what came of trying the filter of one.
+	Tried Tried
 	// Emoji is what the agent put on message Number; empty when it took that back.
 	Emoji string
 	// Events are what the call said in the conversation it was made in, one for each

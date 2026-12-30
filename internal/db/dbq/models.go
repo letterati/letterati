@@ -392,6 +392,7 @@ type Listener struct {
 	Text           string
 	State          string
 	SetAt          time.Time
+	Filter         *string
 }
 
 type LoginCode struct {

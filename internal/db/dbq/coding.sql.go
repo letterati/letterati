@@ -1771,6 +1771,18 @@ func (q *Queries) TurnBegan(ctx context.Context, id uuid.UUID) (time.Time, error
 	return started_at, err
 }
 
+const turnDirectory = `-- name: TurnDirectory :one
+SELECT c.directory FROM coding_turns t JOIN coding_agents c ON c.id = t.coding_agent_id WHERE t.id = $1
+`
+
+// The directory that a turn was in.
+func (q *Queries) TurnDirectory(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, turnDirectory, id)
+	var directory string
+	err := row.Scan(&directory)
+	return directory, err
+}
+
 const waitingRequests = `-- name: WaitingRequests :many
 SELECT r.id, r.coding_agent_id, r.turn_id, r.body, r.state, r.reason, r.asked_at, r.answered_at, COALESCE(s.id, 0)::bigint AS step_id
 FROM coding_requests r LEFT JOIN coding_steps s ON s.turn_id = r.turn_id AND s.key = 'asked:' || r.id

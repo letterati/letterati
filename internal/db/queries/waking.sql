@@ -29,8 +29,8 @@ UPDATE agents SET nap_minutes = sqlc.narg(minutes) WHERE person_id = @agent_id;
 
 -- name: AddListener :one
 -- Whoever calls this holds the agent's timeline, so that no number is given twice.
-INSERT INTO listeners (agent_id, number, member_id, event, conversation_id, once, text, set_at)
-SELECT @agent_id, COALESCE(max(l.number), 0) + 1, @member_id, @event, sqlc.narg(conversation_id), @once, @text, @now
+INSERT INTO listeners (agent_id, number, member_id, event, conversation_id, filter, once, text, set_at)
+SELECT @agent_id, COALESCE(max(l.number), 0) + 1, @member_id, @event, sqlc.narg(conversation_id), sqlc.narg(filter), @once, @text, @now
 FROM listeners l WHERE l.agent_id = @agent_id
 RETURNING number;
 
@@ -48,8 +48,25 @@ SELECT * FROM listeners l
 WHERE l.state = 'on' AND l.event = @event AND (l.conversation_id IS NULL OR l.conversation_id = @conversation_id::uuid)
 ORDER BY l.agent_id, l.number;
 
--- name: MeetListener :exec
-UPDATE listeners SET state = 'over' WHERE agent_id = @agent_id AND number = @number AND once;
+-- name: EndListener :exec
+UPDATE listeners SET state = 'over' WHERE agent_id = @agent_id AND number = @number;
+
+-- name: HeardBefore :many
+-- The last that an agent was told of a kind that it can listen for, in one conversation or
+-- wherever it is. What it was never told is not among them, such as what was whispered to
+-- another.
+SELECT e.* FROM events e
+JOIN members me ON me.conversation_id = e.conversation_id AND me.person_id = @agent_id::uuid
+LEFT JOIN members b ON b.id = e.author_id
+LEFT JOIN persons p ON p.id = b.person_id
+WHERE (sqlc.narg(conversation_id)::uuid IS NULL OR e.conversation_id = sqlc.narg(conversation_id)) AND e.author_id <> me.id
+  AND EXISTS (SELECT FROM deliveries d WHERE d.event_id = e.id AND d.member_id = me.id AND d.state <> 'unheard')
+  AND CASE @event::text
+    WHEN 'message' THEN e.kind = 'message'
+    WHEN 'reaction' THEN e.kind = 'reaction' AND p.kind <> 'agent'
+    WHEN 'coding_agent' THEN e.kind = 'turn' OR e.kind = 'message' AND e.payload ? 'turn'
+  END
+ORDER BY e.id DESC LIMIT @most;
 
 -- name: CancelListener :execrows
 UPDATE listeners SET state = 'cancelled' WHERE agent_id = @agent_id AND number = @number AND state = 'on';

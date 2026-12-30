@@ -14,6 +14,7 @@ import (
 
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/filter"
 )
 
 // How many listeners an agent has at once, and how long what it writes to itself with one
@@ -21,6 +22,7 @@ import (
 const (
 	MaxListeners    = 20
 	MaxListenerText = 1_000
+	MaxFilter       = 2_000
 
 	// maxLast is how much of what was said it is told, in characters. The rest it can read
 	// where that was said.
@@ -41,14 +43,15 @@ type Listener struct {
 	ID, Topic            string
 	Main, Private, Group bool
 	Once                 bool
-	Text                 string
+	// Filter is what says which of these wake it; empty when all do.
+	Filter, Text string
 }
 
 // Listening is what an agent wants to listen for, as it wrote it. Place is empty for the
 // conversation it is in.
 type Listening struct {
-	On, Place, Text string
-	Once            bool
+	On, Place, Filter, Text string
+	Once                    bool
 }
 
 // listeners are those that the agent has.
@@ -66,6 +69,9 @@ func (c Call) listeners(ctx context.Context, tx pgx.Tx) ([]Listener, error) {
 		}
 		if l.ConversationID != nil {
 			out[i].ID = Short(*l.ConversationID)
+		}
+		if l.Filter != nil {
+			out[i].Filter = *l.Filter
 		}
 	}
 	return out, nil
@@ -127,11 +133,26 @@ func (c Call) Listen(ctx context.Context, tx pgx.Tx, l Listening) (Result, error
 	case len(others) >= MaxListeners:
 		return no("listener_full", MaxListeners)
 	}
+	if written := events.Clean(l.Filter); written != "" {
+		if res.Size = utf8.RuneCountInString(written); res.Size > MaxFilter {
+			return no("listener_filter_long", MaxFilter)
+		}
+		if res.Tried, err = c.try(ctx, tx, set.Event, set.ConversationID, written); err != nil {
+			return Result{}, err
+		}
+		if res.Tried.Problem != "" {
+			return no("listener_filter_wrong", 0)
+		}
+		set.Filter = &written
+	}
 	number, err := dbq.New(tx).AddListener(ctx, set)
 	if err != nil {
 		return Result{}, fmt.Errorf("add a listener: %w", err)
 	}
 	if others, err = c.listeners(ctx, tx); err != nil {
+		return Result{}, err
+	}
+	if res.Page.Zone, err = dbq.New(tx).UserZone(ctx); err != nil {
 		return Result{}, err
 	}
 	res.Say, res.Refused = "listener_set", false
@@ -175,7 +196,8 @@ type happening struct {
 }
 
 // heed tells those who listen for something that it has happened here, each where it set
-// that, and says whether there was anybody.
+// that, unless its filter leaves this out, and says whether there was anybody. A listener
+// whose filter fails is over, and its agent is told that instead of never hearing again.
 func (p place) heed(ctx context.Context, tx pgx.Tx, h happening, now time.Time) (bool, error) {
 	if p.ArchivedAt != nil {
 		return false, nil
@@ -197,24 +219,39 @@ func (p place) heed(ctx context.Context, tx pgx.Tx, h happening, now time.Time) 
 	if err != nil || what == nil {
 		return false, err
 	}
-	byUser := h.by == p.user()
+	event, err := q.EventByID(ctx, h.event)
+	if err != nil {
+		return false, fmt.Errorf("read event %d: %w", h.event, err)
+	}
+	byUser, told := h.by == p.user(), false
 	for _, l := range rows {
-		if what.By = ""; !byUser {
-			a, err := q.GetAgentOfMember(ctx, p.of(l.AgentID))
-			if err != nil {
-				return false, fmt.Errorf("which agent listens: %w", err)
-			}
-			called, err := Names(ctx, tx, p.ID, l.AgentID, a.UserFullName, "", a.Agent.UserName)
+		ear, err := listening(ctx, tx, p.of(l.AgentID))
+		if err != nil {
+			return false, err
+		}
+		what.Failed = ""
+		if l.Filter != nil {
+			e, err := ear.about(ctx, tx, l.Event, event)
 			if err != nil {
 				return false, err
 			}
-			what.By = called[h.by]
+			through, problem := filter.Run(ctx, *l.Filter, ear.zone, []map[string]any{e.given()})
+			if problem == "" && !through[0] {
+				continue
+			}
+			what.Failed = Plain(problem, maxProblem)
+		}
+		if what.By = ""; !byUser {
+			if what.By, err = ear.name(ctx, tx, p.ID, h.by); err != nil {
+				return false, err
+			}
 		}
 		if err := p.heard(ctx, tx, l, *what, h.event, now); err != nil {
 			return false, err
 		}
+		told = true
 	}
-	return true, nil
+	return told, nil
 }
 
 // heard tells an agent of an event that its listener is for: in the conversation it set that
@@ -232,7 +269,10 @@ func (p place) heard(ctx context.Context, tx pgx.Tx, l dbq.Listener, e events.Li
 	}); err != nil {
 		return err
 	}
-	return dbq.New(tx).MeetListener(ctx, dbq.MeetListenerParams{AgentID: l.AgentID, Number: l.Number})
+	if !l.Once && e.Failed == "" {
+		return nil
+	}
+	return dbq.New(tx).EndListener(ctx, dbq.EndListenerParams{AgentID: l.AgentID, Number: l.Number})
 }
 
 // message is what those who listen are told of one; nil when the event is none.

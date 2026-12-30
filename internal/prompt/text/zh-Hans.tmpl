@@ -517,9 +517,12 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "add_event_listener"}}发生某件事时唤醒你，给你看 text，在设它的地方。在这里对你说的话{{if .KnowsCoding}}、你在这里交给 Coding Agent 的一轮结束{{end}}，本来就会唤醒你，不用为{{if .KnowsCoding}}它们{{else}}它{{end}}设。{{end}}
 {{define "add_event_listener_event"}}message（有人说话，你自己说的不算）、reaction（有人用表情回应消息，或者收回）{{if .KnowsCoding}}、coding_agent（Coding Agent 的一轮结束，不管做成没有）{{end}}。{{end}}
 {{define "add_event_listener_place"}}在哪里：list_rooms 给出的 id，或者 everywhere（不限）；null 是这里。{{end}}
+{{define "add_event_listener_filter"}}哪些才唤醒你，写成一个 JavaScript 函数，返回 true 就唤醒；null 是都唤醒。它每次收到一件，按 event 是：
+{{template "filter_given" .}}
+比如 e => e.text.includes("发布"){{end}}
 {{define "add_event_listener_once"}}true 是唤醒你一次以后就撤掉；null 是每次都唤醒，直到你取消。{{end}}
 {{define "add_event_listener_text"}}到时候做什么，为什么。{{end}}
-{{define "listener_set"}}{{with index .Room.Listeners 0}}设好了，{{template "listener_one" .}}。{{end}}{{end}}
+{{define "listener_set"}}{{with index .Room.Listeners 0}}设好了，{{template "listener_one" .}}。{{if .Filter}}{{with $.Room.Tried}}{{if .Of}}filter 拿以前的 {{.Of}} 件试过，{{if .Through}}符合的有 {{.Through}} 件，最近的是：{{else}}一件也不符合。最近的是：{{end}}{{template "tried_rows" $}}{{else}}以前没有这样的事，filter 只用编的试过。{{end}}{{end}}{{end}}{{end}}{{end}}
 {{define "listeners_listed"}}{{if .Room.Listeners}}你的监听：{{template "listener_rows" $}}{{else}}你没有监听。{{end}}{{end}}
 {{define "listener_cancelled"}}取消了 {{id "listener" .Room.Number}}。{{end}}
 {{define "listener_unknown"}}什么都没有做：你没有 {{id "listener" .Room.Number}}。用 list_wakes 看你有哪些监听。{{end}}
@@ -529,6 +532,8 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "listener_archived"}}没有设：聊天室「{{plain .Room.Room.Topic}}」已经归档。{{end}}
 {{define "listener_no_text"}}没有设：text 是空的，到时候你会不知道要做什么。{{end}}
 {{define "listener_text_long"}}没有设：text 有 {{.Room.Size}} 字，最多 {{.Room.Max}} 字。{{end}}
+{{define "listener_filter_long"}}没有设：filter 有 {{.Room.Size}} 字，最多 {{.Room.Max}} 字。{{end}}
+{{define "listener_filter_wrong"}}没有设：filter 不对：{{plain .Room.Tried.Problem}}{{end}}
 {{define "listener_full"}}没有设：你已经有 {{.Room.Max}} 个监听了，最多就是这些。先取消用不上的。{{end}}
 
 {{define "set_reminder"}}给自己设提醒。到点会唤醒你，给你看 text；那时做什么、要不要说话，由你那时决定。在哪里设的，到点就回到哪里；那个聊天室归档了，或者你不在里面了，就回到主对话。想改，就取消了重新设。{{end}}

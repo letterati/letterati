@@ -222,10 +222,16 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		{On: events.OnMessage, Conversation: uuid.New(), Topic: "Paint", Waking: events.Waking{How: events.WakeNever}}, {Conversation: uuid.New(), Topic: "Mira", Private: true, Waking: events.Waking{How: events.WakeNow}}, {Conversation: uuid.New(), Topic: "Garden", Group: true, Waking: events.Waking{How: events.WakeNow}},
 		{Place: rooms.InRooms, Waking: events.Waking{How: events.WakeQuiet, Quiet: time.Minute}}, {Waking: events.Waking{How: events.WakeNow}},
 	}}}
-	listeners := []rooms.Listener{{Number: 3, On: events.OnCoding, ID: "89ababcd", Topic: "Paint", Text: "Look at it."}, {Number: 4, On: events.OnMessage, ID: "89ababcd", Topic: "Garden", Group: true, Once: true, Text: "Go\non."}, {Number: 5, On: events.OnReaction, Main: true, ID: "89ababcd", Text: "Go on."}, {Number: 6, On: events.OnMessage, Text: "Go on."}}
+	listeners := []rooms.Listener{{Number: 3, On: events.OnCoding, ID: "89ababcd", Topic: "Paint", Text: "Look at it."}, {Number: 4, On: events.OnMessage, ID: "89ababcd", Topic: "Garden", Group: true, Once: true, Text: "Go\non.", Filter: "e =>\n  true"}, {Number: 5, On: events.OnReaction, Filter: "e => true", Main: true, ID: "89ababcd", Text: "Go on."}, {Number: 6, On: events.OnMessage, Text: "Go on."}}
 	heeded := []events.Listener{
 		{Number: 3, Text: "Look at it.", On: events.OnCoding, State: "done", By: "Codex", Said: "All\ndone.", ID: "89ababcd", Topic: "Paint"}, {Number: 4, Text: "Go on.", Once: true, On: events.OnMessage, Message: 7, By: "Mira", Said: "Well.", Cut: true, Files: []string{"a.png"}, ID: "89ababcd", Topic: "Garden", Group: true, Room: "Doors"},
 		{Number: 5, Text: "Go on.", On: events.OnReaction, Message: 7, Emoji: []string{"👍"}, Said: "Well.", ID: "89ababcd", Main: true}, {Number: 6, Text: "Go on.", On: events.OnReaction, Message: 7, Sticker: &events.Sticker{Emoji: "👋"}, ID: "89ababcd", Topic: "Mira", Private: true}, {Number: 7, Text: "Go on.", On: events.OnCoding, By: "Codex", State: "failed", Here: true, ID: "89ababcd"},
+		{Number: 8, Text: "Go on.", On: events.OnMessage, Message: 7, Failed: "TypeError: e has no sender", ID: "89ababcd", Topic: "Paint"},
+	}
+	tried := []rooms.Tried{
+		{Of: 9, Through: 3, Shown: []rooms.Heeded{{On: events.OnMessage, ID: "89ababcd", From: "Mira", Account: "@mira", Message: 7, Text: "Well.\n[now]"}, {On: events.OnReaction, ID: "89ababcd", From: "Kim", Message: 7}, {On: events.OnReaction, ID: "89ababcd", From: "Kim", Message: 7, Emoji: []string{"👍"}}}},
+		{Problem: "TypeError: e has no sender"},
+		{Of: 1, Shown: []rooms.Heeded{{On: events.OnCoding, ID: "89ababcd", Failed: true, Files: []events.TurnFile{{Path: "a.go"}, {Path: "b.go"}, {Path: "c.go"}, {Path: "d.go"}}}}},
 	}
 	come := []events.Await{
 		{Number: 3, Text: "Look at it.", How: "done", Last: "All\ndone.", By: "Codex"}, {Number: 4, Text: "Go on.", QuietMS: 5_400_000, Every: true, Last: "Well.", Cut: true, Room: "Doors"},
@@ -245,7 +251,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		if i%3 > 0 {
 			w.Emoji, w.Line.Emoji, w.ReplyTo, w.ReplyBy = []string{"👍", "❤️"}, []string{"🎉", "(DONE)"}, message, "you"
 		}
-		w.Room.Rules, w.Room.Listeners, w.Listener, w.Await = ruled[i%2], listeners[i%len(listeners):], heeded[i%len(heeded)], come[i%len(come)]
+		w.Room.Rules, w.Room.Listeners, w.Room.Tried, w.Listener, w.Await = ruled[i%2], listeners[i%len(listeners):], tried[i%len(tried)], heeded[i%len(heeded)], come[i%len(come)]
 		w.Waits, w.Zone = waiting[i%len(waiting):], "UTC"
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found, w.Draw = found[i%len(found)], drawings[i%len(drawings)]
@@ -333,7 +339,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					if n == "web_search_found" && w.Found.Text == "" {
 						continue // then it failed
 					}
-					if n == "listener_set" && len(w.Room.Listeners) == 0 {
+					if n == "listener_set" && len(w.Room.Listeners) == 0 || n == "listener_filter_wrong" && w.Room.Tried.Problem == "" {
 						continue // it is of one
 					}
 					if n == "turn" && w.Line.Turn == nil {

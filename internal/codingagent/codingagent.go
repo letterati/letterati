@@ -38,10 +38,6 @@ import (
 	"github.com/letterati/letterati/internal/space"
 )
 
-// TurnRequest is the request id of what one says at the end of a turn, before
-// the turn's own.
-const TurnRequest = "turn:"
-
 const (
 	// lookEvery is how often it looks for something to do though nothing rang,
 	// in case a ring got lost with the database.

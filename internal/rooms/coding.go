@@ -118,6 +118,9 @@ func (c CodingCall) enter(ctx context.Context, tx pgx.Tx) (place, dbq.GetCodingA
 	return p, row, err
 }
 
+// TurnRequest is the request id of the end of a turn, before the turn's own.
+const TurnRequest = "turn:"
+
 // TurnEnd is the end of a coding agent's turn, or that one could not begin.
 type TurnEnd struct {
 	Conversation, Member uuid.UUID
@@ -135,6 +138,9 @@ type TurnEnd struct {
 // turnStopped is the state of a turn that somebody ended, who knows of it
 // (internal/codingagent/driver).
 const turnStopped = "stopped"
+
+// turnDone is the state of one that came to its end by itself.
+const turnDone = "done"
 
 // EndTurn tells the room of the end of a turn. That answers whoever's words went
 // into it: an agent among them is named, and wakes, and the user is named beside

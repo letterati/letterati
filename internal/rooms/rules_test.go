@@ -173,3 +173,88 @@ func TestListening(t *testing.T) {
 	w.want("nobody listens any more", told(), "")
 	w.want("nothing is left", fmt.Sprint(len(w.as("Ada", home, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Wakes(ctx, tx) }).Listeners)), "0")
 }
+
+// A filter decides which of these wake an agent. One that goes wrong is refused, or is over
+// once it does so later, and its agent is told: it must not listen in vain.
+func TestFilters(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	room, talk := w.coding("Fix the door.", "Ada"), w.open("Paint.", "Ada", "Bea")
+	set := func(in uuid.UUID, on, filter string, once bool) rooms.Result {
+		t.Helper()
+		return w.as("Ada", in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			return c.Listen(ctx, tx, rooms.Listening{On: on, Filter: filter, Text: "Look.", Once: once})
+		})
+	}
+	heard := func() string {
+		t.Helper()
+		rows, err := w.pool.Query(t.Context(), `SELECT concat_ws(' ', payload->>'number', payload->>'said', payload->>'message', payload->>'failed') FROM events WHERE kind = 'listener' ORDER BY id`)
+		w.must(err)
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		w.must(err)
+		w.exec("UPDATE events SET kind = 'await' WHERE kind = 'listener'")
+		return strings.Join(out, ", ")
+	}
+	w.says("Bea", talk, "Red.")
+	w.must(w.user(talk, "Blue.", "Bea"))
+	w.says("Bea", talk, "Blue, then.")
+	got := set(talk, events.OnMessage, `e => e.from === "Bea" && e.text.startsWith("Blue")`, true)
+	if got.Say != "listener_set" || got.Tried.Of < 3 || got.Tried.Through != 1 || got.Tried.Shown[0].Text != "Blue, then." {
+		t.Fatalf("tried on what she heard: %+v", got)
+	}
+	if got := set(talk, events.OnMessage, `e => e.by === "Bea"`, true); got.Say != "listener_filter_wrong" || got.Tried.Problem == "" {
+		t.Errorf("a filter that reads what there is not: %+v", got)
+	}
+	w.must(w.user(talk, "Blue it is.", "Bea"))
+	w.want("not what it leaves out", heard(), "")
+	w.says("Bea", talk, "Blue it is.")
+	last := w.count("SELECT max(id) FROM events WHERE kind = 'message'")
+	w.want("what it lets through", heard(), fmt.Sprintf("1 %d", last))
+	w.says("Bea", talk, "Blue it was.")
+	w.want("and once", heard(), "")
+
+	set(talk, events.OnMessage, `e => e.text.length < 20 || e.text.words() > 1`, false)
+	w.says("Bea", talk, "It takes two coats, and a day between them.")
+	if got := heard(); !strings.Contains(got, "TypeError") {
+		t.Errorf("a filter that goes wrong: %q", got)
+	}
+	w.says("Bea", talk, "Done.")
+	w.want("it is over", heard(), "")
+
+	// Somebody from outside is found by their name and by their account, and who has none is
+	// no mistake.
+	chat := w.writes("Ada", "mira_m", "Mira", "Hello.")
+	w.must(w.rooms.SetAccess(t.Context(), chat.ID, rooms.Allowed))
+	for _, by := range []string{`e.from === "Mira"`, `e.account === "@mira_m"`, `e.account === null`} {
+		got := w.as("Ada", w.main("Ada"), func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			return c.Listen(ctx, tx, rooms.Listening{On: events.OnMessage, Place: rooms.Short(chat.ID), Filter: "e => " + by, Text: "Look."})
+		})
+		w.want("listens to her by "+by, got.Say, "listener_set")
+	}
+	w.writes("Ada", "mira_m", "Mira", "It rains.")
+	if got := heard(); strings.Count(got, "It rains.") != 2 {
+		t.Errorf("by name and by account: %q", got)
+	}
+
+	// A turn is told of with its first files alone, and a filter looks at all of them.
+	set(room, events.OnCoding, `e => e.files.some(f => f.path === "db/29.sql")`, false)
+	turn, coding := uuid.New(), w.count2("SELECT coding_agent_id FROM members WHERE coding_agent_id IS NOT NULL")
+	if _, err := w.pool.Exec(t.Context(), `INSERT INTO coding_turns (id, coding_agent_id, model, effort, permission, state, started_at, ended_at) VALUES ($1, $2, '', '', '', 'done', now(), now())`, turn, coding); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.pool.Exec(t.Context(), `INSERT INTO coding_steps (turn_id, key, parent, kind, state, body, brief, started_at)
+		SELECT $1::uuid, n::text, '', 'edit', 'done', '{}', jsonb_build_object('files', jsonb_build_array(jsonb_build_object('path', rtrim(c.directory, '/') || '/db/' || n || '.sql', 'kind', 'create', 'added', 1, 'removed', 0))), now()
+		FROM generate_series(1, 30) n, coding_agents c WHERE c.id = $2`, turn, coding); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{uuid.New(), turn} {
+		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+			return rooms.EndTurn(t.Context(), tx, rooms.TurnEnd{
+				Conversation: room, Member: w.count2("SELECT id FROM members WHERE coding_agent_id IS NOT NULL"), Request: rooms.TurnRequest + id.String(), Text: "Done.",
+				Turn: events.Turn{ID: rooms.Short(id), State: "done"}, Now: w.clock.Now(),
+			})
+		}))
+	}
+	if got := heard(); got != "6" {
+		t.Errorf("it hears of the turn that changed the file: %q", got)
+	}
+}

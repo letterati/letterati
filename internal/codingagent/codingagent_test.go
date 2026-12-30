@@ -269,7 +269,7 @@ func TestAConversation(t *testing.T) {
 	}
 	turn := d.turns()[0]
 	found, _, err := events.Before(t.Context(), d.Pool, d.room, 0, 10)
-	if err != nil || turn.After != found[0].ID || turn.Steps != 2 || found[1].RequestID != codingagent.TurnRequest+turn.ID.String() || found[1].TZ != "Asia/Shanghai" {
+	if err != nil || turn.After != found[0].ID || turn.Steps != 2 || found[1].RequestID != rooms.TurnRequest+turn.ID.String() || found[1].TZ != "Asia/Shanghai" {
 		t.Errorf("the turn %+v is shown behind the first of %+v %v", turn, found, err)
 	}
 	list, err := d.rooms.List(t.Context(), false)
