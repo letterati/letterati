@@ -293,3 +293,14 @@ JOIN agents a ON a.person_id = m.person_id
 WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND NOT e.payload ? 'whisper' AND NOT e.payload ? 'continues'
 ORDER BY e.id DESC
 LIMIT 300;
+
+-- name: UntitledRoom :one
+-- What the user said first in a room they opened, as long as nobody has given it a name, and
+-- the language of an agent, if there is one with that id.
+SELECT COALESCE(e.payload->>'text', '')::text AS text, COALESCE((SELECT a.language FROM agents a WHERE a.person_id = @agent_id::uuid), '')::text AS language
+FROM events e
+WHERE e.conversation_id = @id AND e.request_id = @request_id::text
+  AND NOT EXISTS (SELECT FROM events r WHERE r.conversation_id = e.conversation_id AND r.kind = 'renamed');
+
+-- name: IsRenamed :one
+SELECT EXISTS (SELECT FROM events WHERE conversation_id = @id::uuid AND kind = 'renamed');

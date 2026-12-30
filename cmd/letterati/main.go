@@ -44,6 +44,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
+	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
@@ -59,6 +60,7 @@ import (
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/stickers"
+	"github.com/letterati/letterati/internal/titles"
 	"github.com/letterati/letterati/internal/vault"
 	"github.com/letterati/letterati/internal/voices"
 	"github.com/letterati/letterati/internal/wake"
@@ -226,6 +228,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	tools := spacetools.New(spacetools.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Files: attached})
 	ways := skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: attached, Machine: func(agent uuid.UUID) skills.Machine { return spaces.As(agent).Quietly() }})
 	chats := rooms.New(pool, clk, ring)
+	chats.Title = titles.Queue
+	chores := jobs.New(jobs.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Model: llm.NewClient(providers.Access, log), Line: providers.Line, Outages: providers.Outages, Kinds: []jobs.Kind{titles.Kind}})
 	coding := codingagent.New(codingagent.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached,
 		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity(), "pi": driver.Pi()},
@@ -262,6 +266,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		awake.Wait()
 	}()
 	awake.Go(func() { runner.Run(ctx) })
+	awake.Go(func() { chores.Run(ctx) })
 	awake.Go(func() { spaces.Run(ctx) })
 	awake.Go(func() { tools.Run(ctx) })
 	awake.Go(func() { coding.Run(ctx) })

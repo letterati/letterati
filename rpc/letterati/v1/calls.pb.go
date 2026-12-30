@@ -240,7 +240,7 @@ type Call struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Began *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=began,proto3" json:"began,omitempty"`
-	// "search", "draw", "speak" or "hear".
+	// "search", "draw", "speak", "hear" or what a background job does, such as "title".
 	Purpose  string `protobuf:"bytes,3,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	Provider string `protobuf:"bytes,4,opt,name=provider,proto3" json:"provider,omitempty"`
 	// For what is said aloud that is the model that speaks, and not the voice.

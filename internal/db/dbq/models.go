@@ -81,6 +81,16 @@ type BackgroundCommand struct {
 	StartedAt time.Time
 }
 
+type BackgroundJob struct {
+	ID        int64
+	Kind      string
+	AgentID   *uuid.UUID
+	About     string
+	Tries     int32
+	DueAt     time.Time
+	ExpiresAt time.Time
+}
+
 type ChatgptClient struct {
 	Singleton bool
 	ClientID  string

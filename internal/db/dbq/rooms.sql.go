@@ -427,6 +427,17 @@ func (q *Queries) IsNudged(ctx context.Context, memberID uuid.UUID) (bool, error
 	return exists, err
 }
 
+const isRenamed = `-- name: IsRenamed :one
+SELECT EXISTS (SELECT FROM events WHERE conversation_id = $1::uuid AND kind = 'renamed')
+`
+
+func (q *Queries) IsRenamed(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isRenamed, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const join = `-- name: Join :one
 INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES ($1, $2, $3::uuid, $4)
 ON CONFLICT (conversation_id, person_id) DO UPDATE SET left_at = NULL
@@ -985,6 +996,33 @@ func (q *Queries) Unseen(ctx context.Context, ids []uuid.UUID) ([]UnseenRow, err
 		return nil, err
 	}
 	return items, nil
+}
+
+const untitledRoom = `-- name: UntitledRoom :one
+SELECT COALESCE(e.payload->>'text', '')::text AS text, COALESCE((SELECT a.language FROM agents a WHERE a.person_id = $1::uuid), '')::text AS language
+FROM events e
+WHERE e.conversation_id = $2 AND e.request_id = $3::text
+  AND NOT EXISTS (SELECT FROM events r WHERE r.conversation_id = e.conversation_id AND r.kind = 'renamed')
+`
+
+type UntitledRoomParams struct {
+	AgentID   uuid.UUID
+	ID        *uuid.UUID
+	RequestID string
+}
+
+type UntitledRoomRow struct {
+	Text     string
+	Language string
+}
+
+// What the user said first in a room they opened, as long as nobody has given it a name, and
+// the language of an agent, if there is one with that id.
+func (q *Queries) UntitledRoom(ctx context.Context, arg UntitledRoomParams) (UntitledRoomRow, error) {
+	row := q.db.QueryRow(ctx, untitledRoom, arg.AgentID, arg.ID, arg.RequestID)
+	var i UntitledRoomRow
+	err := row.Scan(&i.Text, &i.Language)
+	return i, err
 }
 
 const whoMembersAre = `-- name: WhoMembersAre :many

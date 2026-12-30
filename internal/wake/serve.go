@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,26 +27,23 @@ import (
 // Nothing is written down of a model that failed, so a core that is killed in between
 // asks again and has done nothing twice.
 func (w *wake) serve(do func() error) error {
-	asked := map[string]bool{} // by model, or by provider where none of its can be asked
 	var last *llm.Error
 	passes := false
-	for allDown := false; ; {
+	for round := w.r.Outages.Round(); ; {
 		// Read again each time: a call may take minutes to fail, and what the user has
 		// taken out of the list meanwhile must not be asked any more.
 		line, err := w.line()
 		if err != nil {
 			return err
 		}
-		t, well := w.next(line, asked)
-		// To ask one that is known to be in trouble is better than to do nothing.
-		allDown = allDown || len(asked) == 0 && !well
-		if t.Provider == "" || !well && !allDown {
-			return w.unserved(last, passes || w.waits(line, asked))
+		t, ok := round.Next(line)
+		if !ok {
+			return w.unserved(last, passes || round.Passes(line))
 		}
 		w.use(t)
 		err = do()
 		if err == nil {
-			w.r.Outages.Worked(t)
+			round.Worked(t)
 			w.served = t
 			return nil
 		}
@@ -65,13 +61,9 @@ func (w *wake) serve(do func() error) error {
 		if !e.Elsewhere() {
 			// It would be refused again, unless one before this one is asked by then.
 			before := line[:slices.IndexFunc(line, t.Same)]
-			return w.unserved(last, passes || w.waits(before, asked))
+			return w.unserved(last, passes || round.Passes(before))
 		}
-		w.r.Outages.Failed(t, e)
-		asked[t.String()] = true
-		if e.Kind.OfProvider() {
-			asked[t.Provider] = true
-		}
+		round.Failed(t, e)
 	}
 }
 
@@ -89,14 +81,6 @@ func (e *unservedError) Unwrap() error { return e.of }
 func (w *wake) unserved(last *llm.Error, passes bool) error {
 	of := cmp.Or(w.absent, last)
 	return &unservedError{of, passes || of.Kind.Passes()}
-}
-
-// waits reports whether one of those that were left alone is in trouble that passes.
-func (w *wake) waits(line []llm.Target, asked map[string]bool) bool {
-	return slices.ContainsFunc(line, func(t llm.Target) bool {
-		trouble, is := w.r.Outages.Of(t)
-		return is && !asked[t.String()] && !asked[t.Provider] && trouble.Err.Kind.Passes()
-	})
 }
 
 // passes reports whether what a wake failed for may be over in a while by itself. With
@@ -131,25 +115,6 @@ func (w *wake) line() ([]llm.Target, error) {
 		line = slices.Concat(line[i:i+1], line[:i], line[i+1:])
 	}
 	return line, nil
-}
-
-// next is the first of those not asked yet that is not known to be in trouble. When all
-// are, it is the one that may be asked again the soonest, and not well.
-func (w *wake) next(line []llm.Target, asked map[string]bool) (t llm.Target, well bool) {
-	var soonest time.Time
-	for _, one := range line {
-		if asked[one.String()] || asked[one.Provider] {
-			continue
-		}
-		trouble, is := w.r.Outages.Of(one)
-		if !is {
-			return one, true
-		}
-		if t.Provider == "" || trouble.Until.Before(soonest) {
-			t, soonest = one, trouble.Until
-		}
-	}
-	return t, false
 }
 
 // insteadOf is the first model of the list, where the one in use answers in its place;

@@ -127,6 +127,8 @@ message Agent {
   // any that is connected it can only write.
   repeated Voice voices = 26;
   ModelList draw = 27;
+  // Those that do for it what Letterati does by itself with a model.
+  ModelList background = 28;
 }
 
 message AgentVersion {

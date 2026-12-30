@@ -55,7 +55,7 @@ message Call {
   }
   int64 id = 1;
   google.protobuf.Timestamp began = 2;
-  // "search", "draw", "speak" or "hear".
+  // "search", "draw", "speak", "hear" or what a background job does, such as "title".
   string purpose = 3;
   string provider = 4;
   // For what is said aloud that is the model that speaks, and not the voice.

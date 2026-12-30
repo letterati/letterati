@@ -23,7 +23,7 @@ import (
 )
 
 // What a call is for. With Speak each voice that is asked is one of its own, and with Hear
-// each model.
+// each model. A background job is its kind's name, which internal/jobs puts here.
 const (
 	Search = "search"
 	Draw   = "draw"

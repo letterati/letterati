@@ -26,13 +26,16 @@ const (
 	// Outside is talking with people who are not the user, in private chats. Without any
 	// model of its own that is done as Chat is.
 	Outside = "outside"
+	// Background is what Letterati does by itself with a model (internal/jobs). Without any
+	// model of its own that is done as Chat is.
+	Background = "background"
 	// Hearing is turning the user's recordings into words. It is one for the whole
 	// installation, and no agent has a list of its own for it.
 	Hearing = "hearing"
 )
 
 // Uses are all of them, in the order in which the user is shown them.
-var Uses = []string{Chat, Outside, Search, Draw, Hearing}
+var Uses = []string{Chat, Outside, Background, Search, Draw, Hearing}
 
 // MaxModels is how many models a list may have.
 const MaxModels = 6
@@ -97,16 +100,17 @@ func (l Lists) before(agent *uuid.UUID, usage string) []llm.Target {
 	return l.Default[usage]
 }
 
-// Line is every model that an agent may talk with, for Chat or Outside, in the order in
-// which they are asked. It is empty when none is chosen. Nobody else is ever asked: what is said to an
-// agent goes to these providers, and only the user decides on that.
+// Line is every model that is asked for an agent, for Chat, Outside or Background, in the
+// order in which that is done; with uuid.Nil the default ones. It is empty when none is
+// chosen. Nobody else is ever asked: what is said to an agent goes to these providers, and
+// only the user decides on that.
 //
 // Those that are not connected are left out, as if they were not there, since the user
 // has disconnected them. When none is connected these are all, and whoever asks one is
 // told what is missing.
 func (s *Service) Line(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error) {
 	l, err := s.list(ctx, agent, usage)
-	if err == nil && len(l.all) == 0 && usage == Outside {
+	if err == nil && len(l.all) == 0 && usage != Chat {
 		l, err = s.list(ctx, agent, Chat)
 	}
 	if len(l.connected) == 0 {

@@ -1246,6 +1246,16 @@ func (v Voice) Question(question string) llm.Request {
 	}
 }
 
+// Title asks for a title of a room that begins with a message, in instructions of some
+// language; the title is in that of the message. That stands between tags, since a small
+// model otherwise does what it says.
+func Title(language, message string) llm.Request {
+	return llm.Request{
+		System:   Voice{Language: language}.Say("room_titler"),
+		Messages: []llm.Message{{Role: llm.RoleUser, Text: "<message>\n" + message + "\n</message>"}},
+	}
+}
+
 // Trial asks a model to call a tool, in words that are nobody's.
 func Trial() llm.Request {
 	v := Voice{}

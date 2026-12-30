@@ -102,10 +102,10 @@ export type Target = Pick<ChosenModel, "provider" | "model" | "effort">
 
 export const same = (a?: Target, b?: Target) => a?.provider === b?.provider && a?.model === b?.model
 
-/** What models are for: to talk with, to talk with others in private chats, to search the
- * web with, to draw, and to turn the user's recordings into words. An agent may have models
- * of its own for all but the last. */
-export const ownUses = ["chat", "outside", "search", "draw"] as const
+/** What models are for: to talk with, to talk with others in private chats, for what
+ * Letterati does by itself, to search the web with, to draw, and to turn the user's recordings
+ * into words. An agent may have models of its own for all but the last. */
+export const ownUses = ["chat", "outside", "background", "search", "draw"] as const
 export const uses = [...ownUses, "hearing"] as const
 export type Use = (typeof uses)[number]
 
@@ -113,6 +113,7 @@ export const purpose = (use: Use) =>
   ({
     chat: m.use_chat,
     outside: m.use_outside,
+    background: m.use_background,
     search: m.use_search,
     draw: m.use_draw,
     hearing: m.use_hearing,
