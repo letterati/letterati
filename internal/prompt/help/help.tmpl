@@ -12,6 +12,7 @@
   letterati room place [<directory>]
                           says in which directory the room works that you call this from
   letterati self ...      shows your profile and the model you run on, and changes your avatar
+  letterati skill help    says how a Skill is written
   letterati sticker ...   puts your sticker library in order: takes in pictures and videos of this Space,
                           and shows all that you have at once
   letterati help          this text; each subcommand has more: letterati <subcommand> help
@@ -119,6 +120,21 @@ show    Puts a version, or the newest, into a JPEG file. With user it is the use
 --agent as for every subcommand, see letterati help{{end}}
 {{define "self_how"}}Nothing was done: say nothing more to see your profile, or for your avatar say avatar set <picture>, avatar list, avatar restore <version> or avatar show. See: letterati self help{{end}}
 {{define "self_version"}}Nothing was done: {{printf "%q" .Detail}} is no version; that is a number. See: letterati self avatar list{{end}}
+
+{{define "help_skill"}}A Skill is a directory in ~/skills/ of your main Space, such as ~/skills/weekly-report/. Its name has only a-z, 0-9 and - in it, and {{.MaxSkillName}} characters at most. The SKILL.md in it begins like this:
+
+---
+name: weekly-report
+description: For writing the weekly report.
+---
+
+name         That of the directory.
+description  When the Skill is of use, in {{.MaxSkillDescription}} characters at most. Until you open the Skill, this and the name are all you see of it.
+
+Below that comes how it is done, and which software it needs. Scripts and notes may lie beside it; results and caches belong elsewhere. A Skill has {{.MaxSkillMB}} MB and {{.MaxSkillEntries}} files and directories at most, and no links.
+
+Letterati keeps every version. When the machine is another one, it puts your Skills back, but does not set up their software again.{{end}}
+{{define "skill_how"}}Nothing was done: Skills are files, which you write yourself. How they are written: letterati skill help{{end}}
 
 {{define "help_sticker"}}Usage: letterati sticker list [<word> ...] [--recent] [--fav] [--sheet [--out <directory>]]
        letterati sticker show <name or message> [--frames <n>] [--video] [--out <directory>]

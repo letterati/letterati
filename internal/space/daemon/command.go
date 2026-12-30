@@ -89,6 +89,7 @@ var subcommands = []subcommand{
 	{"process", (*cli).process},
 	{"room", (*cli).room},
 	{"self", (*cli).self},
+	{"skill", (*cli).skill},
 	{"sticker", (*cli).sticker},
 }
 
@@ -232,6 +233,8 @@ type about struct {
 	// MaxDrawPrompt is how long the description of a picture may be, in KiB, and
 	// MaxReferences how many pictures may go with it.
 	MaxDrawPrompt, MaxReferences int
+	// MaxSkillName and the others are the limits of a Skill, its size in MB.
+	MaxSkillName, MaxSkillDescription, MaxSkillMB, MaxSkillEntries int
 	// File is one that `letterati sticker` made, or could not make something of.
 	File help.File
 }
@@ -244,6 +247,7 @@ func (c *cli) sayOfFile(name, detail string, f help.File) string {
 	return help.Say(name, about{
 		Path: c.l.command(), Agent: c.Agent, Name: c.name, Detail: detail, MaxEvent: MaxEvent >> 10, MaxWaiting: MaxWaiting, File: f,
 		MaxDrawPrompt: MaxDrawPrompt >> 10, MaxReferences: MaxReferences,
+		MaxSkillName: MaxSkillName, MaxSkillDescription: MaxSkillDescription, MaxSkillMB: MaxSkillBytes >> 20, MaxSkillEntries: MaxSkillEntries,
 	})
 }
 
