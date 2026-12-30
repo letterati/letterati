@@ -21,8 +21,10 @@ import (
 
 const (
 	// maxPage is how much of a file a result holds, in characters, and maxLine
-	// how much of one line.
-	maxPage = 5_200
+	// how much of one line. It is more than of an output: an agent that opens a
+	// file wants what is in it, and reads on where a page ends, so shorter
+	// pages show it no less and only take more steps.
+	maxPage = 20_000
 	maxLine = 1_500
 	// maxScan is how far into a file read_file looks for a line, in bytes.
 	maxScan = 64 << 20

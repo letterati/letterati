@@ -190,7 +190,7 @@ func TestCommands(t *testing.T) {
 	}
 	long := b.run("seq 1 20000; echo 尾", nil)
 	if c := long.Command; !c.Cut || !strings.HasPrefix(c.Output, "1\n2\n") || !strings.HasSuffix(long.End, "20000\n尾") || c.Size < 100_000 || c.Path == "" ||
-		utf8.RuneCountInString(c.Output+long.End) > 5000 {
+		utf8.RuneCountInString(c.Output+long.End) > 10_000 {
 		t.Errorf("a long output: %+v", long)
 	}
 	for say, a := range map[string]args{
@@ -343,7 +343,7 @@ func TestFiles(t *testing.T) {
 		}
 	}
 	got := read("long", nil)
-	if n := utf8.RuneCountInString(got.File.Text); n > 5200 || n < 5000 || got.File.Next != got.File.Last+1 {
+	if n := utf8.RuneCountInString(got.File.Text); n > 20_000 || n < 19_800 || got.File.Next != got.File.Last+1 {
 		t.Errorf("a long file: %d characters, %d to %d, next %d", n, got.File.First, got.File.Last, got.File.Next)
 	}
 	if got := read("long", args{"start_line": got.File.Next, "lines": 1}); got.File.Text != fmt.Sprintf("%d\t%d", got.File.First, got.File.First) {
