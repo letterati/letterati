@@ -7,7 +7,7 @@ import { Part, StepRow, tall } from "@/aside-part"
 import { Elapsed } from "@/elapsed"
 import { api } from "@/lib/coding"
 import { firstLine, plain } from "@/lib/plain"
-import { nested, type StepAt } from "@/lib/steps"
+import { nested, type StepAt, taskOf } from "@/lib/steps"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { type CodingTask, CodingStep_Kind as Kind } from "@rpc/letterati/v1/coding_agents_pb"
@@ -15,15 +15,18 @@ import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 
 /** What goes on beside the turns of the coding agent in a room, or after them. Each
- * leads to where it was begun, and what can be ended by itself has a button for that. */
+ * command leads to where it was begun and each subagent to its page, and what can be ended by itself has a button for that. */
 export function Tasks({
   room,
   tasks,
   toStep,
+  toAgent,
 }: {
   room: string
   tasks: CodingTask[]
   toStep(place: StepAt): void
+  /** Opens the page of a subagent. */
+  toAgent(place: StepAt): void
 }) {
   const end = useMutation({
     mutationFn: (stepIds: bigint[]) => api.endCodingTasks({ roomId: room, stepIds }),
@@ -58,7 +61,7 @@ export function Tasks({
             <Row
               task={task}
               under={depth > 0}
-              toStep={toStep}
+              to={task.step!.kind === Kind.AGENT ? toAgent : toStep}
               busy={task.ending || (end.isPending && end.variables.includes(task.step!.id))}
               end={() => end.mutate([task.step!.id])}
             />
@@ -74,27 +77,27 @@ function Row({
   task: { step, turnId, by, canEnd, resisted },
   under,
   busy,
-  toStep,
+  to,
   end,
 }: {
   task: CodingTask
   /** It stands under the one that began it. */
   under: boolean
   busy: boolean
-  toStep(place: StepAt): void
+  to(place: StepAt): void
   end(): void
 }) {
-  const { id, kind, name, text, command, startedAt } = step!
+  const { id, kind, command, startedAt } = step!
   const agent = kind === Kind.AGENT
   const sort = agent ? m.task_agent() : m.task_command()
-  const what = (agent ? plain(name) || firstLine(text) : firstLine(command)) || sort
+  const what = agent ? taskOf(step!) : firstLine(command) || sort
   return (
     <div className="flex min-w-0 items-center">
       <StepRow
         icon={agent ? Bot : SquareTerminal}
         what={what}
         code={!agent}
-        onClick={() => toStep({ turnId, stepId: id })}
+        onClick={() => to({ turnId, stepId: id })}
       >
         {sort}
         {startedAt && (

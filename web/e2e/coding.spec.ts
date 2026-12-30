@@ -305,6 +305,54 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
   await expect(pane.getByRole("button", { name: "Worktree shade" })).toBeVisible()
 })
 
+test("a subagent has a line in the conversation and a page beside it", async ({ page }) => {
+  run("mkdir -p code/pots")
+  await open(
+    page,
+    "Claude Code",
+    "~/code/pots",
+    "subagent edit clay.txt Water it; say The clay is dry.",
+    "background subagent run echo peat; subagent say Peat holds water.; sleep 600",
+    "say Both are looked at.",
+  )
+  await expect(log(page).getByText("Both are looked at.", { exact: true })).toBeVisible()
+  // Without the turn being opened, and still there once it is over.
+  const lines = log(page).getByRole("button", { name: /^subagent/ })
+  await expect(lines).toHaveText([/Done/, /Running/])
+  await expect(turns(page)).toHaveAttribute("aria-expanded", "false")
+
+  await lines.first().click()
+  const pane = aside.pane(page)
+  const steps = pane.getByRole("button", { name: /^Steps/ })
+  await expect(pane.getByText("The clay is dry.", { exact: true })).toBeVisible()
+  await expect(steps).toHaveAttribute("aria-expanded", "false")
+  // The other one is still at work, so what it does is seen at once.
+  const others = pane.getByRole("navigation", { name: "Subagents sent out together" })
+  await others.getByRole("button").nth(1).click()
+  await expect(steps).toHaveAttribute("aria-expanded", "true")
+  await expect(pane.getByRole("button", { name: /^Ran echo peat/ })).toBeVisible()
+  // What it sent out itself has a page, too, and leads back.
+  await pane.getByRole("button", { name: /^subagent.*Done/ }).click()
+  await expect(pane.getByText("Peat holds water.", { exact: true })).toBeVisible()
+  await pane.getByRole("button", { name: "Back to “subagent”" }).click()
+
+  // Its line hears that it was ended, though its turn was over long before.
+  await pane.getByRole("button", { name: "Stop", exact: true }).click()
+  await expect(lines).toHaveText([/Done/, /Stopped/])
+  await button(page, "Close").click()
+  await expect(pane).toBeHidden()
+
+  // A file that one of them changed leads to its line.
+  await aside.open(page, "Edits")
+  await pane
+    .getByRole("heading")
+    .getByRole("button", { name: /^clay.txt/ })
+    .click()
+  await pane.getByRole("button", { name: "Go to the step" }).click()
+  await expect(lines.first()).toBeFocused()
+  await expect(turns(page)).toHaveAttribute("aria-expanded", "false")
+})
+
 test("the files where it works are read, and a page there runs shut in", async ({ page }) => {
   await open(page, "Codex", "~/code/garden", "say Look around.")
   await expect(log(page).getByText("Look around.", { exact: true })).toBeVisible()

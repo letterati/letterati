@@ -8,9 +8,10 @@ import { RoomTalk } from "@/room"
 
 export const Route = createFileRoute("/rooms/$roomId")({
   component: Page,
-  // Where the pane covers the conversation, it is a page to go back from.
-  validateSearch: ({ pane }: Record<string, unknown>): { pane?: true } =>
-    pane === true ? { pane } : {},
+  // Where the pane covers the conversation, it is a page to go back from, and so is
+  // that of a subagent.
+  validateSearch: ({ pane, agent }: Record<string, unknown>): { pane?: true; agent?: string } =>
+    typeof agent === "string" ? { agent } : pane === true ? { pane } : {},
 })
 
 function Page() {

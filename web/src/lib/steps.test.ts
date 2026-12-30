@@ -11,7 +11,7 @@ import {
   CodingStepSchema,
 } from "@rpc/letterati/v1/coding_agents_pb"
 
-import { byParent, type Heard, outcome, runs, took, words } from "./steps"
+import { byParent, outermost, type Heard, outcome, runs, took, words } from "./steps"
 
 const step = (init: MessageInitShape<typeof CodingStepSchema>) =>
   create(CodingStepSchema, { state: State.DONE, ...init })
@@ -109,4 +109,14 @@ test("a subagent has its own steps", () => {
   ])
   expect(all.get(0n)?.map((s) => s.id)).toEqual([1n, 3n])
   expect(all.get(1n)?.map((s) => s.id)).toEqual([2n])
+})
+
+test("what a subagent did leads to the one that the coding agent sent out", () => {
+  const all = [
+    step({ id: 1n, kind: AGENT }),
+    step({ id: 2n, parent: 1n, kind: AGENT }),
+    step({ id: 3n, parent: 2n }),
+    step({ id: 4n }),
+  ]
+  expect([3n, 1n, 4n, 9n].map((id) => outermost(all, id)?.id)).toEqual([1n, 1n, 4n, undefined])
 })

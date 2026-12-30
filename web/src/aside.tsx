@@ -10,6 +10,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -24,6 +25,7 @@ import { besides, fitting, kept, look, narrowest, type Tab, useView, wanted } fr
 import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
 import { type Quote, setQuote } from "@/lib/quote"
+import type { StepAt } from "@/lib/steps"
 import { isToggle } from "@/lib/terminal-page"
 import type { Turns } from "@/lib/weave"
 import { readAgain, type StepPlace } from "@/lib/workplace"
@@ -45,13 +47,38 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     /** The page before this one is the same without the pane. */
     pane?: boolean
+    /** How many pages of subagents were opened over the conversation, one after the
+     * other, and which one the last of them went over. */
+    agents?: number
+    over?: string
   }
 }
 
 const id = "room-pane"
 
+/** A subagent as an address names it. */
+const named = ({ turnId, stepId }: StepAt) => `${turnId}.${stepId}`
+function told(name: string | undefined): StepAt | undefined {
+  const [, turnId, stepId] = /^([0-9a-f-]{36})\.([1-9]\d{0,17})$/.exec(name ?? "") ?? []
+  return turnId && stepId ? { turnId, stepId: BigInt(stepId) } : undefined
+}
+
 export interface Pane {
   shown: boolean
+  /** Its own parts are open, whether or not a subagent is in front of them. */
+  tabs: boolean
+  /** The subagent whose page is open in it. */
+  agent?: StepAt
+  /** That page lies over the conversation, though there is room beside it. */
+  big: boolean
+  setBig(big: boolean): void
+  /** Opens the page of a subagent, over the one there is. */
+  openAgent(place: StepAt): void
+  /** Puts another in the place of the one there is. */
+  turnTo(place: StepAt): void
+  /** Goes to the one that sent out the one there is. */
+  backTo(place: StepAt): void
+  closeAgent(): void
   /** It lies over the conversation, since there is no room beside it. */
   covers: boolean
   open(tab?: Tab): void
@@ -66,37 +93,101 @@ export interface Pane {
 
 /** The pane beside a room. Where it has a place of its own, the device remembers
  * whether it is open; where it covers the conversation, it is a page to go back
- * from. */
+ * from. The page of a subagent takes its place for a while. */
 export function usePane(room: string): Pane {
   const beside = useSyncExternalStore(watchWide, () => wide.matches)
   const { open } = kept.use()
   const asked = useSearch({ from: "/rooms/$roomId", select: (s) => !!s.pane })
   const pushed = useLocation({ select: (l) => !!l.state.pane })
   const navigate = useNavigate()
-  const { history } = useRouter()
+  const router = useRouter()
+  const { history } = router
+  const address = useSearch({ from: "/rooms/$roomId", select: (s) => s.agent })
+  const [held, setHeld] = useState<StepAt>()
+  const [large, setBig] = useState(false)
+  const agent = useMemo(() => told(address) ?? held, [address, held])
   const talk = useRef<HTMLDivElement>(null)
   const from = useRef<Element>(null)
   const next = useRef<() => void>(undefined)
-  const shown = beside ? open : asked
+  const tabs = beside ? open : asked
+  const shown = tabs || !!agent
+  const big = beside && large && !!agent
 
+  // In a window that became wider it goes on beside the conversation.
+  // By its name, since the address is read anew each time.
+  if (beside && agent && address && address !== (held && named(held))) setHeld(agent)
+  useEffect(() => {
+    if (beside && address) void navigate({ to: ".", search: {}, replace: true })
+  }, [beside, address, navigate])
+
+  // What it was opened with is there to go on from, which may be in the pane.
+  const had = useRef(agent)
+  useEffect(() => {
+    if (had.current && !agent && beside && document.activeElement === document.body)
+      (from.current as HTMLElement | null)?.focus({ preventScroll: true })
+    had.current = agent
+  }, [agent, beside])
+
+  function drop() {
+    setHeld(undefined)
+    setBig(false)
+  }
+  function closeAgent() {
+    drop()
+    if (!address) return
+    const { agents } = router.state.location.state
+    if (agents) history.go(-agents)
+    else void navigate({ to: ".", search: {}, replace: true })
+  }
   function close() {
+    if (agent && !beside) return closeAgent()
+    drop()
     if (beside) kept.change((now) => ({ ...now, open: false }))
     else if (pushed) history.back()
     else void navigate({ to: ".", search: {}, replace: true })
   }
+  /** In the place of the one there is. */
+  function turnTo(place: StepAt) {
+    if (!address) return setHeld(place)
+    const { state } = router.state.location
+    void navigate({ to: ".", search: { agent: named(place) }, state, replace: true })
+  }
   return {
     shown,
+    tabs,
     covers: shown && !beside,
     talk,
+    agent,
+    big,
+    setBig,
+    openAgent(place) {
+      if (!agent) from.current = document.activeElement
+      if (beside) return setHeld(place)
+      if (named(place) === address) return
+      const { agents = 0 } = router.state.location.state
+      void navigate({
+        to: ".",
+        search: { agent: named(place) },
+        state: { agents: agents + 1, over: address },
+      })
+    },
+    turnTo,
+    backTo(place) {
+      if (address && router.state.location.state.over === named(place)) history.back()
+      else turnTo(place)
+    },
+    closeAgent,
     open(tab) {
       if (tab) look(room, { tab })
-      if (shown) return
+      drop()
+      if (tabs) return
       if (beside) return kept.change((now) => ({ ...now, open: true }))
       from.current = document.activeElement
       void navigate({ to: ".", search: { pane: true }, state: { pane: true } })
     },
     close,
     leave(then) {
+      setBig(false)
       if (beside || !shown) return then()
       next.current = then
       close()
@@ -114,7 +205,7 @@ export function usePane(room: string): Pane {
 }
 
 /** Opens the pane, and shuts it again. */
-export const PaneButton = ({ pane: { shown, open, close } }: { pane: Pane }) => (
+export const PaneButton = ({ pane: { tabs, open, close } }: { pane: Pane }) => (
   <Tooltip>
     <TooltipTrigger
       render={
@@ -122,10 +213,10 @@ export const PaneButton = ({ pane: { shown, open, close } }: { pane: Pane }) => 
           variant="ghost"
           size="icon"
           aria-label={m.aside_title()}
-          aria-expanded={shown}
+          aria-expanded={tabs}
           aria-controls={id}
           className="-mr-2 max-md:size-11 pointer-coarse:size-11"
-          onClick={() => (shown ? close() : open())}
+          onClick={() => (tabs ? close() : open())}
         />
       }
     >
@@ -139,13 +230,17 @@ export const PaneButton = ({ pane: { shown, open, close } }: { pane: Pane }) => 
 export function Beside({
   pane,
   aside,
+  page,
   children,
 }: {
   pane: Pane
   aside: ReactNode
+  /** What stands in front of that. */
+  page?: ReactNode
   children: ReactNode
 }) {
-  const { shown, covers, talk, uncovered } = pane
+  const { shown, covers, big, talk, uncovered } = pane
+  const over = covers || big
   const box = useRef<HTMLDivElement>(null)
   const side = useRef<HTMLElement>(null)
   const [room, setRoom] = useState(0)
@@ -175,7 +270,7 @@ export function Beside({
 
   return (
     <div ref={box} className="relative flex h-full min-w-0">
-      <div ref={talk} inert={covers} className="h-full min-w-0 flex-1">
+      <div ref={talk} inert={over} className="h-full min-w-0 flex-1">
         {children}
       </div>
       {begun && (
@@ -185,13 +280,13 @@ export function Beside({
           aria-label={m.aside_title()}
           hidden={!shown}
           data-drawn={drawn !== undefined || undefined}
-          style={covers ? undefined : { width: fitting(room, drawn ?? width) }}
+          style={over ? undefined : { width: fitting(room, drawn ?? width) }}
           className={cn(
             "flex h-full min-h-0 flex-col bg-background",
-            covers ? "absolute inset-0 z-30" : "relative shrink-0 border-l",
+            over ? "absolute inset-0 z-30" : "relative shrink-0 border-l",
           )}
         >
-          {!covers && (
+          {!over && (
             <Edge
               now={fitting(room, drawn ?? width)}
               most={Math.max(narrowest, room - besides)}
@@ -202,7 +297,10 @@ export function Beside({
               }}
             />
           )}
-          {aside}
+          {page}
+          <div hidden={!!page} className="flex min-h-0 flex-1 flex-col">
+            {aside}
+          </div>
         </aside>
       )}
     </div>
@@ -291,7 +389,8 @@ export function Aside({
   turns?: Turns
 }) {
   const { id: roomId, codingAgent: coding } = room
-  const { shown, covers, close, leave, talk } = pane
+  const { covers, close, leave, talk } = pane
+  const shown = pane.tabs && !pane.agent
   const view = useView(roomId)
   const work = useWork(room, shown)
   useAgain(room, turns)
@@ -345,6 +444,8 @@ export function Aside({
       agents={agents}
       shown={shown && tab === "details"}
       toStep={toStep}
+      // Where the pane covers the conversation, one goes back to that from there.
+      toAgent={(place) => leave(() => pane.openAgent(place))}
     />
   )
   if (tabs.length === 1)

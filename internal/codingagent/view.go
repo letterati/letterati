@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -150,6 +151,8 @@ type Turn struct {
 	Steps, Files, Added, Removed int
 	// At is the step it is at, in brief, while it runs.
 	At *Shown
+	// Agents are the subagents that the coding agent itself sent out, in brief.
+	Agents []Shown
 }
 
 // Shown is a step in its turn.
@@ -198,6 +201,26 @@ func readTurn(r dbq.CodingTurnsRow) (Turn, error) {
 	var err error
 	out.Problem, err = readProblem(t.Problem)
 	return out, err
+}
+
+// sentOut puts to some turns the subagents that were sent out in them.
+func sentOut(ctx context.Context, q *dbq.Queries, turns map[uuid.UUID]*Turn) error {
+	if len(turns) == 0 {
+		return nil
+	}
+	rows, err := q.AgentsSentOut(ctx, slices.Collect(maps.Keys(turns)))
+	if err != nil {
+		return fmt.Errorf("the subagents of some turns: %w", err)
+	}
+	for _, r := range rows {
+		s := Shown{ID: r.ID, Started: r.StartedAt, Ended: r.EndedAt, Brief: true}
+		if err := json.Unmarshal(r.Brief, &s.Step); err != nil {
+			return fmt.Errorf("read step %d: %w", r.ID, err)
+		}
+		s.State = driver.State(r.State)
+		turns[r.TurnID].Agents = append(turns[r.TurnID].Agents, s)
+	}
+	return nil
 }
 
 func readRequest(r dbq.CodingRequest, short bool) (Request, error) {
@@ -265,11 +288,18 @@ func (h *Host) in(ctx context.Context, q *dbq.Queries, rooms []uuid.UUID) (map[u
 			return nil, fmt.Errorf("the steps under way: %w", err)
 		}
 		for _, r := range steps {
-			s := Shown{ID: r.ID, Started: r.StartedAt, Brief: true}
+			s := Shown{ID: r.ID, Started: r.StartedAt, Ended: r.EndedAt, Brief: true}
 			if err := json.Unmarshal(r.Brief, &s.Step); err != nil {
 				return nil, fmt.Errorf("read step %d: %w", r.ID, err)
 			}
-			at[r.TurnID].At = &s
+			s.State = driver.State(r.State)
+			t := at[r.TurnID]
+			if s.Kind == driver.Agent {
+				t.Agents = append(t.Agents, s)
+			}
+			if s.State == driver.Running {
+				t.At = &s
+			}
 		}
 	}
 	tasks, err := q.CodingTasksOf(ctx, ids)
@@ -430,6 +460,13 @@ func (h *Host) Turns(ctx context.Context, room, before uuid.UUID) (Turns, error)
 			return Turns{}, err
 		}
 		out.Turns = append(out.Turns, t)
+	}
+	byID := map[uuid.UUID]*Turn{}
+	for i := range out.Turns {
+		byID[out.Turns[i].ID] = &out.Turns[i]
+	}
+	if err := sentOut(ctx, q, byID); err != nil {
+		return Turns{}, err
 	}
 	between := dbq.CompactionsBetweenParams{Ids: ids, Before: p.Before}
 	if out.More {

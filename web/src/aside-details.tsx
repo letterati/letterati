@@ -61,6 +61,7 @@ export function Details({
   agents,
   shown,
   toStep,
+  toAgent,
 }: {
   room: Room
   archived: boolean
@@ -69,13 +70,14 @@ export function Details({
   shown: boolean
   /** Goes to a step in the conversation. */
   toStep(place: StepAt): void
+  toAgent(place: StepAt): void
 }) {
   const { codingAgent, formerCodingAgents } = room
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       {codingAgent && codingAgent.tasks.length > 0 && (
         <Together>
-          <Tasks room={room.id} tasks={codingAgent.tasks} toStep={toStep} />
+          <Tasks room={room.id} tasks={codingAgent.tasks} toStep={toStep} toAgent={toAgent} />
         </Together>
       )}
       {codingAgent?.context && (

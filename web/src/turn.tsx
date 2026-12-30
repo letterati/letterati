@@ -1,8 +1,17 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Seal, useWords } from "@letterati/react"
 import { cn } from "cn"
-import { ChevronRight } from "lucide-react"
-import { memo, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
+import { Bot, ChevronRight } from "lucide-react"
+import {
+  memo,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { Block, Diff } from "@/code"
 import { Elapsed, span } from "@/elapsed"
@@ -14,8 +23,8 @@ import { portraitOf } from "@/lib/portrait"
 import {
   byParent,
   type Heard,
-  holds,
   outcome,
+  outermost,
   type Run,
   runs,
   took,
@@ -26,6 +35,7 @@ import { useStep, useSteps } from "@/lib/turns"
 import { when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { m } from "@/paraglide/messages"
+import { OfTurn, SubagentRow, useSubagentPage } from "@/subagent-row"
 import {
   type CodingFile,
   CodingFile_Kind as Change,
@@ -94,9 +104,11 @@ export function Turn({
 }) {
   const [open, setOpen] = useState(false)
   const head = useRef<HTMLDivElement>(null)
-  const sought = wanted.use()?.turnId === turn.id
+  const want = wanted.use()
+  const sought = want?.turnId === turn.id
+  const { agents } = turn
   const bare = turn.steps === 0
-  if (sought && !bare && !open) setOpen(true)
+  if (sought && !bare && !open && agents.length === 0) setOpen(true)
   useEffect(() => {
     if (!sought || !bare) return
     wanted.set(undefined)
@@ -191,11 +203,56 @@ export function Turn({
           </span>
         )}
       </div>
-      {open && <Did turn={turn} revision={revision} room={room} />}
+      {open && (
+        <OfTurn value={turn.id}>
+          <Did turn={turn} revision={revision} room={room} />
+        </OfTurn>
+      )}
+      {agents.length > 0 && (
+        // As with the steps, nobody hears of each.
+        <ul aria-live="off" className="grid grid-cols-[minmax(0,1fr)]">
+          {agents.map((step) => (
+            <li key={step.id}>
+              <SubagentRow turnId={turn.id} step={step} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {sought && !agents.some((a) => a.id === want.stepId) && agents.length > 0 && (
+        <Find turn={turn} revision={revision} step={want.stepId} own={() => setOpen(true)} />
+      )}
       {trouble}
       {face}
     </div>
   )
+}
+
+/** Finds out whose step it is that is sought. One that a subagent did is not among
+ * those of the turn, and leads to the line of that subagent. */
+function Find({
+  turn,
+  revision,
+  step,
+  own,
+}: {
+  turn: CodingTurn
+  revision: bigint
+  step: bigint
+  /** It is one of the turn, or nobody knows. */
+  own(): void
+}) {
+  const { steps, error } = useSteps(turn, revision)
+  const found = useEffectEvent((sought: bigint) => {
+    const by = steps && outermost(steps, sought)
+    const want = wanted.get()
+    if (want && by && by.id !== sought) wanted.set({ ...want, stepId: by.id })
+    else own()
+  })
+  const known = !!steps || !!error
+  useEffect(() => {
+    if (known) found(step)
+  }, [known, step])
+  return null
 }
 
 function Did({ turn, revision, room }: { turn: CodingTurn; revision: bigint; room: Room }) {
@@ -223,42 +280,52 @@ function Did({ turn, revision, room }: { turn: CodingTurn; revision: bigint; roo
   return (
     // Whoever has the page read out hears what is said, not each step.
     <div aria-live="off">
-      <Steps of={0n} all={all} room={room} />
+      <Steps steps={all.get(0n) ?? nothing} room={room} />
     </div>
   )
 }
 
-type All = ReturnType<typeof byParent>
-
 const nothing: CodingStep[] = []
 
 /** Drawn anew only with new steps, not with every word of the core. */
-const Steps = memo(function Steps({ of, all, room }: { of: bigint; all: All; room: Room }) {
+export const Steps = memo(function Steps({ steps, room }: { steps: CodingStep[]; room: Room }) {
   return (
     <ol className="border-l-2 pl-2">
-      {runs(all.get(of) ?? nothing).map((run) => (
+      {runs(steps).map((run) => (
         <li
           key={run.steps[0]!.id}
           className="[contain-intrinsic-height:auto_2rem] [content-visibility:auto]"
         >
-          {run.fold ? (
-            <Fold {...run} all={all} room={room} />
-          ) : (
-            <One step={run.steps[0]!} all={all} room={room} />
-          )}
+          {run.fold ? <Fold {...run} room={room} /> : <One step={run.steps[0]!} room={room} />}
         </li>
       ))}
     </ol>
   )
 })
 
-const One = ({ step, all, room }: { step: CodingStep; all: All; room: Room }) => (
-  // Only a subagent has steps of its own, and only it is drawn anew with them.
-  <Step step={step} room={room} all={step.kind === Kind.AGENT ? all : undefined} />
-)
+const One = ({ step, room }: { step: CodingStep; room: Room }) =>
+  step.kind === Kind.AGENT ? <Sent step={step} /> : <Step step={step} room={room} />
+
+/** Where a subagent was sent out, among the steps around it. How it stands is said by its
+ * line below them. */
+function Sent({ step }: { step: CodingStep }) {
+  const page = useSubagentPage()
+  return (
+    <button
+      type="button"
+      onClick={() => page?.open(step)}
+      className={cn(line, "px-1 hover:bg-muted")}
+    >
+      <Bot className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">
+        <Sentence of={words(step)} />
+      </span>
+    </button>
+  )
+}
 
 /** Many of one kind. */
-function Fold({ steps, fold, all, room }: Run & { all: All; room: Room }) {
+function Fold({ steps, fold, room }: Run & { room: Room }) {
   const [open, setOpen] = useState(false)
   const want = wanted.use()?.stepId
   if (want !== undefined && !open && steps.some((s) => s.id === want)) setOpen(true)
@@ -281,7 +348,7 @@ function Fold({ steps, fold, all, room }: Run & { all: All; room: Room }) {
         <ol className="pl-4">
           {steps.map((step) => (
             <li key={step.id}>
-              <One step={step} all={all} room={room} />
+              <One step={step} room={room} />
             </li>
           ))}
         </ol>
@@ -310,13 +377,11 @@ const quick = 5
 /** There is nothing to see of these but what the line says. */
 const flat = new Set([Kind.COMPACT, Kind.HEARD])
 
-const Step = memo(function Step({ step, room, all }: { step: CodingStep; room: Room; all?: All }) {
+const Step = memo(function Step({ step, room }: { step: CodingStep; room: Room }) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
-  const want = wanted.use()?.stepId
-  const sought = want === step.id
-  const inside = want !== undefined && !!all && holds(all, step.id, want)
-  if ((sought || inside) && !open) setOpen(true)
+  const sought = wanted.use()?.stepId === step.id
+  if (sought && !open) setOpen(true)
   useEffect(() => {
     if (!sought) return
     button.current?.scrollIntoView({ block: "center" })
@@ -372,7 +437,7 @@ const Step = memo(function Step({ step, room, all }: { step: CodingStep; room: R
       </button>
       {open && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-1 pr-1 pb-4 pl-7 max-md:pl-2">
-          <Whole step={step} room={room} all={all} />
+          <Whole step={step} room={room} />
         </div>
       )}
     </>
@@ -382,7 +447,7 @@ const Step = memo(function Step({ step, room, all }: { step: CodingStep; room: R
 const sum = (files: CodingFile[], of: "added" | "removed") => files.reduce((n, f) => n + f[of], 0)
 
 /** All there is of a step. */
-function Whole({ step: brief, room, all }: { step: CodingStep; room: Room; all?: All }) {
+function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
   const { step, error } = useStep(brief)
   if (!step)
     return error ? (
@@ -410,22 +475,6 @@ function Whole({ step: brief, room, all }: { step: CodingStep; room: Room; all?:
     case Kind.THOUGHT:
     case Kind.NOTICE:
       return <Article>{text}</Article>
-    case Kind.AGENT:
-      return (
-        <>
-          {text && (
-            <Titled title={m.step_told()}>
-              <Article>{text}</Article>
-            </Titled>
-          )}
-          {all?.has(step.id) && <Steps of={step.id} all={all} room={room} />}
-          {output && (
-            <Titled title={m.step_report()}>
-              <Article>{output}</Article>
-            </Titled>
-          )}
-        </>
-      )
     case Kind.PLAN:
       return <Plan of={step} />
     case Kind.ASKED:
@@ -449,13 +498,6 @@ function Whole({ step: brief, room, all }: { step: CodingStep; room: Room; all?:
       )
   }
 }
-
-const Titled = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-    <p className="label text-muted-foreground">{title}</p>
-    {children}
-  </div>
-)
 
 /** A command, and where it runs if that is not where the room is at work. */
 const Run = ({ command, directory, room }: { command: string; directory: string; room: Room }) => (
