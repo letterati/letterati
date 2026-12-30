@@ -842,7 +842,7 @@ func (c Call) groups(ctx context.Context, q dbq.DBTX, shut bool, res *Result) er
 		if r.Access == Undecided && !r.ByUser {
 			res.Strange++
 		}
-		if open != shut && len(res.Groups) < maxListed {
+		if open != shut && len(res.Groups) < c.listed() {
 			res.Groups = append(res.Groups, Listed{
 				ID: Short(r.GroupChat.ConversationID), Topic: r.Topic, LastAt: r.LastAt, Platform: r.GroupChat.PlatformName, Noted: r.Noted,
 				Group: true, Standing: standing(r.Access), Here: r.GroupChat.ConversationID == c.Conversation,

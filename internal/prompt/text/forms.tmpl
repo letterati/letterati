@@ -231,6 +231,23 @@ the @ of an account, which a type does not. */}}
 {{define "filter_given"}}message: { at: "2027-01-18T09:00:00+08:00", from: "Lee", account: "@lee", text: "Is it out?" } // account: null for whoever has none
 reaction: { at, from, account, emoji: ["👍"], message: "message_4821" } // emoji: [] when taken back{{if .KnowsCoding}}
 coding_agent: { at, text: "Tests pass.", failed: false, files: [{ path: "src/main.go", added: 12, removed: 3 }] } // files: changed with its tools{{end}}{{end}}
+{{/* What the functions in a program give back, by an example of each, for the same reason: a
+name that is not here is one that real models guess. What stands as a bare name is as it was
+shown before. */}}
+{{define "code_given"}}room_history: { room: "room_1a2b3c4d", topic: "Paint", messages: [{ message: "message_4821", kind: "message", at: "2027-01-18T09:00:00+08:00", from: "Lee", account: "@lee", text: "Is it out?", files: [{ file: "file_7", name: "plan.pdf", type: "application/pdf", bytes: 1200, sticker: false }], reply_to: "message_4820" }], before: 4711{{if .KnowsCoding}}, coding_agent: { name: "Codex", state: "working", doing: "command: make", asks: [] }{{end}} } // message: null for what was said elsewhere than here; from: "you" for yourself; before: null at the beginning; kind: also pass, turn, joined, …
+search_past: { found: 212, messages: [{ message, kind, at, from, account, text, files, room, topic }] } // the {{maxCodeHits}} best, or the first {{maxCodeListed}} by time; room: null for your main conversation
+list_rooms: { rooms: [{ room, topic, members: ["Ada"], last_at, archived: false, here: false, opened_from: "main", space, directory }], without_agents: [], private: [{ room, name: "Lee", account, platform, last_at }], groups: [{ room, topic, platform, last_at }] }
+read_memory: { text, next: 120 } // next: the line to read on from, or null
+list_wakes: { reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text, room }], listeners: [{ listener: "listener_3", event, place, once: false, text, filter }], rules: [{ event, place, wake, quiet: "2m" }], defaults: [], nap_after: "2h" }
+find_stickers: { stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set, note, favorite: false, file: "file_9" }] } // kind: or custom_emoji{{if .Search}}
+web_search: { text, sources: [{ title, url }] }{{end}}{{if .Spaces}}
+run_command: { state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "/path", process: "process_abcdefgh" } // state: running when it goes on in the background
+read_file: { text, first: 1, last: 80, next: null } // text: without line numbers{{end}}
+view_picture: { ok: true } // shown to you once the program has ended, up to {{maxPictures}}
+change_sticker({ name, new_name, note, favorite }): { ok: true } // only here; null for what stays
+delete_sticker({ name }): { ok: true } // only here{{if .MeetsCoders}}
+coding_agent_status(): { spaces: [{ space: "Laptop", connected: true, coding_agents: [{ name: "Codex", signed_in: true, plan: "pro", windows: [{ models: null, used: 13, length: "5h", resets_in: "3h5m" }], unknown: null }] }] } // only here; used: percent of the quota{{end}}
+others: { ok: true, … }{{end}}
 {{/* What the command letterati is for, as one types it: each has more behind help. */}}
 {{define "letterati_uses"}}letterati event "..."  # wakes you; for programs that watch something
 letterati forward serve <path>  # prints a link that {{template "user" .}} can open; for a port: forward open <port>

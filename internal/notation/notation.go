@@ -191,7 +191,7 @@ func (e *WeekdayError) Error() string { return e.Date + " is a " + e.Is.String()
 // Days are the weekday that it is on and the one that was written, as they are in a time.
 func (e *WeekdayError) Days() (is, wrote string) { return e.Is.String()[:3], e.Wrote.String()[:3] }
 
-var written = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})(?:\s+(\p{L}+))?(?:[\sT]+(\d{2}:\d{2})(?::\d{2})?)?$`)
+var written = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})(?:\s+(\p{L}+))?(?:[\sT]+(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?)?$`)
 
 // weekdays are the names a weekday was ever written by, in what an agent was told or wrote.
 var weekdays = func() map[string]time.Weekday {
@@ -230,10 +230,11 @@ func ReadTime(s string) (at time.Time, clock bool, err error) {
 	return at, clock, nil
 }
 
-var zoned = regexp.MustCompile(`^(\+\d+[a-z]|\d{4}-\d{2}-\d{2}(?:\s+\p{L}+)?[\sT]+\d{2}:\d{2}(?::\d{2})?)\s*([^\s\d:].*)$`)
+var zoned = regexp.MustCompile(`^(\+\d+[a-z]|\d{4}-\d{2}-\d{2}(?:\s+\p{L}+)?[\sT]+\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*((?:[^\s\d:.]|\.\D).*)$`)
 
 // CutZone splits a time from the zone that may be written after it, as in 2027-01-18 Mon
-// 09:00 Asia/Tokyo. What an agent is told has some in brackets, so that is read, too.
+// 09:00 Asia/Tokyo. What an agent is told has some in brackets, so that is read, too, and so
+// is what a program makes of a time, as in 2027-01-18T01:00:00.000Z.
 func CutZone(s string) (at, zone string) {
 	s = strings.TrimSpace(s)
 	m := zoned.FindStringSubmatch(s)
@@ -245,10 +246,12 @@ func CutZone(s string) (at, zone string) {
 
 var offset = regexp.MustCompile(`^(?:UTC|GMT)?([+-])(\d{2}):?(\d{2})$`)
 
-// Zone finds a time zone by its IANA name, or by how far it is from UTC, as in +09:00. The
+// Zone finds a time zone by its IANA name, or by how far it is from UTC, as in +09:00 or Z. The
 // name says what the clock shows there on any day, and the latter only what it shows on one.
 func Zone(s string) (zone *time.Location, fixed bool, err error) {
-	s = strings.TrimSpace(s)
+	if s = strings.TrimSpace(s); s == "Z" {
+		s = "+00:00"
+	}
 	m := offset.FindStringSubmatch(s)
 	if m == nil {
 		zone, err = time.LoadLocation(s)

@@ -72,7 +72,7 @@ func latest(reqs []llm.Request) llm.Request { return reqs[len(reqs)-1] }
 
 func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w := newWorkshop(t, "Ada", "Bea")
-	tools := " run_command read_output write_input stop_process read_file edit_file save_file"
+	tools := " run_command read_output write_input stop_process read_file edit_file save_file run_js"
 	if got := latest(w.asked("Ada")); strings.Contains(toolNames(got), tools) || !strings.Contains(got.System, "without a Space you can neither open it nor send one") || !strings.Contains(got.System, "cannot yet go online or run programs") {
 		t.Errorf("without a Space she can %s, and is told %s", toolNames(got), got.System)
 	}

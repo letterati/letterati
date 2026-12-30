@@ -118,6 +118,30 @@ export function byWake({ entries, wakes, newer }: Read, filtered: boolean): Told
     })
 }
 
+/** The calls that programs made, by the call which ran each. That one is told of in a step
+ * while it runs, and by itself once it is over. One whose program was not read is not here. */
+export function byProgram(entries: TimelineEntry[]) {
+  const all = new Map<TimelineCall, TimelineEntry[]>()
+  entries.forEach((entry, i) => {
+    const { body } = entry
+    if (body.case !== "call" || !body.value.within) return
+    const { within } = body.value
+    const over = entries.slice(i).find((e) => e.body.case === "call" && e.body.value.id === within)
+    const step = entries.slice(0, i).findLast((e) => e.body.case === "step")
+    const ran =
+      over?.body.case === "call"
+        ? over.body.value
+        : step?.body.case === "step"
+          ? step.body.value.open.find((c) => c.id === within)
+          : undefined
+    if (!ran) return
+    const had = all.get(ran)
+    if (had) had.push(entry)
+    else all.set(ran, [entry])
+  })
+  return all
+}
+
 const following = new Set<() => void>()
 listen(() => {
   for (const refresh of following) refresh()

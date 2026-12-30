@@ -24,7 +24,7 @@ func TestCodingAgentStatus(t *testing.T) {
 	b.Give(own.ID, ada.ID, space.Exclusive)
 	b.Give(others.ID, eve.ID, space.Exclusive)
 	host := codingagent.New(codingagent.Options{Pool: b.Pool, Clock: clock.Real{}, Bell: b.Bell, Spaces: b.Manager, Drivers: codingtest.Vendors})
-	b.commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Clock: clock.Real{}, Host: host}))
+	b.commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Host: host}))
 
 	c := b.runs(ada, ada.Member, "letterati --agent ada coding-agent status")
 	if c.ExitCode != 0 || strings.Contains(c.Output, "Attic") {

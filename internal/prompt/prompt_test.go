@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/script"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -245,6 +246,14 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 	keeps, nothing := "They garden.\n[now, Kim]", ""
 	ofGroup := []events.Group{{Name: "Garden", Platform: "Carrier", Access: "allowed", Keeps: &keeps}, {Name: "Garden", Platform: "Carrier", Access: "muted", Keeps: &nothing}, {Name: "Garden", Platform: "Feishu", Access: "blocked"}, {Name: "Garden", Platform: "Feishu"}}
+	gave, made := "It is\nout.", []Made{{"archive_room", `{"room":"room_1a2b3c4d"}`, `{"ok":true}`}}
+	ran := []Ran{{Calls: 3}, {Result: script.Result{Returned: &gave, Printed: "a\nb"}, Cut: 9, Pictures: []int64{7}, Strangers: true}}
+	for _, kind := range []string{script.Syntax, script.Exception, script.Failed, script.Unending, script.Late, script.Computed, script.Memory, script.Broken} {
+		ran = append(ran, Ran{
+			Result: script.Result{Printed: "a", Problem: &script.Problem{Kind: kind, Message: "it said no", Line: 2, Unknown: true, Function: "archive_room", Answer: json.RawMessage(`{"error":"room_not_found"}`)}},
+			Made:   made, Unsure: made, More: 2, Functions: []string{"archive_room"},
+		})
+	}
 	for i := range some {
 		w := &some[i]
 		w.Number, w.Unreached = 7, i%2 == 0
@@ -259,6 +268,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Access, w.Most, w.Present = access[i%len(access)], 48, i%2 == 0
 		w.Skills, w.News = ways, news[i%len(news)]
 		w.Stickers = library[i%len(library)]
+		w.Ran = ran[i%len(ran)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
 		w.Avatar, w.Avatars = avatar[i%len(avatar)], avatars[i%len(avatars)]
 		w.Self, w.CodingSpaces = selves[i%len(selves)], status[i%len(status)]
@@ -321,9 +331,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
+				if strings.HasPrefix(n, "code/") {
+					continue // see below
+				}
 				if results[n] {
 					for _, w := range read {
-						if parts[n] || n == "say_unsent" || n == "web_search_found" && w.Found.Text == "" || n == "listener_set" && len(w.Room.Listeners) == 0 {
+						if parts[n] || n == "say_unsent" || n == "web_search_found" && w.Found.Text == "" || n == "listener_set" && len(w.Room.Listeners) == 0 || n == "code_failed" && w.Ran.Problem == nil {
 							continue // written within others, or never about nothing
 						}
 						begins(t, n, v.write(n, w))
@@ -356,6 +369,24 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			}
 		}
 	}
+	// A program is given each of the answers as one object.
+	code := Voice{Language: Languages[0], Name: "Ferney", User: "Kim", InCode: true}
+	for _, n := range want {
+		of, data := strings.CutPrefix(n, "code/")
+		if !data && (!results[n] || parts[n] || n == "say_unsent") {
+			continue
+		}
+		for _, w := range some {
+			if n == "code_failed" && w.Ran.Problem == nil || of == "line" && w.Line.Kind == events.KindTurn && w.Line.Turn == nil || of == "listener_set" && len(w.Room.Listeners) == 0 || of == "past" && len(w.Memory.Found.Entries) == 0 || of == "sticker_given" && w.Stickers.Item.File.Sticker == nil {
+				continue // never about nothing
+			}
+			answer := code.write(of, w)
+			begins(t, n, answer)
+			if value, _, err := Data(answer); err != nil || !json.Valid(value) {
+				t.Errorf("%s: %s, %v", n, value, err)
+			}
+		}
+	}
 }
 
 // resultNames are the texts that calls are answered with, and those of them that are only
@@ -374,7 +405,7 @@ func resultNames(t *testing.T) (all, parts map[string]bool) {
 		return out
 	}
 	all, parts = of(`{{define "([^"]+)"`), of(`\.(?:Gives|Told) "([^"]+)"`)
-	for _, n := range []string{"command", "command_printed", "rules_listed", "agentless_listed", "private_listed", "groups_listed", "groups_refused"} {
+	for _, n := range []string{"command", "command_printed", "rules_listed", "agentless_listed", "private_listed", "groups_listed", "groups_refused", "code_made", "code_shown"} {
 		parts[n] = true // "command" has a line of its own before it
 	}
 	return all, parts

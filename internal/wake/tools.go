@@ -173,6 +173,7 @@ func (w *wake) definitions() []llm.Tool {
 		}
 		return of
 	}
+	program := tool(toolRunJS, param{"code", typeText})
 	if w.agent.Room {
 		tools := slices.Concat([]llm.Tool{tool(toolSay, say...), w.reactTool(), read, search}, w.pictureTools(), wakes)
 		tools = append(tools, open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
@@ -181,7 +182,7 @@ func (w *wake) definitions() []llm.Tool {
 		if len(w.voice.Others) > 0 || w.voice.Coders {
 			tools = append(tools, tool(toolInvite, append([]param{{"name", typeText}}, coding...)...))
 		}
-		return append(tools, there...)
+		return append(append(tools, there...), program)
 	}
 	tools := []llm.Tool{
 		tool(toolSay, say...), w.reactTool(),
@@ -193,14 +194,15 @@ func (w *wake) definitions() []llm.Tool {
 	tools = append(slices.Concat(tools, w.pictureTools(), wakes), open,
 		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
 		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
-	return slices.Concat(tools, change(typeText), there)
+	return append(slices.Concat(tools, change(typeText), there), program)
 }
 
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space, or fetched from one, is different (space.go), what has to be asked there
-// (coding.go), what is searched on the web (search.go), what is said aloud (aloud.go), and
-// pictures and stickers (stickers.go). What is called where
+// (coding.go), what is searched on the web (search.go), what is said aloud (aloud.go),
+// pictures and stickers (stickers.go), and a program, whose calls come here one by one
+// (script.go). What is called where
 // people from outside speak goes no further than actOutside (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if wrong, is := notation.Mistake(c.Args); is && w.offered(c.Name) && c.Raw == "" {
@@ -212,8 +214,15 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
 		return w.actInSpace(step, i, c)
 	}
-	if c.Name == toolWebSearch && w.offered(c.Name) && c.Raw == "" {
-		return w.searchWeb(c)
+	if w.offered(c.Name) && c.Raw == "" {
+		switch c.Name {
+		case toolWebSearch:
+			return w.searchWeb(c)
+		case toolRunJS:
+			return w.runJS(step, i, c)
+		case toolCodingStatus:
+			return w.codingStatus(c)
+		}
 	}
 	if w.ofPictures(c) {
 		return w.usePictures(step, c)
@@ -273,6 +282,9 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 			return fmt.Errorf("%s: %w", c.Name, err)
 		}
 		w.did = ok
+		if w.in != nil {
+			return w.settled(t, c, answer, ok)
+		}
 		if w.lastBut && (ok || c.Name == toolReact) {
 			answer = w.voice.Last(answer)
 		}
@@ -455,6 +467,10 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		}
 		others, err := call.Wakes(w.ctx, tx)
 		return w.voice.Wakes(all, others), true, err
+	case toolChangeSticker:
+		return w.changeSticker(tx, step, c.Args)
+	case toolDeleteSticker:
+		return w.deleteSticker(tx, step, args.Name)
 	case toolCancelWake:
 		if kind, number, _ := notation.ReadWake(args.ID); kind == notation.Listener {
 			return told(call.CancelListener(w.ctx, tx, number))
@@ -502,7 +518,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
 		}
-		return w.search(tx, memory.Search{Agent: w.agent.ID, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone})
+		return w.search(tx, memory.Search{Agent: w.agent.ID, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone, Code: w.in != nil})
 	}
 	return no("unknown_tool")
 }

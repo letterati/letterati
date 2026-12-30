@@ -59,10 +59,12 @@ type Trace struct {
 	Conversation uuid.UUID
 	// Wake is the first entry of the wake it belongs to.
 	Wake int64
-	// Call is what a result answers, and Open the calls of a step that nothing
-	// came back of yet.
+	// Call is what a result answers, or what a program called, and Open the calls of a step
+	// that nothing came back of yet.
 	Call llm.ToolCall
 	Open []llm.ToolCall
+	// Within is the id of the call that ran the program which made this one.
+	Within string
 }
 
 // Page is a part of a timeline, the newest first, with the wakes it is from.
@@ -231,7 +233,7 @@ func trace(ctx context.Context, q *dbq.Queries, o Query, rows []row) ([]Trace, [
 	}
 	slices.SortFunc(wakes, func(a, b *Wake) int { return cmp.Compare(b.Seq, a.Seq) })
 
-	// What these speak of: the events, and the steps that results answer.
+	// What these speak of: the events, and the steps that results answer and programs are from.
 	var ids, steps []int64
 	for _, w := range wakes {
 		ids = append(ids, w.reason)
@@ -240,7 +242,7 @@ func trace(ctx context.Context, q *dbq.Queries, o Query, rows []row) ([]Trace, [
 		if r.Timeline.EventID != nil {
 			ids = append(ids, *r.Timeline.EventID)
 		}
-		if r.Timeline.Kind == KindResult {
+		if r.Timeline.Kind == KindResult || r.Timeline.Kind == KindCalled {
 			steps = append(steps, of[r.Timeline.Seq].step)
 		}
 	}
@@ -292,6 +294,16 @@ func trace(ctx context.Context, q *dbq.Queries, o Query, rows []row) ([]Trace, [
 			t.Call = llm.ToolCall{ID: res.CallID, Name: res.Name}
 			if i := slices.IndexFunc(calls[p.step], func(c llm.ToolCall) bool { return c.ID == res.CallID }); i >= 0 {
 				t.Call = calls[p.step][i]
+			}
+		case KindCalled:
+			var one Called
+			if err := t.Decode(&one); err != nil {
+				return nil, nil, err
+			}
+			t.Call = llm.ToolCall{Name: one.Name, Args: one.Args}
+			if of := calls[p.step]; one.Place < len(of) {
+				t.Within = of[one.Place].ID
+				t.Call.ID = fmt.Sprintf("%s:%d", t.Within, one.Number)
 			}
 		}
 		out[i] = t
@@ -370,7 +382,7 @@ func group(marks []dbq.TimelineMarksRow, halts []dbq.HaltsRow) (map[int64]place,
 		}
 		if now == nil || now.State != "" {
 			switch k.Kind {
-			case KindResult, KindSaid, KindSummary: // these only follow
+			case KindResult, KindSaid, KindSummary, KindCalled: // these only follow
 			default:
 				now, step = &Wake{Seq: k.Seq, At: k.KnownAt}, 0
 			}

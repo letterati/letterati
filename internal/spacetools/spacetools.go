@@ -162,6 +162,9 @@ type Call struct {
 	Args json.RawMessage
 	// At is told which Space the agent is at work in; may be nil.
 	At func(space string)
+	// Code says that a program of the agent's makes the call. It is given more at once, and
+	// a file as it is.
+	Code bool
 }
 
 // letters leave out what is easily taken for something else.
@@ -381,6 +384,8 @@ type here struct {
 	// directory is where the room works that the call is made in, when that is in this
 	// Space; empty for the home directory.
 	directory string
+	// code says that a program makes the call.
+	code bool
 }
 
 // under is a path that a call names: a relative one begins where the room works.
@@ -448,7 +453,7 @@ func (t *Tools) start(ctx context.Context, c Call, s space.Granted) (here, error
 }
 
 func (t *Tools) in(c Call, s space.Granted) (here, error) {
-	h := here{Agent: t.Spaces.As(c.Agent), t: t, id: s.ID, name: Called(s)}
+	h := here{Agent: t.Spaces.As(c.Agent), t: t, id: s.ID, name: Called(s), code: c.Code}
 	if s.State != space.StateConnected {
 		return h, no(Result{Say: "space_away", Space: h.name, State: s.State})
 	}

@@ -123,6 +123,17 @@ func (e *ear) name(ctx context.Context, tx pgx.Tx, conversation, member uuid.UUI
 	return called[member], nil
 }
 
+// Account parts what somebody is called from the account behind that on a platform, as in
+// @ada_bot, which is empty for whoever has none. outsider writes the two together.
+func Account(called string) (name, account string) {
+	name, account, known := strings.Cut(called, " (@")
+	if !known {
+		return called, ""
+	}
+	account, _, _ = strings.Cut(account, ")")
+	return name, "@" + account
+}
+
 // about is an event of a kind as the agent's filter is given it.
 func (e *ear) about(ctx context.Context, tx pgx.Tx, on string, row dbq.Event) (Heeded, error) {
 	out := Heeded{On: on, ID: Short(*row.ConversationID), At: row.OccurredAt, zone: e.zone}
@@ -132,11 +143,8 @@ func (e *ear) about(ctx context.Context, tx pgx.Tx, on string, row dbq.Event) (H
 		if err != nil {
 			return out, err
 		}
-		name, account, known := strings.Cut(name, " (@") // as outsider writes it
-		if out.From = cmp.Or(name, "user"); known {
-			account, _, _ = strings.Cut(account, ")")
-			out.Account = "@" + account
-		}
+		name, account := Account(name)
+		out.From, out.Account = cmp.Or(name, "user"), account
 	}
 	if on == events.OnReaction {
 		var r events.Reaction

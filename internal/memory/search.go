@@ -30,11 +30,20 @@ const (
 	// of them stand before each entry.
 	maxFound = 5_600
 	lead     = 40
+	// CodeHits and CodeListed are what these two are for a program. It is given more, since
+	// that goes into its memory and not before the agent; codeFound is about how many
+	// characters.
+	CodeHits   = 100
+	CodeListed = 400
+	codeFound  = 200_000
 )
 
 // clips are how much is shown of an entry that was looked for, and of one
 // around it: the first with which everything fits.
 var clips = []struct{ hit, around int }{{4_000, 300}, {1_200, 300}, {400, 200}}
+
+// codeClips are what clips are for a program: a message is hardly ever longer.
+var codeClips = []struct{ hit, around int }{{20_000, 0}}
 
 // Search is a call to look something up.
 type Search struct {
@@ -51,6 +60,9 @@ type Search struct {
 	// Here is the conversation the agent is in: only the messages of that one have their
 	// numbers with them.
 	Here uuid.UUID
+	// Code says that a program asks. It is given the hits alone, and those too that the
+	// context shows, which it cannot see.
+	Code bool
 }
 
 // Found is what a search found.
@@ -93,6 +105,9 @@ type Past struct {
 	// with Group what a group is called.
 	Room           string
 	Private, Group bool
+	// In is the conversation it was said in; Nil for the main one, and where only one is
+	// searched.
+	In uuid.UUID
 	// Passed means that the agent told itself this, in its main conversation
 	// when ToMain is set and in the room when it is not.
 	Passed, ToMain bool
@@ -148,6 +163,11 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 	if len(words) == 0 {
 		find.Most, around = maxListed, 0
 	}
+	if s.Code {
+		if find.Most, around, find.ContextID = CodeHits, 0, uuid.Nil; len(words) == 0 {
+			find.Most = CodeListed
+		}
+	}
 	rows, err := dbq.New(q).SearchPast(ctx, find)
 	if err != nil {
 		return Result{}, fmt.Errorf("search the past: %w", err)
@@ -191,20 +211,27 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			e.By = *r.Author
 		}
 		if !r.Main && only == nil { // where only one is searched, there is nothing to tell apart
-			e.Room, e.Private, e.Group = r.Topic, r.Outside == events.OutsidePrivate, r.Outside == events.OutsideGroup
+			e.Room, e.Private, e.Group, e.In = r.Topic, r.Outside == events.OutsidePrivate, r.Outside == events.OutsideGroup, r.ConversationID
 		}
 		f.Rooms = f.Rooms || e.Room != ""
 		all = append(all, e)
 	}
-	return Result{Say: "search_found", Found: f.fit(all, hits, words)}, nil
+	if s.Code {
+		return Result{Say: "search_found", Found: f.fit(all, hits, words, codeFound, codeClips)}, nil
+	}
+	f = f.fit(all, hits, words, maxFound, clips)
+	for i := range f.Entries { // so that no line of it looks like another entry
+		f.Entries[i].Text = strings.ReplaceAll(f.Entries[i].Text, "\n", "\n  ")
+	}
+	return Result{Say: "search_found", Found: f}, nil
 }
 
-// fit shows as many of the hits, the best first, as there is room for.
-func (f Found) fit(all []Past, hits []int64, words []string) Found {
+// fit shows as many of the hits, the best first, as there is room for in so many characters.
+func (f Found) fit(all []Past, hits []int64, words []string, most int, clips []struct{ hit, around int }) Found {
 	for n := len(hits); ; n-- {
 		for i, c := range clips {
 			next, size := f.show(all, hits[:n], words, c.hit, c.around)
-			if size <= maxFound || n == 1 && i == len(clips)-1 {
+			if size <= most || n == 1 && i == len(clips)-1 {
 				return next
 			}
 		}
@@ -225,7 +252,6 @@ func (f Found) show(all []Past, hits []int64, words []string, maxHit, maxAround 
 		}
 		var cut bool
 		e.Text, cut = excerpt(e.Text, words, most)
-		e.Text = strings.ReplaceAll(e.Text, "\n", "\n  ") // so that no line of it looks like another entry
 		e.Gap = size > 0 && e.nth > last[e.member]+1
 		f.Gaps, f.Cut = f.Gaps || e.Gap, f.Cut || cut
 		last[e.member] = e.nth
@@ -252,15 +278,22 @@ func keywords(s string) []string {
 var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 
 // moment is the day or the minute that s names, from its beginning to the
-// beginning of the next; nil when s is blank, and an error when it is neither.
+// beginning of the next; nil when s is blank, and an error when it is neither. It is one in
+// zone, unless another is written after it, as programs do.
 func moment(s string, zone *time.Location) (from, until *time.Time, err error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return nil, nil, nil
 	}
+	s, in := notation.CutZone(s)
 	t, clock, err := notation.ReadTime(s)
 	if err != nil {
 		return nil, nil, err
+	}
+	if in != "" {
+		if zone, _, err = notation.Zone(in); err != nil {
+			return nil, nil, notation.ErrTime
+		}
 	}
 	at := time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), 0, 0, zone)
 	next := at.Add(time.Minute)

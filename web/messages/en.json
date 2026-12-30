@@ -1235,6 +1235,17 @@
   "timeline_no_result": "No result",
   "timeline_call_failed": "Failed",
   "timeline_result": "Result",
+  "timeline_program": "What the program called",
+  "timeline_program_calls": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} call",
+        "n=other": "{count} calls"
+      }
+    }
+  ],
   "timeline_blank": "No text.",
   "timeline_more": "Show more",
   "timeline_whole": "Read all {count} characters",

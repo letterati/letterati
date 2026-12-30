@@ -86,6 +86,8 @@ type wake struct {
 	// context in which the agent was told so in this wake.
 	watched bool
 	heard   uuid.UUID
+	// in is the program that the call at work now is made in; nil for one of the agent's own.
+	in *within
 	// pictures are those that the call being answered shows, and archived is the room
 	// that it archived.
 	pictures []events.File
@@ -550,7 +552,7 @@ func sameTools(a, b []llm.Tool) bool {
 // They did not run, since a call's work and its result are written at once; but
 // for those that work in a Space, of which spacetools says what is known, and for a
 // search, of which nothing is. Speech may have been made for one that was to say something
-// aloud, but nobody has heard it: it was not said.
+// aloud, but nobody has heard it: it was not said. Of a program all that it did is known.
 func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 	type call struct {
 		llm.ToolCall
@@ -589,6 +591,12 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 		if c.Name == toolWebSearch && !w.outside() {
 			res.Text = w.voice.Say("web_search_interrupted")
 		}
+		if c.Name == toolRunJS && !w.outside() {
+			var err error
+			if res.Text, err = w.unended(tx, c.step, c.place); err != nil {
+				return err
+			}
+		}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, res); err != nil {
 			return err
 		}
@@ -623,7 +631,7 @@ func (w *wake) unsaid(s timeline.Step) bool {
 			if it.Decode(&r) != nil {
 				continue
 			}
-			if spacetools.Is(r.Name) || r.Name == toolWebSearch {
+			if spacetools.Is(r.Name) || r.Name == toolWebSearch || r.Name == toolRunJS {
 				worked = true
 			} else if !r.Error && (r.Name == toolSay || r.Name == toolReact) {
 				return worked

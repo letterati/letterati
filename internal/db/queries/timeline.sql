@@ -28,6 +28,14 @@ JOIN timeline t ON t.agent_id = i.agent_id AND t.seq = i.seq
 WHERE i.context_id = @context_id
 ORDER BY i.position;
 
+-- name: CallsWithin :many
+-- What is known of the calls that the program made which a step ran with the call at a place
+-- in it, in the order in which that was written down.
+SELECT body FROM timeline
+WHERE agent_id = @agent_id AND seq > @step::bigint AND kind = 'called'
+  AND (body->>'step')::bigint = @step::bigint AND (body->>'place')::integer = @place::integer
+ORDER BY seq;
+
 -- name: EventsByID :many
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
@@ -63,15 +71,17 @@ SELECT COALESCE((SELECT home_time_zone FROM persons WHERE kind = 'user'), (
 -- The entries of an agent before one of them, the newest first, for the user to
 -- look at. show leaves only one kind: summaries count as notes, and of the steps
 -- only those count in which something was thought. The result of a call that said
--- something is never among them: what was said is.
+-- something is never among them: what was said is. Nor is it that a call in a program has
+-- begun; what came of it is, and counts as a result.
 SELECT sqlc.embed(t), m.id AS member_id, m.conversation_id
 FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
 WHERE t.agent_id = @agent_id AND t.seq < @before
   AND (sqlc.narg(conversation_id)::uuid IS NULL OR m.conversation_id = sqlc.narg(conversation_id))
   AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
+  AND NOT (t.kind = 'called' AND t.body ? 'open')
   AND (@show::text = '' OR @show = CASE t.kind
     WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
-    WHEN 'summary' THEN 'note' ELSE t.kind END)
+    WHEN 'summary' THEN 'note' WHEN 'called' THEN 'result' ELSE t.kind END)
 ORDER BY t.seq DESC
 LIMIT @most;
 
@@ -82,9 +92,10 @@ FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = 
 WHERE t.agent_id = @agent_id AND t.seq > @after
   AND (sqlc.narg(conversation_id)::uuid IS NULL OR m.conversation_id = sqlc.narg(conversation_id))
   AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
+  AND NOT (t.kind = 'called' AND t.body ? 'open')
   AND (@show::text = '' OR @show = CASE t.kind
     WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
-    WHEN 'summary' THEN 'note' ELSE t.kind END)
+    WHEN 'summary' THEN 'note' WHEN 'called' THEN 'result' ELSE t.kind END)
 ORDER BY t.seq
 LIMIT @most;
 

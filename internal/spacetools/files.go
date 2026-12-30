@@ -5,10 +5,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -42,7 +42,7 @@ type File struct {
 	Size int64
 	// Kind is what a file that is no text seems to be.
 	Kind string
-	// Text are the lines from First to Last with their numbers. Next is where
+	// Text are the lines from First to Last, with their numbers but for a program. Next is where
 	// to read on; 0 at the end. Cut says that a line is not shown whole.
 	Text              string
 	First, Last, Next int
@@ -91,7 +91,7 @@ func (t *Tools) read(ctx context.Context, c Call, a args) (Result, error) {
 		}
 		return Result{}, no(Result{Say: "file_binary", Space: h.name, File: file})
 	}
-	res, err := page(in, file, max(a.StartLine, 1), a.Lines)
+	res, err := page(in, file, max(a.StartLine, 1), a.Lines, c.Code)
 	if err != nil {
 		if _, ok := errors.AsType[refusal](err); ok {
 			return Result{}, err
@@ -122,8 +122,12 @@ func isText(b []byte) bool {
 }
 
 // page reads the lines from start on: at most count, or as many as fit when
-// that is 0.
-func page(in *bufio.Reader, f File, start, count int) (Result, error) {
+// that is 0. A program is given them as they are, without numbers.
+func page(in *bufio.Reader, f File, start, count int, code bool) (Result, error) {
+	most, long := maxPage, maxLine
+	if code {
+		most, long = codeText, codeText
+	}
 	f.First = start
 	var out strings.Builder
 	size, scanned := 0, 0
@@ -135,7 +139,7 @@ func page(in *bufio.Reader, f File, start, count int) (Result, error) {
 			}
 			break
 		}
-		line, took, whole, err := readLine(in)
+		line, took, whole, err := readLine(in, long)
 		if err != nil {
 			return Result{}, err
 		}
@@ -146,9 +150,12 @@ func page(in *bufio.Reader, f File, start, count int) (Result, error) {
 		if n < start {
 			continue
 		}
-		entry := fmt.Sprintf("%d\t%s\n", n, line)
+		entry := line + "\n"
+		if !code {
+			entry = strconv.Itoa(n) + "\t" + entry
+		}
 		size += utf8.RuneCountInString(entry)
-		if f.Last > 0 && (size > maxPage || count > 0 && n-start == count) {
+		if f.Last > 0 && (size > most || count > 0 && n-start == count) {
 			f.Next = n
 			break
 		}
@@ -160,13 +167,13 @@ func page(in *bufio.Reader, f File, start, count int) (Result, error) {
 }
 
 // readLine reads one line without its end, and says how many bytes it took and
-// whether the line is whole: of a long one it keeps the beginning.
-func readLine(in *bufio.Reader) (line string, took int, whole bool, err error) {
+// whether the line is whole: of a long one it keeps the beginning, so many characters.
+func readLine(in *bufio.Reader, most int) (line string, took int, whole bool, err error) {
 	var kept []byte
 	for {
 		part, err := in.ReadSlice('\n')
 		took += len(part)
-		if room := maxLine*utf8.UTFMax - len(kept); room > 0 {
+		if room := most*utf8.UTFMax - len(kept); room > 0 {
 			kept = append(kept, part[:min(len(part), room)]...)
 		}
 		if errors.Is(err, bufio.ErrBufferFull) && took <= maxScan {
@@ -176,8 +183,8 @@ func readLine(in *bufio.Reader) (line string, took int, whole bool, err error) {
 			return "", took, false, err
 		}
 		line := strings.TrimSuffix(space.Clean(string(kept)), "\n")
-		if r := []rune(line); len(r) > maxLine {
-			return string(r[:maxLine]) + "…", took, false, nil
+		if r := []rune(line); len(r) > most {
+			return string(r[:most]) + "…", took, false, nil
 		}
 		return line, took, true, nil
 	}

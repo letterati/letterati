@@ -305,6 +305,9 @@ message TimelineCall {
   bool failed = 5;
   // The pictures the agent was shown with the result.
   repeated File pictures = 6;
+  // The id of the call that ran the program which made this one; empty for those that the
+  // agent made itself.
+  string within = 7;
 }
 
 message Argument {

@@ -15,12 +15,14 @@ import (
 
 func (w *wake) spaceCall(step int64, i int, c llm.ToolCall) spacetools.Call {
 	return spacetools.Call{
-		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args,
+		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args, Code: w.in != nil,
 		At: func(space string) {
 			w.r.goesTo(w.agent.Member, space)
 			// The machine is there, and nothing was done on it yet: one that was away
 			// or stopped when the agent woke is given its Skills before the agent looks.
-			if !w.looked {
+			if !w.looked && w.in != nil {
+				w.in.looked.Do(w.syncSkills)
+			} else if !w.looked {
 				w.syncSkills()
 			}
 		},

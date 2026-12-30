@@ -1,0 +1,398 @@
+package wake
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/notation"
+	"github.com/letterati/letterati/internal/prompt"
+	"github.com/letterati/letterati/internal/script"
+	"github.com/letterati/letterati/internal/spacetools"
+	"github.com/letterati/letterati/internal/stickers"
+	"github.com/letterati/letterati/internal/timeline"
+)
+
+// An agent can write a program that calls its tools (run_js, internal/script). Each of these
+// calls is made as if the agent had made it itself, by the same code and with the same
+// checks, and is written down in a transaction of its own (timeline.Called); only what it is
+// answered with is data and not words. So a core that is killed has done what is written
+// down, and does none of it again: closeCalls tells the agent how far the program came, and
+// what to do then is the agent's to decide.
+//
+// What an agent says to somebody it has to say itself, having seen what it says it about.
+// That is so whatever a model may be able to do, and holds for everything that somebody else
+// reads as the agent's words.
+const (
+	toolRunJS = "run_js"
+	// These are there for a program alone.
+	toolChangeSticker = "change_sticker"
+	toolDeleteSticker = "delete_sticker"
+	toolCodingStatus  = "coding_agent_status"
+
+	// maxKept is how much is kept of what a program's call was answered with, for the user to
+	// look at, and maxGiven how much of a text that it was given, in characters.
+	maxKept  = 4_000
+	maxGiven = 4_000
+)
+
+// spoken are the tools that no program can call: by all of them somebody is told something.
+var spoken = []string{toolSay, toolReact, toolPassOn, toolOpenRoom, toolInvite}
+
+// looking are those that change nothing, and are not told of when a program fails.
+var looking = []string{
+	toolReadMemory, toolSearchPast, toolListRooms, toolRoomHistory, toolListWakes, toolViewPicture, toolFindStickers, toolWebSearch, toolCodingStatus,
+	spacetools.ReadOutput, spacetools.ReadFile,
+}
+
+// together are those of which several may run at the same time. They take long, and what one
+// does is nothing to another; whoever runs two commands at once wants just that.
+var together = []string{toolWebSearch, toolCodingStatus, spacetools.RunCommand, spacetools.ReadOutput, spacetools.ReadFile}
+
+// uncertain are those whose work is done before it is written down, since it takes long or is
+// done elsewhere. That they begin is written down first.
+var uncertain = []string{spacetools.RunCommand, spacetools.WriteInput, spacetools.StopProcess, spacetools.EditFile, spacetools.SaveFile, toolWebSearch}
+
+// program is one that is running.
+type program struct {
+	step  int64
+	place int
+	// of is the wake as its calls find it. None of them changes it.
+	of wake
+	// looked is that the core has looked after the agent's Skills (space.go).
+	looked sync.Once
+
+	mu        sync.Mutex
+	calls     int
+	searches  int
+	made      []prompt.Made
+	pictures  []events.File
+	strangers bool
+}
+
+// within is the program that a call is made in, with the number of the call there.
+type within struct {
+	*program
+	number int
+	// said is what the call was answered with.
+	said string
+}
+
+// functions are the tools as a program has them. The definitions say no more than their
+// names and parameters: what they give back stands in the text of run_js.
+func (w *wake) functions() []llm.Tool {
+	only := func(name string, params ...string) llm.Tool {
+		all, _ := json.Marshal(append([]string{}, params...)) // texts always encode
+		return llm.Tool{Name: name, Parameters: json.RawMessage(`{"required":` + string(all) + `}`)}
+	}
+	out := slices.DeleteFunc(slices.Clone(w.tools), func(t llm.Tool) bool { return t.Name == toolRunJS || slices.Contains(spoken, t.Name) })
+	out = append(out, only(toolChangeSticker, "name", "new_name", "note", "favorite"), only(toolDeleteSticker, "name"))
+	if w.voice.MeetsCoders {
+		out = append(out, only(toolCodingStatus))
+	}
+	return out
+}
+
+// runJS runs a program of the agent's to its end.
+func (w *wake) runJS(step int64, i int, c llm.ToolCall) error {
+	var args struct {
+		Code string `json:"code"`
+	}
+	refused := ""
+	if json.Unmarshal(c.Args, &args) != nil {
+		refused = "bad_arguments"
+	} else if strings.TrimSpace(args.Code) == "" {
+		refused = "code_empty"
+	}
+	if refused != "" {
+		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.Say(refused), false, nil })
+	}
+	// What it thought of before it was stopped has no effect.
+	if err := w.stands(w.r.Pool); err != nil {
+		return err
+	}
+	p := &program{step: step, place: i, of: *w}
+	p.of.tools, p.of.voice.InCode, p.of.lastBut = w.functions(), true, false
+	zone, _, err := notation.Zone(w.zone)
+	if err != nil {
+		zone = time.UTC
+	}
+	var functions []script.Function
+	var names []string
+	for _, t := range p.of.tools {
+		var takes struct {
+			Required []string `json:"required"`
+		}
+		if err := json.Unmarshal(t.Parameters, &takes); err != nil {
+			return err
+		}
+		functions = append(functions, script.Function{Name: t.Name, Params: takes.Required, Alone: !slices.Contains(together, t.Name)})
+		names = append(names, t.Name)
+	}
+	res, err := script.Run(w.ctx, script.Program{Code: args.Code, Zone: zone, Functions: functions, Do: p.do})
+	if err != nil {
+		return err
+	}
+	slices.Sort(names)
+	told := prompt.Ran{Result: res, Calls: p.calls, Made: p.made, Functions: names, Strangers: p.strangers}
+	for _, f := range p.pictures {
+		told.Pictures = append(told.Pictures, f.Number)
+	}
+	return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) {
+		w.pictures = p.pictures
+		return w.voice.Ran(told), res.Problem == nil, nil
+	})
+}
+
+// do makes one call of a program. An error is the core's own, or that the agent was stopped,
+// and ends the program.
+func (p *program) do(ctx context.Context, c script.Call) (script.Answer, error) {
+	in := &within{program: p, number: c.Number}
+	w := p.of
+	w.ctx, w.in, w.pictures = ctx, in, nil
+	call := llm.ToolCall{Name: c.Name, Args: c.Args}
+	if name, most := p.counted(c.Name); name != "" {
+		return answered(w.voice.TooMany(name, most))
+	}
+	if slices.Contains(uncertain, c.Name) {
+		err := w.write(func(tx pgx.Tx, t *timeline.Writer) error {
+			if err := w.stands(tx); err != nil {
+				return err
+			}
+			_, err := t.Append(ctx, w.now.ID, timeline.KindCalled, 0, in.called(call, timeline.Called{Open: true}))
+			return err
+		})
+		if err != nil {
+			return script.Answer{}, err
+		}
+	}
+	if err := w.act(p.step, p.place, call); err != nil {
+		return script.Answer{}, w.toolFailed(c.Name, err)
+	}
+	out, err := answered(in.said)
+	if err != nil {
+		return out, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !out.Failed && !slices.Contains(looking, c.Name) {
+		p.made = append(p.made, prompt.Made{Name: c.Name, Args: string(c.Args), Answer: string(out.Value)})
+	}
+	return out, nil
+}
+
+func answered(text string) (script.Answer, error) {
+	value, failed, err := prompt.Data(text)
+	return script.Answer{Value: value, Failed: failed}, err
+}
+
+// counted counts a call before it is made, and names the text that says that there were too
+// many already.
+func (p *program) counted(name string) (tooMany string, most int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case p.calls == prompt.MaxCalls:
+		return "code_calls_many", prompt.MaxCalls
+	case name == toolWebSearch && p.searches == prompt.MaxSearches:
+		return "code_searches_many", prompt.MaxSearches
+	}
+	p.calls++
+	if name == toolWebSearch {
+		p.searches++
+		p.strangers = true
+	}
+	return "", 0
+}
+
+// reads says that it reads what a coding agent did, in which there may be anybody's words.
+func (p *program) reads() {
+	p.mu.Lock()
+	p.strangers = true
+	p.mu.Unlock()
+}
+
+// shows keeps the pictures that a call shows, for when the program has ended. It reports
+// false when there would be too many.
+func (p *program) shows(files []events.File) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	fresh := slices.DeleteFunc(slices.Clone(files), func(f events.File) bool {
+		return slices.ContainsFunc(p.pictures, func(o events.File) bool { return o.ID == f.ID })
+	})
+	if len(p.pictures)+len(fresh) > prompt.MaxPictures {
+		return false
+	}
+	p.pictures = append(p.pictures, fresh...)
+	return true
+}
+
+// called is a call of the program with what is known of it, as it is kept.
+func (in *within) called(c llm.ToolCall, of timeline.Called) timeline.Called {
+	of.Step, of.Place, of.Number, of.Name, of.Args = in.step, in.place, in.number, c.Name, kept(c.Args)
+	of.Text, _ = cut(of.Text, maxKept)
+	return of
+}
+
+// kept are the arguments of a call without the most of texts that are long: a program can
+// make them as long as it likes, and as often.
+func kept(args json.RawMessage) json.RawMessage {
+	if utf8.RuneCount(args) <= maxGiven {
+		return args
+	}
+	var all map[string]any
+	if json.Unmarshal(args, &all) != nil {
+		return json.RawMessage(`{}`)
+	}
+	for name, value := range all {
+		text, is := value.(string)
+		if !is {
+			raw, _ := json.Marshal(value) // it was just read
+			text = string(raw)
+		}
+		if short, isCut := cut(text, maxGiven/4); isCut {
+			all[name] = short
+		}
+	}
+	out, _ := json.Marshal(all)
+	return out
+}
+
+// settled writes down what came of the call that is at work now in a program, within the
+// transaction that does it.
+func (w *wake) settled(tx *timeline.Writer, c llm.ToolCall, answer string, ok bool) error {
+	if len(w.pictures) > 0 && !w.in.shows(w.pictures) {
+		answer, ok, w.pictures = w.voice.TooMany("code_pictures_many", prompt.MaxPictures), false, nil
+	}
+	w.in.said = answer
+	_, err := tx.Append(w.ctx, w.now.ID, timeline.KindCalled, 0, w.in.called(c, timeline.Called{Text: answer, Error: !ok, Pictures: w.pictures}))
+	return err
+}
+
+// unended is what is known of a program that a core which stopped has left without a result.
+// It is part of the transaction that writes one.
+func (w *wake) unended(tx pgx.Tx, step int64, place int) (string, error) {
+	all, err := timeline.CallsWithin(w.ctx, tx, w.agent.ID, step, place)
+	if err != nil {
+		return "", err
+	}
+	told := prompt.Ran{Interrupted: true}
+	ended := func(n int) bool {
+		return slices.ContainsFunc(all, func(c timeline.Called) bool { return c.Number == n && !c.Open })
+	}
+	in := *w
+	in.voice.InCode = true
+	for _, c := range all {
+		if c.Open && ended(c.Number) {
+			continue // it is told below
+		}
+		told.Calls++
+		made := prompt.Made{Name: c.Name, Args: string(c.Args), Answer: c.Text}
+		switch {
+		case c.Open && spacetools.Is(c.Name) && w.r.Spaces != nil:
+			in.in = &within{program: &program{step: step, place: place}, number: c.Number}
+			known, err := w.r.Spaces.Interrupted(w.ctx, tx, in.spaceCall(step, place, llm.ToolCall{Name: c.Name, Args: c.Args}))
+			if err != nil {
+				return "", err
+			}
+			made.Answer = w.voice.Space(known)
+			told.Unsure = append(told.Unsure, made)
+		case !c.Open && !c.Error && !slices.Contains(looking, c.Name):
+			told.Made = append(told.Made, made)
+		}
+	}
+	return w.voice.Ran(told), nil
+}
+
+// changeSticker changes what a program names in the agent's library, and only what it says.
+func (w *wake) changeSticker(tx pgx.Tx, step int64, raw json.RawMessage) (string, bool, error) {
+	var args struct {
+		Name     string  `json:"name"`
+		NewName  *string `json:"new_name"`
+		Note     *string `json:"note"`
+		Favorite *bool   `json:"favorite"`
+	}
+	if json.Unmarshal(raw, &args) != nil {
+		return w.voice.Say("bad_arguments"), false, nil
+	}
+	name, library := strings.TrimSpace(args.Name), stickers.Library{Clock: w.r.Clock}
+	now := name
+	change := func() error {
+		if args.Note != nil {
+			if err := stickers.CheckNote(strings.TrimSpace(*args.Note)); err != nil {
+				return err
+			}
+		}
+		if args.NewName != nil && strings.TrimSpace(*args.NewName) != name {
+			now = strings.TrimSpace(*args.NewName)
+			if err := library.Rename(w.ctx, tx, w.agent.ID, name, now, step); err != nil {
+				return err
+			}
+		}
+		if args.Note != nil {
+			if err := library.Note(w.ctx, tx, w.agent.ID, now, strings.TrimSpace(*args.Note), step); err != nil {
+				return err
+			}
+		}
+		if args.Favorite != nil {
+			if _, err := library.Favor(w.ctx, tx, w.agent.ID, now, *args.Favorite, step); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	told := prompt.Stickers{Name: name}
+	err := change()
+	switch {
+	case errors.Is(err, stickers.ErrNone):
+		return w.voice.Stickers("sticker_none", told), false, nil
+	case errors.Is(err, stickers.ErrName):
+		if told.Item, err = stickers.Named(w.ctx, tx, w.agent.ID, now); err != nil {
+			return "", false, err
+		}
+		return w.voice.Stickers("sticker_taken", told), false, nil
+	}
+	if no, is := refusedName(err); is {
+		return w.voice.Stickers(string(no), told), false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	told.Item, err = stickers.Named(w.ctx, tx, w.agent.ID, now)
+	if errors.Is(err, stickers.ErrNone) { // it named nothing to change
+		return w.voice.Stickers("sticker_none", told), false, nil
+	}
+	return w.voice.Stickers("sticker_changed", told), true, err
+}
+
+func (w *wake) deleteSticker(tx pgx.Tx, step int64, name string) (string, bool, error) {
+	told := prompt.Stickers{Name: strings.TrimSpace(name)}
+	library := stickers.Library{Clock: w.r.Clock}
+	err := library.Delete(w.ctx, tx, w.agent.ID, told.Name, step)
+	if errors.Is(err, stickers.ErrNone) {
+		return w.voice.Stickers("sticker_none", told), false, nil
+	}
+	return w.voice.Stickers("sticker_deleted", told), true, err
+}
+
+// codingStatus looks how the coding agents stand in the agent's Spaces. The machines are
+// asked without a transaction.
+func (w *wake) codingStatus(c llm.ToolCall) error {
+	if err := w.stands(w.r.Pool); err != nil {
+		return err
+	}
+	all, err := w.r.Coding.Status(w.ctx, w.agent.ID)
+	if err != nil {
+		return err
+	}
+	return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.CodingSpaces(all), true, nil })
+}
