@@ -24,10 +24,17 @@ type Store struct {
 	pool  *pgxpool.Pool
 	clock clock.Clock
 	bell  *bell.Bell
+
+	// Title has a room get a title that the user has just opened with a message, by the
+	// models of an agent, or with uuid.Nil the default ones. Without it the room goes on
+	// being called by how the message begins.
+	Title func(ctx context.Context, tx pgx.Tx, room, agent uuid.UUID, now time.Time) error
 }
 
 // New returns a store. It rings b when something changed.
-func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store { return &Store{pool, c, b} }
+func New(pool *pgxpool.Pool, c clock.Clock, b *bell.Bell) *Store {
+	return &Store{pool: pool, clock: c, bell: b}
+}
 
 // UserRequest is the request id of what the user said, before the page's own.
 const UserRequest = "user:"
@@ -301,8 +308,8 @@ type Opening struct {
 }
 
 // Open opens a room with agents that are awake, and says the first message
-// there. The room is called by how that begins, or by its first file, until it is
-// given a name.
+// there. The room is called by how that begins until it has a title (Store.Title), or by
+// its first file, and in any case until somebody gives it a name.
 func (s *Store) Open(ctx context.Context, o Opening) error {
 	return s.open(ctx, o, func(tx pgx.Tx) ([]Person, error) { return meeting(ctx, tx, o.With) })
 }
@@ -381,6 +388,11 @@ func (s *Store) open(ctx context.Context, o Opening, who func(pgx.Tx) ([]Person,
 		}
 		if err := p.put(ctx, tx, o.Place); err != nil {
 			return err
+		}
+		if s.Title != nil && strings.TrimSpace(first.Text) != "" {
+			if err := s.Title(ctx, tx, o.ID, to, now); err != nil {
+				return err
+			}
 		}
 		return Say(ctx, tx, first, now)
 	})
@@ -541,6 +553,21 @@ func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) e
 		}
 		return events.Bring(ctx, tx, event, one.ID, how(one.ID), now, now, 0)
 	})
+}
+
+// Entitle has a room that the user opened called by a title that was made for it, and no
+// longer by how it began, unless somebody gave it a name meanwhile. That is nothing that
+// happened there: nobody is told of it, and who reads the topic at the beginning of a context
+// goes on with the one it had.
+func Entitle(ctx context.Context, tx pgx.Tx, room uuid.UUID, title string) error {
+	if _, err := enter(ctx, tx, room); err != nil {
+		return err
+	}
+	q := dbq.New(tx)
+	if named, err := q.IsRenamed(ctx, room); err != nil || named {
+		return err
+	}
+	return q.SetTopic(ctx, dbq.SetTopicParams{ID: room, Topic: Plain(title, MaxTopic)})
 }
 
 // Rename gives a room another topic.

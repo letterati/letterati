@@ -71,6 +71,9 @@ message GetModelsResponse {
   // For private chats with people other than the user, and for groups. Without any an agent talks there
   // with the models it talks with otherwise.
   ModelList outside = 10;
+  // These do what Letterati does by itself with a model, such as to give a room a title.
+  // Without any it is those that an agent talks with.
+  ModelList background = 12;
   // These draw pictures for agents, with "letterati draw" in a Space. Without any that is
   // connected no agent can.
   ModelList draw = 11;
@@ -211,7 +214,7 @@ message ListProviderModelsResponse {
 message SetModelsRequest {
   // Whose own list it is; without it the default one.
   optional string agent_id = 1;
-  // "chat", "search", "draw", "outside" or "hearing". No agent has a list of its own for the last.
+  // "chat", "outside", "background", "search", "draw" or "hearing". No agent has a list of its own for the last.
   string usage = 2;
   // Without it an agent has the default list again.
   ModelList list = 3;

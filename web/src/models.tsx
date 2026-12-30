@@ -118,6 +118,7 @@ const ConnectFirst = () => (
 function ruleOf(use: Use, list: Target[]) {
   if (use === "chat") return m.rule_chat()
   if (use === "outside") return list.length > 0 ? m.rule_outside() : m.rule_outside_none()
+  if (use === "background") return list.length > 0 ? m.rule_background() : m.rule_background_none()
   if (use === "search") return list.length > 0 ? m.rule_search() : m.rule_search_none()
   if (use === "draw") return list.length > 0 ? m.rule_draw() : m.rule_draw_none()
   return list.length > 0 ? m.rule_hearing() : m.rule_hearing_none()
@@ -272,12 +273,13 @@ function List({
               <p className="ui wrap-anywhere">{label}</p>
               <div className="flex flex-wrap gap-x-3">
                 <p className="caption text-muted-foreground">{providerName(of.provider)}</p>
-                {/* Only to talk with is one left out for a while. The others are asked each
-                    time, and what passes by itself is not worth a word there. */}
+                {/* Only to talk with and for background jobs is one left out for a while. The
+                    others are asked each time, and what passes by itself is not worth a
+                    word there. */}
                 <State
                   of={of}
                   line={placed}
-                  waits={use === "chat" || use === "outside"}
+                  waits={use === "chat" || use === "outside" || use === "background"}
                   all={all}
                 />
               </div>

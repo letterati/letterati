@@ -23,8 +23,10 @@ export async function openRouter(birds = ["swift-1", "swift-2"]) {
     if (req.url?.endsWith("/chat/completions")) {
       const { model, messages } = (await json(req)) as {
         model: string
-        messages: unknown
+        messages: unknown[]
       }
+      // A title for a room, which is asked for beside all that a test is about: there is none.
+      if (JSON.stringify(messages.at(-1)).includes("<message>")) return void answer(res)
       shown = JSON.stringify(messages)
       return void answer(res, (own.get(model) ?? steps).shift())
     }

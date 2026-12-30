@@ -2,7 +2,8 @@
 -- What somebody may say where the user speaks: the topics of conversations and the
 -- names of the agents in them, those of agents given by their own ids, what these call
 -- the user, and the user's own name. The topic of a room that the user opened is the beginning of
--- what they wrote first, which goes nowhere, until somebody gives it another.
+-- what they wrote first, or a title made of that, which goes nowhere, until somebody gives it
+-- another.
 WITH there AS (
     SELECT p.name, a.user_name FROM agents a JOIN persons p ON p.id = a.person_id
     WHERE a.person_id = ANY(@ids::uuid[])

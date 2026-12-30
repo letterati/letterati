@@ -154,7 +154,7 @@ func (c chosenModels) checks(here []agents.Agent) []*letterativ1.Check {
 	for _, use := range models.Uses {
 		t, ok := c.first(c.Default[use])
 		asChat := false
-		if t == nil && (use == models.Outside || use == models.Search) {
+		if t == nil && (use == models.Outside || use == models.Background || use == models.Search) {
 			if t, ok = c.first(c.Default[models.Chat]); t != nil && use == models.Search && !t.Searches() {
 				t, ok = nil, false
 			}

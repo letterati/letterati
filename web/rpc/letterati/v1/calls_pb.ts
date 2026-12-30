@@ -112,7 +112,7 @@ export type Call = Message<"letterati.v1.Call"> & {
   began?: Timestamp | undefined;
 
   /**
-   * "search", "draw", "speak" or "hear".
+   * "search", "draw", "speak", "hear" or what a background job does, such as "title".
    *
    * @generated from field: string purpose = 3;
    */

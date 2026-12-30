@@ -165,6 +165,9 @@ func TestWhoIsAskedInPrivateChats(t *testing.T) {
 	if got, err := s.Line(ctx, ada, models.Chat); err != nil || !slices.Equal(got, []llm.Target{claude, mini}) {
 		t.Errorf("elsewhere %v %v", got, err)
 	}
+	if got, err := s.Line(ctx, ada, models.Background); err != nil || !slices.Equal(got, []llm.Target{claude, mini}) {
+		t.Errorf("in the background, where nothing was chosen, %v %v", got, err)
+	}
 	must(s.Disconnect(ctx, llm.ProviderAnthropic))
 	expect("not connected, and nobody takes its place", haiku)
 	must(s.SetList(ctx, &ada, models.Outside, nil))

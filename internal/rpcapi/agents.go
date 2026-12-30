@@ -44,6 +44,9 @@ func (o Options) agent(a agents.Agent, own map[string][]llm.Target, speak []voic
 	if list, is := own[models.Outside]; is {
 		out.Outside = modelList(list)
 	}
+	if list, is := own[models.Background]; is {
+		out.Background = modelList(list)
+	}
 	for _, v := range speak {
 		out.Voices = append(out.Voices, &letterativ1.Voice{Provider: v.Provider, Id: v.ID, Name: v.Name})
 	}

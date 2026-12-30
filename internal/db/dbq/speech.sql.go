@@ -32,7 +32,8 @@ SELECT name::text AS name FROM said WHERE name <> '' ORDER BY name
 // What somebody may say where the user speaks: the topics of conversations and the
 // names of the agents in them, those of agents given by their own ids, what these call
 // the user, and the user's own name. The topic of a room that the user opened is the beginning of
-// what they wrote first, which goes nowhere, until somebody gives it another.
+// what they wrote first, or a title made of that, which goes nowhere, until somebody gives it
+// another.
 func (q *Queries) NamesAround(ctx context.Context, ids []uuid.UUID) ([]string, error) {
 	rows, err := q.db.Query(ctx, namesAround, ids)
 	if err != nil {

@@ -40,6 +40,7 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 		SmallestContext: models.SmallestContext,
 		Chat:            modelList(lists.Default[models.Chat]), Search: modelList(lists.Default[models.Search]), Hearing: modelList(hearing),
 		Outside: modelList(lists.Default[models.Outside]), Draw: modelList(lists.Default[models.Draw]),
+		Background: modelList(lists.Default[models.Background]),
 	}
 	for _, id := range llm.Providers {
 		if !slices.ContainsFunc(connected, func(p models.Provider) bool { return p.ID == id }) {

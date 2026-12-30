@@ -15,6 +15,7 @@ const purposes = {
   draw: m.use_draw,
   speak: m.use_speech,
   hear: m.use_hearing,
+  title: m.calls_room_titles,
 }
 export type Purpose = keyof typeof purposes
 
