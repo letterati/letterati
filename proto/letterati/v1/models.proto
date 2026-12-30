@@ -14,8 +14,8 @@ service ModelService {
   // Connect checks an API key and keeps it. It fails with InvalidArgument
   // and no ModelProblem for a base URL that cannot be one.
   rpc Connect(ConnectRequest) returns (ConnectResponse);
-  // ConnectCompatible connects a server that speaks as OpenAI does, or changes
-  // one. It fails with InvalidArgument and no ModelProblem for an address or a
+  // ConnectCompatible connects a server that speaks as OpenAI or Anthropic does, or
+  // changes one. It fails with InvalidArgument and no ModelProblem for an address or a
   // name that cannot be one.
   rpc ConnectCompatible(ConnectCompatibleRequest) returns (ConnectCompatibleResponse);
   // StartChatGPTLogin returns the page on which the owner lets the core use
@@ -133,6 +133,9 @@ message Provider {
   // that is all it has: then it has no models for any use.
   bool speaks = 9;
   bool only_speaks = 10;
+  // The API that a compatible one speaks: "openai" for Chat Completions, or "anthropic"
+  // for Messages. Only the former may transcribe.
+  string api = 11;
 }
 
 // How many tokens a model takes; 0 where it is not known.
@@ -162,6 +165,8 @@ message ConnectCompatibleRequest {
   optional string key = 4;
   reserved 5;
   reserved "context_length";
+  // As Provider.api, for another one. It does not change afterwards.
+  string api = 6;
 }
 
 message ConnectCompatibleResponse {

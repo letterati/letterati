@@ -25,7 +25,8 @@ import (
 // What the four wire formats share: the streamed POST, the errors, and the
 // transcript as a request needs it. The formats are in responses.go (ChatGPT,
 // OpenAI), chat.go (OpenRouter, and with compatible.go every server that speaks
-// as OpenAI does), messages.go (Anthropic) and generatecontent.go (Gemini).
+// as OpenAI does), messages.go (Anthropic, and every server that speaks as it does) and
+// generatecontent.go (Gemini).
 
 // object is a JSON object of a request; its members go out sorted, so the
 // same request always has the same bytes.
@@ -374,7 +375,7 @@ func refusal(provider string, status int, text string) ErrorKind {
 // such model. That it is not found is not enough: other things are not found too.
 func namesNoModel(text string) bool {
 	return strings.Contains(text, "no endpoints found") || strings.Contains(text, "model") &&
-		slices.ContainsFunc([]string{"not found", "not_found", "not exist", "no such model", "unknown model", "invalid model", "not a valid model"},
+		slices.ContainsFunc([]string{"not found", "not_found", "not exist", "no such model", "unknown model", "invalid model", "not a valid model", "supported api model names" /* DeepSeek's */},
 			func(s string) bool { return strings.Contains(text, s) })
 }
 
@@ -449,9 +450,12 @@ func turnsOf(t Target, msgs []Message, log *slog.Logger) ([]turn, error) {
 //
 // Claude binds a thinking block to the content that preceded it; the tail that did is not
 // part of the transcript, so a replayed block is a 400. Claude gets none back; a turn
-// without one is accepted.
+// without one is accepted. That is so wherever Claude is reached by Anthropic's API; the
+// other models that are do want theirs back.
 func (t Target) Takes(r Reasoning) bool {
-	return r.Provider == t.Provider && strings.EqualFold(r.Model, t.Model) && t.Provider != ProviderAnthropic
+	claude := t.Provider == ProviderAnthropic ||
+		CompatibleAPI(t.Provider) == APIAnthropic && strings.Contains(strings.ToLower(t.Model), "claude")
+	return r.Provider == t.Provider && strings.EqualFold(r.Model, t.Model) && !claude
 }
 
 // empty reports an assistant message with nothing to send.

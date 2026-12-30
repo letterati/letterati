@@ -20,6 +20,9 @@ func Efforts(provider string) []string {
 	if OnlySpeaks(provider) {
 		return nil
 	}
+	if CompatibleAPI(provider) == APIAnthropic {
+		provider = ProviderAnthropic
+	}
 	switch provider {
 	case ProviderAnthropic, ProviderOpenAI:
 		return []string{"low", "medium", "high", "xhigh", "max"}

@@ -62,6 +62,12 @@ func Models(ctx context.Context, provider string, access Access) ([]Model, error
 		if !IsCompatible(provider) {
 			return nil, &Error{Kind: KindBadRequest, Provider: provider}
 		}
+		if CompatibleAPI(provider) == APIAnthropic {
+			if models, err = l.anthropic(ctx); noList(err) {
+				err = nil
+			}
+			break
+		}
 		models, err = l.compatible(ctx)
 	}
 	if err != nil {
@@ -154,6 +160,7 @@ func (l lister) anthropic(ctx context.Context) ([]Model, error) {
 			Data []struct {
 				ID   string `json:"id"`
 				Name string `json:"display_name"`
+				Max  length `json:"max_input_tokens"`
 				Can  struct {
 					// Whether it takes one at all, and each of the levels.
 					Effort map[string]json.RawMessage `json:"effort"`
@@ -175,7 +182,11 @@ func (l lister) anthropic(ctx context.Context) ([]Model, error) {
 					return json.Unmarshal(m.Can.Effort[level], &is) != nil || !is.Supported
 				})
 			}
-			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Efforts: takes})
+			is := Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Efforts: takes}
+			if IsCompatible(l.provider) {
+				is.Context = int(m.Max)
+			}
+			models = append(models, is)
 		}
 		if !page.HasMore || page.LastID == "" || page.LastID == query.Get("after_id") {
 			break

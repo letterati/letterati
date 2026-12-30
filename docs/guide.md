@@ -59,7 +59,7 @@ You count as away once you have done nothing at any page for 10 or 15 minutes, f
 
 ## Models
 
-Connect a provider with the first letter, or under Settings → Administration → Providers: with a ChatGPT subscription, with an API key from Anthropic, OpenAI, Gemini or OpenRouter, or by the address of any server that speaks OpenAI's Chat Completions API, such as Ollama, vLLM or DeepSeek. For one on the same computer write `host.docker.internal` where you would write `localhost`, and have it listen on more than 127.0.0.1. Its models have to be able to call tools. That page also says how each is billed and what it is used for. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
+Connect a provider with the first letter, or under Settings → Administration → Providers: with a ChatGPT subscription, with an API key from Anthropic, OpenAI, Gemini or OpenRouter, or by the address of any server that speaks OpenAI's Chat Completions API or Anthropic's Messages API, such as Ollama, vLLM or DeepSeek. Which of the two it is cannot be changed afterwards. For one on the same computer write `host.docker.internal` where you would write `localhost`, and have it listen on more than 127.0.0.1. Its models have to be able to call tools. That page also says how each is billed and what it is used for. What you enter is encrypted with a key on the `core-data` volume, apart from the database. Without that key everything else is still there, and you connect the models again.
 
 Under Models and uses there is a list for each use, with up to six models in your order. Drag them by their numbers, or use the arrows. Nothing is ever sent to a model that is not in the list.
 
@@ -72,7 +72,7 @@ Under Models and uses there is a list for each use, with up to six models in you
 
 On its page in the administration an agent can have lists of its own for conversations, for private chats, for background jobs, for searching and for drawing. A list of its own takes the place of the whole default one, and does not change with that.
 
-When you disconnect a provider, its models keep their places in the lists. They are marked “Not connected” and passed over until you connect it again. An agent cannot answer while no model in its list to talk with is connected. An OpenAI-compatible provider is different: once disconnected it is gone, and its models leave every list; an agent that is left without a model of its own to talk with has the default ones again. The page says beforehand which lists it is about.
+When you disconnect a provider, its models keep their places in the lists. They are marked “Not connected” and passed over until you connect it again. An agent cannot answer while no model in its list to talk with is connected. A compatible provider is different: once disconnected it is gone, and its models leave every list; an agent that is left without a model of its own to talk with has the default ones again. The page says beforehand which lists it is about.
 
 ## Rooms
 
