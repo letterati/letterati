@@ -122,13 +122,20 @@ var answers = map[string][]string{
 	},
 }
 
-// local is the id of a compatible provider.
-const local = "compatible:1"
+// local and nest are the ids of compatible providers: one speaks as OpenAI does, the
+// other as Anthropic.
+const (
+	local = "compatible:1"
+	nest  = "compatible:anthropic:1"
+)
 
-func init() { answers[llm.ProviderChatGPT] = answers[llm.ProviderOpenAI] }
+func init() {
+	answers[llm.ProviderChatGPT] = answers[llm.ProviderOpenAI]
+	answers[nest] = answers[llm.ProviderAnthropic]
+}
 
 func TestEveryProviderIsReadAlike(t *testing.T) {
-	for _, name := range append(slices.DeleteFunc(slices.Clone(llm.Providers), llm.OnlySpeaks), local) {
+	for _, name := range append(slices.DeleteFunc(slices.Clone(llm.Providers), llm.OnlySpeaks), local, nest) {
 		t.Run(name, func(t *testing.T) {
 			p := answering(t, http.StatusOK, answers[name]...)
 			var streamed strings.Builder
@@ -184,6 +191,7 @@ var sealed = map[string]json.RawMessage{
 	llm.ProviderOpenRouter: json.RawMessage(`[{"text":"","providerMetadata":{"openai-chat":{"reasoning_details":"[{\"type\":\"reasoning.encrypted\",\"data\":\"E\"}]"}}}]`),
 	llm.ProviderAnthropic:  json.RawMessage(`[{"text":"","providerMetadata":{"anthropic":{"signature":"E"}}}]`),
 	local:                  json.RawMessage(`[{"text":"E","format":"openai-chat-v1"}]`),
+	nest:                   json.RawMessage(`[{"text":"","providerMetadata":{"anthropic":{"signature":"E"}}}]`),
 	llm.ProviderGemini:     json.RawMessage(`[{"text":"","providerMetadata":{"google":{"callId":"c1","thoughtSignature":"E"}}}]`),
 }
 
@@ -235,6 +243,16 @@ func TestRequestsInEachFormat(t *testing.T) {
 				`{"content":"(note)\nN2","role":"user"}]`,
 			"tools":  `[{"function":{"description":"d","name":"t","parameters":{"type":"object"}},"type":"function"}]`,
 			"stream": `true`, "stream_options": `{"include_usage":true}`, "max_tokens": `16384`, "model": `"m-1"`,
+		},
+		// Its thoughts go back as they came, and a note is no system message.
+		nest: {
+			"system": `[{"cache_control":{"ttl":"1h","type":"ephemeral"},"text":"S","type":"text"},{"text":"N1","type":"text"}]`,
+			"messages": `[{"content":[{"text":"U1","type":"text"}],"role":"user"},` +
+				`{"content":[{"signature":"E","thinking":"","type":"thinking"},{"text":"A1","type":"text"},{"id":"c1","input":{"a":1},"name":"t","type":"tool_use"},{"id":"c2","input":{},"name":"t","type":"tool_use"}],"role":"assistant"},` +
+				`{"content":[{"content":"R1","tool_use_id":"c1","type":"tool_result"},` +
+				`{"cache_control":{"type":"ephemeral"},"content":"R2","is_error":true,"tool_use_id":"c2","type":"tool_result"},` +
+				`{"text":"(note)\nN2","type":"text"}],"role":"user"}]`,
+			"max_tokens": `16384`,
 		},
 		// Its thoughts are bound to what stood before them, so none go back.
 		// The two breakpoints are what makes the next request cheap.

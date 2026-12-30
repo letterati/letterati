@@ -13,7 +13,7 @@ const quiet = (page: Page) => page.getByText(/ can’t be used \(/)
 async function nest(page: Page) {
   const server = await openRouter(["wren-1", "wren-2"])
   await page.goto("/admin/providers")
-  const form = page.getByRole("group", { name: "OpenAI-compatible API" })
+  const form = page.getByRole("group", { name: "Compatible API" })
   await form.getByRole("button", { name: "Connect" }).click()
   await form.getByLabel("Provider name").fill("The nest")
   await form.getByLabel("API address").fill(`${server.url}/v1`)

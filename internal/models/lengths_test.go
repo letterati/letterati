@@ -17,7 +17,7 @@ func TestHowMuchAModelTakes(t *testing.T) {
 	t.Parallel()
 	ctx, s, o := t.Context(), service(t, testpg.Pool(t)), newOllama(t, "")
 	close(o.loaded)
-	id, err := s.ConnectCompatible(ctx, models.Compatible{Name: "Rack", BaseURL: o.URL + "/v1"})
+	id, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "Rack", BaseURL: o.URL + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,8 +120,8 @@ func TestHowMuchAModelTakes(t *testing.T) {
 		"more than there is":    {id, "calls", 100_000_001, models.ErrLength},
 		"no model":              {id, "", 128_000, models.ErrUnknown},
 		"another's":             {llm.ProviderOpenAI, "m-1", 128_000, models.ErrUnknown},
-		"what is not there":     {llm.NewCompatible(), "calls", 128_000, nil},
-		"taken back, of nobody": {llm.NewCompatible(), "calls", 0, nil},
+		"what is not there":     {llm.NewCompatible(llm.APIOpenAI), "calls", 128_000, nil},
+		"taken back, of nobody": {llm.NewCompatible(llm.APIOpenAI), "calls", 0, nil},
 	} {
 		if err := s.SetLength(ctx, c.provider, c.model, c.said); c.want != nil && !errors.Is(err, c.want) || c.want == nil && kind(err) != llm.KindNotConnected {
 			t.Errorf("%s: %v", name, err)
@@ -144,7 +144,7 @@ func TestTheLengthOfAModelOfItsOwn(t *testing.T) {
 	close(o.loaded)
 	list := `[{"id":"calls","max_model_len":130000}]`
 	o.list.Store(&list)
-	id, err := s.ConnectCompatible(ctx, models.Compatible{Name: "Rack", BaseURL: o.URL + "/v1"})
+	id, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "Rack", BaseURL: o.URL + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}

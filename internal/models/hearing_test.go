@@ -64,7 +64,7 @@ func TestWhoTranscribes(t *testing.T) {
 			t.Errorf("%v: %v", t1, err)
 		}
 	}
-	if err := choose(llm.Target{Provider: llm.NewCompatible(), Model: "whisper"}); kind(err) != llm.KindNotConnected {
+	if err := choose(llm.Target{Provider: llm.NewCompatible(llm.APIOpenAI), Model: "whisper"}); kind(err) != llm.KindNotConnected {
 		t.Error(err)
 	}
 	if ada := somebody(t, pool); !errors.Is(s.SetList(ctx, &ada, models.Hearing, []llm.Target{openai}), models.ErrUnknown) {
@@ -84,7 +84,7 @@ func TestAServerOfOnesOwnTranscribes(t *testing.T) {
 		_, _ = io.WriteString(w, `{"text":""}`)
 	}))
 	t.Cleanup(srv.Close)
-	id, err := s.ConnectCompatible(ctx, models.Compatible{Name: "My computer", BaseURL: srv.URL + "/v1"})
+	id, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "My computer", BaseURL: srv.URL + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
