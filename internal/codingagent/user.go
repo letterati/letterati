@@ -39,40 +39,18 @@ var (
 // Vendors are the programs there can be, in the order they are offered in.
 var Vendors = []string{"codex", "claude", "antigravity", "pi"}
 
-// setup is what the user runs on a machine to have a program there and to sign
-// in, by the vendor. The vendors' documents say how it is installed. None has a
-// single quote in it.
-var setup = map[string]Setup{
-	"codex":       {Install: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", SignIn: "codex login --device-auth"},
-	"claude":      {Install: "curl -fsSL https://claude.ai/install.sh | bash", SignIn: "claude auth login"},
-	"antigravity": {Install: "curl -fsSL https://antigravity.google/cli/install.sh | bash", SignIn: "agy login --no-browser"},
+// setup are the commands that install a program and that sign in with it, by the vendor.
+// The vendors' documents say how it is installed.
+var setup = map[string]struct{ install, signIn string }{
+	"codex":       {"curl -fsSL https://chatgpt.com/codex/install.sh | sh", "codex login --device-auth"},
+	"claude":      {"curl -fsSL https://claude.ai/install.sh | bash", "claude auth login"},
+	"antigravity": {"curl -fsSL https://antigravity.google/cli/install.sh | bash", "agy login --no-browser"},
 	// It signs in from within: with /login, which the page says.
-	"pi": {Install: "curl -fsSL https://pi.dev/install.sh | sh", SignIn: "pi"},
+	"pi": {"curl -fsSL https://pi.dev/install.sh | sh", "pi"},
 }
 
-// Setup are the commands to install a program and to sign in with it. With Host they
-// are for a shell on the computer that Letterati runs on, and with Cloud for one on
-// any that has the program kibo signed in, since nobody logs in to a container or to
-// a machine of Kibotos Cloud.
-type Setup struct {
-	Install, SignIn string
-	Host, Cloud     bool
-	// Here installs it for whoever is in the Space already, such as an agent.
-	Here string
-}
-
-// Setup returns the commands for a program in a Space.
-func (h *Host) Setup(ctx context.Context, in uuid.UUID, vendor string) (Setup, error) {
-	s := setup[vendor]
-	s.Here = s.Install
-	enter, cloud, err := h.Spaces.Enter(ctx, in)
-	if err != nil || enter == "" {
-		return s, err
-	}
-	// As at a login, so that what was installed is found.
-	within := func(command string) string { return enter + " bash -lc '" + command + "'" }
-	return Setup{Install: within(s.Install), SignIn: within(s.SignIn), Host: !cloud, Cloud: cloud, Here: s.Here}, nil
-}
+// Installs is the command with which an agent installs a program in a Space of its own.
+func Installs(vendor string) string { return setup[vendor].install }
 
 const (
 	// looksWithin is how long looking around takes at most, and remembered how
@@ -153,28 +131,28 @@ func (h *Host) inRoom(ctx context.Context, room uuid.UUID) (dbq.ProgramInRoomRow
 	return row, nil
 }
 
-// Found is how the program of the coding agent in a room stands where it works, and that
-// Space, whoever has it. No machine is started for that. Where it cannot be found out now,
+// Found is how the program of the coding agent in a room stands where it works, whoever has
+// that Space. No machine is started for that. Where it cannot be found out now,
 // it is how it stood when the coding agent came, which is known of one in an agent's own
 // Space. ErrNone means that the room has no coding agent with a Space.
-func (h *Host) Found(ctx context.Context, room uuid.UUID) (Standing, uuid.UUID, error) {
+func (h *Host) Found(ctx context.Context, room uuid.UUID) (Standing, error) {
 	var out Standing
 	row, err := h.inRoom(ctx, room)
 	if err != nil {
-		return out, uuid.Nil, err
+		return out, err
 	}
 	all, err := h.lookAround(ctx, h.Spaces.ForCoding(row.ID).Quietly(), *row.SpaceID, false)
 	if i := slices.IndexFunc(all, func(s Standing) bool { return s.Vendor == row.Vendor }); i >= 0 {
 		out = all[i]
 	}
 	if row.Standing == nil || err == nil && out.Failure == "" {
-		return out, *row.SpaceID, err
+		return out, err
 	}
 	out = Standing{}
 	if err := json.Unmarshal(row.Standing, &out); err != nil {
-		return out, uuid.Nil, fmt.Errorf("how the program in room %s stood: %w", room, err)
+		return out, fmt.Errorf("how the program in room %s stood: %w", room, err)
 	}
-	return out, *row.SpaceID, nil
+	return out, nil
 }
 
 func (h *Host) lookAround(ctx context.Context, as space.Agent, in uuid.UUID, again bool) ([]Standing, error) {
@@ -188,7 +166,7 @@ func (h *Host) lookAround(ctx context.Context, as space.Agent, in uuid.UUID, aga
 	} else if err != nil {
 		return nil, err
 	}
-	signing, lately, err := h.signing(ctx, in)
+	tasks, lately, err := h.tasks(ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +187,7 @@ func (h *Host) lookAround(ctx context.Context, as space.Agent, in uuid.UUID, aga
 		h.looks.found[in] = looked{h.Clock.Now(), out}
 		h.looks.mu.Unlock()
 	}
-	h.signedIn(ctx, in, signing, out)
+	h.finish(ctx, in, tasks, out)
 	return out, nil
 }
 

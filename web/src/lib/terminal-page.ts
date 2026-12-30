@@ -4,9 +4,16 @@
 
 import { vendors } from "./vendors"
 
+/** What the user does with a coding agent in a terminal that is there for that, by what
+ * the agent is called in `vendors`. */
+export interface Task {
+  what: "install" | "signin"
+  vendor: string
+}
+
 /** What a terminal belongs to: a room, which may have several, or a Space, which has one
- * of its own, and one for each coding agent to sign in with. */
-export type Place = { room: string; id: string } | { space: string; signsIn?: string }
+ * of its own, and one for each task. */
+export type Place = { room: string; id: string } | { space: string; task?: Task }
 
 export interface Target {
   place: Place
@@ -26,9 +33,8 @@ export function hrefOf(room: string, id: string, back?: string) {
 export const hrefOfSpace = (space: string, back: string) =>
   `/terminal/spaces/${encodeURIComponent(space)}?${new URLSearchParams({ back })}`
 
-/** Where the user signs in with a coding agent, by what that is called in `vendors`. */
-export const hrefOfSignIn = (space: string, vendor: string, back: string) =>
-  `/terminal/spaces/${encodeURIComponent(space)}?${new URLSearchParams({ signin: vendor, back })}`
+export const hrefOfTask = (space: string, { what, vendor }: Task, back: string) =>
+  `/terminal/spaces/${encodeURIComponent(space)}?${new URLSearchParams({ [what]: vendor, back })}`
 
 const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 const address = new RegExp(`^/terminal/(?:rooms/(${uuid})/(${uuid})|spaces/(${uuid}))/?$`)
@@ -37,9 +43,12 @@ const address = new RegExp(`^/terminal/(?:rooms/(${uuid})/(${uuid})|spaces/(${uu
 export function targetOf(href: string): Target | undefined {
   const { pathname, searchParams, origin } = new URL(href)
   const [, room, id, space] = address.exec(pathname) ?? []
-  const signsIn = searchParams.get("signin") ?? undefined
-  if (signsIn !== undefined && !Object.hasOwn(vendors, signsIn)) return undefined
-  const place = room && id ? { room, id } : space ? { space, signsIn } : undefined
+  const [task] = (["install", "signin"] as const).flatMap((what) => {
+    const vendor = searchParams.get(what)
+    return vendor === null ? [] : [{ what, vendor }]
+  })
+  if (task && !Object.hasOwn(vendors, task.vendor)) return undefined
+  const place = room && id ? { room, id } : space ? { space, task } : undefined
   if (!place) return undefined
   return {
     place,

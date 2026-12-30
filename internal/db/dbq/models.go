@@ -724,7 +724,7 @@ type Terminal struct {
 	ConversationID   *uuid.UUID
 	OpenedAt         time.Time
 	MachineStoppedAt *time.Time
-	SignsIn          *string
+	Task             *string
 }
 
 type Timeline struct {

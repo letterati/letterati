@@ -127,7 +127,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		}}}})
 	some = append(some, words{When: "now", Room: rooms.Result{Shut: 3, Room: many.Room, Page: few.Page}, Memory: little, Line: rooms.Line{By: "Kim", Text: "psst", Whisper: true, Private: true, ToMain: true, Topic: "Mira"}})
 	some[1].Coding = Coding{
-		Name: "Codex", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Outside: true, Reason: "it said no", Zone: "UTC", Turn: *many.Page.Lines[0].Turn,
+		Name: "Codex", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Reason: "it said no", Zone: "UTC", Turn: *many.Page.Lines[0].Turn,
 		Waits: true, Away: true, Text: "- it did", Before: 7, Cut: true, Asked: []CodingRequest{{Request: driver.Request{Kind: driver.Tool, Name: "post"}}},
 	}
 	coding := Coding{Name: "Codex", Zone: "UTC", Space: "Laptop", Directory: "/work", Names: []string{"Laptop"}, Command: "make", Reason: "it said no", Turn: events.Turn{ID: "1a2b3c4d", State: "running"}}

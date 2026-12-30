@@ -64,35 +64,26 @@ func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
-	at, found, recent := id[0], make([]codingagent.Standing, 1), []string(nil)
+	found, recent := make([]codingagent.Standing, 1), []string(nil)
 	if req.Msg.GetRoomId() != "" {
-		found[0], at, err = s.Coding.Found(ctx, id[0])
+		found[0], err = s.Coding.Found(ctx, id[0])
 	} else {
-		found, recent, err = s.Coding.LookAround(ctx, at, req.Msg.GetAgain())
+		found, recent, err = s.Coding.LookAround(ctx, id[0], req.Msg.GetAgain())
 	}
 	if err != nil {
 		return nil, codingError(err)
 	}
 	res := &letterativ1.LookAroundResponse{Recent: recent}
 	for _, f := range found {
-		one, err := s.standing(ctx, at, f)
-		if err != nil {
-			return nil, err
-		}
-		res.Standings = append(res.Standings, one)
+		res.Standings = append(res.Standings, standing(f))
 	}
 	return connect.NewResponse(res), nil
 }
 
-// standing is how a program stands in a Space, with how it is set up there.
-func (s *codingAgentService) standing(ctx context.Context, at uuid.UUID, f codingagent.Standing) (*letterativ1.CodingStanding, error) {
-	setup, err := s.Coding.Setup(ctx, at, f.Vendor)
-	if err != nil {
-		return nil, codingError(err)
-	}
+func standing(f codingagent.Standing) *letterativ1.CodingStanding {
 	one := &letterativ1.CodingStanding{
 		Vendor: vendors[f.Vendor], Installed: f.Installed, Version: space.Clean(f.Version), SignedIn: f.SignedIn, Model: space.Clean(f.Model), Effort: space.Clean(f.Effort),
-		NotFree: space.Clean(f.NotFree), InstallCommand: setup.Install, SignInCommand: setup.SignIn, Failure: f.Failure,
+		NotFree: space.Clean(f.NotFree), Failure: f.Failure,
 	}
 	for _, m := range f.Models {
 		model := &letterativ1.CodingModel{Id: space.Clean(m.ID), Name: space.Clean(m.Name), Provider: space.Clean(m.Provider)}
@@ -104,7 +95,7 @@ func (s *codingAgentService) standing(ctx context.Context, at uuid.UUID, f codin
 			one.Model = model.Id
 		}
 	}
-	return one, nil
+	return one
 }
 
 func (s *codingAgentService) ListCodingPrograms(ctx context.Context, req *connect.Request[letterativ1.ListCodingProgramsRequest]) (*connect.Response[letterativ1.ListCodingProgramsResponse], error) {
@@ -118,10 +109,7 @@ func (s *codingAgentService) ListCodingPrograms(ctx context.Context, req *connec
 	}
 	res := &letterativ1.ListCodingProgramsResponse{}
 	for _, f := range found {
-		one := &letterativ1.CodingProgram{ByCode: f.ByCode}
-		if one.Standing, err = s.standing(ctx, id[0], f.Standing); err != nil {
-			return nil, err
-		}
+		one := &letterativ1.CodingProgram{Standing: standing(f.Standing), ByCode: f.ByCode}
 		if f.Code != nil {
 			one.SignIn = codingSignIn(*f.Code)
 		}

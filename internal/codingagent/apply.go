@@ -357,6 +357,10 @@ func (a *applying) ended(ctx context.Context, h driver.TurnEnded) error {
 	if h.Problem != nil && h.Problem.Kind == driver.ProblemLimit && a.row.CodingAgent.SpaceID != nil {
 		a.doubt(program{*a.row.CodingAgent.SpaceID, a.row.CodingAgent.Vendor})
 	}
+	if h.Problem != nil && (h.Problem.Kind == driver.ProblemMissing || h.Problem.Kind == driver.ProblemSignedOut) && a.row.CodingAgent.SpaceID != nil {
+		// It is not as it was found any more, and the page offers what has to be done now.
+		a.looks.forget(*a.row.CodingAgent.SpaceID)
+	}
 	now := a.Clock.Now()
 	n, err := a.q.EndCodingTurn(ctx, dbq.EndCodingTurnParams{
 		ID: id, CodingAgentID: a.id, ConversationID: &a.row.ConversationID, State: string(h.State), Problem: problem, AskedBy: a.mem.For, Now: now,

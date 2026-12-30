@@ -762,11 +762,6 @@ type CodingStanding struct {
 	// Why settings.free is not possible there, in the machine's words; empty
 	// when it is possible.
 	NotFree string `protobuf:"bytes,8,opt,name=not_free,json=notFree,proto3" json:"not_free,omitempty"`
-	// The commands the user runs on the machine to install it and to sign in. For
-	// a Space that is a container they are run on the computer the core runs on, and
-	// for a machine of Kibotos Cloud wherever its program kibo is signed in.
-	InstallCommand string `protobuf:"bytes,9,opt,name=install_command,json=installCommand,proto3" json:"install_command,omitempty"`
-	SignInCommand  string `protobuf:"bytes,10,opt,name=sign_in_command,json=signInCommand,proto3" json:"sign_in_command,omitempty"`
 	// It could not be found out; the rest is empty then.
 	Failure       string `protobuf:"bytes,11,opt,name=failure,proto3" json:"failure,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -855,20 +850,6 @@ func (x *CodingStanding) GetEffort() string {
 func (x *CodingStanding) GetNotFree() string {
 	if x != nil {
 		return x.NotFree
-	}
-	return ""
-}
-
-func (x *CodingStanding) GetInstallCommand() string {
-	if x != nil {
-		return x.InstallCommand
-	}
-	return ""
-}
-
-func (x *CodingStanding) GetSignInCommand() string {
-	if x != nil {
-		return x.SignInCommand
 	}
 	return ""
 }
@@ -4175,7 +4156,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
 	"\aefforts\x18\x03 \x03(\tR\aefforts\x12\x1a\n" +
-	"\bprovider\x18\x04 \x01(\tR\bprovider\"\x80\x03\n" +
+	"\bprovider\x18\x04 \x01(\tR\bprovider\"\xdd\x02\n" +
 	"\x0eCodingStanding\x122\n" +
 	"\x06vendor\x18\x01 \x01(\x0e2\x1a.letterati.v1.CodingVendorR\x06vendor\x12\x1c\n" +
 	"\tinstalled\x18\x02 \x01(\bR\tinstalled\x12\x18\n" +
@@ -4184,11 +4165,10 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x06models\x18\x05 \x03(\v2\x19.letterati.v1.CodingModelR\x06models\x12\x14\n" +
 	"\x05model\x18\x06 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\a \x01(\tR\x06effort\x12\x19\n" +
-	"\bnot_free\x18\b \x01(\tR\anotFree\x12'\n" +
-	"\x0finstall_command\x18\t \x01(\tR\x0einstallCommand\x12&\n" +
-	"\x0fsign_in_command\x18\n" +
-	" \x01(\tR\rsignInCommand\x12\x18\n" +
-	"\afailure\x18\v \x01(\tR\afailure\"]\n" +
+	"\bnot_free\x18\b \x01(\tR\anotFree\x12\x18\n" +
+	"\afailure\x18\v \x01(\tR\afailureJ\x04\b\t\x10\n" +
+	"J\x04\b\n" +
+	"\x10\vR\x0finstall_commandR\x0fsign_in_command\"]\n" +
 	"\x11LookAroundRequest\x12\x19\n" +
 	"\bspace_id\x18\x01 \x01(\tR\aspaceId\x12\x17\n" +
 	"\aroom_id\x18\x03 \x01(\tR\x06roomId\x12\x14\n" +

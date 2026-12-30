@@ -5,7 +5,7 @@ import { cn } from "cn"
 import { Command } from "@/command"
 import { api, nameOf, usePrograms, vendors } from "@/lib/coding"
 import { touch } from "@/lib/look"
-import { hrefOfSignIn } from "@/lib/terminal-page"
+import { hrefOfTask, type Task } from "@/lib/terminal-page"
 import { Actions, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import type { CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
@@ -26,9 +26,33 @@ type SigningIn = ReturnType<typeof useSignIn>
 const waits = ({ program }: SigningIn) =>
   program?.signIn && !program.signIn.failed ? program.signIn : undefined
 
+/** The way to a terminal where the user does something with a coding agent. */
+function TaskButton({ spaceId, vendor, what }: Task & { spaceId: string }) {
+  const back = useLocation({ select: (l) => l.href })
+  const { name } = vendors[vendor]!
+  const [says, label] =
+    what === "install"
+      ? [m.coding_install(), m.coding_install_with({ name })]
+      : [m.coding_sign_in(), m.coding_sign_in_with({ name })]
+  return (
+    <a
+      href={hrefOfTask(spaceId, { what, vendor }, back)}
+      {...(!touch && { target: "_blank", rel: "noopener" })}
+      aria-label={label}
+      className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+    >
+      {says}
+    </a>
+  )
+}
+
+/** Runs the installer of its vendor. */
+export const InstallButton = ({ spaceId, vendor }: { spaceId: string; vendor: CodingVendor }) => (
+  <TaskButton spaceId={spaceId} vendor={vendors[nameOf(vendor)]!.id} what="install" />
+)
+
 /** The button that begins it, while no code waits. */
 export function SignInButton({ of }: { of: SigningIn }) {
-  const back = useLocation({ select: (l) => l.href })
   const { spaceId, vendor, program, begin } = of
   const { id, name } = vendors[nameOf(vendor)]!
   if (waits(of)) return null
@@ -44,16 +68,7 @@ export function SignInButton({ of }: { of: SigningIn }) {
         {m.coding_sign_in()}
       </Button>
     )
-  return (
-    <a
-      href={hrefOfSignIn(spaceId, id, back)}
-      {...(!touch && { target: "_blank", rel: "noopener" })}
-      aria-label={m.coding_sign_in_with({ name })}
-      className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
-    >
-      {m.coding_sign_in()}
-    </a>
-  )
+  return <TaskButton spaceId={spaceId} vendor={id} what="signin" />
 }
 
 /** The code that waits to be entered, or that there is none. */

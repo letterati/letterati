@@ -363,10 +363,13 @@ Printed:
 {{define "coding_nowhere"}}{{json "error" "no_space"}}{{end}}
 {{define "coding_no_directory"}}{{with .Coding}}{{json "error" "directory_not_found" "space" .Space "directory" .Directory}}{{end}}{{end}}
 {{define "coding_missing"}}{{with .Coding}}{{if .Own}}{{json "error" "not_installed" "name" .Name "space" .Space "command" .Command "run_by" "you" "run_on" .Space}}
-{{- else}}{{json "error" "not_installed" "name" .Name "space" .Space "command" .Command "run_by" $.Whom "run_on" ($.Told "coding_where")}}{{end}}{{end}}{{end}}
-{{define "coding_signed_out"}}{{with .Coding}}{{$then := ""}}{{if eq .Name "Pi"}}{{$then = "/login"}}{{end}}
-{{- json "error" "not_signed_in" "name" .Name "space" .Space "sign_in_command" .Command "then_type?" $then "run_by" $.Whom "run_on" ($.Told "coding_where")}}{{end}}{{end}}
-{{define "coding_where"}}{{with .Coding}}{{if .Outside}}the computer Letterati runs on{{else if .Cloud}}a computer with kibo signed in{{else}}{{.Space}}{{end}}{{end}}{{end}}
+{{- else}}{{json "error" "not_installed" "name" .Name "space" .Space "needs" $.Whom "to_do" ($.Told "coding_install")}}{{end}}{{end}}{{end}}
+{{define "coding_signed_out"}}{{with .Coding}}{{json "error" "not_signed_in" "name" .Name "space" .Space "needs" $.Whom "to_do" ($.Told "coding_sign_in")}}{{end}}{{end}}
+{{/* In one piece, and with the name of whose page it is: told of a button and of a place apart,
+models often left out where it is, and "your page" they took for the user's. */}}
+{{define "coding_install"}}press {{template "button_install"}} {{.Told "coding_where"}}{{end}}
+{{define "coding_sign_in"}}press {{template "button_sign_in"}} {{.Told "coding_where"}}{{end}}
+{{define "coding_where"}}beside {{.Coding.Name}}, under {{.Coding.Space}} on {{.Name}}'s page on the web{{end}}
 {{define "coding_unclear"}}{{with .Coding}}{{json "error" "check_failed" "name" .Name "space" .Space "reason" .Reason}}{{end}}{{end}}
 {{define "problem"}}{{with .Room.Problem}}{{if eq . "signed_out"}}not_signed_in{{else if eq . "missing"}}not_installed{{else if eq . "limit"}}quota_used_up{{else if eq . "model"}}model_unavailable{{else if eq . "busy"}}vendor_unavailable{{else if eq . "directory"}}directory_not_found{{else if eq . "not_free"}}has_to_ask_for_approval_there{{else if eq . "ended"}}program_ended{{else if eq . "exclusive"}}space_given_to_one_agent{{else if eq . "left"}}agent_of_that_space_not_in_room{{else if eq . "taken"}}space_not_an_agents_own_any_more{{else if eq . "gone"}}space_removed{{else if eq . "removed"}}removed_from_room{{else}}unknown{{end}}{{end}}{{end}}
 {{/* The hint is for safety: what programs print may be anybody's. */}}

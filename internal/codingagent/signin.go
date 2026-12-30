@@ -22,9 +22,10 @@ import (
 const (
 	// codeWithin is how long a code may wait for the user; the vendors' run out before.
 	codeWithin = 20 * time.Minute
-	// signsWithin is how long after a terminal was opened to sign in the program is
-	// looked at each time that somebody wants to know, and not as it was found before.
-	signsWithin = time.Hour
+	// taskWithin is how long after a terminal was opened to install a program or to sign
+	// in the program is looked at each time that somebody wants to know, and not as it was
+	// found before.
+	taskWithin = time.Hour
 	// maxLink is how long the address of a page to sign in on may be, and maxCode a code.
 	maxLink = 2000
 	maxCode = 100
@@ -74,15 +75,34 @@ func (h *Host) Programs(ctx context.Context, in uuid.UUID, again bool) ([]Progra
 	return out, nil
 }
 
-// SignInTerminal is the terminal of a Space in which the user signs in with a program.
-func (h *Host) SignInTerminal(in uuid.UUID, vendor string) (space.Terminals, error) {
+// Doing is something the user does with a program in a terminal of the Space it is in.
+type Doing string
+
+const (
+	Installing Doing = "install"
+	SigningIn  Doing = "sign_in"
+)
+
+// Terminal is the terminal of a Space in which the user does that with a program.
+func (h *Host) Terminal(in uuid.UUID, what Doing, vendor string) (space.Terminals, error) {
 	s, ok := setup[vendor]
 	if !ok {
 		return space.Terminals{}, ErrInvalid
 	}
-	// The user's browser is elsewhere: the program is to say the address, and not to open
-	// a page where nobody sees it.
-	return h.Spaces.SignInTerminal(in, vendor, "exec env BROWSER=true "+s.SignIn), nil
+	command := ""
+	switch what {
+	case Installing:
+		// Codex's would ask whether to start it, too: here one has it installed, and signs
+		// in with a code.
+		command = "export CODEX_NON_INTERACTIVE=1; " + s.install
+	case SigningIn:
+		// The user's browser is elsewhere: the program is to say the address, and not to
+		// open a page where nobody sees it.
+		command = "exec env BROWSER=true " + s.signIn
+	default:
+		return space.Terminals{}, ErrInvalid
+	}
+	return h.Spaces.TaskTerminal(in, string(what)+" "+vendor, command), nil
 }
 
 // BeginSignIn has a program ask for a code to sign in with, and returns it. While one
@@ -205,23 +225,27 @@ func (h *Host) CancelSignIn(ctx context.Context, in uuid.UUID, vendor string) er
 	return h.Spaces.Abandon(ctx, in, c.process)
 }
 
-// signing says whether somebody may just have signed in where a terminal was opened for
-// that, so that what was found before does not count.
-func (h *Host) signing(ctx context.Context, in uuid.UUID) (all []space.SignIn, lately bool, err error) {
-	all, err = h.Spaces.SignIns(ctx, in)
-	since := h.Clock.Now().Add(-signsWithin)
-	return all, slices.ContainsFunc(all, func(s space.SignIn) bool { return s.OpenedAt.After(since) }), err
+// tasks are the terminals for programs that were opened and not ended. lately says that
+// somebody may just have got somewhere in one, so that what was found before does not
+// count.
+func (h *Host) tasks(ctx context.Context, in uuid.UUID) (all []space.Task, lately bool, err error) {
+	all, err = h.Spaces.Tasks(ctx, in)
+	since := h.Clock.Now().Add(-taskWithin)
+	return all, slices.ContainsFunc(all, func(t space.Task) bool { return t.OpenedAt.After(since) }), err
 }
 
-// signedIn closes the terminals in which the user is done signing in. One that still runs
-// is left alone, whatever its program says: a login that does not hold any more may count
-// for it as one, and the user is there because of that.
-func (h *Host) signedIn(ctx context.Context, in uuid.UUID, signing []space.SignIn, found []Standing) {
-	for _, s := range signing {
-		if !slices.ContainsFunc(found, func(f Standing) bool { return f.Vendor == s.Program && f.SignedIn }) {
+// finish ends the terminals in which the user is done. One that still runs is left alone,
+// whatever its program says: a login that does not hold any more may count for it as one,
+// and the user is there because of that.
+func (h *Host) finish(ctx context.Context, in uuid.UUID, tasks []space.Task, found []Standing) {
+	for _, one := range tasks {
+		what, vendor, _ := strings.Cut(one.Task, " ")
+		if !slices.ContainsFunc(found, func(f Standing) bool {
+			return f.Vendor == vendor && (f.SignedIn || f.Installed && Doing(what) == Installing)
+		}) {
 			continue
 		}
-		t := h.Spaces.SignInTerminal(in, s.Program, "")
+		t := h.Spaces.TaskTerminal(in, one.Task, "")
 		all, err := t.List(ctx)
 		for _, one := range all {
 			if one.State != space.TerminalRunning && one.State != space.TerminalAway {
@@ -229,7 +253,7 @@ func (h *Host) signedIn(ctx context.Context, in uuid.UUID, signing []space.SignI
 			}
 		}
 		if err != nil && !errors.Is(err, space.ErrNotFound) {
-			h.Log.Warn("end the terminal where somebody signed in", "space", in, "vendor", s.Program, "err", err)
+			h.Log.Warn("end a terminal where all is done", "space", in, "task", one.Task, "err", err)
 		}
 	}
 }

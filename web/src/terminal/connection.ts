@@ -25,9 +25,9 @@ export type Phase =
   | "in-use"
   | "logged-out"
   | "failed"
-  /** It was to sign in with a coding agent: that is looked at, and is so. */
+  /** There was a task: whether that is done is looked at, and it is. */
   | "checking"
-  | "signed-in"
+  | "done"
 
 export interface Snapshot {
   phase: Phase
@@ -105,7 +105,10 @@ export class Connection {
     const { place } = target
     this.target = target
     this.id = "id" in place ? place.id : ""
-    this.key = "id" in place ? place.id : [place.space, place.signsIn].filter(Boolean).join(".")
+    this.key =
+      "id" in place
+        ? place.id
+        : [place.space, place.task?.what, place.task?.vendor].filter(Boolean).join(".")
     this.entered = entered
   }
 
@@ -117,17 +120,22 @@ export class Connection {
     const { place } = this.target
     return "room" in place
       ? { roomId: place.room }
-      : { spaceId: place.space, signsIn: this.signsIn?.vendor }
+      : {
+          spaceId: place.space,
+          [this.task?.installs ? "installs" : "signsIn"]: this.task?.vendor,
+        }
   }
 
-  /** The coding agent that the user signs in with here. */
-  get signsIn() {
+  /** The coding agent that the user installs here, or signs in with. */
+  get task() {
     const { place } = this.target
-    return "space" in place && place.signsIn ? vendors[place.signsIn] : undefined
+    if (!("space" in place) || !place.task) return undefined
+    const { what, vendor } = place.task
+    return { ...vendors[vendor]!, installs: what === "install" }
   }
 
-  /** Finds out whether somebody is signed in now that the program has ended, which is its
-   * alone to say. If not, the user can try again. */
+  /** Finds out whether the task is done now that what ran has ended, which only the program
+   * itself can say. If not, the user can try again. */
   private async check(why = State.EXITED) {
     const { place } = this.target
     this.stop({ phase: "checking" })
@@ -135,8 +143,8 @@ export class Connection {
       const { programs } = await coding.listCodingPrograms({
         spaceId: "space" in place ? place.space : "",
       })
-      const one = programs.find((p) => p.standing?.vendor === this.signsIn?.vendor)
-      if (one?.standing?.signedIn) return this.set({ phase: "signed-in" })
+      const one = programs.find((p) => p.standing?.vendor === this.task?.vendor)?.standing
+      if (this.task?.installs ? one?.installed : one?.signedIn) return this.set({ phase: "done" })
     } catch {
       // Then nobody knows, and what the program said last is still there to read.
     }
@@ -344,14 +352,14 @@ export class Connection {
       }
       if (over !== undefined && !own.signal.aborted) {
         engine.release()
-        if (this.signsIn && over === State.EXITED) return await this.check()
+        if (this.task && over === State.EXITED) return await this.check()
         return this.stop({ phase: "over", why: over })
       }
     } catch (error) {
       if (own.signal.aborted) return
       if (this.gone(error)) {
         this.entered = false
-        return this.signsIn ? this.check(State.LOST) : this.enter()
+        return this.task ? this.check(State.LOST) : this.enter()
       }
       if (!this.worth(error)) return
     }

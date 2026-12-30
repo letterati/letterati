@@ -46,6 +46,8 @@ message TerminalPlace {
   // there and not a shell, so that it is over when the program ends. It goes by itself
   // when that is so and somebody is signed in.
   CodingVendor signs_in = 3;
+  // As signs_in, but to install the program: its vendor's installer runs there. Not both.
+  CodingVendor installs = 4;
 }
 
 enum TerminalState {
