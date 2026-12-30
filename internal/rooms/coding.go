@@ -82,7 +82,8 @@ func (c CodingCall) Say(ctx context.Context, tx pgx.Tx, text string, to []string
 	}
 	res := Result{Say: "coding_said"}
 	res.Dormant, res.Parted = p.dormant(there, named)
-	return res, p.said(ctx, tx, row.MemberID, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
+	_, _, err = p.said(ctx, tx, row.MemberID, c.request(), events.Message{Text: text, To: named, Files: sent}, c.Now)
+	return res, err
 }
 
 // request is what names what the call says among all events.
@@ -139,70 +140,74 @@ const turnStopped = "stopped"
 // into it: an agent among them is named, and wakes, and the user is named beside
 // it when they asked too. Without a last word it is told only where an agent is. An
 // agent that ended the turn by taking the coding agent out knows of it, and is not
-// woken. When only the user asked, and nobody waited for it, they may have to be told
+// woken. When only the user asked, and nobody listens for it, they may have to be told
 // (TellAway).
 func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
 	p, err := enter(ctx, tx, e.Conversation)
 	if err != nil {
 		return err
 	}
-	var by, agent uuid.UUID
+	var by uuid.UUID
 	if c := p.coding(); c == nil || c.ID != e.Member {
 		author, err := dbq.New(tx).RemovedBy(ctx, dbq.RemovedByParams{ConversationID: &p.ID, Member: e.Member.String()})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("who took coding agent %s out: %w", e.Member, err)
 		}
 		if i := slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return author != nil && m.ID == *author }); i >= 0 {
-			by, agent = p.members[i].ID, p.members[i].Who
+			by = p.members[i].ID
 		}
-	}
-	told, err := halted(ctx, tx, p.ID, agent, e.Turn.State, cmp.Or(e.Text, e.Turn.Detail), e.Now)
-	if err != nil {
-		return err
 	}
 	there := p.agents()
 	to := slices.DeleteFunc(slices.Clone(there), func(one uuid.UUID) bool {
 		return one == by || !slices.Contains(e.For, one) || p.ArchivedAt != nil
 	})
-	if slices.Contains(e.For, p.user()) {
-		if len(to) > 0 {
-			to = append(to, p.user())
-		} else if !told && e.Turn.State != turnStopped && p.ArchivedAt == nil {
-			w := events.Waits{Turn: &e.Turn}
-			w.Last, w.Cut = begins(e.Text)
-			if i := slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == e.Member }); i >= 0 {
-				w.By = CodingNames[p.members[i].Vendor]
-			}
-			if err := waitsForUser(ctx, tx, p.ID, nil, w, e.Now); err != nil {
-				return err
-			}
-		}
+	asked := slices.Contains(e.For, p.user())
+	only := asked && len(to) == 0
+	if asked && !only {
+		to = append(to, p.user())
 	}
+	event, fresh := int64(0), true
 	if e.Text != "" {
-		return p.said(ctx, tx, e.Member, e.Request, events.Message{Text: e.Text, To: to, Turn: &e.Turn}, e.Now)
+		event, fresh, err = p.said(ctx, tx, e.Member, e.Request, events.Message{Text: e.Text, To: to, Turn: &e.Turn}, e.Now)
+	} else if len(there) > 0 {
+		event, fresh, err = p.record(ctx, tx, e.Request, events.KindTurn, e.Turn, words{by: e.Member, to: to, at: e.Now})
 	}
-	if len(there) == 0 {
-		return nil
+	if err != nil || !fresh {
+		return err
 	}
-	return p.record(ctx, tx, e.Request, events.KindTurn, e.Turn, words{by: e.Member, to: to, at: e.Now})
+	listens, err := p.heed(ctx, tx, happening{on: events.OnCoding, event: event, by: e.Member, made: by, what: func() (*events.Listener, error) {
+		what := &events.Listener{On: events.OnCoding, State: e.Turn.State}
+		what.Said, what.Cut = begins(cmp.Or(e.Text, e.Turn.Detail))
+		return what, nil
+	}}, e.Now)
+	if err != nil || !only || listens || e.Turn.State == turnStopped || p.ArchivedAt != nil {
+		return err
+	}
+	w := events.Waits{Turn: &e.Turn}
+	w.Last, w.Cut = begins(e.Text)
+	if i := slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == e.Member }); i >= 0 {
+		w.By = CodingNames[p.members[i].Vendor]
+	}
+	return waitsForUser(ctx, tx, p.ID, nil, w, e.Now)
 }
 
-// said records what a coding agent said, once, and tells it.
-func (p place) said(ctx context.Context, tx pgx.Tx, by uuid.UUID, request string, m events.Message, now time.Time) error {
+// said records what a coding agent said, once, and tells it. It reports false when that was
+// done before, as record does.
+func (p place) said(ctx context.Context, tx pgx.Tx, by uuid.UUID, request string, m events.Message, now time.Time) (int64, bool, error) {
 	return p.record(ctx, tx, request, events.KindMessage, m, words{by: by, to: m.To, at: now})
 }
 
-func (p place) record(ctx context.Context, tx pgx.Tx, request, kind string, payload any, w words) error {
+func (p place) record(ctx context.Context, tx pgx.Tx, request, kind string, payload any, w words) (int64, bool, error) {
 	zone, err := dbq.New(tx).UserZone(ctx)
 	if err != nil {
-		return err
+		return 0, false, err
 	}
 	var fresh bool
 	w.event, fresh, err = events.Record(ctx, tx, events.New{
 		RequestID: request, Kind: kind, Conversation: p.ID, Author: w.by, Payload: payload, At: w.at, TZ: zone,
 	})
 	if err != nil || !fresh {
-		return err
+		return 0, false, err
 	}
-	return p.tell(ctx, tx, w)
+	return w.event, true, p.tell(ctx, tx, w)
 }

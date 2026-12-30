@@ -96,6 +96,8 @@ message WakeRule {
 }
 
 enum WakeEvent {
+  reserved 8, 11, 12;
+  reserved "WAKE_EVENT_AWAIT", "WAKE_EVENT_GROUP", "WAKE_EVENT_REACTION";
   WAKE_EVENT_UNSPECIFIED = 0;
   // The user says something to it.
   WAKE_EVENT_MESSAGE = 1;
@@ -109,16 +111,10 @@ enum WakeEvent {
   WAKE_EVENT_COMMAND = 6;
   // It passed something on to itself from another conversation.
   WAKE_EVENT_PASS_ON = 7;
-  // What it waited for in a room has come.
-  WAKE_EVENT_AWAIT = 8;
   // A program in a Space told it something.
   WAKE_EVENT_PROGRAM = 9;
   // Somebody in a group names it or replies to it.
   WAKE_EVENT_GROUP_MENTION = 10;
-  // Anything else is said in a group.
-  WAKE_EVENT_GROUP = 11;
-  // Somebody puts an emoji on a message or takes it back.
-  WAKE_EVENT_REACTION = 12;
   // Somebody in a group names everybody there.
   WAKE_EVENT_GROUP_ALL = 13;
   // Something in a room waits for the user, who is at no page.

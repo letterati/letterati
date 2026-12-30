@@ -187,21 +187,23 @@ func (q *Queries) HeardPrivate(ctx context.Context, arg HeardPrivateParams) erro
 	return err
 }
 
-const hurryPrivate = `-- name: HurryPrivate :exec
-UPDATE pending_wakes w SET due_at = LEAST(w.due_at, $1)
-FROM members m JOIN private_chats c ON c.conversation_id = m.conversation_id AND c.agent_id = m.person_id
-WHERE m.id = w.member_id AND c.agent_id = $2 AND m.problem IS NULL AND w.due_at > $1
+const hurryOutside = `-- name: HurryOutside :exec
+UPDATE pending_wakes w SET due_at = $1
+FROM members m
+WHERE m.id = w.member_id AND m.person_id = $2::uuid AND m.problem IS NULL AND w.due_at > $1
+  AND (outside(m.conversation_id) <> '' OR EXISTS (
+    SELECT FROM deliveries d WHERE d.member_id = m.id AND d.state = 'pending' AND d.wakes AND counted_for(d.event_id, m.id) IS NOT NULL))
 `
 
-type HurryPrivateParams struct {
+type HurryOutsideParams struct {
 	Now     time.Time
 	AgentID uuid.UUID
 }
 
-// The user changed how often an agent may be woken, or by whom: whoever waits in a
-// private chat of its looks again at once, and rests until it is time.
-func (q *Queries) HurryPrivate(ctx context.Context, arg HurryPrivateParams) error {
-	_, err := q.db.Exec(ctx, hurryPrivate, arg.Now, arg.AgentID)
+// The user changed how often an agent may be woken, or by whom: wherever people from outside
+// are, or are behind what it is told of, it looks again at once, and rests until it is time.
+func (q *Queries) HurryOutside(ctx context.Context, arg HurryOutsideParams) error {
+	_, err := q.db.Exec(ctx, hurryOutside, arg.Now, arg.AgentID)
 	return err
 }
 

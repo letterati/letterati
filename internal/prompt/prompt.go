@@ -57,7 +57,6 @@ var functions = template.FuncMap{
 	"maxQuiet":       func() string { return notation.Length(rooms.MaxQuiet) },
 	"minNap":         func() string { return notation.Length(rooms.MinNap) },
 	"maxNap":         func() string { return notation.Length(rooms.MaxNap) },
-	"maxAwaited":     func() string { return notation.Length(rooms.MaxAwaited) },
 	"maxYears":       func() int { return reminders.MaxYears },
 	"duration":       lengthOf,
 	"maxName":        func() int { return rooms.MaxName },
@@ -297,8 +296,9 @@ type words struct {
 	// also when the agent was paused or the user had said goodbye to it, and Away is
 	// how long ago that was. Met is what came to an end with a goodbye.
 	Due         events.Reminder
-	Await       events.Await // what it waited for has come
-	Waits       []Waits      // what waits for the user in rooms
+	Listener    events.Listener // what it listens for has happened
+	Await       events.Await    // what it waited for had come, before there were listeners
+	Waits       []Waits         // what waits for the user in rooms
 	Zone, There string
 	Away        time.Duration
 	Met         events.Met
@@ -973,6 +973,13 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			w.There = v.Time(e.At, w.Due.Zone)
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write("reminder_due", w)}, nil
+	}
+	if e.Kind == events.KindListener {
+		if err := e.Decode(&w.Listener); err != nil {
+			return llm.Message{}, err
+		}
+		w.Zone = e.TZ
+		return llm.Message{Role: llm.RoleUser, Text: v.write("listener_due", w)}, nil
 	}
 	if e.Kind == events.KindAwait {
 		if err := e.Decode(&w.Await); err != nil {

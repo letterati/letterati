@@ -96,16 +96,10 @@ const (
 	WakeEvent_WAKE_EVENT_COMMAND WakeEvent = 6
 	// It passed something on to itself from another conversation.
 	WakeEvent_WAKE_EVENT_PASS_ON WakeEvent = 7
-	// What it waited for in a room has come.
-	WakeEvent_WAKE_EVENT_AWAIT WakeEvent = 8
 	// A program in a Space told it something.
 	WakeEvent_WAKE_EVENT_PROGRAM WakeEvent = 9
 	// Somebody in a group names it or replies to it.
 	WakeEvent_WAKE_EVENT_GROUP_MENTION WakeEvent = 10
-	// Anything else is said in a group.
-	WakeEvent_WAKE_EVENT_GROUP WakeEvent = 11
-	// Somebody puts an emoji on a message or takes it back.
-	WakeEvent_WAKE_EVENT_REACTION WakeEvent = 12
 	// Somebody in a group names everybody there.
 	WakeEvent_WAKE_EVENT_GROUP_ALL WakeEvent = 13
 	// Something in a room waits for the user, who is at no page.
@@ -123,11 +117,8 @@ var (
 		5:  "WAKE_EVENT_REMINDER",
 		6:  "WAKE_EVENT_COMMAND",
 		7:  "WAKE_EVENT_PASS_ON",
-		8:  "WAKE_EVENT_AWAIT",
 		9:  "WAKE_EVENT_PROGRAM",
 		10: "WAKE_EVENT_GROUP_MENTION",
-		11: "WAKE_EVENT_GROUP",
-		12: "WAKE_EVENT_REACTION",
 		13: "WAKE_EVENT_GROUP_ALL",
 		14: "WAKE_EVENT_AWAY",
 	}
@@ -140,11 +131,8 @@ var (
 		"WAKE_EVENT_REMINDER":      5,
 		"WAKE_EVENT_COMMAND":       6,
 		"WAKE_EVENT_PASS_ON":       7,
-		"WAKE_EVENT_AWAIT":         8,
 		"WAKE_EVENT_PROGRAM":       9,
 		"WAKE_EVENT_GROUP_MENTION": 10,
-		"WAKE_EVENT_GROUP":         11,
-		"WAKE_EVENT_REACTION":      12,
 		"WAKE_EVENT_GROUP_ALL":     13,
 		"WAKE_EVENT_AWAY":          14,
 	}
@@ -807,7 +795,7 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +
 	"\x0fREPEAT_WEEKDAYS\x10\x02\x12\x11\n" +
 	"\rREPEAT_WEEKLY\x10\x03\x12\x12\n" +
-	"\x0eREPEAT_MONTHLY\x10\x04*\xfd\x02\n" +
+	"\x0eREPEAT_MONTHLY\x10\x04*\x83\x03\n" +
 	"\tWakeEvent\x12\x1a\n" +
 	"\x16WAKE_EVENT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\x16\n" +
@@ -816,15 +804,12 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\x10WAKE_EVENT_NUDGE\x10\x04\x12\x17\n" +
 	"\x13WAKE_EVENT_REMINDER\x10\x05\x12\x16\n" +
 	"\x12WAKE_EVENT_COMMAND\x10\x06\x12\x16\n" +
-	"\x12WAKE_EVENT_PASS_ON\x10\a\x12\x14\n" +
-	"\x10WAKE_EVENT_AWAIT\x10\b\x12\x16\n" +
+	"\x12WAKE_EVENT_PASS_ON\x10\a\x12\x16\n" +
 	"\x12WAKE_EVENT_PROGRAM\x10\t\x12\x1c\n" +
 	"\x18WAKE_EVENT_GROUP_MENTION\x10\n" +
-	"\x12\x14\n" +
-	"\x10WAKE_EVENT_GROUP\x10\v\x12\x17\n" +
-	"\x13WAKE_EVENT_REACTION\x10\f\x12\x18\n" +
+	"\x12\x18\n" +
 	"\x14WAKE_EVENT_GROUP_ALL\x10\r\x12\x13\n" +
-	"\x0fWAKE_EVENT_AWAY\x10\x0e*\x81\x01\n" +
+	"\x0fWAKE_EVENT_AWAY\x10\x0e\"\x04\b\b\x10\b\"\x04\b\v\x10\v\"\x04\b\f\x10\f*\x10WAKE_EVENT_AWAIT*\x10WAKE_EVENT_GROUP*\x13WAKE_EVENT_REACTION*\x81\x01\n" +
 	"\tWakePlace\x12\x1a\n" +
 	"\x16WAKE_PLACE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fWAKE_PLACE_MAIN\x10\x01\x12\x14\n" +

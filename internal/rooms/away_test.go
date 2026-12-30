@@ -48,7 +48,7 @@ func TestWhatWaitsForTheUserIsTold(t *testing.T) {
 			if err := dbq.New(tx).PutCodingRequest(t.Context(), dbq.PutCodingRequestParams{ID: id, CodingAgentID: codex, TurnID: uuid.New(), Body: []byte("{}"), Now: w.clock.Now()}); err != nil {
 				return err
 			}
-			return rooms.Asks(t.Context(), tx, room, id, what, events.Waits{By: "Codex", Request: json.RawMessage(`{"command":"` + what + `"}`)}, w.clock.Now())
+			return rooms.Asks(t.Context(), tx, room, id, events.Waits{By: "Codex", Request: json.RawMessage(`{"command":"` + what + `"}`)}, w.clock.Now())
 		}))
 		return id
 	}
@@ -139,10 +139,9 @@ func TestWhatWaitsForTheUserIsTold(t *testing.T) {
 	w.must(w.rooms.Archive(t.Context(), other))
 	w.want("where it goes on, and an archived room", told(), "")
 
-	w.want("set", w.awaits("Ada", hers, rooms.Awaiting{Every: true, Text: "Look."}).Say, "await_set")
-	asks(hers, hersCodex, "make")
+	w.want("set", w.listens("Ada", hers, rooms.Listening{On: events.OnCoding, Text: "Look."}), "listener_set")
 	ends(hers, hersCodex, "done", "Fixed.", user)
-	w.want("what she waits for herself", told(), "")
+	w.want("what she listens for herself", told(), "")
 
 	ends(alone, aloneCodex, "done", "Dry.", user)
 	w.want("nobody may see a room without an agent", told(), "")

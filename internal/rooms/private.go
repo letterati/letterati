@@ -132,7 +132,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if n.TZ, err = q.UserZone(ctx); err != nil {
 		return err
 	}
-	event, _, err := events.Record(ctx, tx, n)
+	event, fresh, err := events.Record(ctx, tx, n)
 	if err != nil || p.shut {
 		return err
 	}
@@ -141,15 +141,15 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 		return err
 	}
 	for _, member := range p.agents() {
-		free, err := WakesOf(ctx, tx, member, now)
-		if err != nil {
-			return err
-		}
-		if err := events.Bring(ctx, tx, event, member, how(member), now, free.Next, 0); err != nil {
+		if err := wake(ctx, tx, event, member, how(member), now, 0); err != nil {
 			return err
 		}
 	}
-	return nil
+	if !fresh {
+		return nil
+	}
+	_, err = p.heed(ctx, tx, happening{on: events.OnMessage, event: event, by: p.external(), what: func() (*events.Listener, error) { return p.message(ctx, tx, event) }}, now)
+	return err
 }
 
 // meetExternal is the private chat of an agent with whoever said something, which is
@@ -546,10 +546,7 @@ func (s *Store) decide(ctx context.Context, agent uuid.UUID, do func(tx pgx.Tx, 
 		if err := q.ShutPrivate(ctx, dbq.ShutPrivateParams{AgentID: agent, Reason: ReasonShut}); err != nil {
 			return err
 		}
-		if err := q.HurryPrivate(ctx, dbq.HurryPrivateParams{AgentID: agent, Now: now}); err != nil {
-			return err
-		}
-		return q.HurryGroups(ctx, dbq.HurryGroupsParams{AgentID: agent, Now: now})
+		return q.HurryOutside(ctx, dbq.HurryOutsideParams{AgentID: agent, Now: now})
 	})
 	if errors.Is(err, ErrNobody) {
 		return err

@@ -167,7 +167,7 @@ func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) er
 }
 
 const eventsByID = `-- name: EventsByID :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
 WHERE e.id = ANY($1::bigint[])
 `
@@ -197,6 +197,7 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 			&i.Event.Payload,
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
+			&i.Event.BecauseOf,
 			&i.Author,
 			&i.ByUser,
 			&i.ByExternal,

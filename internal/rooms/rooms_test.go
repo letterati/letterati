@@ -1303,7 +1303,7 @@ func TestTwoJoinARoomAtOnce(t *testing.T) {
 func TestAnAgentTakesACodingAgentOut(t *testing.T) {
 	w := newWorld(t, "Ada")
 	room := w.coding("Fix the door.", "Ada")
-	w.want("it waits for the end", w.awaits("Ada", room, rooms.Awaiting{Text: "Look."}).Say, "await_set")
+	w.want("it listens for the end", w.listens("Ada", room, rooms.Listening{On: events.OnCoding, Text: "Look."}), "listener_set")
 	coding := w.count2("SELECT id FROM members WHERE coding_agent_id IS NOT NULL")
 	ada := w.count2("SELECT m.id FROM members m JOIN conversations c ON c.id = m.conversation_id JOIN persons p ON p.id = m.person_id WHERE c.topic <> '' AND p.name = 'Ada'")
 	w.rest()
@@ -1315,7 +1315,6 @@ func TestAnAgentTakesACodingAgentOut(t *testing.T) {
 		return rooms.EndTurn(t.Context(), tx, rooms.TurnEnd{Conversation: room, Member: coding, Request: "t1", For: []uuid.UUID{ada}, Turn: events.Turn{ID: "t1", State: "stopped"}, Now: w.clock.Now()})
 	}))
 	w.want("nobody wakes", w.wakes(room), "")
-	w.want("it waits no more", fmt.Sprint(w.count("SELECT count(*) FROM awaits WHERE state = 'waiting'")), "0")
 	w.want("there is none left", w.as("Ada", room, dismiss).Say, "room_no_coding")
 }
 

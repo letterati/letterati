@@ -40,7 +40,7 @@ const (
 	toolJoinRoom       = "join_room"
 	toolRemoveCoding   = "remove_coding_agent"
 	toolSetReminder    = "set_reminder"
-	toolAwait          = "await"
+	toolListen         = "add_event_listener"
 	toolSetWakeRule    = "set_wake_rule"
 	toolListWakes      = "list_wakes"
 	toolCancelWake     = "cancel_wake"
@@ -137,13 +137,12 @@ func (w *wake) definitions() []llm.Tool {
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	wakes := append(w.reminderTools(), tool(toolSetWakeRule, param{"event", typeTextOrNull}, param{"place", typeTextOrNull},
 		param{"wake", `"string","enum":["now","quiet","never","default"]`}, param{"quiet", typeTextOrNull}))
-	if w.voice.KnowsCoding {
-		in := typeText
-		if w.agent.Room {
-			in = typeTextOrNull
-		}
-		wakes = append(wakes, tool(toolAwait, param{"room", in}, param{"text", typeText}, param{"max_wait", typeTextOrNull}, param{"every", typeYesOrNull}))
+	listened := events.Listened
+	if !w.voice.KnowsCoding {
+		listened = slices.DeleteFunc(slices.Clone(listened), func(on string) bool { return on == events.OnCoding })
 	}
+	wakes = append(wakes, tool(toolListen, param{"event", `"string","enum":["` + strings.Join(listened, `","`) + `"]`}, param{"place", typeTextOrNull},
+		param{"once", typeYesOrNull}, param{"text", typeText}))
 	if w.voice.Search {
 		of := []param{{"question", typeText}}
 		if len(w.voice.Searchers) > 0 {
@@ -311,13 +310,12 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Until  string          `json:"until"`
 		File   notation.Number `json:"file"`
 		ID     string          `json:"id"`
-		// Of what wakes it, and what it waits for.
-		Event  string        `json:"event"`
-		Place  notation.Text `json:"place"`
-		Wake   string        `json:"wake"`
-		Quiet  string        `json:"quiet"`
-		Within string        `json:"max_wait"`
-		Every  bool          `json:"every"`
+		// Of what wakes it.
+		Event string        `json:"event"`
+		Place notation.Text `json:"place"`
+		Wake  string        `json:"wake"`
+		Quiet string        `json:"quiet"`
+		Once  bool          `json:"once"`
 		// Of what it puts on a message.
 		Message json.RawMessage `json:"message"`
 		Emoji   string          `json:"emoji"`
@@ -444,8 +442,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		return told(call.Invite(w.ctx, tx, args.Name))
 	case toolSetReminder:
 		return w.remind(tx, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until})
-	case toolAwait:
-		return told(call.Await(w.ctx, tx, rooms.Awaiting{Room: string(args.Room), Text: text, Within: args.Within, Every: args.Every}))
+	case toolListen:
+		return told(call.Listen(w.ctx, tx, rooms.Listening{On: args.Event, Place: string(args.Place), Text: text, Once: args.Once}))
 	case toolSetWakeRule:
 		return told(call.Rule(w.ctx, tx, rooms.Ruling{On: args.Event, Place: string(args.Place), Wake: args.Wake, Quiet: args.Quiet}))
 	case toolListWakes:
@@ -456,8 +454,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		others, err := call.Wakes(w.ctx, tx)
 		return w.voice.Wakes(all, others), true, err
 	case toolCancelWake:
-		if kind, number, _ := notation.ReadWake(args.ID); kind == notation.Await {
-			return told(call.CancelAwait(w.ctx, tx, number))
+		if kind, number, _ := notation.ReadWake(args.ID); kind == notation.Listener {
+			return told(call.CancelListener(w.ctx, tx, number))
 		}
 		return w.cancelReminder(tx, args.ID)
 	case toolChangeSelf:

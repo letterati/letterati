@@ -65,12 +65,6 @@ UPDATE im_outgoing o SET state = 'failed', reason = @reason
 FROM events e, members m
 WHERE e.id = o.event_id AND m.id = e.author_id AND o.state = 'waiting' AND e.conversation_id = @conversation_id AND m.person_id = @agent_id::uuid;
 
--- name: HurryGroups :exec
--- As HurryPrivate, for the groups an agent is in.
-UPDATE pending_wakes w SET due_at = LEAST(w.due_at, @now)
-FROM members m JOIN group_chats g ON g.conversation_id = m.conversation_id
-WHERE m.id = w.member_id AND m.person_id = @agent_id::uuid AND m.problem IS NULL AND w.due_at > @now;
-
 -- name: TakeGroupWake :exec
 INSERT INTO group_wakes (conversation_id, agent_id, at) VALUES (@conversation_id, @agent_id, @at);
 
@@ -315,6 +309,9 @@ DELETE FROM group_memories WHERE conversation_id = @conversation_id;
 -- name: MoveWakeRules :exec
 UPDATE wake_rules r SET conversation_id = @kept::uuid
 WHERE r.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM wake_rules o WHERE o.conversation_id = @kept AND o.agent_id = r.agent_id AND o.event = r.event);
+
+-- name: MoveListeners :exec
+UPDATE listeners SET conversation_id = @kept::uuid WHERE conversation_id = @conversation_id::uuid;
 
 -- name: MoveNotices :exec
 UPDATE notices SET conversation_id = CASE WHEN conversation_id = @conversation_id::uuid THEN @kept::uuid ELSE conversation_id END,

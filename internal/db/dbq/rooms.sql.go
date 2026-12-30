@@ -346,10 +346,10 @@ func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (GetConvers
 }
 
 const history = `-- name: History :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2)
-  AND e.kind NOT IN ('nudge', 'im', 'replaced', 'group', 'reaction') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await') OR m.person_id = $3::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced', 'group', 'reaction') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await', 'listener') OR m.person_id = $3::uuid)
   AND may_find(e.conversation_id, e.author_id, e.payload, $3::uuid)
   AND ($4::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> $4
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = $4 AND d.state <> 'unheard'))
@@ -401,6 +401,7 @@ func (q *Queries) History(ctx context.Context, arg HistoryParams) ([]HistoryRow,
 			&i.Event.Payload,
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
+			&i.Event.BecauseOf,
 			&i.Author,
 		); err != nil {
 			return nil, err

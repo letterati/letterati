@@ -200,8 +200,6 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	sleep, napErr := r.callNaps(ctx)
 	next, remindErr := r.callReminders(ctx)
 	sleep = min(sleep, next)
-	next, awaitErr := r.callAwaits(ctx)
-	sleep = min(sleep, next)
 	next, awayErr := r.callAway(ctx)
 	sleep = min(sleep, next)
 	next, goodbyeErr := r.callGoodbyes(ctx)
@@ -237,7 +235,7 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 			r.Bell.Ring()
 		})
 	}
-	return sleep, errors.Join(napErr, remindErr, awaitErr, awayErr, goodbyeErr, err)
+	return sleep, errors.Join(napErr, remindErr, awayErr, goodbyeErr, err)
 }
 
 // How long after a wake that failed the next one comes: it doubles.

@@ -314,25 +314,32 @@ func (w *wake) tellWatched(t *timeline.Writer) error {
 	return err
 }
 
-// admit is what of an inbox the agent looks at where people from outside speak. It turns
-// to what they said only as often as the user lets it, and what is left waits until it may
-// again. Where something else wakes it, it sees what waits along with that, and it does
-// not count; nor does what is said in a group and does not wake it, or a reaction that does
-// not. last says how it stands when this was the last time for now.
+// admit is what of an inbox the agent looks at. It turns to what somebody from outside is
+// behind only as often as the user lets it, whether they said it here or it listens for it
+// from here, and what is left waits until it may again. Where something else wakes it, it
+// sees what waits along with that, and it does not count; nor does what is said in a group
+// and does not wake it, or a reaction that does not. last says how it stands here when this
+// was the last time for now.
 func (w *wake) admit(tx pgx.Tx, inbox []dbq.InboxRow) (_ []dbq.InboxRow, last rooms.Wakes, _ error) {
-	counts := func(d dbq.InboxRow) bool {
-		return d.ByExternal && (d.Wakes || w.voice.Group == nil && d.Event.Kind != events.KindReaction)
+	private := w.outside() && w.voice.Group == nil
+	if slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && d.CountedFor == uuid.Nil }) {
+		return inbox, last, nil
 	}
-	if !w.outside() || !slices.ContainsFunc(inbox, counts) ||
-		slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && !d.ByExternal }) {
-		return inbox, rooms.Wakes{}, nil
+	may := map[uuid.UUID]bool{} // for each conversation that they are in
+	for _, d := range inbox {
+		if _, known := may[d.CountedFor]; known || d.CountedFor == uuid.Nil || !d.Wakes && (!private || d.Event.Kind == events.KindReaction) {
+			continue
+		}
+		ok, left, err := rooms.TakeWake(w.ctx, tx, d.CountedFor, w.r.Clock.Now())
+		if err != nil {
+			return nil, last, err
+		}
+		if may[d.CountedFor] = ok; ok && d.CountedFor == w.agent.Member {
+			last = left
+		}
 	}
-	may, left, err := rooms.TakeWake(w.ctx, tx, w.agent.Member, w.r.Clock.Now())
-	if err != nil {
-		return nil, rooms.Wakes{}, err
-	}
-	if !may {
-		return slices.DeleteFunc(inbox, func(d dbq.InboxRow) bool { return d.ByExternal }), rooms.Wakes{}, nil
-	}
-	return inbox, left, nil
+	return slices.DeleteFunc(inbox, func(d dbq.InboxRow) bool {
+		ok, known := may[d.CountedFor]
+		return known && !ok
+	}), last, nil
 }

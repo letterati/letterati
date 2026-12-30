@@ -551,7 +551,7 @@ func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) e
 		if err != nil {
 			return err
 		}
-		return events.Bring(ctx, tx, event, one.ID, how(one.ID), now, now, 0)
+		return wake(ctx, tx, event, one.ID, how(one.ID), now, 0)
 	})
 }
 
@@ -704,9 +704,9 @@ func (s *Store) Archived(ctx context.Context) (dbq.ArchivedStandingRow, error) {
 	return out, nil
 }
 
-// archive takes a room off the list, and nobody waits any more for what happens there.
+// archive takes a room off the list, and nobody listens any more for what happens there.
 func archive(ctx context.Context, tx pgx.Tx, room uuid.UUID, now time.Time) error {
-	if err := dbq.New(tx).EndAwaitsIn(ctx, dbq.EndAwaitsInParams{ConversationID: room}); err != nil {
+	if err := dbq.New(tx).EndListenersIn(ctx, dbq.EndListenersInParams{ConversationID: room}); err != nil {
 		return err
 	}
 	return dbq.New(tx).SetArchived(ctx, dbq.SetArchivedParams{ID: room, Now: now})

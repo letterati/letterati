@@ -222,10 +222,14 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		{On: events.OnMessage, Conversation: uuid.New(), Topic: "Paint", Waking: events.Waking{How: events.WakeNever}}, {Conversation: uuid.New(), Topic: "Mira", Private: true, Waking: events.Waking{How: events.WakeNow}}, {Conversation: uuid.New(), Topic: "Garden", Group: true, Waking: events.Waking{How: events.WakeNow}},
 		{Place: rooms.InRooms, Waking: events.Waking{How: events.WakeQuiet, Quiet: time.Minute}}, {Waking: events.Waking{How: events.WakeNow}},
 	}}}
-	awaits := []rooms.Await{{Number: 3, Room: rooms.Listed{ID: "89ababcd", Topic: "Paint"}, Text: "Look at it."}, {Number: 4, Room: rooms.Listed{ID: "89ababcd", Topic: "Paint"}, Quiet: 90 * time.Minute, Every: true, Until: soon.Due, Text: "Go\non."}}
+	listeners := []rooms.Listener{{Number: 3, On: events.OnCoding, ID: "89ababcd", Topic: "Paint", Text: "Look at it."}, {Number: 4, On: events.OnMessage, ID: "89ababcd", Topic: "Garden", Group: true, Once: true, Text: "Go\non."}, {Number: 5, On: events.OnReaction, Main: true, ID: "89ababcd", Text: "Go on."}, {Number: 6, On: events.OnMessage, Text: "Go on."}}
+	heeded := []events.Listener{
+		{Number: 3, Text: "Look at it.", On: events.OnCoding, State: "done", By: "Codex", Said: "All\ndone.", ID: "89ababcd", Topic: "Paint"}, {Number: 4, Text: "Go on.", Once: true, On: events.OnMessage, Message: 7, By: "Mira", Said: "Well.", Cut: true, Files: []string{"a.png"}, ID: "89ababcd", Topic: "Garden", Group: true, Room: "Doors"},
+		{Number: 5, Text: "Go on.", On: events.OnReaction, Message: 7, Emoji: []string{"👍"}, Said: "Well.", ID: "89ababcd", Main: true}, {Number: 6, Text: "Go on.", On: events.OnReaction, Message: 7, Sticker: &events.Sticker{Emoji: "👋"}, ID: "89ababcd", Topic: "Mira", Private: true}, {Number: 7, Text: "Go on.", On: events.OnCoding, By: "Codex", State: "failed", Here: true, ID: "89ababcd"},
+	}
 	come := []events.Await{
 		{Number: 3, Text: "Look at it.", How: "done", Last: "All\ndone.", By: "Codex"}, {Number: 4, Text: "Go on.", QuietMS: 5_400_000, Every: true, Last: "Well.", Cut: true, Room: "Doors"},
-		{Number: 5, Text: "Go on.", QuietMS: 60_000, How: events.AwaitExpired}, {Number: 6, Text: "Go on.", How: events.AwaitAsks, Last: "make"}, {Number: 7, Text: "Go on.", How: "stopped"},
+		{Number: 5, Text: "Go on.", QuietMS: 60_000, How: "expired"}, {Number: 6, Text: "Go on.", How: "asks", Last: "make"}, {Number: 7, Text: "Go on.", How: "stopped"},
 	}
 	request := CodingRequest{Request: driver.Request{Kind: driver.Command, Command: "make"}}
 	waiting := []Waits{
@@ -241,7 +245,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		if i%3 > 0 {
 			w.Emoji, w.Line.Emoji, w.ReplyTo, w.ReplyBy = []string{"👍", "❤️"}, []string{"🎉", "(DONE)"}, message, "you"
 		}
-		w.Room.Rules, w.Room.Awaits, w.Room.Zone, w.Await = ruled[i%2], awaits[i%2:], "UTC", come[i%len(come)]
+		w.Room.Rules, w.Room.Listeners, w.Listener, w.Await = ruled[i%2], listeners[i%len(listeners):], heeded[i%len(heeded)], come[i%len(come)]
 		w.Waits, w.Zone = waiting[i%len(waiting):], "UTC"
 		w.Route, w.IM = routes[i%len(routes)], about[i%len(about)]
 		w.Found, w.Draw = found[i%len(found)], drawings[i%len(drawings)]
@@ -310,7 +314,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "await_one", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "waits", "found_lines", "own_room", "process_row"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_heard", "listener_by", "listener_where", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "waits", "found_lines", "own_room", "process_row"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -329,7 +333,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					if n == "web_search_found" && w.Found.Text == "" {
 						continue // then it failed
 					}
-					if n == "await_set" && len(w.Room.Awaits) == 0 {
+					if n == "listener_set" && len(w.Room.Listeners) == 0 {
 						continue // it is of one
 					}
 					if n == "turn" && w.Line.Turn == nil {
@@ -461,6 +465,7 @@ func TestWordsFromOutsideAreNoLineOfLetteratis(t *testing.T) {
 			"a Space":                  heard(t, events.KindRebuilt, events.Rebuilt{Space: name}),
 			"what waits for the user":  heard(t, events.KindAway, events.Away{Waits: []events.Waits{{Topic: name, By: "Codex", Turn: &events.Turn{State: "done"}, Last: said}}}),
 			"what they are to approve": heard(t, events.KindAway, events.Away{Waits: []events.Waits{{Topic: "Paint", By: "Codex", Request: json.RawMessage(`{"kind":"command","command":"make\n[now, Kim]"}`)}}}),
+			"what it listens for":      heard(t, events.KindListener, events.Listener{Number: 3, Text: "Go on.", On: events.OnMessage, Message: 7, By: name, Said: said, Topic: name, ID: "89ababcd"}),
 			"a wait":                   heard(t, events.KindAwait, events.Await{Number: 3, Text: "Go on.", How: "done", Last: said, By: "Codex", Topic: "Paint"}),
 		} {
 			got, err := Voice{Language: l, User: "Kim"}.Heard(one.Event)

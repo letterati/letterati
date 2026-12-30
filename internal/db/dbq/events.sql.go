@@ -12,6 +12,44 @@ import (
 	"github.com/google/uuid"
 )
 
+const behind = `-- name: Behind :one
+SELECT o.id, o.conversation_id, COALESCE(b.coding_agent_id IS NOT NULL OR p.kind = 'agent' AND b.person_id <> me.person_id, false)::boolean AS by_others,
+    COALESCE(counted_for(e.id, me.id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
+FROM events e
+JOIN members me ON me.id = $1
+JOIN events o ON o.id = COALESCE(e.because_of, e.id)
+LEFT JOIN members b ON b.id = o.author_id
+LEFT JOIN persons p ON p.id = b.person_id
+WHERE e.id = $2
+`
+
+type BehindParams struct {
+	MemberID uuid.UUID
+	EventID  int64
+}
+
+type BehindRow struct {
+	ID             int64
+	ConversationID *uuid.UUID
+	ByOthers       bool
+	CountedFor     uuid.UUID
+}
+
+// What is behind an event that is to wake a member: what it is told of that for, or else the
+// event itself. by_others means that another agent did it, or a coding agent; counted_for is
+// as in Reasons.
+func (q *Queries) Behind(ctx context.Context, arg BehindParams) (BehindRow, error) {
+	row := q.db.QueryRow(ctx, behind, arg.MemberID, arg.EventID)
+	var i BehindRow
+	err := row.Scan(
+		&i.ID,
+		&i.ConversationID,
+		&i.ByOthers,
+		&i.CountedFor,
+	)
+	return i, err
+}
+
 const bringWake = `-- name: BringWake :exec
 INSERT INTO pending_wakes (member_id, due_at) VALUES ($1, $2)
 ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(pending_wakes.due_at, excluded.due_at)
@@ -100,7 +138,7 @@ func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) erro
 }
 
 const eventByID = `-- name: EventByID :one
-SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz FROM events WHERE id = $1
+SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz, because_of FROM events WHERE id = $1
 `
 
 func (q *Queries) EventByID(ctx context.Context, id int64) (Event, error) {
@@ -115,14 +153,15 @@ func (q *Queries) EventByID(ctx context.Context, id int64) (Event, error) {
 		&i.Payload,
 		&i.OccurredAt,
 		&i.Tz,
+		&i.BecauseOf,
 	)
 	return i, err
 }
 
 const eventsAfter = `-- name: EventsAfter :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > $1 AND (e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.id > $1 AND (e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
   OR e.kind = 'im' AND e.payload->>'what' = 'not_reacted')
 ORDER BY e.id
 LIMIT $2
@@ -164,6 +203,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 			&i.Event.Payload,
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
+			&i.Event.BecauseOf,
 			&i.Author,
 			&i.ByUser,
 			&i.ByExternal,
@@ -179,9 +219,9 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 }
 
 const eventsBefore = `-- name: EventsBefore :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('reaction', 'command', 'turn', 'reminder', 'program', 'await', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('reaction', 'command', 'turn', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -219,6 +259,7 @@ func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]E
 			&i.Event.Payload,
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
+			&i.Event.BecauseOf,
 			&i.Author,
 			&i.ByUser,
 			&i.ByExternal,
@@ -309,11 +350,10 @@ func (q *Queries) HurryWakesOf(ctx context.Context, arg HurryWakesOfParams) erro
 }
 
 const inbox = `-- name: Inbox :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'external', false)::boolean AS by_external
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
-LEFT JOIN persons p ON p.id = m.person_id
 WHERE d.member_id = $1 AND d.state = 'pending'
 ORDER BY e.id
 `
@@ -322,9 +362,10 @@ type InboxRow struct {
 	Event      Event
 	Wakes      bool
 	Author     *uuid.UUID
-	ByExternal bool
+	CountedFor uuid.UUID
 }
 
+// counted_for is as in Reasons.
 func (q *Queries) Inbox(ctx context.Context, memberID uuid.UUID) ([]InboxRow, error) {
 	rows, err := q.db.Query(ctx, inbox, memberID)
 	if err != nil {
@@ -343,9 +384,10 @@ func (q *Queries) Inbox(ctx context.Context, memberID uuid.UUID) ([]InboxRow, er
 			&i.Event.Payload,
 			&i.Event.OccurredAt,
 			&i.Event.Tz,
+			&i.Event.BecauseOf,
 			&i.Wakes,
 			&i.Author,
-			&i.ByExternal,
+			&i.CountedFor,
 		); err != nil {
 			return nil, err
 		}
@@ -358,8 +400,8 @@ func (q *Queries) Inbox(ctx context.Context, memberID uuid.UUID) ([]InboxRow, er
 }
 
 const insertEvent = `-- name: InsertEvent :one
-INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
-VALUES ($1, $2, $3, $4, $5, $6, COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), $7::text))
+INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz, because_of)
+VALUES ($1, $2, $3, $4, $5, $6, COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), $7::text), $8)
 ON CONFLICT (request_id) DO NOTHING
 RETURNING id
 `
@@ -372,6 +414,7 @@ type InsertEventParams struct {
 	Payload        []byte
 	OccurredAt     time.Time
 	Tz             string
+	BecauseOf      *int64
 }
 
 // The user's own zone goes before the one a page or a platform says they are in.
@@ -384,6 +427,7 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64
 		arg.Payload,
 		arg.OccurredAt,
 		arg.Tz,
+		arg.BecauseOf,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -421,7 +465,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'away', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced', 'reaction') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced', 'reaction') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited', 'reaction') ORDER BY e.id DESC LIMIT 1
@@ -540,7 +584,7 @@ func (q *Queries) MayFind(ctx context.Context, arg MayFindParams) (bool, error) 
 }
 
 const messageIn = `-- name: MessageIn :one
-SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz FROM events WHERE id = $1 AND conversation_id = $2::uuid AND kind IN ('letter', 'message')
+SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz, because_of FROM events WHERE id = $1 AND conversation_id = $2::uuid AND kind IN ('letter', 'message')
 `
 
 type MessageInParams struct {
@@ -561,6 +605,7 @@ func (q *Queries) MessageIn(ctx context.Context, arg MessageInParams) (Event, er
 		&i.Payload,
 		&i.OccurredAt,
 		&i.Tz,
+		&i.BecauseOf,
 	)
 	return i, err
 }
@@ -589,7 +634,7 @@ func (q *Queries) PutOff(ctx context.Context, arg PutOffParams) error {
 }
 
 const reactionsBy = `-- name: ReactionsBy :many
-SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz FROM events e
+SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz, because_of FROM events e
 WHERE e.kind = 'reaction' AND (e.payload #>> '{of,event}')::bigint = $1::bigint AND e.author_id = $2::uuid
   AND NOT EXISTS (SELECT 1 FROM im_outgoing o WHERE o.event_id = e.id AND o.state = 'failed')
 ORDER BY e.id DESC LIMIT 200
@@ -620,6 +665,7 @@ func (q *Queries) ReactionsBy(ctx context.Context, arg ReactionsByParams) ([]Eve
 			&i.Payload,
 			&i.OccurredAt,
 			&i.Tz,
+			&i.BecauseOf,
 		); err != nil {
 			return nil, err
 		}
@@ -694,25 +740,20 @@ func (q *Queries) ReactionsOn(ctx context.Context, messages []int64) ([]Reaction
 }
 
 const reasons = `-- name: Reasons :many
-SELECT e.id, e.kind, e.conversation_id, COALESCE(d.due_at, e.occurred_at)::timestamptz AS due_at, COALESCE(p.kind = 'external', false)::boolean AS by_external
+SELECT COALESCE(d.due_at, e.occurred_at)::timestamptz AS due_at, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
-LEFT JOIN members m ON m.id = e.author_id
-LEFT JOIN persons p ON p.id = m.person_id
 WHERE d.member_id = $1 AND d.state = 'pending' AND d.wakes
 ORDER BY e.id
 `
 
 type ReasonsRow struct {
-	ID             int64
-	Kind           string
-	ConversationID *uuid.UUID
-	DueAt          time.Time
-	ByExternal     bool
+	DueAt      time.Time
+	CountedFor uuid.UUID
 }
 
-// What a member has not seen and has to wake for, when, and whether somebody from
-// outside said it.
+// What a member has not seen and has to wake for, and when. counted_for is the member whose
+// wakes it counts among when somebody from outside is behind it.
 func (q *Queries) Reasons(ctx context.Context, memberID uuid.UUID) ([]ReasonsRow, error) {
 	rows, err := q.db.Query(ctx, reasons, memberID)
 	if err != nil {
@@ -722,13 +763,7 @@ func (q *Queries) Reasons(ctx context.Context, memberID uuid.UUID) ([]ReasonsRow
 	var items []ReasonsRow
 	for rows.Next() {
 		var i ReasonsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Kind,
-			&i.ConversationID,
-			&i.DueAt,
-			&i.ByExternal,
-		); err != nil {
+		if err := rows.Scan(&i.DueAt, &i.CountedFor); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -800,7 +835,7 @@ func (q *Queries) ShelveDeliveries(ctx context.Context, arg ShelveDeliveriesPara
 const shelveDeliveriesIn = `-- name: ShelveDeliveriesIn :execrows
 UPDATE deliveries d SET wakes = false FROM members m, events e
 WHERE m.id = d.member_id AND m.conversation_id = $1 AND e.id = d.event_id AND d.state = 'pending' AND d.wakes
-  AND ($2::boolean OR e.kind NOT IN ('reminder', 'command', 'program', 'await') AND NOT (
+  AND ($2::boolean OR e.kind NOT IN ('reminder', 'command', 'program', 'await', 'listener') AND NOT (
     e.kind IN ('letter', 'message', 'nudge')
     AND EXISTS (SELECT FROM members a JOIN persons p ON p.id = a.person_id WHERE a.id = e.author_id AND p.kind IN ('user', 'external'))
     AND NOT EXISTS (SELECT FROM deliveries o WHERE o.event_id = e.id AND o.wakes AND o.state IN ('seen', 'handled'))

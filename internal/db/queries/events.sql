@@ -1,7 +1,7 @@
 -- name: InsertEvent :one
 -- The user's own zone goes before the one a page or a platform says they are in.
-INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz)
-VALUES (@request_id, @kind, @conversation_id, @author_id, @payload, @occurred_at, COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), @tz::text))
+INSERT INTO events (request_id, kind, conversation_id, author_id, payload, occurred_at, tz, because_of)
+VALUES (@request_id, @kind, @conversation_id, @author_id, @payload, @occurred_at, COALESCE((SELECT home_time_zone FROM persons WHERE persons.kind = 'user'), @tz::text), sqlc.narg(because_of))
 ON CONFLICT (request_id) DO NOTHING
 RETURNING id;
 
@@ -64,7 +64,7 @@ SELECT COALESCE(max(id), 0)::bigint FROM events;
 -- and whoever has that open has to see it go.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.id > @after AND (e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.id > @after AND (e.kind NOT IN ('command', 'turn', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
   OR e.kind = 'im' AND e.payload->>'what' = 'not_reacted')
 ORDER BY e.id
 LIMIT @most;
@@ -74,7 +74,7 @@ LIMIT @most;
 -- them: they belong to the message that they are on (ReactionsOn).
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('reaction', 'command', 'turn', 'reminder', 'program', 'await', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('reaction', 'command', 'turn', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -83,11 +83,11 @@ INSERT INTO deliveries (event_id, member_id, wakes, due_at, quiet_seconds, lates
 VALUES (@event_id, @member_id, @wakes, sqlc.narg(due_at), sqlc.narg(quiet_seconds), sqlc.narg(latest_at));
 
 -- name: Inbox :many
-SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'external', false)::boolean AS by_external
+-- counted_for is as in Reasons.
+SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
-LEFT JOIN persons p ON p.id = m.person_id
 WHERE d.member_id = @member_id AND d.state = 'pending'
 ORDER BY e.id;
 
@@ -109,7 +109,7 @@ WHERE member_id = @member_id AND state = 'pending' AND wakes AND (sqlc.narg(even
 -- said so yet.
 UPDATE deliveries d SET wakes = false FROM members m, events e
 WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND e.id = d.event_id AND d.state = 'pending' AND d.wakes
-  AND (@everything::boolean OR e.kind NOT IN ('reminder', 'command', 'program', 'await') AND NOT (
+  AND (@everything::boolean OR e.kind NOT IN ('reminder', 'command', 'program', 'await', 'listener') AND NOT (
     e.kind IN ('letter', 'message', 'nudge')
     AND EXISTS (SELECT FROM members a JOIN persons p ON p.id = a.person_id WHERE a.id = e.author_id AND p.kind IN ('user', 'external'))
     AND NOT EXISTS (SELECT FROM deliveries o WHERE o.event_id = e.id AND o.wakes AND o.state IN ('seen', 'handled'))
@@ -178,15 +178,26 @@ WHERE a.dormant_since IS NULL AND (a.goodbye_at IS NULL OR m.conversation_id = a
 ORDER BY w.due_at, w.member_id;
 
 -- name: Reasons :many
--- What a member has not seen and has to wake for, when, and whether somebody from
--- outside said it.
-SELECT e.id, e.kind, e.conversation_id, COALESCE(d.due_at, e.occurred_at)::timestamptz AS due_at, COALESCE(p.kind = 'external', false)::boolean AS by_external
+-- What a member has not seen and has to wake for, and when. counted_for is the member whose
+-- wakes it counts among when somebody from outside is behind it.
+SELECT COALESCE(d.due_at, e.occurred_at)::timestamptz AS due_at, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
-LEFT JOIN members m ON m.id = e.author_id
-LEFT JOIN persons p ON p.id = m.person_id
 WHERE d.member_id = @member_id AND d.state = 'pending' AND d.wakes
 ORDER BY e.id;
+
+-- name: Behind :one
+-- What is behind an event that is to wake a member: what it is told of that for, or else the
+-- event itself. by_others means that another agent did it, or a coding agent; counted_for is
+-- as in Reasons.
+SELECT o.id, o.conversation_id, COALESCE(b.coding_agent_id IS NOT NULL OR p.kind = 'agent' AND b.person_id <> me.person_id, false)::boolean AS by_others,
+    COALESCE(counted_for(e.id, me.id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
+FROM events e
+JOIN members me ON me.id = @member_id
+JOIN events o ON o.id = COALESCE(e.because_of, e.id)
+LEFT JOIN members b ON b.id = o.author_id
+LEFT JOIN persons p ON p.id = b.person_id
+WHERE e.id = @event_id;
 
 -- name: DelayWake :exec
 UPDATE pending_wakes SET due_at = @due_at WHERE member_id = @member_id;
@@ -218,7 +229,7 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'away', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced', 'reaction') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced', 'reaction') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
     SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited', 'reaction') ORDER BY e.id DESC LIMIT 1

@@ -222,7 +222,7 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND e.kind NOT IN ('nudge', 'im', 'replaced', 'group', 'reaction') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await') OR m.person_id = @agent_id::uuid)
+  AND e.kind NOT IN ('nudge', 'im', 'replaced', 'group', 'reaction') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await', 'listener') OR m.person_id = @agent_id::uuid)
   AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by) AND d.state <> 'unheard'))

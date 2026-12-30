@@ -124,9 +124,9 @@ func TestAZoneAfterATime(t *testing.T) {
 	}
 }
 
-// A reminder and a wait may have the same number, and without the kind neither is meant.
+// A reminder and a listener may have the same number, and without the kind neither is meant.
 func TestWhatWakesIsReadByItsKind(t *testing.T) {
-	for s, want := range map[string]int32{"reminder_2": 2, "await_3": 3, "2": 0, "#2": 0, "file_2": 0, "": 0, "reminder_99999999999": 0} {
+	for s, want := range map[string]int32{"reminder_2": 2, "listener_3": 3, "await_3": 0, "2": 0, "#2": 0, "file_2": 0, "": 0, "reminder_99999999999": 0} {
 		kind, got, ok := notation.ReadWake(s)
 		if ok != (want > 0) || ok && (got != want || !strings.HasPrefix(s, kind)) {
 			t.Errorf("%q: %s %d, %v", s, kind, got, ok)

@@ -76,7 +76,10 @@ const (
 	KindAccess = "access"
 	// KindReplaced is a Replaced, of the agent. Only the user is told.
 	KindReplaced = "replaced"
-	// KindAwait is an Await, by the agent that waited. Only that agent is told.
+	// KindListener is a Listener, by the agent that listens. Only that agent is told.
+	KindListener = "listener"
+	// KindAwait is an Await, by the agent that waited. Only that agent was told. It is not
+	// recorded any more.
 	KindAwait = "await"
 	// KindAway is an Away, by the agent that is told, and nobody else is.
 	KindAway = "away"
@@ -666,8 +669,43 @@ type Reminder struct {
 	Room string `json:"room,omitempty"`
 }
 
-// Await tells an agent that something it waited for in a room has come true, or that it
-// has waited for as long as it wanted to.
+// Listener tells an agent that something it listens for has happened.
+type Listener struct {
+	// Number is what the agent calls it by, and Text what it wrote then. Once says that it
+	// is over now.
+	Number int32     `json:"number"`
+	Text   string    `json:"text"`
+	SetAt  time.Time `json:"set_at"`
+	Once   bool      `json:"once,omitempty"`
+	// On is what it is, one of Listened, and By who said or did it; empty for the user.
+	On string `json:"on"`
+	By string `json:"by,omitempty"`
+	// Message is what was said, or what somebody reacted to with Emoji; none when they took
+	// that back. State is that of the turn that ended.
+	Message int64    `json:"message,omitempty"`
+	Emoji   []string `json:"emoji,omitempty"`
+	State   string   `json:"state,omitempty"`
+	// Said is how the message begins, or what the coding agent said last or went wrong with
+	// it, and Cut that there is more. Files and Sticker are as in Reply. They are empty with
+	// Here: it happened where the agent is told of this, and was told of that itself.
+	Said    string   `json:"said,omitempty"`
+	Cut     bool     `json:"cut,omitempty"`
+	Files   []string `json:"files,omitempty"`
+	Sticker *Sticker `json:"sticker,omitempty"`
+	Here    bool     `json:"here,omitempty"`
+	// ID and Topic are those of the conversation it happened in, or whom the private chat
+	// is with.
+	ID      string `json:"id"`
+	Topic   string `json:"topic,omitempty"`
+	Main    bool   `json:"main,omitempty"`
+	Private bool   `json:"private,omitempty"`
+	Group   bool   `json:"group,omitempty"`
+	// Room is as in Reminder.
+	Room string `json:"room,omitempty"`
+}
+
+// Await told an agent that something it waited for in a room had come true, or that it had
+// waited for as long as it wanted to. Listeners have taken its place.
 type Await struct {
 	// Number is what the agent calls it by, and Text what it wrote then.
 	Number int32     `json:"number"`
@@ -678,8 +716,8 @@ type Await struct {
 	QuietMS int64 `json:"quiet_ms,omitempty"`
 	// Every says that it waits on.
 	Every bool `json:"every,omitempty"`
-	// How is how the coding agent stopped: a state of a turn, or AwaitAsks. It is
-	// AwaitExpired when nothing came true, and else empty.
+	// How is how the coding agent stopped: a state of a turn, or "asks" when it asked the
+	// user to approve something. It is "expired" when nothing came true, and else empty.
 	How string `json:"how,omitempty"`
 	// Last is what was said last there, or what the coding agent asks for, By who said
 	// it, and Cut that there is more of it.
@@ -692,13 +730,6 @@ type Await struct {
 	// Room is as in Reminder.
 	Room string `json:"room,omitempty"`
 }
-
-// How a wait ended that no state of a turn says: the coding agent waits for the user to
-// allow something, or it has taken too long.
-const (
-	AwaitAsks    = "asks"
-	AwaitExpired = "expired"
-)
 
 // Program is what a program in a Space told an agent. The text comes from outside: it
 // is never taken for something the user said.
@@ -977,11 +1008,11 @@ type Met struct {
 // Ended is what came to an end when the user and an agent parted, by what it was
 // called then.
 type Ended struct {
-	// Reminders are those that were cancelled, Awaits what it waited for, Spaces those
+	// Reminders and Listeners are those that were cancelled, Spaces those
 	// that were taken back, Forwards the names of the port forwards that were closed,
 	// Archived the rooms where nobody else was, and Left the others it was in.
 	Reminders []string `json:"reminders,omitempty"`
-	Awaits    []string `json:"awaits,omitempty"`
+	Listeners []string `json:"awaits,omitempty"` // called so before there were any
 	Spaces    []string `json:"spaces,omitempty"`
 	Forwards  []string `json:"forwards,omitempty"`
 	Archived  []string `json:"archived,omitempty"`
@@ -1079,6 +1110,9 @@ type New struct {
 	Payload any
 	At      time.Time
 	TZ      string
+	// BecauseOf is what happened that an agent is told of this for; 0 when it is nothing
+	// but itself.
+	BecauseOf int64
 }
 
 // Record records an event. It reports false when its request id is known:
@@ -1091,9 +1125,13 @@ func Record(ctx context.Context, tx pgx.Tx, n New) (int64, bool, error) {
 	if err := dbq.New(tx).LockInstallation(ctx); err != nil {
 		return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
 	}
+	var because *int64
+	if n.BecauseOf != 0 {
+		because = &n.BecauseOf
+	}
 	id, err := dbq.New(tx).InsertEvent(ctx, dbq.InsertEventParams{
 		RequestID: n.RequestID, Kind: n.Kind, ConversationID: some(n.Conversation), AuthorID: some(n.Author),
-		Payload: payload, OccurredAt: n.At, Tz: n.TZ,
+		Payload: payload, OccurredAt: n.At, Tz: n.TZ, BecauseOf: because,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil

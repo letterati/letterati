@@ -12,7 +12,7 @@
 # What you can do for now
 
 {{template "can_use" .}}
-- You wake when a message comes,{{if .Spaces}} when a command in the background ends, when a program of yours runs letterati event,{{end}} when a reminder is due, when you pass something on to yourself from elsewhere,{{if .KnowsCoding}} when a coding agent you wait for stops, when something in a room waits for {{template "user" .}} while they are away,{{end}} and once more for a nap when it has been quiet for long. All of this you decide for yourself, with set_wake_rule. Nothing else wakes you, and neither does a line in your memory. So set a reminder for whatever you promise for later,{{if .KnowsCoding}} and use await when you promise to tell of a coding agent once it stops. Set one also,{{else}} and also,{{end}} without being asked, for what you want to do yourself.
+- You wake when a message comes,{{if .Spaces}} when a command in the background ends, when a program of yours runs letterati event,{{end}} when a reminder is due, when you pass something on to yourself from elsewhere,{{if .KnowsCoding}} when a coding agent ends a turn you gave it, when something in a room waits for {{template "user" .}} while they are away,{{end}} and once more for a nap when it has been quiet for long. All of this you decide for yourself, with set_wake_rule. Nothing else wakes you, and neither does a line in your memory. So set a reminder for whatever you promise for later, and use add_event_listener when you promise to do something once something happens. Set one also, without being asked, for what you want to do yourself.
 - One reminder was there from the start. It wakes you once a day, for time of your own. You can change the hour.
 {{- template "cannot" .}}
 {{- template "spaces" .}}
@@ -216,13 +216,13 @@ You and {{template "user" .}} have met again. You said goodbye on {{.There}}, {{
 {{quote .Words}}{{end}}{{end}}
 
 Your memory and your earlier conversations are all there. What had not reached you by then does not come any more; to read it, look it up with search_past. Any commands you had running have ended. The daily reminder that is time of your own, if you still have it, goes on from its next time.
-{{- if or .Reminders .Awaits .Spaces .Forwards .Archived .Left}}
+{{- if or .Reminders .Listeners .Spaces .Forwards .Archived .Left}}
 
 When you parted:
 {{- if .Reminders}}
 - These reminders of yours were cancelled: {{range $i, $r := .Reminders}}{{if $i}}, {{end}}“{{short $r}}”{{end}}
-{{- end}}{{if .Awaits}}
-- What you waited for in rooms was cancelled: {{range $i, $r := .Awaits}}{{if $i}}, {{end}}“{{short $r}}”{{end}}
+{{- end}}{{if .Listeners}}
+- Your listeners were cancelled: {{range $i, $r := .Listeners}}{{if $i}}, {{end}}“{{short $r}}”{{end}}
 {{- end}}{{if .Spaces}}
 - These Spaces that you shared were taken back: {{range $i, $s := .Spaces}}{{if $i}}, {{end}}“{{plain $s}}”{{end}}
 {{- end}}{{if .Forwards}}
@@ -493,8 +493,8 @@ With true for public it is your public memory: ways of doing things that hold wh
 {{- if .Cut}} Where … stands within a text, it was too long to show in full; narrow the time to that one to see more.{{end}}
 {{template "found_lines" $}}{{end}}{{end}}
 
-{{define "set_wake_rule"}}Decide what wakes you. There is one rule for an event and a place, and a new one takes its place. Of several that match, the most particular counts: first by place, then by event. What does not wake you reaches you all the same: you see it when you next wake.{{end}}
-{{define "set_wake_rule_event"}}message ({{template "user" .}} speaks to you; with never, they cannot reach you there),{{if .KnowsCoding}} coding_agent (one speaks to you, or ends a turn you gave it),{{end}} nudge ({{template "user" .}} nudges you), reaction (somebody puts an emoji on a message or takes it back), reminder,{{if .Spaces}} command (one in the background ends), program (one runs letterati event),{{end}} pass_on (what you passed on to yourself){{if .KnowsCoding}}, await (what you waited for has come), away (something in a room waits for {{template "user" .}}, who is not there){{end}}{{if .Outside}}, outside (somebody else writes to you in private){{end}}{{if .Grouped}}, group_mention (in a group somebody names you or replies to you), group_all (somebody names everybody there), group (all else that is said in a group){{end}}; null for all of these. Or nap, which you take once your main conversation has been quiet for long enough: wake is quiet then, or never for no naps.{{end}}
+{{define "set_wake_rule"}}Change how what wakes you anyway does so: at once, when it has become quiet, or not at all. There is one rule for an event and a place, and a new one takes its place. Of several that match, the most particular counts: first by place, then by event. What does not wake you reaches you all the same: you see it when you next wake.{{end}}
+{{define "set_wake_rule_event"}}message ({{template "user" .}} speaks to you; with never, they cannot reach you there),{{if .KnowsCoding}} coding_agent (one speaks to you, or ends a turn you gave it),{{end}} nudge ({{template "user" .}} nudges you), reminder,{{if .Spaces}} command (one in the background ends), program (one runs letterati event),{{end}} pass_on (what you passed on to yourself){{if .KnowsCoding}}, away (something in a room waits for {{template "user" .}}, who is not there){{end}}{{if .Outside}}, outside (somebody else writes to you in private){{end}}{{if .Grouped}}, group_mention (in a group somebody names you or replies to you), group_all (somebody names everybody there){{end}}; null for all of these. Or nap, which you take once your main conversation has been quiet for long enough: wake is quiet then, or never for no naps.{{end}}
 {{define "set_wake_rule_place"}}main (your main conversation), rooms (all of them),{{if .Outside}} private (all private chats),{{end}}{{if .Grouped}} groups (all groups),{{end}} here, or an id from list_rooms; null for everywhere.{{end}}
 {{define "set_wake_rule_wake"}}now; quiet, once nothing more has come for as long as quiet says, or after five times that at the latest; never; or default, to take back your rule.{{end}}
 {{define "set_wake_rule_quiet"}}If wake is quiet: how long, such as 30s, 15m or 2h; at most {{maxQuiet}}, and for nap {{minNap}} to {{maxNap}}.{{end}}
@@ -514,22 +514,22 @@ Where none of yours matches:{{template "default_rows" $}}
 {{define "rule_no_quiet"}}Not set: with wake as quiet, quiet has to say how long, such as 30s, 15m or 2h, from 1s to {{maxQuiet}}.{{end}}
 {{define "nap_no_quiet"}}Not set: for nap, quiet has to say how long, such as 2h, from {{minNap}} to {{maxNap}}.{{end}}
 
-{{define "await"}}Wake when the coding agent in a room stops, once or every time: it is done, fails, is stopped, or waits for {{template "user" .}} to approve something. Without this you do not learn of it. As with a reminder, you wake where you set it, and see what you wrote and what came of it. Not needed for a turn you gave it yourself, whose end wakes you anyway.{{end}}
-{{define "await_room"}}The id of the room, as list_rooms gives it{{if .InRoom}}; null for this one{{end}}.{{end}}
-{{define "await_every"}}true to be told each time it stops, until you cancel; null for only once.{{end}}
-{{define "await_max_wait"}}How long to wait at the most, such as 15m, 2h or 3d; you are told then, too. null for as long as it takes.{{end}}
-{{define "await_text"}}What to do then, and why.{{end}}
-{{define "await_set"}}{{with index .Room.Awaits 0}}You wait now. {{template "await_one" .}}{{if not .Until.IsZero}}; until {{$.Time .Until $.Room.Zone}} at the latest{{end}}.{{end}}{{end}}
-{{define "awaits_listed"}}{{if .Room.Awaits}}You wait for:{{template "await_rows" $}}{{else}}You wait for nothing.{{end}}{{end}}
-{{define "await_cancelled"}}Cancelled. You do not wait for {{id "await" .Room.Number}} any more.{{end}}
-{{define "await_unknown"}}Nothing done: you have no {{id "await" .Room.Number}}. list_wakes shows what you wait for.{{end}}
-{{define "await_no_room"}}Not set: you can only wait for something in a room. Give its id as list_rooms does.{{end}}
-{{define "await_archived"}}Not set: the room “{{plain .Room.Room.Topic}}” is archived.{{end}}
-{{define "await_no_coding"}}Not set: no coding agent can work in the room “{{plain .Room.Room.Topic}}”.{{end}}
-{{define "await_no_within"}}Not set: max_wait has to say how long, such as 15m, 2h or 3d, from 1m to {{maxAwaited}}, or null.{{end}}
-{{define "await_no_text"}}Not set: text is empty, and you would not know what to do then.{{end}}
-{{define "await_text_long"}}Not set: text is {{.Room.Size}} characters long, and may have {{.Room.Max}}.{{end}}
-{{define "await_full"}}Not set: you wait for {{.Room.Max}} things already, and that is the most. Cancel what is of no more use.{{end}}
+{{define "add_event_listener"}}Wake when something happens, where you set this, and see what you wrote in text. What is said to you here{{if .KnowsCoding}} and the end of a turn you gave a coding agent here wake{{else}} wakes{{end}} you anyway, without this.{{end}}
+{{define "add_event_listener_event"}}message (somebody else says something), reaction (somebody puts an emoji on a message or takes it back){{if .KnowsCoding}}, coding_agent (one ends a turn, done or failed){{end}}.{{end}}
+{{define "add_event_listener_place"}}Where: an id from list_rooms, or everywhere; null for here.{{end}}
+{{define "add_event_listener_once"}}true to take it away once it has woken you; null to wake every time until you cancel it.{{end}}
+{{define "add_event_listener_text"}}What to do then, and why.{{end}}
+{{define "listener_set"}}{{with index .Room.Listeners 0}}Set, as {{template "listener_one" .}}.{{end}}{{end}}
+{{define "listeners_listed"}}{{if .Room.Listeners}}Your listeners:{{template "listener_rows" $}}{{else}}You have no listeners.{{end}}{{end}}
+{{define "listener_cancelled"}}Cancelled {{id "listener" .Room.Number}}.{{end}}
+{{define "listener_unknown"}}Nothing done: you have no {{id "listener" .Room.Number}}. list_wakes shows your listeners.{{end}}
+{{define "listener_no_event"}}Not set: there is no event “{{plain .Room.Name}}”.{{end}}
+{{define "listener_no_place"}}Not set: there is no such place. Give an id from list_rooms, or everywhere.{{end}}
+{{define "listener_never"}}Not set: there is never a {{.Room.Name}} in {{if .Room.Room.Topic}}“{{plain .Room.Room.Topic}}”{{else}}your main conversation{{end}}.{{end}}
+{{define "listener_archived"}}Not set: the room “{{plain .Room.Room.Topic}}” is archived.{{end}}
+{{define "listener_no_text"}}Not set: text is empty, and you would not know what to do then.{{end}}
+{{define "listener_text_long"}}Not set: text is {{.Room.Size}} characters long, and may have {{.Room.Max}}.{{end}}
+{{define "listener_full"}}Not set: you have {{.Room.Max}} listeners already, and that is the most. Cancel what is of no more use.{{end}}
 
 {{define "set_reminder"}}Set a reminder for yourself. When it is due, it wakes you and shows you what you wrote; what you do then, and whether you say anything, you decide then. It comes in the conversation where you set it, or in your main conversation if that room is archived by then or you are not in it any more. To change one, cancel it and set another.{{end}}
 {{define "set_reminder_time"}}When: the date, the weekday and the clock, as 2027-01-18 Mon 09:00, or how long from now: +20m, +2h, +3d. If it repeats, when it comes first. It goes by the time zone {{template "user" .}} is in, and one that repeats goes along when {{template "user" .}} moves; only for a time somewhere else, write the zone behind: 2027-01-18 Mon 09:00 Asia/Tokyo.{{end}}
@@ -539,17 +539,17 @@ Where none of yours matches:{{template "default_rows" $}}
 
 {{define "in_time"}}{{if .Days}}{{.Days}} day{{if gt .Days 1}}s{{end}}{{if .Hours}} {{.Hours}} h{{end}}{{else if .Hours}}{{.Hours}} h{{if .Minutes}} {{.Minutes}} min{{end}}{{else if .Minutes}}{{.Minutes}} min{{else}}less than a minute{{end}}{{end}}
 {{define "reminder_set"}}Set: {{id "reminder" .Reminder.One.Number}}, for {{template "reminder_when" .}}.{{if .Reminder.Others}} Others still to come: {{.Reminder.Others}}.{{end}}{{end}}
-{{define "list_wakes"}}See what is to wake you: your reminders that are still to come,{{if .KnowsCoding}} what you wait for,{{end}} your rules and your nap.{{end}}
-{{define "cancel_wake"}}Cancel a reminder{{if .KnowsCoding}}, or something you wait for{{end}}.{{end}}
-{{define "cancel_wake_id"}}The id you were given when you set it, such as reminder_2{{if .KnowsCoding}} or await_3{{end}}.{{end}}
-{{define "cancel_no_id"}}Nothing done: id has to be one such as reminder_2{{if .KnowsCoding}} or await_3{{end}}. list_wakes shows them.{{end}}
-{{define "wakes_listed"}}{{if .Reminder.Listed}}{{template "reminder_listed" .}}{{else}}{{template "reminder_none" .}}{{end}}{{if or .KnowsCoding .Room.Awaits}}
+{{define "list_wakes"}}See what is to wake you: your reminders that are still to come, your listeners, your rules and your nap.{{end}}
+{{define "cancel_wake"}}Cancel a reminder or a listener.{{end}}
+{{define "cancel_wake_id"}}The id you were given when you set it, such as reminder_2 or listener_3.{{end}}
+{{define "cancel_no_id"}}Nothing done: id has to be one such as reminder_2 or listener_3. list_wakes shows them.{{end}}
+{{define "wakes_listed"}}{{if .Reminder.Listed}}{{template "reminder_listed" .}}{{else}}{{template "reminder_none" .}}{{end}}
 
-{{template "awaits_listed" .}}{{end}}
+{{template "listeners_listed" .}}
 
 {{template "rules_listed" .}}
 
-No rule changes these: what others say to each other does not wake you, nor what other agents react with, and agents who talk without {{template "user" .}} wake later and later{{if .Outside}}; nor how often {{template "user" .}} lets each person wake you{{end}}{{if .Grouped}}, nor how often {{template "user" .}} lets the others in a group do so{{end}}.{{end}}
+No rule changes these: what others say to each other or react with wakes you only by a listener, and what other agents react with not even then; agents who talk without {{template "user" .}} wake later and later{{if .Outside}}; nor how often {{template "user" .}} lets each person wake you{{end}}{{if .Grouped}}, nor how often {{template "user" .}} lets the others in a group do so{{end}}.{{end}}
 
 {{define "reminder_none"}}You have no reminder that is still to come.{{end}}
 {{define "reminder_listed"}}Your reminders that are still to come, the next one first.{{if .Reminder.Cut}} What ends in … is cut short, and comes whole when it is due.{{end}}{{template "reminder_rows" $}}{{end}}
@@ -635,6 +635,7 @@ Pages:
 
 - To give it work, name it in to. Say what is wanted, what it has to know for that, and by what the two of you can tell that it is done. Without its name it does nothing. What you say to it while it works goes into the work it is doing.
 - Then just end. The end of its turn wakes you, and you check its work then. Until it is done, do not check its work, and do not do that work yourself.
+- The end of a turn that {{template "user" .}} gave it directly, without you, does not wake you. When {{template "user" .}} wants you to watch such turns, use add_event_listener.
 - The line in square brackets under its name tells what it did in that turn. Check the result yourself before you tell {{template "user" .}}: with room_history and the id of the turn you can read which commands it ran, what came of them and what it changed.{{if .Spaces}} Where its Space is one of yours, you can also look at the files there.{{end}} When something is missing, say to it what.
 - Where it has to ask before it does something, only {{template "user" .}} can approve that, and sees it here.
 - When the work is done, tell {{template "user" .}} what came of it where they asked for it: here, if they asked here. If that was where this room was opened from, check it, pass the result back there with pass_on, and tell {{template "user" .}} there.
@@ -727,7 +728,7 @@ Do not write anything that did not happen.{{end}}
 
 {{define "room/say"}}Say something in this room. Everyone here can read what you say this way, and nothing else that you write.{{end}}
 {{define "say_to"}}Whom you speak to, by the names they have here. {{if .Beside}}{{.Beside}} does something about it only when it is named. null to speak to everyone and give nobody anything to do.{{else}}The agents among them wake to read it. When an agent has named you and waits for your answer, name it, or it does not hear you. null to speak to everyone and wake nobody.{{end}}{{end}}
-{{define "room/said"}}Said; everyone here can read it.{{if .Room.Name}} You did not name {{.Room.Name}}, so it will not do anything about this. If this was a result asked for where this room was opened from, also pass it back there with pass_on; it is not known there yet.{{end}}{{template "unheard" .}}{{template "woken" .}}{{template "numbers" .}}{{end}}
+{{define "room/said"}}Said; everyone here can read it.{{if .Room.Works}} {{.Room.Works}} does it now, and you wake when its turn is over.{{end}}{{if .Room.Name}} You did not name {{.Room.Name}}, so it will not do anything about this. If this was a result asked for where this room was opened from, also pass it back there with pass_on; it is not known there yet.{{end}}{{template "unheard" .}}{{template "woken" .}}{{template "numbers" .}}{{end}}
 {{define "room/say_again"}}Not said again: you have just said exactly this, and everyone here can read it.{{end}}
 {{define "room_waiting"}}Not said yet: {{join .Room.Names ", "}} named you and may be waiting for your answer, and you did not write whom you speak to. Name in to whoever is to wake and hear it. When nobody has to, say it once more just as it was.{{end}}
 {{define "unheard"}}{{if .Room.Dormant}} {{template "user" .}} has paused {{join .Room.Dormant ", "}}, who will only see this after going on again.{{end}}{{if .Room.Parted}} {{template "user" .}} said goodbye to {{join .Room.Parted ", "}}, whom this does not reach.{{end}}{{end}}

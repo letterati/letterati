@@ -410,6 +410,8 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_NUDGE
 	case events.KindAwait:
 		return letterativ1.Occasion_OCCASION_AWAIT
+	case events.KindListener:
+		return letterativ1.Occasion_OCCASION_LISTENER
 	case events.KindAway:
 		return letterativ1.Occasion_OCCASION_AWAY
 	case events.KindReaction:

@@ -21,7 +21,7 @@ import (
 // time, with all that this one has on the message from then on (events.Reaction), and it is
 // nothing that was said: it brings back no archived room, is no answer, and nobody has to
 // see it. The agents there are told of it with the next thing that wakes them, unless one
-// has decided to wake for it.
+// listens for it.
 
 const (
 	// maxReactions is how many emoji somebody has on one message at most.
@@ -32,6 +32,16 @@ const (
 
 // named is a sign of a platform's that is no emoji.
 var named = regexp.MustCompile(`^\[\w{1,40}\]$`)
+
+// shown is one as an agent is told of it: an emoji, a custom one by its id, or a platform's
+// sign.
+func shown(emoji string) string {
+	_, _, custom := events.CustomEmoji(emoji)
+	if _, ok := events.OneEmoji(emoji); !ok && !custom {
+		return Plain(emoji, maxReaction)
+	}
+	return emoji
+}
 
 // react is a reaction that is to be recorded.
 type react struct {
@@ -81,34 +91,33 @@ func (p place) react(ctx context.Context, tx pgx.Tx, r react, now time.Time) (in
 	if err != nil || !fresh {
 		return 0, err
 	}
-	how, err := p.waking(ctx, tx, events.OnReaction)
-	if err != nil {
-		return 0, err
-	}
-	by := ""
-	if i := slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == r.by }); i >= 0 {
-		by = p.members[i].Kind
-	}
+	var may []uuid.UUID
 	for _, member := range p.agents() {
 		if member == r.by || p.group && of.Whisper && !slices.Contains(payload.To, member) {
 			continue
 		}
-		// Two agents that wake for each other's would go on for ever, with nobody there.
-		if by == kindAgent || p.ArchivedAt != nil {
-			if err := events.Deliver(ctx, tx, id, member); err != nil {
-				return 0, err
-			}
-			continue
-		}
-		var free Wakes
-		if by == kindExternal {
-			if free, err = WakesOf(ctx, tx, member, now); err != nil {
-				return 0, err
-			}
-		}
-		if err := events.Bring(ctx, tx, id, member, how(member), now, free.Next, 0); err != nil {
+		if err := events.Deliver(ctx, tx, id, member); err != nil {
 			return 0, err
 		}
+		may = append(may, member)
+	}
+	// Two agents that wake for each other's would go on for ever, with nobody there.
+	if slices.ContainsFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == r.by && m.Kind == kindAgent }) || len(may) == 0 {
+		return id, nil
+	}
+	_, err = p.heed(ctx, tx, happening{on: events.OnReaction, event: id, by: r.by, only: may, what: func() (*events.Listener, error) {
+		what, err := p.message(ctx, tx, r.event)
+		if err != nil || what == nil {
+			return nil, err
+		}
+		what.On = events.OnReaction
+		for _, one := range r.emoji {
+			what.Emoji = append(what.Emoji, shown(one))
+		}
+		return what, nil
+	}}, now)
+	if err != nil {
+		return 0, err
 	}
 	return id, nil
 }

@@ -57,21 +57,6 @@ type Avatar struct {
 	CreatedAt    time.Time
 }
 
-type Await struct {
-	AgentID        uuid.UUID
-	Number         int32
-	MemberID       uuid.UUID
-	ConversationID uuid.UUID
-	QuietSeconds   *int32
-	DueAt          *time.Time
-	Every          bool
-	Text           string
-	UntilAt        *time.Time
-	Met            int32
-	State          string
-	SetAt          time.Time
-}
-
 type BackgroundCommand struct {
 	ProcessID string
 	SpaceID   uuid.UUID
@@ -255,6 +240,7 @@ type Event struct {
 	Payload        []byte
 	OccurredAt     time.Time
 	Tz             string
+	BecauseOf      *int64
 }
 
 type Favorite struct {
@@ -394,6 +380,18 @@ type KibotosAccount struct {
 	ID        uuid.UUID
 	ApiKey    []byte
 	CreatedAt time.Time
+}
+
+type Listener struct {
+	AgentID        uuid.UUID
+	Number         int32
+	MemberID       uuid.UUID
+	Event          string
+	ConversationID *uuid.UUID
+	Once           bool
+	Text           string
+	State          string
+	SetAt          time.Time
 }
 
 type LoginCode struct {
