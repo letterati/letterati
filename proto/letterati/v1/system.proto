@@ -68,6 +68,38 @@ message WatchResponse {
   Profile profile = 15;
   // How long the user may do nothing at a page before they count as away.
   int32 away_minutes = 16;
+  // Only live is set in this frame; everything else stays as the last full
+  // answer had it.
+  bool live_only = 17;
+  // Ephemeral text streaming right now. On a full answer (live_only = false)
+  // this is every active item with its full text; on a live_only frame it holds
+  // only what changed or ended since the previous frame on this stream.
+  repeated LiveItem live = 18;
+}
+
+// LiveItem is ephemeral text still being streamed before it reaches the database:
+// a coding agent's thinking, intermediate words, reply or command output, and
+// later an agent's reply.
+message LiveItem {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_THOUGHT = 1;
+    KIND_WORDS = 2;
+    KIND_REPLY = 3;
+    KIND_OUTPUT = 4;
+  }
+  string conversation_id = 1;
+  string author_id = 2;
+  string turn_id = 3;
+  string key = 4;
+  string parent = 5;
+  Kind kind = 6;
+  google.protobuf.Timestamp started_at = 7;
+  string text = 8;
+  // Append text to what this stream sent before for this item; otherwise replace.
+  bool delta = 9;
+  // This item is over and no longer live.
+  bool ended = 10;
 }
 
 // NoticesStanding is how it stands with what NoticeService shows.

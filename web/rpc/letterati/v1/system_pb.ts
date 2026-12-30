@@ -3,8 +3,8 @@
 /* eslint-disable */
 // @ts-nocheck
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Agent } from "./agents_pb";
@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/system.proto.
  */
 export const file_letterati_v1_system: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiPQoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQESDwoHcGFnZV9pZBgCIAEoCUIICgZfYWZ0ZXIigAQKDVdhdGNoUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIuCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIjCgZhZ2VudHMYAyADKAsyEy5sZXR0ZXJhdGkudjEuQWdlbnQSIwoGZXZlbnRzGAQgAygLMhMubGV0dGVyYXRpLnYxLkV2ZW50EhIKCmxhc3RfZXZlbnQYBSABKAMSDgoGc3BhY2VzGAYgASgDEiEKBXJvb21zGAcgAygLMhIubGV0dGVyYXRpLnYxLlJvb20SEQoJbWlncmF0aW9uGAggASgDEgoKAmltGAkgASgDEhUKDW1lc3NhZ2Vfc291bmQYCiABKAgSFQoNbWF4X2ZpbGVfc2l6ZRgLIAEoAxIwCg1jb2Rpbmdfc291bmRzGAwgAygLMhkubGV0dGVyYXRpLnYxLkNvZGluZ1NvdW5kEjAKCGFyY2hpdmVkGA0gASgLMh4ubGV0dGVyYXRpLnYxLkFyY2hpdmVkU3RhbmRpbmcSLgoHbm90aWNlcxgOIAEoCzIdLmxldHRlcmF0aS52MS5Ob3RpY2VzU3RhbmRpbmcSJgoHcHJvZmlsZRgPIAEoCzIVLmxldHRlcmF0aS52MS5Qcm9maWxlEhQKDGF3YXlfbWludXRlcxgQIAEoBSIzCg9Ob3RpY2VzU3RhbmRpbmcSEAoIcmV2aXNpb24YASABKAMSDgoGdW5zZWVuGAIgASgIIkQKEEFyY2hpdmVkU3RhbmRpbmcSDgoGdW5yZWFkGAEgASgFEg8KB3dvcmtpbmcYAiABKAgSDwoHd2FpdGluZxgDIAEoCCItCgtDb2RpbmdTb3VuZBIKCgJpZBgBIAEoCRISCgpuZWVkc191c2VyGAIgASgIIrkBChFSZXBvcnRQYWdlUmVxdWVzdBIPCgdwYWdlX2lkGAEgASgJEg4KBm51bWJlchgCIAEoAxIPCgd2aXNpYmxlGAMgASgIEgwKBHVzZXMYBCABKAMSDwoHaWRsZV9tcxgFIAEoAxIPCgdmb2N1c2VkGAYgASgIEhYKDm1lc3NhZ2Vfc291bmRzGAcgASgIEg8KB29wZW5faWQYCCABKAkSGQoRaW5fYWRtaW5pc3RyYXRpb24YCSABKAgiFAoSUmVwb3J0UGFnZVJlc3BvbnNlIjYKF0NsYWltQ29kaW5nU291bmRSZXF1ZXN0EgoKAmlkGAEgASgJEg8KB2lkbGVfbXMYAiABKAMiKwoYQ2xhaW1Db2RpbmdTb3VuZFJlc3BvbnNlEg8KB2dyYW50ZWQYASABKAgyhwIKDVN5c3RlbVNlcnZpY2USQgoFV2F0Y2gSGi5sZXR0ZXJhdGkudjEuV2F0Y2hSZXF1ZXN0GhsubGV0dGVyYXRpLnYxLldhdGNoUmVzcG9uc2UwARJPCgpSZXBvcnRQYWdlEh8ubGV0dGVyYXRpLnYxLlJlcG9ydFBhZ2VSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLlJlcG9ydFBhZ2VSZXNwb25zZRJhChBDbGFpbUNvZGluZ1NvdW5kEiUubGV0dGVyYXRpLnYxLkNsYWltQ29kaW5nU291bmRSZXF1ZXN0GiYubGV0dGVyYXRpLnYxLkNsYWltQ29kaW5nU291bmRSZXNwb25zZUKtAQoQY29tLmxldHRlcmF0aS52MUILU3lzdGVtUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_profile, file_letterati_v1_rooms]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvc3lzdGVtLnByb3RvEgxsZXR0ZXJhdGkudjEiPQoMV2F0Y2hSZXF1ZXN0EhIKBWFmdGVyGAEgASgDSACIAQESDwoHcGFnZV9pZBgCIAEoCUIICgZfYWZ0ZXIiuQQKDVdhdGNoUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoCRIuCgpzdGFydGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIjCgZhZ2VudHMYAyADKAsyEy5sZXR0ZXJhdGkudjEuQWdlbnQSIwoGZXZlbnRzGAQgAygLMhMubGV0dGVyYXRpLnYxLkV2ZW50EhIKCmxhc3RfZXZlbnQYBSABKAMSDgoGc3BhY2VzGAYgASgDEiEKBXJvb21zGAcgAygLMhIubGV0dGVyYXRpLnYxLlJvb20SEQoJbWlncmF0aW9uGAggASgDEgoKAmltGAkgASgDEhUKDW1lc3NhZ2Vfc291bmQYCiABKAgSFQoNbWF4X2ZpbGVfc2l6ZRgLIAEoAxIwCg1jb2Rpbmdfc291bmRzGAwgAygLMhkubGV0dGVyYXRpLnYxLkNvZGluZ1NvdW5kEjAKCGFyY2hpdmVkGA0gASgLMh4ubGV0dGVyYXRpLnYxLkFyY2hpdmVkU3RhbmRpbmcSLgoHbm90aWNlcxgOIAEoCzIdLmxldHRlcmF0aS52MS5Ob3RpY2VzU3RhbmRpbmcSJgoHcHJvZmlsZRgPIAEoCzIVLmxldHRlcmF0aS52MS5Qcm9maWxlEhQKDGF3YXlfbWludXRlcxgQIAEoBRIRCglsaXZlX29ubHkYESABKAgSJAoEbGl2ZRgSIAMoCzIWLmxldHRlcmF0aS52MS5MaXZlSXRlbSLMAgoITGl2ZUl0ZW0SFwoPY29udmVyc2F0aW9uX2lkGAEgASgJEhEKCWF1dGhvcl9pZBgCIAEoCRIPCgd0dXJuX2lkGAMgASgJEgsKA2tleRgEIAEoCRIOCgZwYXJlbnQYBSABKAkSKQoEa2luZBgGIAEoDjIbLmxldHRlcmF0aS52MS5MaXZlSXRlbS5LaW5kEi4KCnN0YXJ0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBHRleHQYCCABKAkSDQoFZGVsdGEYCSABKAgSDQoFZW5kZWQYCiABKAgiXwoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASEAoMS0lORF9USE9VR0hUEAESDgoKS0lORF9XT1JEUxACEg4KCktJTkRfUkVQTFkQAxIPCgtLSU5EX09VVFBVVBAEIjMKD05vdGljZXNTdGFuZGluZxIQCghyZXZpc2lvbhgBIAEoAxIOCgZ1bnNlZW4YAiABKAgiRAoQQXJjaGl2ZWRTdGFuZGluZxIOCgZ1bnJlYWQYASABKAUSDwoHd29ya2luZxgCIAEoCBIPCgd3YWl0aW5nGAMgASgIIi0KC0NvZGluZ1NvdW5kEgoKAmlkGAEgASgJEhIKCm5lZWRzX3VzZXIYAiABKAgiuQEKEVJlcG9ydFBhZ2VSZXF1ZXN0Eg8KB3BhZ2VfaWQYASABKAkSDgoGbnVtYmVyGAIgASgDEg8KB3Zpc2libGUYAyABKAgSDAoEdXNlcxgEIAEoAxIPCgdpZGxlX21zGAUgASgDEg8KB2ZvY3VzZWQYBiABKAgSFgoObWVzc2FnZV9zb3VuZHMYByABKAgSDwoHb3Blbl9pZBgIIAEoCRIZChFpbl9hZG1pbmlzdHJhdGlvbhgJIAEoCCIUChJSZXBvcnRQYWdlUmVzcG9uc2UiNgoXQ2xhaW1Db2RpbmdTb3VuZFJlcXVlc3QSCgoCaWQYASABKAkSDwoHaWRsZV9tcxgCIAEoAyIrChhDbGFpbUNvZGluZ1NvdW5kUmVzcG9uc2USDwoHZ3JhbnRlZBgBIAEoCDKHAgoNU3lzdGVtU2VydmljZRJCCgVXYXRjaBIaLmxldHRlcmF0aS52MS5XYXRjaFJlcXVlc3QaGy5sZXR0ZXJhdGkudjEuV2F0Y2hSZXNwb25zZTABEk8KClJlcG9ydFBhZ2USHy5sZXR0ZXJhdGkudjEuUmVwb3J0UGFnZVJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuUmVwb3J0UGFnZVJlc3BvbnNlEmEKEENsYWltQ29kaW5nU291bmQSJS5sZXR0ZXJhdGkudjEuQ2xhaW1Db2RpbmdTb3VuZFJlcXVlc3QaJi5sZXR0ZXJhdGkudjEuQ2xhaW1Db2RpbmdTb3VuZFJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtTeXN0ZW1Qcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_letterati_v1_agents, file_letterati_v1_conversations, file_letterati_v1_profile, file_letterati_v1_rooms]);
 
 /**
  * @generated from message letterati.v1.WatchRequest
@@ -159,6 +159,23 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
    * @generated from field: int32 away_minutes = 16;
    */
   awayMinutes: number;
+
+  /**
+   * Only live is set in this frame; everything else stays as the last full
+   * answer had it.
+   *
+   * @generated from field: bool live_only = 17;
+   */
+  liveOnly: boolean;
+
+  /**
+   * Ephemeral text streaming right now. On a full answer (live_only = false)
+   * this is every active item with its full text; on a live_only frame it holds
+   * only what changed or ended since the previous frame on this stream.
+   *
+   * @generated from field: repeated letterati.v1.LiveItem live = 18;
+   */
+  live: LiveItem[];
 };
 
 /**
@@ -167,6 +184,112 @@ export type WatchResponse = Message<"letterati.v1.WatchResponse"> & {
  */
 export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_system, 1);
+
+/**
+ * LiveItem is ephemeral text still being streamed before it reaches the database:
+ * a coding agent's thinking, intermediate words, reply or command output, and
+ * later an agent's reply.
+ *
+ * @generated from message letterati.v1.LiveItem
+ */
+export type LiveItem = Message<"letterati.v1.LiveItem"> & {
+  /**
+   * @generated from field: string conversation_id = 1;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string author_id = 2;
+   */
+  authorId: string;
+
+  /**
+   * @generated from field: string turn_id = 3;
+   */
+  turnId: string;
+
+  /**
+   * @generated from field: string key = 4;
+   */
+  key: string;
+
+  /**
+   * @generated from field: string parent = 5;
+   */
+  parent: string;
+
+  /**
+   * @generated from field: letterati.v1.LiveItem.Kind kind = 6;
+   */
+  kind: LiveItem_Kind;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 7;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string text = 8;
+   */
+  text: string;
+
+  /**
+   * Append text to what this stream sent before for this item; otherwise replace.
+   *
+   * @generated from field: bool delta = 9;
+   */
+  delta: boolean;
+
+  /**
+   * This item is over and no longer live.
+   *
+   * @generated from field: bool ended = 10;
+   */
+  ended: boolean;
+};
+
+/**
+ * Describes the message letterati.v1.LiveItem.
+ * Use `create(LiveItemSchema)` to create a new message.
+ */
+export const LiveItemSchema: GenMessage<LiveItem> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_system, 2);
+
+/**
+ * @generated from enum letterati.v1.LiveItem.Kind
+ */
+export enum LiveItem_Kind {
+  /**
+   * @generated from enum value: KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: KIND_THOUGHT = 1;
+   */
+  THOUGHT = 1,
+
+  /**
+   * @generated from enum value: KIND_WORDS = 2;
+   */
+  WORDS = 2,
+
+  /**
+   * @generated from enum value: KIND_REPLY = 3;
+   */
+  REPLY = 3,
+
+  /**
+   * @generated from enum value: KIND_OUTPUT = 4;
+   */
+  OUTPUT = 4,
+}
+
+/**
+ * Describes the enum letterati.v1.LiveItem.Kind.
+ */
+export const LiveItem_KindSchema: GenEnum<LiveItem_Kind> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_system, 2, 0);
 
 /**
  * NoticesStanding is how it stands with what NoticeService shows.
@@ -194,7 +317,7 @@ export type NoticesStanding = Message<"letterati.v1.NoticesStanding"> & {
  * Use `create(NoticesStandingSchema)` to create a new message.
  */
 export const NoticesStandingSchema: GenMessage<NoticesStanding> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 2);
+  messageDesc(file_letterati_v1_system, 3);
 
 /**
  * ArchivedStanding is what there is to see to in the rooms that are archived, all
@@ -230,7 +353,7 @@ export type ArchivedStanding = Message<"letterati.v1.ArchivedStanding"> & {
  * Use `create(ArchivedStandingSchema)` to create a new message.
  */
 export const ArchivedStandingSchema: GenMessage<ArchivedStanding> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 3);
+  messageDesc(file_letterati_v1_system, 4);
 
 /**
  * CodingSound says that something the user waits for from a coding agent came about.
@@ -259,7 +382,7 @@ export type CodingSound = Message<"letterati.v1.CodingSound"> & {
  * Use `create(CodingSoundSchema)` to create a new message.
  */
 export const CodingSoundSchema: GenMessage<CodingSound> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 4);
+  messageDesc(file_letterati_v1_system, 5);
 
 /**
  * @generated from message letterati.v1.ReportPageRequest
@@ -337,7 +460,7 @@ export type ReportPageRequest = Message<"letterati.v1.ReportPageRequest"> & {
  * Use `create(ReportPageRequestSchema)` to create a new message.
  */
 export const ReportPageRequestSchema: GenMessage<ReportPageRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 5);
+  messageDesc(file_letterati_v1_system, 6);
 
 /**
  * @generated from message letterati.v1.ReportPageResponse
@@ -350,7 +473,7 @@ export type ReportPageResponse = Message<"letterati.v1.ReportPageResponse"> & {
  * Use `create(ReportPageResponseSchema)` to create a new message.
  */
 export const ReportPageResponseSchema: GenMessage<ReportPageResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 6);
+  messageDesc(file_letterati_v1_system, 7);
 
 /**
  * @generated from message letterati.v1.ClaimCodingSoundRequest
@@ -374,7 +497,7 @@ export type ClaimCodingSoundRequest = Message<"letterati.v1.ClaimCodingSoundRequ
  * Use `create(ClaimCodingSoundRequestSchema)` to create a new message.
  */
 export const ClaimCodingSoundRequestSchema: GenMessage<ClaimCodingSoundRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 7);
+  messageDesc(file_letterati_v1_system, 8);
 
 /**
  * @generated from message letterati.v1.ClaimCodingSoundResponse
@@ -391,7 +514,7 @@ export type ClaimCodingSoundResponse = Message<"letterati.v1.ClaimCodingSoundRes
  * Use `create(ClaimCodingSoundResponseSchema)` to create a new message.
  */
 export const ClaimCodingSoundResponseSchema: GenMessage<ClaimCodingSoundResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_system, 8);
+  messageDesc(file_letterati_v1_system, 9);
 
 /**
  * SystemService reports on the running core.

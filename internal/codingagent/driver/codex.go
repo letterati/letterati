@@ -22,13 +22,14 @@ type codex struct{}
 
 func (codex) Command(_ Open, errors string) string { return "exec codex app-server 2>" + errors }
 
-// codexUnwanted is what it need not tell of: words as they come, and what goes
-// on outside of a turn.
+// codexUnwanted is what it need not tell of: what goes on outside of a turn and
+// deltas we do not stream. Reasoning summary/text, agent message and command
+// output deltas stay enabled for ephemeral live display.
 var codexUnwanted = []string{
 	"account/rateLimits/updated", "app/list/updated", "command/exec/outputDelta", "hook/completed", "hook/started",
-	"item/agentMessage/delta", "item/commandExecution/outputDelta", "item/fileChange/outputDelta", "item/fileChange/patchUpdated",
-	"item/mcpToolCall/progress", "item/plan/delta", "item/reasoning/summaryPartAdded", "item/reasoning/summaryTextDelta",
-	"item/reasoning/textDelta", "mcpServer/startupStatus/updated", "rawResponse/completed", "remoteControl/status/changed", "skills/changed",
+	"item/fileChange/outputDelta", "item/fileChange/patchUpdated",
+	"item/mcpToolCall/progress", "item/plan/delta",
+	"mcpServer/startupStatus/updated", "rawResponse/completed", "remoteControl/status/changed", "skills/changed",
 	"thread/goal/cleared", "thread/name/updated", "thread/readState/changed", "thread/settings/updated", "thread/started",
 	"thread/status/changed", "turn/diff/updated", "turn/moderationMetadata",
 }
@@ -121,6 +122,10 @@ type codexSession struct {
 	// Raw are the calls of the model's that have not returned, Cells the
 	// scripts that went on when theirs did.
 	Raw, Cells map[string]codexWait
+
+	// Ephemeral streaming trackers, not persisted across restarts.
+	phases     map[string]string
+	hasSummary map[string]bool
 }
 
 type codexCall struct {
@@ -594,15 +599,18 @@ type codexLine struct {
 		From    string `json:"fromModel"`
 		To      string `json:"toModel"`
 
-		// Of its requests.
-		RequestID   json.RawMessage `json:"requestId"`
-		ItemID      string          `json:"itemId"`
-		Command     string          `json:"command"`
-		Cwd         string          `json:"cwd"`
-		Reason      string          `json:"reason"`
-		Permissions json.RawMessage `json:"permissions"`
-		Server      string          `json:"serverName"`
-		Meta        struct {
+		// Of its requests and streaming deltas.
+		RequestID    json.RawMessage `json:"requestId"`
+		ItemID       string          `json:"itemId"`
+		Delta        string          `json:"delta"`
+		SummaryIndex int             `json:"summaryIndex"`
+		ContentIndex int             `json:"contentIndex"`
+		Command      string          `json:"command"`
+		Cwd          string          `json:"cwd"`
+		Reason       string          `json:"reason"`
+		Permissions  json.RawMessage `json:"permissions"`
+		Server       string          `json:"serverName"`
+		Meta         struct {
 			Kind   string          `json:"codex_approval_kind"`
 			Tool   string          `json:"tool_name"`
 			Params json.RawMessage `json:"tool_params"`
@@ -644,6 +652,34 @@ func (s *codexSession) Line(line []byte) Result {
 	case "item/started", "item/completed":
 		if agent != "" || p.TurnID == s.Running || s.Background[p.Item.ID].Turn != "" {
 			s.item(agent, &p.Item, l.Method == "item/completed")
+		}
+	case "item/reasoning/summaryTextDelta":
+		if turn := s.liveTurn(agent, p.TurnID); turn != "" && p.ItemID != "" && p.Delta != "" {
+			if s.hasSummary == nil {
+				s.hasSummary = map[string]bool{}
+			}
+			s.hasSummary[p.ItemID] = true
+			s.live(Live{Turn: turn, Parent: agent, Key: p.ItemID, Kind: LiveThought, Part: p.SummaryIndex, Text: p.Delta})
+		}
+	case "item/reasoning/textDelta":
+		if turn := s.liveTurn(agent, p.TurnID); turn != "" && p.ItemID != "" && p.Delta != "" && !s.hasSummary[p.ItemID] {
+			s.live(Live{Turn: turn, Parent: agent, Key: p.ItemID, Kind: LiveThought, Part: p.ContentIndex, Text: p.Delta})
+		}
+	case "item/agentMessage/delta":
+		if turn := s.liveTurn(agent, p.TurnID); turn != "" && p.ItemID != "" && p.Delta != "" {
+			kind := LiveReply
+			if agent != "" || s.phases[p.ItemID] == "commentary" {
+				kind = LiveWords
+			}
+			s.live(Live{Turn: turn, Parent: agent, Key: p.ItemID, Kind: kind, Text: p.Delta})
+		}
+	case "item/commandExecution/outputDelta":
+		turn := s.liveTurn(agent, p.TurnID)
+		if turn == "" {
+			turn = s.Background[p.ItemID].Turn
+		}
+		if turn != "" && p.ItemID != "" && p.Delta != "" {
+			s.live(Live{Turn: turn, Parent: agent, Key: p.ItemID, Kind: LiveOutput, Text: p.Delta})
 		}
 	case "rawResponseItem/completed":
 		if ours {
@@ -1084,14 +1120,33 @@ func (c content) text() string {
 	return strings.Join(all, "\n")
 }
 
+// liveTurn returns the active turn key for streaming notifications.
+func (s *codexSession) liveTurn(agent, turnID string) string {
+	if agent == "" && turnID != s.Running {
+		return ""
+	}
+	return s.turnOf(agent)
+}
+
 // item takes in a step; over says that it has ended.
 func (s *codexSession) item(agent string, it *codexItem, over bool) {
+	if !over && it.Type == "agentMessage" && it.ID != "" {
+		if s.phases == nil {
+			s.phases = map[string]string{}
+		}
+		s.phases[it.ID] = it.Phase
+	}
+	if over && it.ID != "" {
+		delete(s.phases, it.ID)
+		delete(s.hasSummary, it.ID)
+	}
 	step, known := s.told(it)
 	step.Key, step.Parent = it.ID, agent
 	if o, ok := s.Background[it.ID]; ok && over {
 		delete(s.Background, it.ID)
 		s.settled(&step)
 		s.tell(Did{o.Turn, step})
+		s.live(Live{Turn: o.Turn, Key: it.ID, Clear: true})
 		return
 	}
 	if it.Type == "contextCompaction" && agent == "" && (!over || !s.Guessed) {
@@ -1114,12 +1169,21 @@ func (s *codexSession) item(agent string, it *codexItem, over bool) {
 			}
 		case (it.Type == "agentMessage" || it.Type == "plan") && over && it.Phase != "commentary":
 			s.hold(agent, turn, it.ID, "", it.Text)
+			if agent == "" && strings.TrimSpace(it.Text) != "" {
+				// Keep the final reply visible until turn/completed or another step turns it into Words.
+				s.live(Live{Turn: turn, Key: it.ID, Kind: LiveReply, Text: it.Text, Replace: true})
+			} else if it.ID != "" {
+				s.live(Live{Turn: turn, Key: it.ID, Clear: true})
+			}
 		}
 		return
 	}
 	switch o := s.step(it.ID); {
 	case step.State != Running && !over, strings.TrimSpace(step.Text) == "" && (step.Kind == Words || step.Kind == Thought):
 		// What is told of in one piece.
+		if over && it.ID != "" {
+			s.live(Live{Turn: turn, Key: it.ID, Clear: true})
+		}
 	case !over && o == nil:
 		s.words(agent)
 		next := open{Turn: turn, Step: step, Task: it.Process}
@@ -1132,6 +1196,7 @@ func (s *codexSession) item(agent string, it *codexItem, over bool) {
 	case over && o == nil:
 		s.words(agent)
 		s.tell(Did{turn, step})
+		s.live(Live{Turn: turn, Key: it.ID, Clear: true})
 	case over:
 		if slices.Contains(s.Kill, it.ID) {
 			step.State = Stopped

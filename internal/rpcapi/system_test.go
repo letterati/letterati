@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/rpcapi"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 	"github.com/letterati/letterati/rpc/letterati/v1/letterativ1connect"
@@ -127,5 +128,53 @@ func TestOnePageIsAskedForASound(t *testing.T) {
 		if err != nil || res.Msg.GetGranted() != want {
 			t.Errorf("the page is to make the sound: %v, %v", res.Msg.GetGranted(), err)
 		}
+	}
+}
+
+// Live updates ride on Watch as lightweight live_only delta frames, coalesce rapid
+// appends, and clear cleanly when finished.
+func TestWatchStreamsLiveDeltas(t *testing.T) {
+	c := serve(t)
+	_, h := c.page()
+	c.login(t, h)
+	stream := c.watch(t, h)
+	t.Cleanup(func() { _ = stream.Close() })
+	if !stream.Receive() || stream.Msg().GetLiveOnly() {
+		t.Fatalf("first frame: %v, %v", stream.Msg(), stream.Err())
+	}
+
+	room, author, turn := uuid.New(), uuid.New(), uuid.New()
+	c.live.Apply(live.Update{Conversation: room, Author: author, Turn: turn, Key: "r1", Kind: live.Thought, Text: "Hello"})
+	if !stream.Receive() {
+		t.Fatal(stream.Err())
+	}
+	msg := stream.Msg()
+	if !msg.GetLiveOnly() || len(msg.GetLive()) != 1 || msg.GetLive()[0].GetDelta() || msg.GetLive()[0].GetText() != "Hello" {
+		t.Fatalf("first live frame: %+v", msg)
+	}
+
+	// Rapid appends within liveInterval coalesce into one delta frame once the interval elapses.
+	c.live.Apply(live.Update{Conversation: room, Author: author, Turn: turn, Key: "r1", Kind: live.Thought, Text: " world"})
+	c.live.Apply(live.Update{Conversation: room, Author: author, Turn: turn, Key: "r1", Kind: live.Thought, Text: "!"})
+	for c.clock.Waiters() < 3 { // guard + watch heartbeat + live throttle
+		time.Sleep(time.Millisecond)
+	}
+	c.clock.Advance(150 * time.Millisecond)
+	if !stream.Receive() {
+		t.Fatal(stream.Err())
+	}
+	msg = stream.Msg()
+	if !msg.GetLiveOnly() || len(msg.GetLive()) != 1 || !msg.GetLive()[0].GetDelta() || msg.GetLive()[0].GetText() != " world!" {
+		t.Fatalf("delta frame: %+v", msg)
+	}
+
+	// Ending the item clears it immediately.
+	c.live.ClearTurn(turn)
+	if !stream.Receive() {
+		t.Fatal(stream.Err())
+	}
+	msg = stream.Msg()
+	if !msg.GetLiveOnly() || len(msg.GetLive()) != 1 || !msg.GetLive()[0].GetEnded() || msg.GetLive()[0].GetKey() != "r1" {
+		t.Fatalf("clear frame: %+v", msg)
 	}
 }

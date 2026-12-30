@@ -21,6 +21,7 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
@@ -72,6 +73,8 @@ type Options struct {
 	Notices *notices.Box
 	// Bell rings when there is something new for the pages that watch.
 	Bell *bell.Bell
+	// Live holds ephemeral streaming text pushed over Watch without querying the database.
+	Live *live.Hub
 	// CookieName is the session cookie's. Cookies ignore ports, so two
 	// cores on one machine must not share a name.
 	CookieName string

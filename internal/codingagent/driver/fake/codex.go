@@ -558,6 +558,8 @@ func (t *codexThread) say(a *agent, text string) {
 func (t *codexThread) think(a *agent, text string) {
 	item := obj{"type": "reasoning", "id": named("rs_"), "summary": []string{}, "content": []string{}}
 	t.item("started", a.turn, item, nil)
+	t.s.notify("item/reasoning/summaryPartAdded", obj{"threadId": t.ID, "turnId": a.turn, "itemId": item["id"], "summaryIndex": 0})
+	t.s.notify("item/reasoning/summaryTextDelta", obj{"threadId": t.ID, "turnId": a.turn, "itemId": item["id"], "summaryIndex": 0, "delta": text})
 	t.item("completed", a.turn, item, obj{"summary": []string{text}})
 }
 

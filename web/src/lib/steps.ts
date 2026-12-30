@@ -133,7 +133,7 @@ export function words(step: CodingStep, directory = "", heard?: Heard): Words {
       return { say: answers[request.state], ...asked(request) }
     }
     case Kind.THOUGHT:
-      return { say: m.step_thought, what: bare(step.text) }
+      return { say: m.step_thought, what: thoughtLine(step.text, now) }
     case Kind.WORDS:
     case Kind.NOTICE:
       return { say: ({ what }) => what, what: bare(step.text) }
@@ -156,11 +156,29 @@ const edited = ({ kind }: CodingFile, now: boolean) =>
     : ({ [Change.CREATE]: m.step_created, [Change.DELETE]: m.step_deleted }[kind as number] ??
       m.step_changed)
 
+/** Removes inline emphasis and code marks from a single heading line. */
+const stripMarks = (line: string) =>
+  line.replace(/^(?:#{1,6}|[-*+>]|\d+[.)])\s+/, "").replace(/(\*\*|__|`)(.+?)\1/g, "$2")
+
 /** The first line of an article without its marks: one line has no headings. */
-const bare = (text: string) =>
-  firstLine(text)
-    .replace(/^(?:#{1,6}|[-*+>]|\d+[.)])\s+/, "")
-    .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
+const bare = (text: string) => stripMarks(firstLine(text))
+
+/** While a thought streams, show its latest section heading so the status bar tracks
+ * progress through multi-part reasoning summaries; fall back to the opening line. */
+function thoughtLine(text: string, running: boolean) {
+  if (running) {
+    const lines = plain(text).split("\n")
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const s = lines[i]!.trim()
+      if (!s) continue
+      const heading = /^#{1,6}\s+(.+)$/.exec(s)
+      if (heading) return stripMarks(heading[1]!)
+      const bold = /^\*\*(.+?)\*\*[:：]?$/.exec(s)
+      if (bold) return stripMarks(bold[1]!)
+    }
+  }
+  return bare(text)
+}
 
 /** How it ended, in a word; nothing when it went well or goes on. */
 export function outcome({ kind, state, exitCode }: CodingStep) {

@@ -3400,11 +3400,13 @@ type CodingStep struct {
 	Input  string `protobuf:"bytes,14,opt,name=input,proto3" json:"input,omitempty"`
 	Output string `protobuf:"bytes,15,opt,name=output,proto3" json:"output,omitempty"`
 	// The vendor, or the core, left something out of the output.
-	OutputCut     bool              `protobuf:"varint,16,opt,name=output_cut,json=outputCut,proto3" json:"output_cut,omitempty"`
-	Files         []*CodingFile     `protobuf:"bytes,17,rep,name=files,proto3" json:"files,omitempty"`
-	Plan          []*CodingPlanItem `protobuf:"bytes,18,rep,name=plan,proto3" json:"plan,omitempty"`
-	Event         int64             `protobuf:"varint,19,opt,name=event,proto3" json:"event,omitempty"`
-	Request       *CodingRequest    `protobuf:"bytes,20,opt,name=request,proto3" json:"request,omitempty"`
+	OutputCut bool              `protobuf:"varint,16,opt,name=output_cut,json=outputCut,proto3" json:"output_cut,omitempty"`
+	Files     []*CodingFile     `protobuf:"bytes,17,rep,name=files,proto3" json:"files,omitempty"`
+	Plan      []*CodingPlanItem `protobuf:"bytes,18,rep,name=plan,proto3" json:"plan,omitempty"`
+	Event     int64             `protobuf:"varint,19,opt,name=event,proto3" json:"event,omitempty"`
+	Request   *CodingRequest    `protobuf:"bytes,20,opt,name=request,proto3" json:"request,omitempty"`
+	// The vendor's name for this step within its turn, matching LiveItem.key.
+	Key           string `protobuf:"bytes,21,opt,name=key,proto3" json:"key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3577,6 +3579,13 @@ func (x *CodingStep) GetRequest() *CodingRequest {
 		return x.Request
 	}
 	return nil
+}
+
+func (x *CodingStep) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
 }
 
 type CodingFile struct {
@@ -4378,7 +4387,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x0eGetStepRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"?\n" +
 	"\x0fGetStepResponse\x12,\n" +
-	"\x04step\x18\x01 \x01(\v2\x18.letterati.v1.CodingStepR\x04step\"\xb4\a\n" +
+	"\x04step\x18\x01 \x01(\v2\x18.letterati.v1.CodingStepR\x04step\"\xc6\a\n" +
 	"\n" +
 	"CodingStep\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
@@ -4403,7 +4412,8 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x05files\x18\x11 \x03(\v2\x18.letterati.v1.CodingFileR\x05files\x120\n" +
 	"\x04plan\x18\x12 \x03(\v2\x1c.letterati.v1.CodingPlanItemR\x04plan\x12\x14\n" +
 	"\x05event\x18\x13 \x01(\x03R\x05event\x125\n" +
-	"\arequest\x18\x14 \x01(\v2\x1b.letterati.v1.CodingRequestR\arequest\"\xed\x01\n" +
+	"\arequest\x18\x14 \x01(\v2\x1b.letterati.v1.CodingRequestR\arequest\x12\x10\n" +
+	"\x03key\x18\x15 \x01(\tR\x03key\"\xed\x01\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

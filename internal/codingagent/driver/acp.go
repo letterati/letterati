@@ -771,6 +771,15 @@ func (s *acpSession) told(l *acpLine) {
 			s.Saying = acpWords{Key: s.id(), Message: u.Message, Thought: thought}
 		}
 		s.Saying.Text += piece.Text
+		if s.Turn != "" {
+			if text := strings.TrimLeft(s.Saying.Text, "\n"); strings.TrimSpace(text) != "" {
+				if s.Saying.Thought {
+					s.live(Live{Turn: s.Turn, Key: s.Saying.Key, Kind: LiveThought, Text: text, Replace: true})
+				} else if _, failed := s.vendor.Failed(text); !failed {
+					s.live(Live{Turn: s.Turn, Key: s.Saying.Key, Kind: LiveReply, Text: text, Replace: true})
+				}
+			}
+		}
 		if _, failed := s.vendor.Failed(s.Saying.Text); failed && !s.calls("prompt") {
 			s.rests()
 		}
@@ -811,9 +820,13 @@ func (s *acpSession) said() {
 	w.Text = strings.Trim(w.Text, "\n")
 	switch {
 	case strings.TrimSpace(w.Text) == "" || s.Turn == "":
+		if w.Key != "" && s.Turn != "" {
+			s.live(Live{Turn: s.Turn, Key: w.Key, Clear: true})
+		}
 	case w.Thought:
 		s.words("")
 		s.tell(Did{s.Turn, Step{Key: w.Key, Kind: Thought, State: Done, Text: w.Text}})
+		s.live(Live{Turn: s.Turn, Key: w.Key, Clear: true})
 	default:
 		s.hold("", s.Turn, w.Key, "", w.Text)
 	}
@@ -871,10 +884,11 @@ func (s *acpSession) used(u *acpTool, begins bool) {
 	}
 	if !known {
 		s.stirs()
-		s.said()
-		s.words("")
 		if sub := s.vendor.Parent(t.ID); sub != "" {
 			step.Parent = s.agent(sub)
+		} else {
+			s.said()
+			s.words("")
 		}
 		first := step
 		first.State = Running
@@ -883,6 +897,9 @@ func (s *acpSession) used(u *acpTool, begins bool) {
 	s.Used[t.ID] = t
 	o := s.step(t.ID)
 	if o == nil || step.State == Running || step.Kind == Agent && step.State == Done {
+		if o != nil && step.State == Running && step.Kind == Command && step.Output != "" {
+			s.live(Live{Turn: o.Turn, Parent: o.Step.Parent, Key: t.ID, Kind: LiveOutput, Text: step.Output, Replace: true})
+		}
 		return // a subagent has only begun with that
 	}
 	o.Quiet = false

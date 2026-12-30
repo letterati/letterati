@@ -13,6 +13,7 @@ import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Doing, line } from "@/doing"
 import { useComers } from "@/joining"
 import { offered, personOf, trouble, useStanding } from "@/lib/coding"
+import { asLiveStep, LiveKind, useLiveTurn } from "@/lib/live"
 import type { Person } from "@/lib/mention"
 import { useAgain } from "@/lib/quota"
 import { plain } from "@/lib/plain"
@@ -353,6 +354,7 @@ function AtWork({
   /** The way to what else goes on. */
   more: ReactNode
 }) {
+  const live = useLiveTurn(coding?.turn?.id)
   if (!coding || !who)
     return (
       member &&
@@ -376,7 +378,17 @@ function AtWork({
       </Doing>
     )
   }
-  const at = !stopping && !waits && !away ? turn?.at : undefined
+  const liveTop = live.filter((it) => !it.parent && !it.settling)
+  const liveThought = liveTop.findLast((it) => it.kind === LiveKind.THOUGHT)
+  const liveWords = liveTop.findLast(
+    (it) => it.kind === LiveKind.WORDS || it.kind === LiveKind.REPLY,
+  )
+  const at =
+    !stopping && !waits && !away
+      ? liveThought
+        ? asLiveStep(liveThought)
+        : (turn?.at ?? (liveWords ? asLiveStep(liveWords) : undefined))
+      : undefined
   // Of several that it waits for, none is what it is at.
   const waitsFor =
     at?.kind === Kind.AGENT

@@ -34,6 +34,7 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 )
@@ -56,6 +57,9 @@ type Options struct {
 	Rooms  *rooms.Store
 	// Files keeps what is sent along with messages.
 	Files *files.Store
+	// Live receives ephemeral streaming updates while a program thinks, speaks
+	// or runs commands; nil disables live previews.
+	Live *live.Hub
 	// Drivers are the programs there are, by vendor, as in the database.
 	Drivers map[string]driver.Driver
 }
@@ -141,6 +145,7 @@ func (h *Host) safely(ctx context.Context, id uuid.UUID) (err error) {
 		}
 	}()
 	w := &worker{Host: h, id: id, as: h.Spaces.ForCoding(id)}
+	defer h.Live.ClearAuthor(id)
 	defer w.detach()
 	ctx, over := context.WithCancel(ctx)
 	defer w.moving.Wait()
