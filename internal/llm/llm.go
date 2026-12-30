@@ -463,6 +463,11 @@ func (c *Client) Generate(ctx context.Context, t Target, req Request) (Result, e
 		e.url += "/chat/completions"
 		res, err = e.compatible(ctx, t, req, turns)
 	}
+	if IsCompatible(t.Provider) {
+		for i, call := range res.ToolCalls {
+			res.ToolCalls[i].Args = typed(call, req.Tools)
+		}
+	}
 	if err != nil {
 		err = access.classify(t.Provider, err)
 		if e, ok := errors.AsType[*Error](err); ok && e.Kind == KindBadRequest && t.Effort != "" && refusesEffort(e) {
