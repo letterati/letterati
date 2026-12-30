@@ -46,12 +46,11 @@ const (
 	Manifest = "SKILL.md"
 
 	// MaxName and MaxDescription are the format's limits, in characters.
-	MaxName        = 64
-	MaxDescription = 1024
-	// MaxBytes and MaxEntries are the limits of one Skill: it is a way of doing
-	// something, and not what came of that.
-	MaxBytes   = 10 << 20
-	MaxEntries = 1000
+	MaxName        = daemon.MaxSkillName
+	MaxDescription = daemon.MaxSkillDescription
+	// MaxBytes and MaxEntries are the limits of one Skill.
+	MaxBytes   = daemon.MaxSkillBytes
+	MaxEntries = daemon.MaxSkillEntries
 	// MaxSkills is how many there can be. An agent has all of their descriptions
 	// before it all the time.
 	MaxSkills = 100

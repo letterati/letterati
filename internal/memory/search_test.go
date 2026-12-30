@@ -133,7 +133,7 @@ func TestAWordIsFoundWithWhatIsAround(t *testing.T) {
 	says(t, r, "search_found", "Found: 1.", shanghai)
 	says(t, w.search("noted", "", ""), "search_found", "» 2026-12-03 Thu 14:07, you: Noted.")
 	says(t, w.search("FOOD", "", ""), "search_found", "» 2026-12-03 Thu 14:08, a summary you wrote: Talked")
-	says(t, w.search("thinks", "", ""), "search_none", "Do not make it up") // a thought is not something said
+	says(t, w.search("thinks", "", ""), "search_none", "Nothing found") // a thought is not something said
 }
 
 func TestWhatWasSpokenIsFound(t *testing.T) {

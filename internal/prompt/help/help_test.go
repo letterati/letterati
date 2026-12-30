@@ -12,6 +12,9 @@ func TestEveryText(t *testing.T) {
 		MaxEvent, MaxWaiting      int
 		MaxDrawPrompt             int
 		MaxReferences             int
+		MaxSkillName, MaxSkillMB  int
+		MaxSkillDescription       int
+		MaxSkillEntries           int
 		File                      File
 	}{Path: "/bin/letterati", Name: "event", Detail: "x"}
 	for _, one := range texts.Templates() {
