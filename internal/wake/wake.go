@@ -70,6 +70,8 @@ type wake struct {
 	// reminded says that the agent was told once in this wake that somebody
 	// waits for its answer.
 	reminded bool
+	// told says that it was told once that what it only writes reaches nobody.
+	told bool
 	// speech is the recording for the call that is at work now, once it was made (aloud.go).
 	speech *voices.Speech
 	// lastBut says that after the call that is at work now the agent may only say
@@ -602,6 +604,39 @@ func unanswered(items []timeline.Entry) bool {
 	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep && onlySaid(items) < mostSaid
 }
 
+// unsaid reports whether the agent ends with words that nobody gets, although somebody
+// spoke to it and has had no answer since, or none since it went to work on it: often it
+// said only that it will have a look. Models that are used to plain answers write one now
+// and then, and once they did they go on like that. It is told so once in a wake: one that
+// meant to keep silent then does.
+func (w *wake) unsaid(s timeline.Step) bool {
+	if w.told || s.Cut || len(s.Calls) > 0 || strings.TrimSpace(s.Text) == "" {
+		return false
+	}
+	worked := false
+	for _, it := range slices.Backward(w.items) {
+		switch it.Kind {
+		case timeline.KindSummary:
+			return false
+		case timeline.KindResult:
+			var r timeline.Result
+			if it.Decode(&r) != nil {
+				continue
+			}
+			if spacetools.Is(r.Name) || r.Name == toolWebSearch {
+				worked = true
+			} else if !r.Error && (r.Name == toolSay || r.Name == toolReact) {
+				return worked
+			}
+		case timeline.KindHeard:
+			if it.Event != nil {
+				return it.Event.Kind == events.KindMessage
+			}
+		}
+	}
+	return false
+}
+
 // mostSaid is how often in a row an agent may call say or react and do nothing else, with
 // nothing new having come. Some models say the same over and over in other words, or call
 // say without a word, or try one emoji after the other, though they are told to end. The
@@ -973,6 +1008,12 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 		}
 		if s.Cut && cuts+1 < maxCuts {
 			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("cut"), Once: true}); err != nil {
+				return err
+			}
+		}
+		if w.unsaid(s) {
+			w.told = true
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("unsaid"), Once: true}); err != nil {
 				return err
 			}
 		}

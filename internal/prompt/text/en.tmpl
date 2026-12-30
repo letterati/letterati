@@ -287,6 +287,7 @@ If you would rather not let go of this yet, write no summary, and nothing at all
 {{define "zone_changed"}}{{template "user" .}} is in another time zone now: {{.Zone}}, and no longer {{.There}}. Times go by it from here on; those above stand as they were. A reminder that goes along with {{template "user" .}} keeps its next time as it is, and goes by the new zone after that.{{end}}
 {{define "wrong_id"}}Nothing done: {{plain .Mistaken.Given}} is the id of something else. {{.Mistaken.Field}} takes one that begins with {{.Mistaken.Kind}}_.{{end}}
 {{define "note_lead"}}(What follows is a note from Letterati, and not from {{template "user" .}}.){{end}}
+{{define "unsaid"}}What you wrote in your last step was not sent, and {{template "user" .}} did not get it. If it is for {{template "user" .}}, say it now with say. If it needs no answer, just end and write nothing.{{end}}
 
 {{define "cut"}}Your last step was too long and was cut off. The tool calls in it did not run. Write less, or take several steps.{{end}}
 
@@ -719,6 +720,7 @@ You wrote this yourself. It is as it was when this context began. You can change
 {{define "room_piled"}}Before what follows, {{.Room.Size}} earlier {{if eq .Room.Size 1}}message{{else}}messages{{end}} that others said to each other here {{if eq .Room.Size 1}}is{{else}}are{{end}} left out. To read {{if eq .Room.Size 1}}it{{else}}them{{end}}, use room_history with before = {{.Room.Page.Before}}.{{end}}
 
 {{define "room/note_lead"}}(What follows is a note from Letterati, and not from anybody here.){{end}}
+{{define "room/unsaid"}}What you wrote in your last step was not sent, and nobody here got it. If it is for them, say it now with say. If it needs no answer, just end and write nothing.{{end}}
 
 {{define "room/sum_up"}}{{template "sum_up_now"}} Nobody else sees it.
 It is for yourself, later on in this room. Your earlier summaries stay, so write only about what came after the latest one. Make clear:
