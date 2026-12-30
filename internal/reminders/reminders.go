@@ -147,11 +147,11 @@ type Result struct {
 	// longer than what is shown.
 	Others int
 	Cut    bool
-	// Given is what could not be read, or a date that was given with another weekday than
-	// Day, on which it is; and Size how long the text was.
-	Given string
-	Day   string
-	Size  int
+	// Given is what could not be read, or a date that was given with the weekday Wrote,
+	// though it is on Day; and Size how long the text was.
+	Given      string
+	Day, Wrote string
+	Size       int
 	// Every is the interval that was asked for.
 	Every time.Duration
 }
@@ -204,7 +204,7 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 		}
 		last, clock, err := notation.ReadTime(end)
 		if wrong, ok := errors.AsType[*notation.WeekdayError](err); ok {
-			res.Day = wrong.Day()
+			res.Day, res.Wrote = wrong.Days()
 			return no("reminder_weekday", wrong.Date)
 		}
 		if err != nil {
@@ -234,7 +234,7 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 	now := c.Now.In(zone)
 	due, err := when(at, now)
 	if wrong, ok := errors.AsType[*notation.WeekdayError](err); ok {
-		res.Day = wrong.Day()
+		res.Day, res.Wrote = wrong.Days()
 		return no("reminder_weekday", wrong.Date)
 	}
 	if err != nil {

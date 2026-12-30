@@ -39,7 +39,7 @@ func TestOnlyWhatStaysOnTheWebIsNotified(t *testing.T) {
 		t.Errorf("%d notifications of what is on the web alone", n)
 	}
 	asked := m.asked("Ada")
-	if got := last(asked[len(asked)-1]); !strings.HasPrefix(got, "Said; Kim can see it. If it stays unread, a notification may remind Kim on a device of theirs") {
+	if got := last(asked[len(asked)-1]); !strings.Contains(got, `"may_notify_devices":true`) {
 		t.Errorf("told %q", got)
 	}
 	m.connect("Ada", "carrier", &there)

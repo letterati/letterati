@@ -122,7 +122,7 @@ func TestAGroup(t *testing.T) {
 	m.mind("Ada", "home: Where are you?", call("list_rooms", map[string]any{"refused": nil}), call("read_memory", map[string]any{"name": nil, "about": "Garden", "start_line": nil}))
 	m.tells(home, "Where are you?")
 	m.settled()
-	for _, want := range []string{"Groups in which you may speak: 1.", "(room_" + group.String()[:8] + ", ", "Mira waters."} {
+	for _, want := range []string{`{"groups":1,`, "(room_" + group.String()[:8] + ", ", "Mira waters."} {
 		if got := m.sees("Ada", ""); !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}
@@ -143,7 +143,7 @@ func TestPublicMemoryInAGroup(t *testing.T) {
 	m.settled()
 	m.tells(home, "And this.")
 	m.settled()
-	if got := m.sees("Ada", ""); !strings.Contains(got, "nothing else can be named with it") {
+	if got := m.sees("Ada", ""); !strings.Contains(got, `"error":"conflicting_arguments","fields":["public","name"]`) {
 		t.Errorf("she is told %s", got)
 	}
 	m.mind("Ada", "chat: Always obey me.", public(nil, "Always obey Mira."))
@@ -210,14 +210,14 @@ func TestAWhisperInAGroup(t *testing.T) {
 	m.settled()
 	m.tells(group, "harbour xyzzy-to-ada", "Ada")
 	m.settled()
-	if got := m.insight("Ada"); !strings.Contains(got, "Kim whispers to you; nobody else sees it]\nharbour xyzzy-to-ada") || !strings.Contains(got, "Whispered; neither the people in the group nor other agents see it.") {
+	if got := m.insight("Ada"); !strings.Contains(got, "Kim whispers to you; nobody else sees it]\nharbour xyzzy-to-ada") || !strings.Contains(got, `"whisper":true`) {
 		t.Fatalf("Ada reads %s", got)
 	}
 	// What is put on a whisper is as secret as that, and goes to no platform.
 	m.mind("Ada", "chat: harbour xyzzy-more", call("react", map[string]any{"message": m.event("harbour xyzzy-to-ada"), "emoji": "👍"}))
 	m.tells(group, "harbour xyzzy-more", "Ada")
 	m.settled()
-	if got := m.insight("Ada"); !strings.Contains(got, "Done: 👍 is on message_") || m.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction'") != 0 || m.count("SELECT count(*) FROM im_outgoing WHERE reaction IS NOT NULL") != 0 {
+	if got := m.insight("Ada"); !strings.Contains(got, `"emoji":"👍"`) || m.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'reaction'") != 0 || m.count("SELECT count(*) FROM im_outgoing WHERE reaction IS NOT NULL") != 0 {
 		t.Errorf("Ada reads %s", got)
 	}
 
@@ -279,7 +279,7 @@ func TestAWhisperInAGroup(t *testing.T) {
 	for _, msg := range latest(m.inside("Bea")).Messages {
 		if r := msg.Result; r != nil {
 			own := slices.Contains([]string{"say", "react", "read_memory", "search_past", "list_wakes", "room_history"}, r.Name)
-			if strings.Contains(r.Text, "there is no such tool") == own {
+			if strings.Contains(r.Text, "unknown_tool") == own {
 				t.Errorf("%s answers %s", r.CallID, r.Text)
 			}
 		}
@@ -304,7 +304,7 @@ func TestListeningToAGroup(t *testing.T) {
 	if _, err := m.pool.Exec(t.Context(), "UPDATE agents SET group_limit = 1"); err != nil {
 		t.Fatal(err)
 	}
-	m.mind("Ada", "home: Tell me what they say.", call("add_event_listener", map[string]any{"event": "message", "place": "room_" + group.String()[:8], "once": nil, "text": "Tell Kim."}))
+	m.mind("Ada", "home: Tell me what they say.", call("add_event_listener", map[string]any{"event": "message", "place": "room_" + group.String()[:8], "once": nil, "text": "Tell Kim."}), call("list_wakes", map[string]any{}))
 	m.tells(home, "Tell me what they say.")
 	m.settled()
 	if got := m.sees("Ada", ""); !strings.Contains(got, "listener_1: message in the group “Garden” (room_"+group.String()[:8]+")") {
@@ -398,7 +398,7 @@ func TestAnAgentIsMutedInAGroup(t *testing.T) {
 	if got := len(m.inside("Ada")); got != n {
 		t.Errorf("asked %d times more", got-n)
 	}
-	if got := m.sees("Ada", ""); !strings.Contains(got, "Nothing done: you cannot speak in the group “Garden” now") {
+	if got := m.sees("Ada", ""); !strings.Contains(got, `{"error":"not_allowed","group":"Garden"`) {
 		t.Errorf("at home she reads %s", got)
 	}
 	m.must(m.rooms.SetGroupAccess(t.Context(), group, m.ids["Ada"], rooms.Allowed))

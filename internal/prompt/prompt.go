@@ -55,7 +55,6 @@ var functions = template.FuncMap{
 	"shortest":       func() time.Duration { return reminders.Shortest },
 	"maxPending":     func() int { return reminders.MaxPending },
 	"maxReminder":    func() int { return reminders.MaxText },
-	"defaults":       func() []events.Default { return events.Defaults },
 	"maxQuiet":       func() string { return notation.Length(rooms.MaxQuiet) },
 	"minNap":         func() string { return notation.Length(rooms.MinNap) },
 	"maxNap":         func() string { return notation.Length(rooms.MaxNap) },
@@ -76,9 +75,11 @@ var functions = template.FuncMap{
 	"size":           size,
 	"span":           func(ms int64) string { return notation.Length(time.Duration(ms) * time.Millisecond) },
 	"length":         notation.Length,
-	"id":             func(kind string, id any) string { return notation.ID(kind, fmt.Sprint(id)) },
+	"id":             identify,
 	"maxQuestion":    func() int { return MaxQuestion },
 	"maxAloud":       func() int { return MaxAloud },
+	"maxSaid":        func() int { return rooms.MaxSaid },
+	"listened":       func() []string { return events.Listened },
 	"maxSkill":       func() int64 { return skills.MaxBytes },
 	"maxEntries":     func() int { return skills.MaxEntries },
 	"maxSkills":      func() int { return skills.MaxSkills },
@@ -126,12 +127,13 @@ func indent(s string) string {
 }
 
 // sources are the files that the texts of each language are in, and those of Command. The
-// first has what is the same in all of them.
+// first has what is the same in all of them, and the second what calls are answered with,
+// which is so, too.
 var sources = func() map[string][]string {
-	const forms = "text/forms.tmpl"
+	const forms, results = "text/forms.tmpl", "text/results.tmpl"
 	out := map[string][]string{Command.Language: {forms, "text/en.tmpl", "text/command.tmpl"}}
 	for _, l := range Languages {
-		out[l] = []string{forms, "text/" + l + ".tmpl", "text/private." + l + ".tmpl", "text/group." + l + ".tmpl"}
+		out[l] = []string{forms, results, "text/" + l + ".tmpl", "text/private." + l + ".tmpl", "text/group." + l + ".tmpl"}
 	}
 	return out
 }()
@@ -139,7 +141,7 @@ var sources = func() map[string][]string {
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for name, from := range sources {
-		out[name] = template.Must(template.New(name).Option("missingkey=error").Funcs(functions).ParseFS(written, from...))
+		out[name] = template.Must(template.New(name).Option("missingkey=error").Funcs(functions).Funcs(resultFunctions).ParseFS(written, from...))
 	}
 	return out
 }()
@@ -334,7 +336,9 @@ type words struct {
 	Changed  events.Changed
 	Profile  events.Profile
 	Versions []Version
-	Link     Links
+	// Stale says that the agent has another name now, by which its programs do not go.
+	Stale bool
+	Link  Links
 	// Processes are commands that the agent ran.
 	Processes Processes
 	// Avatar is what the user changed about its avatar or their own, and Avatars what
@@ -385,7 +389,7 @@ type Stickers struct {
 	// Name and ID are what the call named: something in the library, and a custom emoji.
 	Name, ID string
 	// Wrong is why a file cannot be one of a sticker (stickers.FileError), and Whys are all
-	// the reasons for which nothing was said.
+	// the reasons for which nothing was said, each a line of JSON.
 	Wrong string
 	Whys  []string
 }
@@ -469,6 +473,20 @@ func (w words) At(name string, state space.State) words {
 	return w
 }
 
+// Defaults are how what this agent can hear of wakes it, as long as no rule of its own says
+// otherwise.
+func (w words) Defaults() []events.Default {
+	hears := map[string]bool{
+		events.OnOutside: w.Outside, events.OnGroupMention: w.Grouped, events.OnGroupAll: w.Grouped,
+		events.OnCoding: w.KnowsCoding, events.OnAway: w.KnowsCoding,
+		events.OnCommand: len(w.Spaces) > 0, events.OnProgram: len(w.Spaces) > 0,
+	}
+	return slices.DeleteFunc(slices.Clone(events.Defaults), func(d events.Default) bool {
+		can, known := hears[d.On]
+		return known && !can
+	})
+}
+
 // Own is whether some of the agent's Spaces are its own, and Guest whether it
 // is a guest in some.
 func (w words) Own() bool {
@@ -519,6 +537,19 @@ func (v Voice) WrongID(m notation.Mistaken) string { return v.write("wrong_id", 
 func (v Voice) ZoneChanged(from, to string) string {
 	return v.write("zone_changed", words{Zone: place(to).String(), There: place(from).String()})
 }
+
+// Unsent tells the agent that nothing was said, since something was wrong with one of the
+// files that were to go along, or with getting at any.
+func (v Voice) Unsent(r spacetools.Result) string {
+	if r.File.Path == "" {
+		return v.Space(r)
+	}
+	return v.write("say_unsent", words{Space: r})
+}
+
+// Last adds to an answer that the agent can say or react once more, and that this wake is
+// over then.
+func (v Voice) Last(answer string) string { return with(answer, v.Say("says_left")) }
 
 // NotThere tells the agent that it cannot reply to a message where what it says would go.
 func (v Voice) NotThere(r im.Route, number int64) string {
@@ -579,10 +610,27 @@ func (v Voice) Versions(all []Version, more int) string {
 	return v.write("self_versions", words{Versions: all, Most: more})
 }
 
-// Restored tells the agent which version it has gone back to.
-func (v Voice) Restored(to Version) string {
-	return v.write("self_restored", words{Versions: []Version{to}})
+// SelfChanged tells the agent that it is another from its next wake on, and which version it
+// has gone back to, if it has. stale says that programs of its may go by its old name.
+func (v Voice) SelfChanged(to *Version, stale bool) string {
+	w := words{Stale: stale}
+	if to != nil {
+		w.Versions = []Version{*to}
+	}
+	return v.write("self_changed", w)
 }
+
+// Recoloured tells the agent which hue it has now; nil for none.
+func (v Voice) Recoloured(hue *int) string {
+	return v.write("color_chosen", words{Self: Self{Hue: hue}})
+}
+
+// NameTaken tells the agent that another is called what it wanted to be, and NoVersion that
+// it never was what it wanted to go back to.
+func (v Voice) NameTaken(name string) string { return v.write("self_taken", words{Text: name}) }
+
+// NoVersion is described at NameTaken.
+func (v Voice) NoVersion(number int) string { return v.write("self_no_version", words{Most: number}) }
 
 // Links is what `letterati forward` speaks of: links, or one, or what was wanted and
 // could not be had, and why.
@@ -790,10 +838,7 @@ func (v Voice) Nap(size int) string {
 }
 
 func (v Voice) write(name string, w words) string {
-	t := texts[v.Language]
-	if t == nil {
-		t = texts[Languages[0]]
-	}
+	t := v.texts()
 	if v.Private != nil && t.Lookup("private/"+name) != nil {
 		name = "private/" + name
 	} else if v.Group != nil && t.Lookup("group/"+name) != nil {
@@ -802,12 +847,26 @@ func (v Voice) write(name string, w words) string {
 		name = "room/" + name
 	}
 	w.Voice = v
-	var b strings.Builder
-	if err := t.ExecuteTemplate(&b, name, w); err != nil {
-		panic(err) // the tests write every text there is
-	}
+	text := v.execute(name, w)
 	if v.Language == Command.Language {
-		return aligned(b.String())
+		return aligned(text)
+	}
+	return text
+}
+
+// texts are those of the voice's language.
+func (v Voice) texts() *template.Template {
+	if t := texts[v.Language]; t != nil {
+		return t
+	}
+	return texts[Languages[0]]
+}
+
+// execute writes the text of just this name, about whatever that speaks of.
+func (v Voice) execute(name string, about any) string {
+	var b strings.Builder
+	if err := v.texts().ExecuteTemplate(&b, name, about); err != nil {
+		panic(err) // the tests write every text there is
 	}
 	return b.String()
 }

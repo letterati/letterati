@@ -94,8 +94,7 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 	var plan []llm.ToolCall
 	done := map[string]bool{}
 	for _, m := range req.Messages[:req.History] {
-		if m.Result != nil && (!m.Result.IsError || inPrivate(req) && !strings.Contains(m.Result.Text, "Not run") || strings.Contains(m.Result.Text, "Nothing was said") || strings.Contains(m.Result.Text, "there is no such tool") || strings.Contains(m.Result.Text, "the arguments are not") || strings.Contains(m.Result.Text, "Do not just run it again") ||
-			(m.Result.Name == "open_room" || m.Result.Name == "pass_on" || m.Result.Name == "invite" || m.Result.Name == "room_history" || m.Result.Name == "view_picture" || m.Result.Name == "change_self" || m.Result.Name == "edit_memory") && !strings.Contains(m.Result.Text, "Not run")) {
+		if m.Result != nil && isDone(req, *m.Result) {
 			done[m.Result.Name] = true
 		}
 		if m.Role != llm.RoleUser {
@@ -111,6 +110,22 @@ func (h *house) think(ctx context.Context, name string, req llm.Request) (llm.Re
 	}
 	plan = slices.DeleteFunc(slices.Clone(plan), func(c llm.ToolCall) bool { return done[c.Name] })
 	return llm.Result{ToolCalls: plan}, nil
+}
+
+// isDone says whether a call is not made once more after this answer: it worked, or there is
+// no use in it.
+func isDone(req llm.Request, r llm.ToolResult) bool {
+	says := func(parts ...string) bool {
+		return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(r.Text, part) })
+	}
+	if !r.IsError || says(`"error":"unknown_tool"`, `"error":"invalid_arguments"`, `"process":"process_`) {
+		return true
+	}
+	if says(`"ran":false`) {
+		return false
+	}
+	return inPrivate(req) || slices.Contains([]string{"open_room", "pass_on", "invite", "room_history", "view_picture", "change_self", "edit_memory"}, r.Name) ||
+		r.Name == "say" && !says(`"error":"answer_expected"`, `"error":"already_said"`)
 }
 
 func inRoom(req llm.Request) bool { return strings.Contains(req.System, "# This room") }
@@ -523,7 +538,7 @@ func TestAnAgentIsAwakeInTwoPlaces(t *testing.T) {
 	h.passed()
 	asked := h.asked("Ada")
 	found := last(asked[len(asked)-1])
-	_, lines, _ := strings.Cut(found, "\n\n")
+	_, lines, _ := strings.Cut(found, "\n")
 	if want := "2026-12-23 Wed 17:00, “Say it.” you: The same.\n2026-12-23 Wed 17:00, “Say it.” Kim: Bea?\n» 2026-12-23 Wed 17:00, “Say it.” Bea: Emerald, I say."; lines != want {
 		t.Errorf("found %s", found)
 	}
@@ -576,7 +591,7 @@ func TestAnAnswerNamesWhoeverAsked(t *testing.T) {
 	h.passed()
 	bea := h.asked("Bea")
 	req := bea[len(bea)-2]
-	if got := req.Messages[len(req.Messages)-1].Result; got == nil || !got.IsError || !strings.Contains(all(req), "Not said yet: Ada named you") {
+	if got := req.Messages[len(req.Messages)-1].Result; got == nil || !got.IsError || !strings.Contains(all(req), `{"error":"answer_expected","by":["Ada"]`) {
 		t.Errorf("Bea is told %s", all(req))
 	}
 	list, err := h.rooms.List(t.Context(), false)
@@ -606,7 +621,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 	if got := toolNames(ada[1]); got != "say react read_memory search_past view_picture find_stickers collect_sticker set_reminder list_wakes cancel_wake set_wake_rule add_event_listener open_room list_rooms room_history pass_on archive_room invite" {
 		t.Errorf("Ada can %s", got)
 	}
-	if got := all(ada[len(ada)-1]); !strings.Contains(got, "Bea is in the room now and wakes on its own.") {
+	if got := all(ada[len(ada)-1]); !strings.Contains(got, `{"ok":true,"joined":"Bea"}`) {
 		t.Errorf("Ada, who brought Bea, sees %s", got)
 	}
 	// Ada hears that Bea is gone when she wakes, and Bea does not.
@@ -638,7 +653,7 @@ func TestMemoryIsReadOnlyInARoom(t *testing.T) {
 	if !strings.Contains(end.System, "You can change it only in your main conversation") || !strings.HasSuffix(end.System, "\n\n- Kim likes blue") {
 		t.Errorf("Ada is told %s", end.System)
 	}
-	if n := strings.Count(all(end), "there is no such tool"); n < 2 {
+	if n := strings.Count(all(end), "unknown_tool"); n < 2 {
 		t.Errorf("%d calls were refused: %s", n, all(end))
 	}
 	if got := h.count("SELECT count(*) FROM memories"); got != 1 {

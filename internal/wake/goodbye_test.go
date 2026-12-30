@@ -158,7 +158,7 @@ func TestAGoodbyeAndMeetingAgain(t *testing.T) {
 	w.mind("Bea", "room: Who is here?", say("I am."))
 	w.tells(both, "Who is here?", "Bea")
 	w.passed()
-	w.once("Bea", "", "Nothing done: Kim said goodbye to Ada, who cannot come.")
+	w.once("Bea", "", `{"error":"agent_parted","name":"Ada"}`)
 	w.once("Bea", "Which colour?", "Kim and Ada said goodbye")
 	m.carrier.Write("Ada", incoming("1", "From afar."), incoming("2", "Far away."))
 	const answer = "This is Letterati, not Ada: the two of you have said goodbye. What you write here does not reach Ada and is not kept. You can meet again in Letterati on the web, under Administration → Ada."
@@ -417,7 +417,7 @@ func TestNothingReachesOneThatSaysGoodbye(t *testing.T) {
 		return strings.HasSuffix(m.talk(room), "Bea: Is it blue?")
 	})
 	m.until("she knows that it does not get there", func() bool {
-		return strings.Contains(m.sees("Bea", "Which colour?"), "Kim said goodbye to Ada, whom this does not reach.")
+		return strings.Contains(m.sees("Bea", "Which colour?"), `"parted":["Ada"]`)
 	})
 	if err := m.agents.Pause(t.Context(), m.ids["Ada"]); err != nil || !m.home("Ada").DormantSince.IsZero() {
 		t.Errorf("she is paused as well: %v", err)

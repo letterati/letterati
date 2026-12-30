@@ -59,13 +59,13 @@ func TestAContextKeepsTheListItBeganWith(t *testing.T) {
 			}
 		}
 	}
-	if got := results["edit_memory"]; !strings.Contains(got, "44 of at most 8000") {
+	if got := results["edit_memory"]; !strings.Contains(got, `"characters":44,"max":8000`) {
 		t.Errorf("edit_memory: %s", got)
 	}
-	if got := results["read_memory"]; !strings.HasSuffix(got, ":\n24 December") {
+	if got := results["read_memory"]; !strings.HasSuffix(got, "}\n24 December") {
 		t.Errorf("read_memory: %s", got)
 	}
-	if got := results["search_past"]; !strings.Contains(got, "in front of you already") {
+	if got := results["search_past"]; !strings.Contains(got, `"in_sight":1`) {
 		t.Errorf("search_past: %s", got)
 	}
 

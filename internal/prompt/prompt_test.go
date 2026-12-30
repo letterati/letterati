@@ -289,6 +289,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Text, w.Memory, w.Room, w.Line = "hello", little, few, some[0].Line
 		}
 	}
+	results, parts := resultNames(t)
 	for _, l := range append(slices.Clone(Languages), Command.Language) {
 		want := want
 		if got := names(l); l == Command.Language { // which has some of its own beside those of English
@@ -320,7 +321,16 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 				read = some[:4]
 			}
 			for _, n := range want {
-				if slices.Contains([]string{"change", "spaces", "command_outcome", "command_output", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "unheard", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "numbers", "private_one", "private_listed", "group_one", "groups_listed", "groups_refused", "other", "agentless_listed", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_heard", "listener_by", "listener_where", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "unwoken", "woken", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "waits", "found_lines", "own_room", "process_row"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if results[n] {
+					for _, w := range read {
+						if parts[n] || n == "say_unsent" || n == "web_search_found" && w.Found.Text == "" || n == "listener_set" && len(w.Room.Listeners) == 0 {
+							continue // written within others, or never about nothing
+						}
+						begins(t, n, v.write(n, w))
+					}
+					continue
+				}
+				if slices.Contains([]string{"change", "spaces", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "astray", "file_kind", "files", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "im_reason", "platform", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "private_one", "group_one", "other", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_heard", "listener_by", "listener_where", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "not_reacted_why", "group_blocked", "forward_to", "origin", "linked", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "waits", "found_lines", "own_room", "process_row"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -336,12 +346,6 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					if of := strings.HasSuffix(n, "not_reacted"); of && w.IM.Of == nil || w.IM.Of != nil && strings.HasSuffix(n, "/im") || n == "im" && w.IM.Of != nil {
 						continue // it is of a reaction, or of all else
 					}
-					if n == "web_search_found" && w.Found.Text == "" {
-						continue // then it failed
-					}
-					if n == "listener_set" && len(w.Room.Listeners) == 0 || n == "listener_filter_wrong" && w.Room.Tried.Problem == "" {
-						continue // it is of one
-					}
 					if n == "turn" && w.Line.Turn == nil {
 						continue // it is of one
 					}
@@ -354,14 +358,84 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 }
 
+// resultNames are the texts that calls are answered with, and those of them that are only
+// written within others.
+func resultNames(t *testing.T) (all, parts map[string]bool) {
+	t.Helper()
+	text, err := written.ReadFile("text/results.tmpl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := func(pattern string) map[string]bool {
+		out := map[string]bool{}
+		for _, m := range regexp.MustCompile(pattern).FindAllSubmatch(text, -1) {
+			out[string(m[1])] = true
+		}
+		return out
+	}
+	all, parts = of(`{{define "([^"]+)"`), of(`\.(?:Gives|Told) "([^"]+)"`)
+	for _, n := range []string{"command", "command_printed", "rules_listed", "agentless_listed", "private_listed", "groups_listed", "groups_refused"} {
+		parts[n] = true // "command" has a line of its own before it
+	}
+	return all, parts
+}
+
+// begins checks that an answer begins with a line of JSON, in which no name is there twice:
+// of such a one an agent may read either value.
+func begins(t *testing.T, name, answer string) {
+	t.Helper()
+	first, rest, below := strings.Cut(answer, "\n")
+	var given map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(first), &given); err != nil || len(given) == 0 || below && strings.TrimSpace(rest) == "" {
+		t.Errorf("%s: %q", name, answer)
+		return
+	}
+	again, seen := json.NewDecoder(strings.NewReader(first)), map[string]bool{}
+	_, _ = again.Token()
+	for again.More() {
+		of, _ := again.Token()
+		if seen[of.(string)] {
+			t.Errorf("%s has %q twice: %s", name, of, first)
+		}
+		seen[of.(string)] = true
+		var value json.RawMessage
+		_ = again.Decode(&value)
+	}
+	if given["error"] != nil && given["ok"] != nil {
+		t.Errorf("%s is both done and not: %s", name, first)
+	}
+}
+
+// Something is added to an answer in its first line, and what stands below stays as it is.
+func TestAnAnswerCanSayMore(t *testing.T) {
+	t.Parallel()
+	v := Voice{Language: "en"}
+	for answer, want := range map[string]string{
+		`{"ok":true}`:                       `{"ok":true,"says_left":1}`,
+		"{\"rooms\":1}\n{\"a\":2}\n<b> & c": "{\"rooms\":1,\"says_left\":1}\n{\"a\":2}\n<b> & c",
+	} {
+		if got := v.Last(answer); got != want {
+			t.Errorf("%q", got)
+		}
+	}
+	said := v.Reacted(rooms.Result{Say: "reacted", Number: 5, Emoji: "<emoji>a \"b\" & c</emoji>"}, false)
+	unsent := v.Unsent(spacetools.Result{Say: "file_missing", File: spacetools.File{Path: "/a"}})
+	if want := `{"error":"files_not_sent","files":[{"error":"file_not_found","path":"/a"}]}`; unsent != want {
+		t.Errorf("%s", unsent)
+	}
+	if want := `{"ok":true,"message":"message_5","emoji":"<emoji>a \"b\" & c</emoji>"}`; said != want {
+		t.Errorf("%s", said)
+	}
+}
+
 // someStickers are a call about one that is in the library, and one about another that is not.
 func someStickers() []Stickers {
 	wave := events.File{Sticker: &events.Sticker{Format: events.StickerVideo, EmojiID: "7", Emoji: "👋"}}
 	cat := events.File{Copy: "image/webp", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽", Set: "cats]\n[you", Name: "cat"}}
 	item := stickers.Item{Kind: stickers.Sticker, Name: "cat", Note: "When all is well.\nOr not.", Favorite: true, File: cat}
 	return []Stickers{
-		{Items: []stickers.Item{item, {Kind: stickers.CustomEmoji, Name: "wave", File: wave}}, Total: 9, Found: 4, More: 2, Searched: true, One: cat, Item: item, Name: "cat", ID: "7", Wrong: stickers.FileBig, Whys: []string{"It is not there.", "Nor is this."}},
-		{Items: []stickers.Item{item}, Total: 1, One: wave, Item: stickers.Item{Kind: stickers.CustomEmoji, File: wave}, Whys: []string{"It is not there."}},
+		{Items: []stickers.Item{item, {Kind: stickers.CustomEmoji, Name: "wave", File: wave}}, Total: 9, Found: 4, More: 2, Searched: true, One: cat, Item: item, Name: "cat", ID: "7", Wrong: stickers.FileBig, Whys: []string{`{"error":"not_found"}`, `{"error":"emoji_in_code"}`}},
+		{Items: []stickers.Item{item}, Total: 1, One: wave, Item: stickers.Item{Kind: stickers.CustomEmoji, File: wave}, Whys: []string{`{"error":"not_found"}`}},
 	}
 }
 

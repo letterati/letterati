@@ -87,6 +87,7 @@ Where the organisation on {{plain .}} reviews its apps, a change is seen once so
 {{define "place_away"}}Nothing was done: the connection to this Space broke off. Try again in a moment.{{end}}
 {{define "place_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
 
+{{define "space_state"}}{{if eq .Space.State "disabled"}}{{template "user" .}} has disconnected the Space “{{.Space.Space}}”{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}the Space “{{.Space.Space}}” does not connect until {{template "user" .}} has seen to it on the web{{else if eq .Space.State "preparing"}}the Space “{{.Space.Space}}” is still being prepared, so try again in a while; {{template "user" .}} sees on the web how it stands{{else if eq .Space.State "stopped"}}the Space “{{.Space.Space}}” is stopped, and starts by itself when it is used{{else if eq .Space.State "starting"}}the Space “{{.Space.Space}}” is still starting, so try again in a while{{else if eq .Space.State "connected"}}the Space “{{.Space.Space}}” did not answer just now{{else}}the connection to the Space “{{.Space.Space}}” is lost; Letterati is connecting again, so try again in a while{{end}}{{end}}
 {{define "coding_status"}}{{range $i, $one := .CodingSpaces}}{{if $i}}
 
 {{end}}“{{plain .Name}}” ({{if .Own}}your own{{else}}{{template "user" $}}’s machine{{end}}){{if .State}} cannot be asked now: {{template "space_state" ($.At .Name .State)}}. {{if .Programs}}What was found before:{{else}}Nothing is known from before, either.{{end}}{{end}}{{if .Programs}}
@@ -144,6 +145,16 @@ Note: {{plain .}}{{end}}{{end}}
 {{define "draw_cost"}}Model: {{.Model}}. {{if not .Priced}}What it cost is not known.{{else if .Estimated}}It cost about ${{printf "%.4f" .Cost}}, reckoned from public prices.{{else}}It cost ${{printf "%.4f" .Cost}}.{{end}}{{end}}
 {{define "draw_others"}}{{range $i, $m := .Others}}{{if $i}}, {{end}}{{$m}}{{end}}{{end}}
 {{define "draw_failed"}}No picture came of this. {{template "draw_problem" .}}{{if .Draw.Detail}} Its provider says: “{{plain .Draw.Detail}}”.{{end}}{{if .Draw.Unsure}} It may have cost money all the same.{{end}} No other model was asked instead.{{if .Draw.Others}} You can call it again and name one of these with --model: {{template "draw_others" .Draw}}.{{end}}{{end}}
+{{define "search_problem"}}{{with .Found}}{{if eq .Problem "none"}}There is no model that can search at the moment.{{else if eq .Problem "late"}}{{.Model}} did not finish within {{.Minutes}} minutes. A narrower question may help.
+{{- else if eq .Problem "unknown_model"}}There is no model “{{plain .Model}}” that you can have search.
+{{- else if eq .Problem "empty"}}{{.Model}} answered with nothing. Another way to put the question may help.
+{{- else if eq .Problem "not_connected"}}The provider of {{.Model}} is not connected any more. Only {{template "user" $}} can change that, under Administration → Providers.
+{{- else if eq .Problem "auth"}}The provider of {{.Model}} did not accept the key or the login. Only {{template "user" $}} can change that, under Administration → Providers.
+{{- else if eq .Problem "limit"}}The allowance or the credit for {{.Model}} is used up. Trying again soon does not help.
+{{- else if eq .Problem "effort"}}{{.Model}} does not take the effort that is set for it. Only {{template "user" $}} can change that, under Administration → Models and uses.
+{{- else if eq .Problem "rate_limited"}}{{.Model}} was asked too much in a short time. Try again in a few minutes.
+{{- else if eq .Problem "unavailable"}}The provider of {{.Model}} could not be reached or has trouble. Trying again later may help.
+{{- else}}The provider of {{.Model}} refused the request.{{end}}{{end}}{{end}}
 {{define "draw_problem"}}{{if eq .Draw.Problem "late"}}{{.Draw.Model}} did not finish within {{.Draw.Minutes}} minutes.
 {{- else if eq .Draw.Problem "empty"}}{{.Draw.Model}} answered without a picture. Another description may help.
 {{- else}}{{template "search_problem" .}}{{end}}{{end}}

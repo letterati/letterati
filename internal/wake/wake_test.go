@@ -350,7 +350,7 @@ func TestALetterWakesAnAgent(t *testing.T) {
 	if end := first.Messages[len(first.Messages)-1]; end.Role != llm.RoleDeveloper || !strings.Contains(end.Text, "17:00") {
 		t.Errorf("the letter ends with %+v", end)
 	}
-	if end := w.asked[1].Messages[len(w.asked[1].Messages)-1]; end.Role != llm.RoleTool || !strings.HasPrefix(end.Result.Text, "Said; ") {
+	if end := w.asked[1].Messages[len(w.asked[1].Messages)-1]; end.Role != llm.RoleTool || !strings.HasPrefix(end.Result.Text, `{"ok":true,`) {
 		t.Errorf("its own words end with %+v", end)
 	}
 	if err := w.agents.Write(t.Context(), agents.First{Agent: a.ID, Letter: events.Letter{To: "Another", Text: "Hello."}, Language: "en"}); !errors.Is(err, agents.ErrExists) {
@@ -366,7 +366,7 @@ func TestTheSameMessageIsSaidOnce(t *testing.T) {
 	if got := w.count("SELECT count(*) FROM timeline WHERE kind = 'said'"); got != 1 {
 		t.Errorf("said %d times", got)
 	}
-	if got := last(w.asked[1]); !strings.HasPrefix(got, "Not said again") {
+	if got := last(w.asked[1]); !strings.HasPrefix(got, `{"error":"already_said"}`) {
 		t.Errorf("told %q", got)
 	}
 	w.message("Say hello again.") // now it is an answer
@@ -374,7 +374,7 @@ func TestTheSameMessageIsSaidOnce(t *testing.T) {
 	if got := w.count("SELECT count(*) FROM timeline WHERE kind = 'said'"); got != 2 {
 		t.Errorf("said %d times in all", got)
 	}
-	if got := last(w.asked[4]); !strings.HasPrefix(got, "Not said again") {
+	if got := last(w.asked[4]); !strings.HasPrefix(got, `{"error":"already_said"}`) {
 		t.Errorf("told %q then", got)
 	}
 }

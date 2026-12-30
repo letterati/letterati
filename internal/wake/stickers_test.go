@@ -37,10 +37,10 @@ func TestStickersInAGroup(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{map[string]any{"text": []string{"Hi.", "<emoji>dog</emoji>"}, "sticker": "wave"}, "no custom emoji called “dog”"},
-		{map[string]any{"text": []string{"Hi.", "`<emoji>wave</emoji>`"}}, "cannot stand in code"},
-		{map[string]any{"text": []string{"Hi.", `<emoji id="7">👋</emoji>`}}, "is written as <emoji>its name</emoji>"},
-		{map[string]any{"text": []string{"Hi.", "<emoji>far</emoji>"}, "sticker": "cat"}, "a custom emoji of another platform"},
+		{map[string]any{"text": []string{"Hi.", "<emoji>dog</emoji>"}, "sticker": "wave"}, `{"emoji":"dog","error":"not_found"}`},
+		{map[string]any{"text": []string{"Hi.", "`<emoji>wave</emoji>`"}}, `"error":"emoji_in_code"`},
+		{map[string]any{"text": []string{"Hi.", `<emoji id="7">👋</emoji>`}}, `"error":"emoji_not_written_by_name"`},
+		{map[string]any{"text": []string{"Hi.", "<emoji>far</emoji>"}, "sticker": "cat"}, `{"emoji":"far","error":"from_another_platform"`},
 	} {
 		about := fmt.Sprintf("Try %d.", i)
 		m.mind("Ada", "chat: "+about, says(one.args))
@@ -66,7 +66,7 @@ func TestStickersInAGroup(t *testing.T) {
 	m.mind("Ada", "chat: On this.", call("react", map[string]any{"message": m.event("Aloud."), "emoji": "<emoji>wave</emoji>"}))
 	m.talks(mira, "On this.", "Ada")
 	m.settled()
-	if got := m.insight("Ada"); !strings.Contains(got, "only where somebody has put the same one there already") {
+	if got := m.insight("Ada"); !strings.Contains(got, `"reason":"custom_emoji_not_on_message"`) {
 		t.Errorf("Ada reads %s", got)
 	}
 	m.tells(home, "Here.")
@@ -78,7 +78,7 @@ func TestStickersInAGroup(t *testing.T) {
 	if on, err := events.Reactions(t.Context(), m.pool, here); err != nil || len(on[here]) != 1 || !slices.Equal(on[here][0].Emoji, []string{`<emoji id="7">👋</emoji>`}) || len(on[here][0].Pictures) != 1 {
 		t.Errorf("there is %+v, %v", on, err)
 	}
-	if got := m.sees("Ada", ""); !strings.Contains(got, fmt.Sprintf("Done: <emoji>wave</emoji> is on message_%d", here)) {
+	if got := m.sees("Ada", ""); !strings.Contains(got, fmt.Sprintf(`{"ok":true,"message":"message_%d","emoji":"<emoji>wave</emoji>"`, here)) {
 		t.Errorf("Ada reads %s", got)
 	}
 
@@ -102,7 +102,7 @@ func TestStickersInAGroup(t *testing.T) {
 		t.Errorf("Bea has %+v", all)
 	}
 	got := m.insight("Bea")
-	for _, want := range []string{"there is no " + file("secret"), "your library has it already: “kitten”", "no custom emoji with the id abc8"} {
+	for _, want := range []string{`"error":"file_not_found","file":"` + file("secret"), `"error":"already_in_library","name":"kitten"`, `"error":"emoji_not_found","id":"abc8"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}
@@ -128,7 +128,7 @@ func TestStickersInAGroup(t *testing.T) {
 	m.mind("Ada", "home: Look.", look, call("view_picture", map[string]any{"id": "<emoji>wave</emoji>"}), call("view_picture", map[string]any{"id": "message_1"}))
 	m.tells(home, "Look.")
 	m.settled()
-	for _, want := range []string{"A sticker, stands for 🏠, which is not in your library", "“wave”, a custom emoji, stands for 👋, which is in your library", "Nothing done: id is that of a picture"} {
+	for _, want := range []string{`"in_library":false}` + "\nsticker, stands for 🏠", `"in_library":true}` + "\n“wave”, a custom emoji, stands for 👋", `"error":"invalid_id","field":"id"`} {
 		if got := m.sees("Ada", ""); !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}
@@ -136,7 +136,7 @@ func TestStickersInAGroup(t *testing.T) {
 	m.mind("Ada", "chat: Show us.", look, call("collect_sticker", map[string]any{"id": fmt.Sprint(only.File.Number), "name": "mine"}))
 	m.talks(mira, "Show us.", "Ada")
 	m.settled()
-	if got := m.insight("Ada"); strings.Contains(got, "🏠") || !strings.Contains(got, fmt.Sprintf("there is no file_%d", only.File.Number)) {
+	if got := m.insight("Ada"); strings.Contains(got, "🏠") || !strings.Contains(got, fmt.Sprintf(`"error":"file_not_found","file":"file_%d"`, only.File.Number)) {
 		t.Errorf("Ada reads %s", got)
 	}
 
@@ -146,7 +146,7 @@ func TestStickersInAGroup(t *testing.T) {
 	m.pigeon.Write("Ada", incoming("1", "From afar."))
 	m.until("she wakes", func() bool { m.clock.Advance(1e8); return strings.Contains(m.sees("Ada", ""), "From afar.") })
 	m.settled()
-	if got := m.sees("Ada", ""); !strings.Contains(got, "Letterati cannot send stickers") || m.count("SELECT count(*) FROM events WHERE payload->>'text' = 'Hello there.'") != 0 {
+	if got := m.sees("Ada", ""); !strings.Contains(got, `"error":"platform_has_no_stickers"`) || m.count("SELECT count(*) FROM events WHERE payload->>'text' = 'Hello there.'") != 0 {
 		t.Errorf("Ada reads %s", got)
 	}
 }

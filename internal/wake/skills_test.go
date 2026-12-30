@@ -247,7 +247,7 @@ func TestSkillsOnAMachineThatStops(t *testing.T) {
 	w.mind("Ada", "home: Look.", command("tail -n1 ~/skills/bake-bread/SKILL.md", 100), say("Yes."))
 	w.tells(home, "Look.")
 	w.passed()
-	if got := w.sees("Ada", ""); !strings.Contains(got, "Output:\nThe whole of bake-bread.") || strings.Count(got, "Your main Space is another machine now.") != 1 {
+	if got := w.sees("Ada", ""); !strings.Contains(got, "}\nThe whole of bake-bread.") || strings.Count(got, "Your main Space is another machine now.") != 1 {
 		t.Errorf("she sees %s", got)
 	}
 }

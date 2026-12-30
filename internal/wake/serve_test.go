@@ -445,7 +445,7 @@ func TestASearchInAnOutage(t *testing.T) {
 		told string
 	}{
 		"it can":    {one, "It rains."},
-		"it cannot": {two, "There is no model that can search at the moment."},
+		"it cannot": {two, `"reason":"no_model"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			finds := []reply{calls(search("Does it rain?"))}

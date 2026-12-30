@@ -57,7 +57,7 @@ func TestTheToolsOfARoom(t *testing.T) {
 		if len(used) != 3 || used[0].Name != "room_say" || used[1].Name != "room_history" || used[0].State != driver.Done || used[2].State != driver.Failed {
 			t.Fatalf("it used %+v", used)
 		}
-		if !strings.HasPrefix(used[0].Output, "Said;") || !strings.Contains(used[1].Output, "you: Half <way>.") || !strings.Contains(used[1].Output, "the user: tools") || !strings.Contains(used[2].Output, "Nobody") {
+		if !strings.HasPrefix(used[0].Output, `{"ok":true`) || !strings.Contains(used[1].Output, "you: Half <way>.") || !strings.Contains(used[1].Output, "the user: tools") || !strings.Contains(used[2].Output, "Nobody") {
 			t.Errorf("it was told %q, %q, %q", used[0].Output, used[1].Output, used[2].Output)
 		}
 		turns := d.turns()
@@ -73,7 +73,7 @@ func TestTheToolsOfARoom(t *testing.T) {
 		}
 		d.say("call room_say {\"text\":\"\"}\nsay Again.")
 		d.answered("Again.")
-		if used := d.used(); len(used) != 1 || !strings.Contains(used[0].Output, "没有说") {
+		if used := d.used(); len(used) != 1 || !strings.Contains(used[0].Output, `"error":"empty"`) {
 			t.Errorf("it used %+v", used)
 		}
 

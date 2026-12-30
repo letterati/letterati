@@ -140,7 +140,7 @@ func says(t *testing.T, r memory.Result, say string, has ...string) {
 func TestItWritesDownWhatItKeeps(t *testing.T) {
 	w := newWorld(t)
 	says(t, w.read("", 0), "memory_private_empty")
-	says(t, w.edit("", "", "- Lives in Oslo"), "memory_saved", "15 of at most 8000")
+	says(t, w.edit("", "", "- Lives in Oslo"), "memory_saved", `"characters":15,"max":8000`)
 	says(t, w.edit(" ", "", "- Can’t have peanuts"), "memory_saved")
 	w.is("", "- Lives in Oslo\n- Can’t have peanuts", 2)
 	w.clock.Advance(time.Minute)
@@ -152,14 +152,14 @@ func TestItWritesDownWhatItKeeps(t *testing.T) {
 	}
 
 	// A text that ends its last line gets no empty one in between.
-	says(t, w.edit("Kyoto trip", "", "24 December\n"), "memory_created", "the note “Kyoto trip”", "of at most 5000")
+	says(t, w.edit("Kyoto trip", "", "24 December\n"), "memory_created", `"note":"Kyoto trip","created":true`, `"max":5000`)
 	says(t, w.edit("  Kyoto trip ", "", "back on the 28th \x00"), "memory_saved")
 	w.is("Kyoto trip", "24 December\nback on the 28th ", 2)
 
-	says(t, w.edit("Kyoto trip", "24 December\nback on the 28th ", " \n"), "memory_deleted", "gone")
-	says(t, w.read("Kyoto trip", 1), "memory_no_note", "no notes at all")
+	says(t, w.edit("Kyoto trip", "24 December\nback on the 28th ", " \n"), "memory_deleted", `"deleted":true`)
+	says(t, w.read("Kyoto trip", 1), "memory_no_note", `"notes":[]`)
 	says(t, w.edit("A diet", "", "Tea"), "memory_created")
-	says(t, w.read("Kyoto trip", 1), "memory_no_note", "\nA diet")
+	says(t, w.read("Kyoto trip", 1), "memory_no_note", `"notes":["A diet"]`)
 	all, err := memory.Current(t.Context(), w.pool, w.me.ID)
 	if err != nil || len(all) != 3 || all[0].Name != "" || all[1].Name != "A diet" || all[2].Text != "" || all[2].Version != 3 || !all[0].At.Equal(start.Add(time.Minute)) {
 		t.Errorf("all %+v %v", all, err)
@@ -170,7 +170,7 @@ func TestItWritesDownWhatItKeeps(t *testing.T) {
 
 func TestAChangeIsRefused(t *testing.T) {
 	w := newWorld(t)
-	says(t, w.edit("", "this", "that"), "memory_empty", "your private memory")
+	says(t, w.edit("", "this", "that"), "memory_empty", `"memory":"private"`)
 	says(t, w.edit("", "", "- aaa\n- b"), "memory_saved")
 	for say, c := range map[string][3]string{
 		"memory_not_found":  {"", "- B", "d"},
@@ -218,19 +218,19 @@ func TestALongTextIsReadInParts(t *testing.T) {
 	}
 	w.edit("", "", strings.Join(lines, "\n"))
 	first := w.read("", 0)
-	says(t, first, "memory_page", "your private memory, lines 1 to 53 of 78; there is more, read on from line 54:\n01 x")
+	says(t, first, "memory_page", "{\"memory\":\"private\",\"first\":1,\"last\":53,\"total\":78,\"next\":54}\n01 x")
 	rest := w.read("", first.Page.Next)
-	says(t, rest, "memory_page", "lines 54 to 78 of 78:\n54 x")
+	says(t, rest, "memory_page", "\"first\":54,\"last\":78,\"total\":78,\"next\":null}\n54 x")
 	if got := first.Page.Text + "\n" + rest.Page.Text; got != strings.Join(lines, "\n") {
 		t.Errorf("the parts make %q", got)
 	}
-	says(t, w.read("", 79), "memory_no_line", "no line 79", "last one is 78")
+	says(t, w.read("", 79), "memory_no_line", `"line":79,"total":78`)
 
 	w.edit("a note", "", strings.Repeat("y", memory.MaxNote))
 	if r := w.read("a note", 1); len(r.Page.Text) != memory.MaxNote || r.Page.Cut {
 		t.Errorf("a full note: %+v", r.Page)
 	}
 	w.edit("", strings.Join(lines, "\n"), strings.Repeat("z", 6000)+"\nend")
-	says(t, w.read("", 1), "memory_page", "only its beginning", "read on from line 2")
-	says(t, w.read("", 2), "memory_page", "lines 2 to 2 of 2:\nend")
+	says(t, w.read("", 1), "memory_page", `"next":2,"line_cut":true`)
+	says(t, w.read("", 2), "memory_page", "\"next\":null}\nend")
 }

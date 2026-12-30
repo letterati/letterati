@@ -43,11 +43,15 @@ func hueOf(raw json.RawMessage) (hue int, given, ok bool) {
 
 // recolour gives the agent a colour of its own, or none.
 func (w *wake) recolour(tx pgx.Tx, hue int) error {
-	to := &hue
+	return agents.SetHue(w.ctx, tx, w.agent.ID, coloured(hue))
+}
+
+// coloured is a hue as it is kept: nil for none.
+func coloured(hue int) *int {
 	if hue == noHue {
-		to = nil
+		return nil
 	}
-	return agents.SetHue(w.ctx, tx, w.agent.ID, to)
+	return &hue
 }
 
 // self tells the agent what it is now, but for the words on that, which it has before it.
@@ -128,7 +132,7 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 		}
 		var err error
 		if earlier, err = agents.OneVersion(w.ctx, tx, w.agent.ID, *args.Restore); errors.Is(err, agents.ErrNoVersion) {
-			return w.voice.Say("self_no_version"), false, nil
+			return w.voice.NoVersion(*args.Restore), false, nil
 		} else if err != nil {
 			return "", false, err
 		}
@@ -149,7 +153,7 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 	}
 	if to == w.agent.Self() {
 		if recolours {
-			return w.voice.Say("color_chosen"), true, w.recolour(tx, hue)
+			return w.voice.Recoloured(coloured(hue)), true, w.recolour(tx, hue)
 		}
 		return w.voice.Say("self_same"), false, nil
 	}
@@ -162,7 +166,7 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 	case errors.Is(err, agents.ErrInvalid):
 		return w.voice.Say("self_invalid"), false, nil
 	case errors.Is(err, agents.ErrTaken):
-		return w.voice.Say("self_taken"), false, nil
+		return w.voice.NameTaken(to.Name), false, nil
 	case errors.Is(err, agents.ErrMoved):
 		return w.voice.Say("self_moved"), false, nil
 	case err != nil:
@@ -174,18 +178,15 @@ func (w *wake) changeSelf(tx pgx.Tx, raw json.RawMessage, now time.Time) (string
 			return "", false, err
 		}
 	}
-	changed := w.voice.Say("self_changed")
+	var back *prompt.Version
 	if edit.Restored > 0 {
 		// It may have meant another one, and would otherwise take this for that.
-		changed = w.voice.Restored(prompt.Version{Number: earlier.Version, When: w.voice.Time(earlier.At, w.zone), BySelf: earlier.BySelf, Began: rooms.Plain(earlier.About, mostDiffers)})
+		back = &prompt.Version{Number: earlier.Version, When: w.voice.Time(earlier.At, w.zone), BySelf: earlier.BySelf, Began: rooms.Plain(earlier.About, mostDiffers)}
 	}
 	stale := to.Name != w.agent.Name && w.agent.Handle == "" && len(w.voice.Spaces) > 0
 	w.agent.Name, w.agent.About, w.agent.UserName = to.Name, to.About, to.UserName
 	w.agent.Version++
-	if stale {
-		return changed + "\n" + w.voice.Say("programs_stale"), true, nil
-	}
-	return changed, true, nil
+	return w.voice.SelfChanged(back, stale), true, nil
 }
 
 // known is what an inbox has but for what the user has changed about the agent

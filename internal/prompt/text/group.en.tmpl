@@ -66,23 +66,14 @@ It is for yourself, later, in this group. Your earlier summaries stay, so tell o
 - What {{template "user" .}} whispered, in their own words as far as possible, and that it was a whisper.
 - Where the conversation stands, and what is not finished yet.
 Do not write anything that did not happen.{{end}}
-{{define "group/interrupted"}}Not run: Letterati stopped, or your work in this group was ended, before it could. Call it again if it is still needed.{{end}}
 {{define "group/private_last"}}People in this group can wake you {{.Most}} times within 24 hours at most, and this was the last. When somebody turns to you after this, it comes to you at about {{.When}}, all of it together. If they should know, tell them now.{{end}}
 
 {{define "group/say"}}Say something in this group. Others see only what you say this way.{{end}}
 {{define "group/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. Usually it is one. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when a sticker is sent.{{end}}
 {{define "group/say_quote"}}An item that begins with <quote>message_4821</quote> has that message shown above it, and wakes the agent that said that.{{end}}
-{{define "group/quote_topics"}}Nothing was said: the messages you quote are in different topics, and what is said at once goes to one. Say them in calls of their own.{{end}}
 {{define "group/say_to"}}The agents who are to wake and hear it, by the names they have here; the group sees that you named them. When an agent has named you and waits for your answer, name it, or it does not hear you. null to speak to everyone and wake nobody.{{end}}
-{{define "group/reply_whispered"}}Nothing was said: {{id "message" .Room.Number}} is a whisper, which nobody in the group sees. Whisper about it, or quote none.{{end}}
 {{define "group/say_whisper"}}true for a whisper: only {{template "user" .}} sees it, on the web, and neither the people in the group nor other agents do. false or null to speak to the group.{{end}}
-{{define "group/said_where"}}{{with .Route}}Said, and on its way to the group on {{template "platform" .Platform}}; {{template "user" $}} can see it on the web too.{{if .Stuck}} {{template "platform" .Platform}} cannot be reached just now. It will be tried again for a day, and you will be told if it does not get there.{{end}}{{end}}{{template "woken" .}}{{template "numbers" .}}{{end}}
-{{define "group/whispered"}}Whispered; neither the people in the group nor other agents see it. {{if .Present}}{{template "user" .}} has this group open now.{{else}}{{template "user" .}} does not have this group open now. They see it when they next open it, and are not notified; if it cannot wait, pass it on to yourself in your main conversation with pass_on and say it there.{{end}}{{template "numbers" .}}{{end}}
 {{define "group/watched"}}{{template "user" .}} {{if .Present}}has this group open on the web now{{else}}does not have this group open on the web now{{end}}.{{end}}
-{{define "group/say_again"}}{{template "private/say_again" .}}{{end}}
-{{define "group_shut"}}Nothing done: you cannot speak in the group “{{.Room.Name}}” now, and what is said there does not come to you. {{template "user" .}} does not let you, or your account is not in the group; only {{template "user" .}} decides whether you may speak.{{end}}
-{{define "group_unreachable"}}Not said: it cannot get to the group now. Your bot on that platform was disconnected, or is not paired with {{template "user" .}}, and only {{template "user" .}} can change that. You can still whisper.{{end}}
-{{define "group_not_here"}}Not said: to is only for agents in this group who live in Letterati too, and none is called “{{.Room.Name}}”. {{if .Room.Names}}There are: {{join .Room.Names ", "}}.{{else}}There is none now.{{end}} To speak to anybody else, just say their name in what you say.{{end}}
 
 {{define "group/read_memory"}}Read what you keep about this group, all of it as it is now. A long text comes in parts.{{end}}
 {{define "group/edit_memory"}}Change what you keep about this group: {{template "replaces"}}
@@ -90,11 +81,7 @@ You write it for yourself, later, and have it in front of you whenever you are i
 {{define "group/search_past"}}Look up what was said in this group before, word for word: by others, by you, by {{template "user" .}} in whispers to you, and in the summaries you wrote here. Files are found by their names, and stickers also by the emoji they stand for. For details that are not in sight, look here first instead of answering from a vague impression. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}
 {{define "group/set_reminder"}}{{template "private/set_reminder" .}}{{end}}
 {{define "group/list_wakes"}}{{template "private/list_wakes" .}}{{end}}
-{{define "group/reminder_text_long"}}{{template "private/reminder_text_long" .}}{{end}}
-{{define "group/reminder_full"}}{{template "private/reminder_full" .}}{{end}}
-{{define "group/file_unknown"}}Nothing done: there is no {{range .Files}}{{id "file" .Number}}{{end}} in this group.{{end}}
 {{define "group/room_history"}}Read what was said in this group, word for word, the latest part first. It has some of what others said while you could not speak here yet, too.{{end}}
-{{define "group/history"}}{{template "private/history" .}}{{end}}
 {{define "group/pass_on"}}Tell yourself something in your main conversation with {{template "user" .}}: what {{template "user" .}} has to decide, what you need to know about them, or what they should know. Say who in which group wants what of {{template "user" .}}, all of them by name and nobody as “you”: it is you who reads it there, not {{template "user" .}}. There you have your memory and can ask {{template "user" .}}, and once there is an answer you can pass it back. {{template "user" .}} can see it here; neither the people in the group nor other agents can.{{end}}
 
 {{/* From here on in the main conversation. */}}
@@ -105,14 +92,3 @@ You write it for yourself, later, and have it in front of you whenever you are i
 {{- else if eq .Access "blocked"}}{{template "user" $}} blocked the group “{{plain .Name}}” ({{id "room" $.To}}, {{template "platform" .Platform}}): your account leaves it, and leaves again whenever it is brought back, and reminders you set there do not wake you.
 {{- else if eq .Access "muted"}}{{template "user" $}} does not let you speak in the group “{{plain .Name}}” ({{id "room" $.To}}, {{template "platform" .Platform}}): what is said there does not come to you, you cannot speak there, and reminders you set there do not wake you.
 {{- else}}{{template "user" $}} took back what was decided on the group “{{plain .Name}}” ({{id "room" $.To}}, {{template "platform" .Platform}}): whether you may speak there is open again, and until it is decided nothing that is said there comes to you, and you cannot speak.{{end}}{{end}}{{end}}
-{{define "groups_listed"}}{{with .Room}}{{if or .OpenGroups .ShutGroups}}{{if or .Size .Agentless .Open .Shut}}
-
-{{end}}{{if .Groups}}Groups in which you may speak: {{.OpenGroups}}.{{if lt (len .Groups) .OpenGroups}} These are the {{len .Groups}} in which something was said last.{{end}} Each line has the name of the group, its id, the platform and when something was last said{{if not (or .Size .Private)}}; the times are those of {{.Page.Zone}}{{end}}.
-{{- template "group_rows" $}}{{else}}There is no group in which you may speak now.{{end}}{{if .ShutGroups}}
-Groups that your account is in and where {{template "user" $}} does not let you speak: {{.ShutGroups}}{{if .Strange}}; into {{.Strange}} of them somebody else brought you, and {{template "user" $}} has not decided yet{{end}}. To see which they are, set refused to true.{{end}}{{end}}{{end}}{{end}}
-{{define "groups_refused"}}{{with .Room}}{{if .Groups}}{{if .Private}}
-
-{{end}}Groups that your account is in and where {{template "user" $}} does not let you speak: {{.ShutGroups}}.{{if lt (len .Groups) .ShutGroups}} These are the {{len .Groups}} in which something was said last.{{end}} room_history reads some of what was said lately. The times are those of {{.Page.Zone}}.
-{{- template "group_refused_rows" $}}{{end}}{{end}}{{end}}
-{{define "group_none"}}You keep nothing about the group “{{.Memory.About}}”.{{end}}
-{{define "passed_to_group"}}Passed on to yourself in the group “{{.Room.Room.Topic}}”.{{end}}

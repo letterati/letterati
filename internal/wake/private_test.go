@@ -185,7 +185,7 @@ func TestAPrivateChat(t *testing.T) {
 	if got := unnumbered(all(first)); !strings.Contains(got, "[2026-12-23 Wed 17:00, Mira]\nHello, Ada.\n") || strings.Contains(got, "Is anybody there?") {
 		t.Errorf("she hears %q", got)
 	}
-	if got := last(latest(m.inside("Ada"))); !strings.HasPrefix(got, "Said, and on its way to the other on Carrier; Kim can see it on the web too.") {
+	if got := last(latest(m.inside("Ada"))); !strings.HasPrefix(got, `{"ok":true,`) {
 		t.Errorf("told %q", got)
 	}
 
@@ -198,14 +198,14 @@ func TestAPrivateChat(t *testing.T) {
 	if got := all(inside[len(inside)-2]); !strings.Contains(got, "Kim whispers to you; the other does not see it]\nDo not tell her.") {
 		t.Errorf("she reads %s", got)
 	}
-	if got := last(latest(inside)); !strings.HasPrefix(got, "Whispered; the other does not see it. Kim does not have this private chat open now.") {
+	if got := last(latest(inside)); !strings.Contains(got, `"whisper":true,"user_present":false`) {
 		t.Errorf("told %q", got)
 	}
 	m.watches(c.ID, true)
 	m.mind("Ada", "chat: Thank you.", whisper("Of course."))
 	m.tells(c.ID, "Thank you.")
 	m.settled()
-	if got := last(latest(m.inside("Ada"))); !strings.HasPrefix(got, "Whispered; the other does not see it. Kim has this private chat open now.") {
+	if got := last(latest(m.inside("Ada"))); !strings.Contains(got, `"whisper":true,"user_present":true`) {
 		t.Errorf("told %q", got)
 	}
 	m.watches(c.ID, false)
@@ -225,8 +225,8 @@ func TestAPrivateChat(t *testing.T) {
 	got := m.sees("Ada", "")
 	for _, want := range []string{
 		"passed on by yourself from the private chat with “Mira” (room_" + c.ID.String()[:8] + "), not something Kim said. What Kim has to decide, only Kim can answer: ask them with say, then end. Pass nothing back until they answer, not even that you are waiting, and then only the answer, without a word on what they left out]\nMira asks whether Kim has time.",
-		"People who can talk with you in private: 1.", "“Mira” (room_" + c.ID.String()[:8] + ", Carrier, account @mira_m); 2026-12-23 Wed 17:0",
-		"From the private chat with “Mira” on Carrier", "Is anybody there?", "Kim (whispered): Do not tell her.", "Passed on to yourself in the private chat with “Mira”.",
+		`{"private":1,`, "“Mira” (room_" + c.ID.String()[:8] + ", Carrier, account @mira_m); 2026-12-23 Wed 17:0",
+		`"private":"Mira","platform":"Carrier"`, "Is anybody there?", "Kim (whispered): Do not tell her.", `{"ok":true,"to":"room_` + c.ID.String()[:8] + `"`,
 		"Kim lets “Mira” (room_" + c.ID.String()[:8] + ", Carrier) talk with you in private from now on.",
 	} {
 		if !strings.Contains(got, want) {
@@ -252,7 +252,7 @@ func TestAPrivateChat(t *testing.T) {
 		t.Errorf("asked %d times more", got-n)
 	}
 	got = m.sees("Ada", "")
-	for _, want := range []string{"Kim no longer lets “Mira”", "People who want to talk with you in private and whom Kim does not let: 1.", "Nothing done: Kim does not let “Mira” talk with you in private now"} {
+	for _, want := range []string{"Kim no longer lets “Mira”", `{"private_refused":1,`, `{"error":"not_allowed","person":"Mira","needs":"Kim"}`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("at home no %q in %s", want, got)
 		}
@@ -564,7 +564,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	}
 	for _, c := range plan {
 		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "view_picture", "find_stickers", "collect_sticker", "room_history"}, c.Name)
-		if got.Text == "" || strings.Contains(got.Text, "there is no such tool") == own {
+		if got.Text == "" || strings.Contains(got.Text, "unknown_tool") == own {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}
 	}
@@ -690,7 +690,7 @@ func TestAPrivateChatWithoutAnAccount(t *testing.T) {
 	c := m.chat("Ada", mira)
 	m.tells(c.ID, "Tell her goodbye.")
 	m.settled()
-	if got := m.insight("Ada"); !strings.Contains(got, "Not said: it cannot get to the other now.") {
+	if got := m.insight("Ada"); !strings.Contains(got, `"error":"platform_unreachable"`) {
 		t.Errorf("she reads %s", got)
 	}
 	if got := m.stands("Ada", mira); got != "Mira: Hello.|Kim: (Tell her goodbye.)|Ada: (I cannot.)" {
@@ -810,7 +810,7 @@ func TestPicturesInAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "Do you remember?")
 	m.settled()
 	got := all(latest(m.inside("Ada")))
-	if !strings.Contains(got, "there is no file_1 in this private chat") || !strings.Contains(got, "This is file_2: me.png") || strings.Contains(got, "home.png") {
+	if !strings.Contains(got, `{"error":"file_not_found","file":"file_1"}`) || !strings.Contains(got, "{\"ok\":true}\nfile_2: me.png") || strings.Contains(got, "home.png") {
 		t.Errorf("she sees %s", got)
 	}
 }

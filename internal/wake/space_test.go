@@ -94,7 +94,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 	if !strings.HasSuffix(toolNames(ada), tools) || !strings.Contains(ada.System, "“Test”: your own, and the one you work in") || strings.Contains(ada.System, "guest") {
 		t.Errorf("she can %s, and is told %s", toolNames(ada), ada.System)
 	}
-	if got := all(ada); !strings.Contains(got, "Ended with exit code 0") || !strings.Contains(got, "Output:\nwent") {
+	if got := all(ada); !strings.Contains(got, `{"state":"exited","exit_code":0,`) || !strings.Contains(got, "}\nwent") {
 		t.Errorf("she sees %s", got)
 	}
 	if got := w.runner.WorkingIn(home.Member); got != "" {
@@ -131,7 +131,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 	if got := w.home("Ada").Unread; got != before+1 {
 		t.Errorf("%d unread, before it was %d", got, before)
 	}
-	if got := all(latest(w.asked("Ada"))); !strings.Contains(got, "Command: touch tested-runs;") || !strings.Contains(got, "goes on in the background. Its id is ") {
+	if got := all(latest(w.asked("Ada"))); !strings.Contains(got, `"command":"touch tested-runs;`) || !strings.Contains(got, `{"state":"running","process":"process_`) {
 		t.Errorf("she sees %s", got)
 	}
 
@@ -154,7 +154,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w.tells(home.Conversation, "And now?")
 	w.passed()
 	ada = latest(w.asked("Ada"))
-	if got := all(ada); !strings.Contains(got, "Kim took this Space back or deleted it") || strings.Contains(toolNames(ada), "run_command") || strings.Contains(ada.System, "“Test”") {
+	if got := all(ada); !strings.Contains(got, `"reason":"space_removed","by":"Kim"`) || strings.Contains(toolNames(ada), "run_command") || strings.Contains(ada.System, "“Test”") {
 		t.Errorf("she can %s and sees %s", toolNames(ada), got)
 	}
 }
@@ -227,8 +227,8 @@ func TestACommandInARoom(t *testing.T) {
 	w.passed()
 	w.ended()
 	got := all(latest(w.asked("Ada")))
-	if !strings.Contains(got, "Nobody knows whether it runs: Letterati stopped in between, or your work in this room was ended") ||
-		!strings.Contains(got, "\nStopped after ") || strings.Count(got, "\nCommand: touch slow-runs") != 1 || strings.Count(got, "\nCommand: touch waits-runs") != 1 {
+	if !strings.Contains(got, `{"error":"interrupted","process":"process_`) ||
+		!strings.Contains(got, `{"state":"stopped","took":`) || strings.Count(got, `"command":"touch slow-runs`) != 1 || strings.Count(got, `"command":"touch waits-runs`) != 1 {
 		t.Errorf("Ada sees %s", got)
 	}
 
@@ -310,7 +310,7 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 
 		ran := w.Machine.Root("cat " + w.Machine.Home + "/" + name + " 2>/dev/null | wc -l")
 		_, sees, _ := strings.Cut(all(latest(w.asked("Ada"))), "]\n"+name)
-		ended, unknown := strings.Count(sees, "Ended with exit code 0"), strings.Count(sees, "Nobody knows what became of it")
+		ended, unknown := strings.Count(sees, `{"state":"exited","exit_code":0,`), strings.Count(sees, `{"state":"unknown",`)
 		if ended+unknown != 1 || ran != fmt.Sprint(ended) {
 			t.Errorf("%s: it ran %s times, and she sees %s", name, ran, sees)
 		}
@@ -387,7 +387,7 @@ func TestAProgramWakesItsAgent(t *testing.T) {
 	w.mind("Ada", "home: Who are you?", becomes("Eve", nil, nil, nil))
 	w.tells(w.home("Ada").Conversation, "Who are you?")
 	w.passed()
-	if got := results(latest(w.asked("Ada")), "change_self"); len(got) != 1 || !strings.Contains(got[0], "Letterati refuses them until") {
+	if got := results(latest(w.asked("Ada")), "change_self"); len(got) != 1 || !strings.Contains(got[0], "are refused until you change them") {
 		t.Errorf("with another name she is told %q", got)
 	}
 }
