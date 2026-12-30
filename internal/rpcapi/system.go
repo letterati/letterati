@@ -2,6 +2,7 @@ package rpcapi
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -11,6 +12,7 @@ import (
 	"github.com/letterati/letterati/internal/auth"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/presence"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
@@ -18,6 +20,10 @@ import (
 // heartbeat is shorter than the idle timeouts of common reverse proxies,
 // which cut a line that carries nothing for long.
 const heartbeat = 15 * time.Second
+
+// liveInterval bounds how often pure text deltas are sent on one Watch stream.
+// Adding or clearing an item still goes out immediately.
+const liveInterval = 120 * time.Millisecond
 
 type system struct{ Options }
 
@@ -32,35 +38,84 @@ func (s *system) Watch(ctx context.Context, req *connect.Request[letterativ1.Wat
 	page, _ := uuid.Parse(req.Msg.GetPageId()) // one without an id is asked for no sound
 	sounded := s.Presence.Sound()
 	_, codingSounded := s.Presence.CodingSounds(0)
+	var (
+		ring          <-chan struct{}
+		liveRev       uint64
+		lastLive      time.Time
+		nextHeartbeat time.Time
+		liveSent      = map[live.ID]string{}
+		full          = true
+	)
 	for {
-		ring := s.Bell.Next()
-		found, err := events.After(ctx, s.Pool, last, pageSize)
-		if err == nil {
-			sound := s.Presence.Sound()
-			var coding []presence.CodingSound
-			coding, codingSounded = s.Presence.CodingSounds(codingSounded)
-			err = s.tell(ctx, stream, found, &last, sound != sounded && sound.Page == page, coding)
-			sounded = sound
+		if full {
+			ring = s.Bell.Next()
+			var liveItems []live.Item
+			if s.Live != nil {
+				liveItems, liveRev = s.Live.Snapshot()
+			}
+			found, err := events.After(ctx, s.Pool, last, pageSize)
+			if err == nil {
+				sound := s.Presence.Sound()
+				var coding []presence.CodingSound
+				coding, codingSounded = s.Presence.CodingSounds(codingSounded)
+				err = s.tell(ctx, stream, found, &last, sound != sounded && sound.Page == page, coding, liveItems, liveSent)
+				sounded = sound
+			}
+			if ctx.Err() != nil {
+				return nil // the page left, or the core is stopping
+			}
+			if err != nil {
+				return err
+			}
+			now := s.Clock.Now()
+			nextHeartbeat = now.Add(heartbeat)
+			if s.Live != nil {
+				lastLive = now
+			}
+			if len(found) == pageSize {
+				continue // there may be more
+			}
+			full = false
 		}
-		if ctx.Err() != nil {
-			return nil // the page left, or the core is stopping
+		var (
+			liveRing <-chan struct{}
+			liveWait <-chan time.Time
+		)
+		if s.Live != nil {
+			liveRing = s.Live.Next()
+			if cur, rev := s.Live.Snapshot(); rev != liveRev {
+				elapsed := s.Clock.Now().Sub(lastLive)
+				if liveChangedSet(cur, liveSent) || elapsed >= liveInterval {
+					liveRev = rev
+					if err := s.tellLive(stream, cur, liveSent); err != nil {
+						if ctx.Err() != nil {
+							return nil
+						}
+						return err
+					}
+					lastLive = s.Clock.Now()
+					continue
+				}
+				// Coalesce rapid text deltas until liveInterval elapses.
+				liveRing = nil
+				liveWait = s.Clock.After(liveInterval - elapsed)
+			}
 		}
-		if err != nil {
-			return err
-		}
-		if len(found) == pageSize {
-			continue // there may be more
-		}
+		wait := max(0, nextHeartbeat.Sub(s.Clock.Now()))
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-ring:
-		case <-s.Clock.After(heartbeat):
+			full = true
+		case <-liveRing:
+		case <-liveWait:
+		case <-s.Clock.After(wait):
+			full = true
 		}
 	}
 }
 
-func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterativ1.WatchResponse], found []events.Event, last *int64, sound bool, coding []presence.CodingSound) error {
+func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterativ1.WatchResponse], found []events.Event, last *int64, sound bool, coding []presence.CodingSound, liveItems []live.Item, liveSent map[live.ID]string) error {
 	list, err := s.Agents.List(ctx)
 	if err != nil {
 		return err
@@ -105,7 +160,90 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	if res.Events, err = s.told(ctx, found, list); err != nil {
 		return err
 	}
+	clear(liveSent)
+	for _, it := range liveItems {
+		res.Live = append(res.Live, liveProto(it))
+		liveSent[it.ID] = it.Text
+	}
 	return stream.Send(res)
+}
+
+func (s *system) tellLive(stream *connect.ServerStream[letterativ1.WatchResponse], cur []live.Item, sent map[live.ID]string) error {
+	diff := liveDiff(cur, sent)
+	if len(diff) == 0 {
+		return nil
+	}
+	return stream.Send(&letterativ1.WatchResponse{LiveOnly: true, Live: diff})
+}
+
+var liveKinds = map[live.Kind]letterativ1.LiveItem_Kind{
+	live.Thought: letterativ1.LiveItem_KIND_THOUGHT,
+	live.Words:   letterativ1.LiveItem_KIND_WORDS,
+	live.Reply:   letterativ1.LiveItem_KIND_REPLY,
+	live.Output:  letterativ1.LiveItem_KIND_OUTPUT,
+}
+
+func uuidString(id uuid.UUID) string {
+	if id == uuid.Nil {
+		return ""
+	}
+	return id.String()
+}
+
+func liveProto(it live.Item) *letterativ1.LiveItem {
+	return &letterativ1.LiveItem{
+		ConversationId: uuidString(it.Conversation),
+		AuthorId:       uuidString(it.Author),
+		TurnId:         uuidString(it.Turn),
+		Key:            it.Key,
+		Parent:         it.Parent,
+		Kind:           liveKinds[it.Kind],
+		StartedAt:      timestamppb.New(it.StartedAt),
+		Text:           it.Text,
+	}
+}
+
+func liveChangedSet(cur []live.Item, sent map[live.ID]string) bool {
+	if len(cur) != len(sent) {
+		return true
+	}
+	for _, it := range cur {
+		if _, ok := sent[it.ID]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
+func liveDiff(cur []live.Item, sent map[live.ID]string) []*letterativ1.LiveItem {
+	seen := make(map[live.ID]bool, len(cur))
+	var out []*letterativ1.LiveItem
+	for _, it := range cur {
+		seen[it.ID] = true
+		prev, ok := sent[it.ID]
+		if ok && prev == it.Text {
+			continue
+		}
+		pb := liveProto(it)
+		if ok && strings.HasPrefix(it.Text, prev) {
+			pb.Text = it.Text[len(prev):]
+			pb.Delta = true
+		}
+		out = append(out, pb)
+		sent[it.ID] = it.Text
+	}
+	for id := range sent {
+		if !seen[id] {
+			out = append(out, &letterativ1.LiveItem{
+				ConversationId: uuidString(id.Conversation),
+				TurnId:         uuidString(id.Turn),
+				Key:            id.Key,
+				Ended:          true,
+			})
+			delete(sent, id)
+		}
+	}
+	return out
 }
 
 func (s *system) ReportPage(_ context.Context, req *connect.Request[letterativ1.ReportPageRequest]) (*connect.Response[letterativ1.ReportPageResponse], error) {

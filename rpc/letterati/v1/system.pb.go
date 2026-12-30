@@ -22,6 +22,61 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type LiveItem_Kind int32
+
+const (
+	LiveItem_KIND_UNSPECIFIED LiveItem_Kind = 0
+	LiveItem_KIND_THOUGHT     LiveItem_Kind = 1
+	LiveItem_KIND_WORDS       LiveItem_Kind = 2
+	LiveItem_KIND_REPLY       LiveItem_Kind = 3
+	LiveItem_KIND_OUTPUT      LiveItem_Kind = 4
+)
+
+// Enum value maps for LiveItem_Kind.
+var (
+	LiveItem_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_THOUGHT",
+		2: "KIND_WORDS",
+		3: "KIND_REPLY",
+		4: "KIND_OUTPUT",
+	}
+	LiveItem_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"KIND_THOUGHT":     1,
+		"KIND_WORDS":       2,
+		"KIND_REPLY":       3,
+		"KIND_OUTPUT":      4,
+	}
+)
+
+func (x LiveItem_Kind) Enum() *LiveItem_Kind {
+	p := new(LiveItem_Kind)
+	*p = x
+	return p
+}
+
+func (x LiveItem_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LiveItem_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_system_proto_enumTypes[0].Descriptor()
+}
+
+func (LiveItem_Kind) Type() protoreflect.EnumType {
+	return &file_letterati_v1_system_proto_enumTypes[0]
+}
+
+func (x LiveItem_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LiveItem_Kind.Descriptor instead.
+func (LiveItem_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{2, 0}
+}
+
 type WatchRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The last event the page was told of: it hears what followed. Without it,
@@ -109,7 +164,14 @@ type WatchResponse struct {
 	Notices      *NoticesStanding  `protobuf:"bytes,14,opt,name=notices,proto3" json:"notices,omitempty"`
 	Profile      *Profile          `protobuf:"bytes,15,opt,name=profile,proto3" json:"profile,omitempty"`
 	// How long the user may do nothing at a page before they count as away.
-	AwayMinutes   int32 `protobuf:"varint,16,opt,name=away_minutes,json=awayMinutes,proto3" json:"away_minutes,omitempty"`
+	AwayMinutes int32 `protobuf:"varint,16,opt,name=away_minutes,json=awayMinutes,proto3" json:"away_minutes,omitempty"`
+	// Only live is set in this frame; everything else stays as the last full
+	// answer had it.
+	LiveOnly bool `protobuf:"varint,17,opt,name=live_only,json=liveOnly,proto3" json:"live_only,omitempty"`
+	// Ephemeral text streaming right now. On a full answer (live_only = false)
+	// this is every active item with its full text; on a live_only frame it holds
+	// only what changed or ended since the previous frame on this stream.
+	Live          []*LiveItem `protobuf:"bytes,18,rep,name=live,proto3" json:"live,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -256,6 +318,141 @@ func (x *WatchResponse) GetAwayMinutes() int32 {
 	return 0
 }
 
+func (x *WatchResponse) GetLiveOnly() bool {
+	if x != nil {
+		return x.LiveOnly
+	}
+	return false
+}
+
+func (x *WatchResponse) GetLive() []*LiveItem {
+	if x != nil {
+		return x.Live
+	}
+	return nil
+}
+
+// LiveItem is ephemeral text still being streamed before it reaches the database:
+// a coding agent's thinking, intermediate words, reply or command output, and
+// later an agent's reply.
+type LiveItem struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	AuthorId       string                 `protobuf:"bytes,2,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
+	TurnId         string                 `protobuf:"bytes,3,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Key            string                 `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`
+	Parent         string                 `protobuf:"bytes,5,opt,name=parent,proto3" json:"parent,omitempty"`
+	Kind           LiveItem_Kind          `protobuf:"varint,6,opt,name=kind,proto3,enum=letterati.v1.LiveItem_Kind" json:"kind,omitempty"`
+	StartedAt      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	Text           string                 `protobuf:"bytes,8,opt,name=text,proto3" json:"text,omitempty"`
+	// Append text to what this stream sent before for this item; otherwise replace.
+	Delta bool `protobuf:"varint,9,opt,name=delta,proto3" json:"delta,omitempty"`
+	// This item is over and no longer live.
+	Ended         bool `protobuf:"varint,10,opt,name=ended,proto3" json:"ended,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LiveItem) Reset() {
+	*x = LiveItem{}
+	mi := &file_letterati_v1_system_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LiveItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LiveItem) ProtoMessage() {}
+
+func (x *LiveItem) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_system_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LiveItem.ProtoReflect.Descriptor instead.
+func (*LiveItem) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *LiveItem) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *LiveItem) GetAuthorId() string {
+	if x != nil {
+		return x.AuthorId
+	}
+	return ""
+}
+
+func (x *LiveItem) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *LiveItem) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *LiveItem) GetParent() string {
+	if x != nil {
+		return x.Parent
+	}
+	return ""
+}
+
+func (x *LiveItem) GetKind() LiveItem_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return LiveItem_KIND_UNSPECIFIED
+}
+
+func (x *LiveItem) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *LiveItem) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *LiveItem) GetDelta() bool {
+	if x != nil {
+		return x.Delta
+	}
+	return false
+}
+
+func (x *LiveItem) GetEnded() bool {
+	if x != nil {
+		return x.Ended
+	}
+	return false
+}
+
 // NoticesStanding is how it stands with what NoticeService shows.
 type NoticesStanding struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -269,7 +466,7 @@ type NoticesStanding struct {
 
 func (x *NoticesStanding) Reset() {
 	*x = NoticesStanding{}
-	mi := &file_letterati_v1_system_proto_msgTypes[2]
+	mi := &file_letterati_v1_system_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -281,7 +478,7 @@ func (x *NoticesStanding) String() string {
 func (*NoticesStanding) ProtoMessage() {}
 
 func (x *NoticesStanding) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[2]
+	mi := &file_letterati_v1_system_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -294,7 +491,7 @@ func (x *NoticesStanding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoticesStanding.ProtoReflect.Descriptor instead.
 func (*NoticesStanding) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{2}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *NoticesStanding) GetRevision() int64 {
@@ -327,7 +524,7 @@ type ArchivedStanding struct {
 
 func (x *ArchivedStanding) Reset() {
 	*x = ArchivedStanding{}
-	mi := &file_letterati_v1_system_proto_msgTypes[3]
+	mi := &file_letterati_v1_system_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -339,7 +536,7 @@ func (x *ArchivedStanding) String() string {
 func (*ArchivedStanding) ProtoMessage() {}
 
 func (x *ArchivedStanding) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[3]
+	mi := &file_letterati_v1_system_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -352,7 +549,7 @@ func (x *ArchivedStanding) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchivedStanding.ProtoReflect.Descriptor instead.
 func (*ArchivedStanding) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{3}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ArchivedStanding) GetUnread() int32 {
@@ -390,7 +587,7 @@ type CodingSound struct {
 
 func (x *CodingSound) Reset() {
 	*x = CodingSound{}
-	mi := &file_letterati_v1_system_proto_msgTypes[4]
+	mi := &file_letterati_v1_system_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -402,7 +599,7 @@ func (x *CodingSound) String() string {
 func (*CodingSound) ProtoMessage() {}
 
 func (x *CodingSound) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[4]
+	mi := &file_letterati_v1_system_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -415,7 +612,7 @@ func (x *CodingSound) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodingSound.ProtoReflect.Descriptor instead.
 func (*CodingSound) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{4}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CodingSound) GetId() string {
@@ -461,7 +658,7 @@ type ReportPageRequest struct {
 
 func (x *ReportPageRequest) Reset() {
 	*x = ReportPageRequest{}
-	mi := &file_letterati_v1_system_proto_msgTypes[5]
+	mi := &file_letterati_v1_system_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -473,7 +670,7 @@ func (x *ReportPageRequest) String() string {
 func (*ReportPageRequest) ProtoMessage() {}
 
 func (x *ReportPageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[5]
+	mi := &file_letterati_v1_system_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -486,7 +683,7 @@ func (x *ReportPageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportPageRequest.ProtoReflect.Descriptor instead.
 func (*ReportPageRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{5}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ReportPageRequest) GetPageId() string {
@@ -560,7 +757,7 @@ type ReportPageResponse struct {
 
 func (x *ReportPageResponse) Reset() {
 	*x = ReportPageResponse{}
-	mi := &file_letterati_v1_system_proto_msgTypes[6]
+	mi := &file_letterati_v1_system_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -572,7 +769,7 @@ func (x *ReportPageResponse) String() string {
 func (*ReportPageResponse) ProtoMessage() {}
 
 func (x *ReportPageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[6]
+	mi := &file_letterati_v1_system_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -585,7 +782,7 @@ func (x *ReportPageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportPageResponse.ProtoReflect.Descriptor instead.
 func (*ReportPageResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{6}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{7}
 }
 
 type ClaimCodingSoundRequest struct {
@@ -599,7 +796,7 @@ type ClaimCodingSoundRequest struct {
 
 func (x *ClaimCodingSoundRequest) Reset() {
 	*x = ClaimCodingSoundRequest{}
-	mi := &file_letterati_v1_system_proto_msgTypes[7]
+	mi := &file_letterati_v1_system_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +808,7 @@ func (x *ClaimCodingSoundRequest) String() string {
 func (*ClaimCodingSoundRequest) ProtoMessage() {}
 
 func (x *ClaimCodingSoundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[7]
+	mi := &file_letterati_v1_system_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +821,7 @@ func (x *ClaimCodingSoundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimCodingSoundRequest.ProtoReflect.Descriptor instead.
 func (*ClaimCodingSoundRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{7}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ClaimCodingSoundRequest) GetId() string {
@@ -650,7 +847,7 @@ type ClaimCodingSoundResponse struct {
 
 func (x *ClaimCodingSoundResponse) Reset() {
 	*x = ClaimCodingSoundResponse{}
-	mi := &file_letterati_v1_system_proto_msgTypes[8]
+	mi := &file_letterati_v1_system_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -662,7 +859,7 @@ func (x *ClaimCodingSoundResponse) String() string {
 func (*ClaimCodingSoundResponse) ProtoMessage() {}
 
 func (x *ClaimCodingSoundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_system_proto_msgTypes[8]
+	mi := &file_letterati_v1_system_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -675,7 +872,7 @@ func (x *ClaimCodingSoundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClaimCodingSoundResponse.ProtoReflect.Descriptor instead.
 func (*ClaimCodingSoundResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_system_proto_rawDescGZIP(), []int{8}
+	return file_letterati_v1_system_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ClaimCodingSoundResponse) GetGranted() bool {
@@ -693,7 +890,7 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01\x12\x17\n" +
 	"\apage_id\x18\x02 \x01(\tR\x06pageIdB\b\n" +
-	"\x06_after\"\x9f\x05\n" +
+	"\x06_after\"\xe8\x05\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -713,7 +910,30 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\barchived\x18\r \x01(\v2\x1e.letterati.v1.ArchivedStandingR\barchived\x127\n" +
 	"\anotices\x18\x0e \x01(\v2\x1d.letterati.v1.NoticesStandingR\anotices\x12/\n" +
 	"\aprofile\x18\x0f \x01(\v2\x15.letterati.v1.ProfileR\aprofile\x12!\n" +
-	"\faway_minutes\x18\x10 \x01(\x05R\vawayMinutes\"E\n" +
+	"\faway_minutes\x18\x10 \x01(\x05R\vawayMinutes\x12\x1b\n" +
+	"\tlive_only\x18\x11 \x01(\bR\bliveOnly\x12*\n" +
+	"\x04live\x18\x12 \x03(\v2\x16.letterati.v1.LiveItemR\x04live\"\xa0\x03\n" +
+	"\bLiveItem\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1b\n" +
+	"\tauthor_id\x18\x02 \x01(\tR\bauthorId\x12\x17\n" +
+	"\aturn_id\x18\x03 \x01(\tR\x06turnId\x12\x10\n" +
+	"\x03key\x18\x04 \x01(\tR\x03key\x12\x16\n" +
+	"\x06parent\x18\x05 \x01(\tR\x06parent\x12/\n" +
+	"\x04kind\x18\x06 \x01(\x0e2\x1b.letterati.v1.LiveItem.KindR\x04kind\x129\n" +
+	"\n" +
+	"started_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12\x12\n" +
+	"\x04text\x18\b \x01(\tR\x04text\x12\x14\n" +
+	"\x05delta\x18\t \x01(\bR\x05delta\x12\x14\n" +
+	"\x05ended\x18\n" +
+	" \x01(\bR\x05ended\"_\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fKIND_THOUGHT\x10\x01\x12\x0e\n" +
+	"\n" +
+	"KIND_WORDS\x10\x02\x12\x0e\n" +
+	"\n" +
+	"KIND_REPLY\x10\x03\x12\x0f\n" +
+	"\vKIND_OUTPUT\x10\x04\"E\n" +
 	"\x0fNoticesStanding\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\x12\x16\n" +
 	"\x06unseen\x18\x02 \x01(\bR\x06unseen\"^\n" +
@@ -760,43 +980,49 @@ func file_letterati_v1_system_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_system_proto_rawDescData
 }
 
-var file_letterati_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_letterati_v1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_letterati_v1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_letterati_v1_system_proto_goTypes = []any{
-	(*WatchRequest)(nil),             // 0: letterati.v1.WatchRequest
-	(*WatchResponse)(nil),            // 1: letterati.v1.WatchResponse
-	(*NoticesStanding)(nil),          // 2: letterati.v1.NoticesStanding
-	(*ArchivedStanding)(nil),         // 3: letterati.v1.ArchivedStanding
-	(*CodingSound)(nil),              // 4: letterati.v1.CodingSound
-	(*ReportPageRequest)(nil),        // 5: letterati.v1.ReportPageRequest
-	(*ReportPageResponse)(nil),       // 6: letterati.v1.ReportPageResponse
-	(*ClaimCodingSoundRequest)(nil),  // 7: letterati.v1.ClaimCodingSoundRequest
-	(*ClaimCodingSoundResponse)(nil), // 8: letterati.v1.ClaimCodingSoundResponse
-	(*timestamppb.Timestamp)(nil),    // 9: google.protobuf.Timestamp
-	(*Agent)(nil),                    // 10: letterati.v1.Agent
-	(*Event)(nil),                    // 11: letterati.v1.Event
-	(*Room)(nil),                     // 12: letterati.v1.Room
-	(*Profile)(nil),                  // 13: letterati.v1.Profile
+	(LiveItem_Kind)(0),               // 0: letterati.v1.LiveItem.Kind
+	(*WatchRequest)(nil),             // 1: letterati.v1.WatchRequest
+	(*WatchResponse)(nil),            // 2: letterati.v1.WatchResponse
+	(*LiveItem)(nil),                 // 3: letterati.v1.LiveItem
+	(*NoticesStanding)(nil),          // 4: letterati.v1.NoticesStanding
+	(*ArchivedStanding)(nil),         // 5: letterati.v1.ArchivedStanding
+	(*CodingSound)(nil),              // 6: letterati.v1.CodingSound
+	(*ReportPageRequest)(nil),        // 7: letterati.v1.ReportPageRequest
+	(*ReportPageResponse)(nil),       // 8: letterati.v1.ReportPageResponse
+	(*ClaimCodingSoundRequest)(nil),  // 9: letterati.v1.ClaimCodingSoundRequest
+	(*ClaimCodingSoundResponse)(nil), // 10: letterati.v1.ClaimCodingSoundResponse
+	(*timestamppb.Timestamp)(nil),    // 11: google.protobuf.Timestamp
+	(*Agent)(nil),                    // 12: letterati.v1.Agent
+	(*Event)(nil),                    // 13: letterati.v1.Event
+	(*Room)(nil),                     // 14: letterati.v1.Room
+	(*Profile)(nil),                  // 15: letterati.v1.Profile
 }
 var file_letterati_v1_system_proto_depIdxs = []int32{
-	9,  // 0: letterati.v1.WatchResponse.started_at:type_name -> google.protobuf.Timestamp
-	10, // 1: letterati.v1.WatchResponse.agents:type_name -> letterati.v1.Agent
-	11, // 2: letterati.v1.WatchResponse.events:type_name -> letterati.v1.Event
-	12, // 3: letterati.v1.WatchResponse.rooms:type_name -> letterati.v1.Room
-	4,  // 4: letterati.v1.WatchResponse.coding_sounds:type_name -> letterati.v1.CodingSound
-	3,  // 5: letterati.v1.WatchResponse.archived:type_name -> letterati.v1.ArchivedStanding
-	2,  // 6: letterati.v1.WatchResponse.notices:type_name -> letterati.v1.NoticesStanding
-	13, // 7: letterati.v1.WatchResponse.profile:type_name -> letterati.v1.Profile
-	0,  // 8: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
-	5,  // 9: letterati.v1.SystemService.ReportPage:input_type -> letterati.v1.ReportPageRequest
-	7,  // 10: letterati.v1.SystemService.ClaimCodingSound:input_type -> letterati.v1.ClaimCodingSoundRequest
-	1,  // 11: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
-	6,  // 12: letterati.v1.SystemService.ReportPage:output_type -> letterati.v1.ReportPageResponse
-	8,  // 13: letterati.v1.SystemService.ClaimCodingSound:output_type -> letterati.v1.ClaimCodingSoundResponse
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	11, // 0: letterati.v1.WatchResponse.started_at:type_name -> google.protobuf.Timestamp
+	12, // 1: letterati.v1.WatchResponse.agents:type_name -> letterati.v1.Agent
+	13, // 2: letterati.v1.WatchResponse.events:type_name -> letterati.v1.Event
+	14, // 3: letterati.v1.WatchResponse.rooms:type_name -> letterati.v1.Room
+	6,  // 4: letterati.v1.WatchResponse.coding_sounds:type_name -> letterati.v1.CodingSound
+	5,  // 5: letterati.v1.WatchResponse.archived:type_name -> letterati.v1.ArchivedStanding
+	4,  // 6: letterati.v1.WatchResponse.notices:type_name -> letterati.v1.NoticesStanding
+	15, // 7: letterati.v1.WatchResponse.profile:type_name -> letterati.v1.Profile
+	3,  // 8: letterati.v1.WatchResponse.live:type_name -> letterati.v1.LiveItem
+	0,  // 9: letterati.v1.LiveItem.kind:type_name -> letterati.v1.LiveItem.Kind
+	11, // 10: letterati.v1.LiveItem.started_at:type_name -> google.protobuf.Timestamp
+	1,  // 11: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
+	7,  // 12: letterati.v1.SystemService.ReportPage:input_type -> letterati.v1.ReportPageRequest
+	9,  // 13: letterati.v1.SystemService.ClaimCodingSound:input_type -> letterati.v1.ClaimCodingSoundRequest
+	2,  // 14: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
+	8,  // 15: letterati.v1.SystemService.ReportPage:output_type -> letterati.v1.ReportPageResponse
+	10, // 16: letterati.v1.SystemService.ClaimCodingSound:output_type -> letterati.v1.ClaimCodingSoundResponse
+	14, // [14:17] is the sub-list for method output_type
+	11, // [11:14] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_system_proto_init() }
@@ -814,13 +1040,14 @@ func file_letterati_v1_system_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_system_proto_rawDesc), len(file_letterati_v1_system_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   9,
+			NumEnums:      1,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_letterati_v1_system_proto_goTypes,
 		DependencyIndexes: file_letterati_v1_system_proto_depIdxs,
+		EnumInfos:         file_letterati_v1_system_proto_enumTypes,
 		MessageInfos:      file_letterati_v1_system_proto_msgTypes,
 	}.Build()
 	File_letterati_v1_system_proto = out.File

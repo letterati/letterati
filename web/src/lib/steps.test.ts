@@ -35,6 +35,20 @@ test("a step is one line, now or in the past", () => {
   expect(line({ kind: AGENT, text: "Look for it.\nAll of it." })).toContain("Look for it.")
   expect(line({ kind: WORDS, text: "## Now **the** `tests`\nand" })).toBe("Now the tests")
   expect(line({ kind: THOUGHT, text: "1. First" })).toBe("Thought: First")
+  expect(
+    line({
+      kind: THOUGHT,
+      state: State.RUNNING,
+      text: "**First part**\n\nChecking...\n\n**Second part**\n\nPlanning...",
+    }),
+  ).toBe("Thought: Second part")
+  expect(
+    line({
+      kind: THOUGHT,
+      state: State.DONE,
+      text: "**First part**\n\nChecking...\n\n**Second part**\n\nPlanning...",
+    }),
+  ).toBe("Thought: First part")
   expect(line({ kind: HEARD }, { text: "And the docs\ntoo" })).toBe("You said: And the docs")
   expect(line({ kind: HEARD }, { text: "Go on", by: "Ferney" })).toBe("Ferney said: Go on")
   expect(line({ kind: HEARD })).not.toBe("")

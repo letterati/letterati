@@ -570,6 +570,8 @@ message CodingStep {
   repeated CodingPlanItem plan = 18;
   int64 event = 19;
   CodingRequest request = 20;
+  // The vendor's name for this step within its turn, matching LiveItem.key.
+  string key = 21;
 }
 
 message CodingFile {

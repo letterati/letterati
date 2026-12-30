@@ -6,6 +6,7 @@ import {
   memo,
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -16,6 +17,7 @@ import {
 import { Block, Diff } from "@/code"
 import { Elapsed, span } from "@/elapsed"
 import { wanted } from "@/lib/aside"
+import { LiveKind, useLiveOutput, useLiveTurn, withLiveSteps } from "@/lib/live"
 import type { Person } from "@/lib/mention"
 import { within } from "@/lib/path"
 import { plain, pretty } from "@/lib/plain"
@@ -106,8 +108,14 @@ export function Turn({
   const head = useRef<HTMLDivElement>(null)
   const want = wanted.use()
   const sought = want?.turnId === turn.id
-  const { agents } = turn
-  const bare = turn.steps === 0
+  const { agents, state, steps, files, added, removed, startedAt, endedAt } = turn
+  const liveEntries = useLiveTurn(state === State.RUNNING ? turn.id : undefined)
+  const liveStepCount = liveEntries.filter(
+    (it) =>
+      !it.parent && !it.settling && (it.kind === LiveKind.THOUGHT || it.kind === LiveKind.WORDS),
+  ).length
+  const totalSteps = steps + liveStepCount
+  const bare = totalSteps === 0
   if (sought && !bare && !open && agents.length === 0) setOpen(true)
   useEffect(() => {
     if (!sought || !bare) return
@@ -115,7 +123,6 @@ export function Turn({
     head.current?.scrollIntoView({ block: "center" })
   }, [sought, bare])
   const own = useWords()
-  const { state, steps, files, added, removed, startedAt, endedAt } = turn
   const seconds = took(turn)
   const ended = {
     [State.STOPPED as number]: { word: m.turn_stopped(), look: "" },
@@ -133,7 +140,7 @@ export function Turn({
         {ended.word}
       </span>
     ),
-    steps > 0 && <span key="steps">{m.turn_steps({ count: steps })}</span>,
+    totalSteps > 0 && <span key="steps">{m.turn_steps({ count: totalSteps })}</span>,
   ].filter(Boolean)
   const summary = (
     <>
@@ -155,13 +162,13 @@ export function Turn({
         className={cn(
           line,
           "label relative text-muted-foreground",
-          steps > 0 && "hover:text-foreground",
+          totalSteps > 0 && "hover:text-foreground",
         )}
       >
         <Seal {...portraitOf(who)} portraitRef={live} />
         {parts.length === 0 && <span className="sr-only">{who.name}</span>}
         <span className="flex min-w-0 flex-wrap items-center gap-x-3">
-          {steps > 0 ? (
+          {totalSteps > 0 ? (
             <button
               type="button"
               aria-expanded={open}
@@ -196,7 +203,7 @@ export function Turn({
             </span>
           )}
         </span>
-        {steps > 0 && <Turned open={open} />}
+        {totalSteps > 0 && <Turned open={open} />}
         {endedAt && (
           <span className="caption ml-auto shrink-0 pl-2 tabular-nums">
             {when(timestampMs(endedAt))}
@@ -256,15 +263,20 @@ function Find({
 }
 
 function Did({ turn, revision, room }: { turn: CodingTurn; revision: bigint; room: Room }) {
-  const { steps, error, retry } = useSteps(turn, revision)
+  const { steps, known, error, retry } = useSteps(turn, revision)
+  const live = useLiveTurn(turn.id)
   const all = useMemo(() => steps && byParent(steps), [steps])
+  const shown = useMemo(
+    () => withLiveSteps(all?.get(0n) ?? nothing, live, "", known, revision),
+    [all, live, known, revision],
+  )
   const want = wanted.use()
   // One that the list does not have is not waited for.
   const lost = want?.turnId === turn.id && !!steps && !steps.some((s) => s.id === want.stepId)
   useEffect(() => {
     if (lost) wanted.set(undefined)
   }, [lost])
-  if (!all)
+  if (!all && (turn.steps > 0 || shown.length === 0))
     return error ? (
       <div className="flex items-center gap-3">
         <p role="alert" className="ui text-stuck">
@@ -280,7 +292,7 @@ function Did({ turn, revision, room }: { turn: CodingTurn; revision: bigint; roo
   return (
     // Whoever has the page read out hears what is said, not each step.
     <div aria-live="off">
-      <Steps steps={all.get(0n) ?? nothing} room={room} />
+      <Steps steps={shown} room={room} />
     </div>
   )
 }
@@ -293,7 +305,9 @@ export const Steps = memo(function Steps({ steps, room }: { steps: CodingStep[];
     <ol className="border-l-2 pl-2">
       {runs(steps).map((run) => (
         <li
-          key={run.steps[0]!.id}
+          key={
+            run.fold ? `fold:${run.steps[0]!.id}` : run.steps[0]!.key || String(run.steps[0]!.id)
+          }
           className="[contain-intrinsic-height:auto_2rem] [content-visibility:auto]"
         >
           {run.fold ? <Fold {...run} room={room} /> : <One step={run.steps[0]!} room={room} />}
@@ -448,7 +462,23 @@ const sum = (files: CodingFile[], of: "added" | "removed") => files.reduce((n, f
 
 /** All there is of a step. */
 function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
-  const { step, error } = useStep(brief)
+  const turnId = useContext(OfTurn)
+  const { step: loaded, error } = useStep(brief)
+  const liveOutput = useLiveOutput(
+    turnId,
+    brief.kind === Kind.COMMAND && brief.state === State.RUNNING ? brief.key : "",
+  )
+  // Keep the live text on screen while GetStep fetches right after a streaming Thought/Words commits.
+  const [kept, setKept] = useState("")
+  const nextText = loaded?.text || (!brief.brief ? brief.text : "")
+  if (nextText && nextText !== kept) setKept(nextText)
+  const step =
+    loaded ??
+    (brief.brief &&
+    (brief.kind === Kind.THOUGHT || brief.kind === Kind.WORDS) &&
+    (kept || brief.text)
+      ? { ...brief, text: kept || brief.text }
+      : undefined)
   if (!step)
     return error ? (
       <p role="alert" className="ui text-stuck">
@@ -456,9 +486,13 @@ function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
       </p>
     ) : null
   const { kind, state, text, detail, name, output, outputCut } = step
+  const shownOutput =
+    kind === Kind.COMMAND && state === State.RUNNING ? liveOutput || output : output
   const printed = (title?: string) => (
-    <Block title={title} code={output} fromEnd>
-      {!output && state !== State.RUNNING ? m.step_no_output() : outputCut && m.step_output_cut()}
+    <Block title={title} code={shownOutput} fromEnd>
+      {!shownOutput && state !== State.RUNNING
+        ? m.step_no_output()
+        : outputCut && m.step_output_cut()}
     </Block>
   )
   switch (kind) {

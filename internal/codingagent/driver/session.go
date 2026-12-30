@@ -135,6 +135,8 @@ func (b *base) take() Result {
 
 func (b *base) tell(h ...Happening) { b.out.What = append(b.out.What, h...) }
 
+func (b *base) live(l ...Live) { b.out.Live = append(b.out.Live, l...) }
+
 // write puts a line to the program.
 func (b *base) write(v any) {
 	b.out.Write = append(append(b.out.Write, mustJSON(v)...), '\n')
@@ -422,6 +424,10 @@ func (b *base) end(key string, state State, change func(*Step)) {
 	if !o.Quiet {
 		b.tell(Did{o.Turn, o.Step})
 	}
+	b.live(Live{Turn: o.Turn, Key: key, Clear: true})
+	if o.Step.Kind == Agent {
+		b.live(Live{Turn: o.Turn, Parent: key, Clear: true})
+	}
 }
 
 // over ends what an agent was waiting for when it has ended itself. Unless it
@@ -463,6 +469,10 @@ func (b *base) words(agent string) {
 	if h, ok := b.Held[agent]; ok {
 		delete(b.Held, agent)
 		b.tell(Did{h.Turn, Step{Key: h.Key, Parent: agent, Kind: Words, State: Done, Text: h.Text}})
+		b.live(
+			Live{Turn: h.Turn, Parent: agent, Kind: LiveReply, Clear: true},
+			Live{Turn: h.Turn, Parent: agent, Kind: LiveWords, Clear: true},
+		)
 	}
 }
 
@@ -478,6 +488,7 @@ func (b *base) ended(state State, p *Problem) {
 	b.words("")
 	turn := b.Turn
 	b.Turn, b.Stopping = "", false
+	b.live(Live{Turn: turn, Clear: true, AllParents: true})
 	b.tell(TurnEnded{Turn: turn, State: state, Say: say, Problem: p})
 }
 

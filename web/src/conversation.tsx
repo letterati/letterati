@@ -39,6 +39,7 @@ import { groupName, standingIn, useGroups } from "@/lib/groups"
 import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
 import { forwarded, type Line, lines, originOf, topicOf, turnOf, viaOf } from "@/lib/lines"
+import { LiveKind, useLiveTurn } from "@/lib/live"
 import { named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
 import { briefly, explain, isAboutModel } from "@/lib/models"
@@ -518,6 +519,7 @@ function Said({
             // In the middle of its line.
             face(work!.by(turn), turn.id, "top-0 pointer-coarse:top-0"),
           )}
+          {running && <LiveTurnReply turnId={turn.id} who={work!.by(turn)} room={room} />}
         </div>
       )
     }
@@ -653,6 +655,25 @@ function Said({
         </Button>
       )}
     </div>
+  )
+}
+
+/** The words a coding agent is streaming right now for a running turn, placed
+ * where the finished reply will land. */
+function LiveTurnReply({ turnId, who, room }: { turnId: string; who: Person; room: boolean }) {
+  const words = useWords()
+  const reply = useLiveTurn(turnId).findLast(
+    (it) => !it.parent && !it.settling && it.kind === LiveKind.REPLY && it.text.trim() !== "",
+  )
+  if (!reply) return null
+  return (
+    <article aria-label={words.messageFrom(who.name)} className="relative mt-3 outline-none">
+      <div className={cn("lt-message-line", room && "pl-8")}>
+        <div className="min-w-0 flex-auto">
+          <Article>{reply.text}</Article>
+        </div>
+      </div>
+    </article>
   )
 }
 

@@ -320,6 +320,14 @@ type piLine struct {
 		Error string `json:"errorMessage"`
 	} `json:"message"`
 
+	// Of message_update and tool_execution_update streaming lines.
+	AssistantEvent *struct {
+		Type         string `json:"type"`
+		ContentIndex int    `json:"contentIndex"`
+		Delta        string `json:"delta"`
+	} `json:"assistantMessageEvent"`
+	PartialResult *piResult `json:"partialResult"`
+
 	Call   string          `json:"toolCallId"`
 	Name   string          `json:"toolName"`
 	Args   json.RawMessage `json:"args"`
@@ -365,6 +373,16 @@ func (s *piSession) Line(line []byte) Result {
 	case "agent_start":
 		s.stirs()
 		s.Runs = true
+	case "message_update":
+		if s.Turn != "" && l.AssistantEvent != nil && l.AssistantEvent.Delta != "" {
+			key := "live:" + strconv.Itoa(l.AssistantEvent.ContentIndex)
+			switch l.AssistantEvent.Type {
+			case "thinking_delta":
+				s.live(Live{Turn: s.Turn, Key: key, Kind: LiveThought, Text: l.AssistantEvent.Delta})
+			case "text_delta":
+				s.live(Live{Turn: s.Turn, Key: key, Kind: LiveReply, Text: l.AssistantEvent.Delta})
+			}
+		}
 	case "message_end":
 		if l.Message.Role == "assistant" {
 			s.said(&l)
@@ -372,7 +390,21 @@ func (s *piSession) Line(line []byte) Result {
 	case "tool_execution_start":
 		s.stirs()
 		s.words("")
+		s.live(
+			Live{Turn: s.Turn, Kind: LiveThought, Clear: true},
+			Live{Turn: s.Turn, Kind: LiveReply, Clear: true},
+		)
 		s.start(open{Turn: s.Turn, Step: s.made(l.Call, l.Name, l.Args)})
+	case "tool_execution_update":
+		if o := s.step(l.Call); o != nil && o.Step.Kind == Command && l.PartialResult != nil {
+			var texts []string
+			for _, c := range l.PartialResult.Content {
+				texts = append(texts, c.Text)
+			}
+			if out := strings.Join(texts, "\n"); out != "" {
+				s.live(Live{Turn: o.Turn, Key: l.Call, Kind: LiveOutput, Text: out, Replace: true})
+			}
+		}
 	case "tool_execution_end":
 		s.used(&l)
 	case "auto_retry_start":
@@ -619,14 +651,27 @@ func (s *piSession) hears(said []byte) {
 // said takes in an answer of the model's.
 func (s *piSession) said(l *piLine) {
 	s.stirs()
+	s.live(Live{Turn: s.Turn, Kind: LiveThought, Clear: true})
+	var saidText bool
 	for _, part := range l.Message.Content {
 		switch {
 		case part.Type == "thinking" && strings.TrimSpace(part.Thinking) != "":
 			s.words("")
 			s.tell(Did{s.Turn, Step{Key: s.id(), Kind: Thought, State: Done, Text: part.Thinking}})
 		case part.Type == "text":
+			if strings.TrimSpace(part.Text) != "" {
+				saidText = true
+			}
 			s.hold("", s.Turn, s.id(), "", part.Text)
 		}
+	}
+	if saidText && s.Held[""].Text != "" {
+		s.live(
+			Live{Turn: s.Turn, Kind: LiveReply, Clear: true},
+			Live{Turn: s.Turn, Key: s.Held[""].Key, Kind: LiveReply, Text: s.Held[""].Text, Replace: true},
+		)
+	} else {
+		s.live(Live{Turn: s.Turn, Kind: LiveReply, Clear: true})
 	}
 	s.Failure = nil
 	switch l.Message.Stop {

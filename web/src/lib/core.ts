@@ -5,6 +5,7 @@ import { createConnectTransport } from "@connectrpc/connect-web"
 import { AuthService } from "@rpc/letterati/v1/auth_pb"
 import { SystemService, type WatchResponse } from "@rpc/letterati/v1/system_pb"
 
+import { hearLive } from "./live"
 import { store } from "./store"
 import { follow } from "./stream"
 import { uuid } from "./uuid"
@@ -37,7 +38,12 @@ const core = store<Core>({ state: "connecting" }, () => {
   stream = follow({
     open: (signal) => system.watch({ after: last, pageId }, { signal }),
     heard(told) {
+      if (told.liveOnly) {
+        hearLive(told.live, true)
+        return
+      }
       last = told.lastEvent
+      hearLive(told.live, false, told.rooms)
       for (const heard of listeners) heard(told)
       const { version } = told
       const migration = Number(told.migration)

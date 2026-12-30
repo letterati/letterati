@@ -534,7 +534,7 @@ func codingTurn(t *codingagent.Turn) *letterativ1.CodingTurn {
 
 func codingStep(s *codingagent.Shown) *letterativ1.CodingStep {
 	out := &letterativ1.CodingStep{
-		Id: s.ID, Kind: codingKinds[s.Kind], State: codingStates[s.State], Parent: s.Parent, StartedAt: timestamppb.New(s.Started), EndedAt: when(s.Ended), Brief: s.Brief,
+		Id: s.ID, Key: s.Key, Kind: codingKinds[s.Kind], State: codingStates[s.State], Parent: s.Parent, StartedAt: timestamppb.New(s.Started), EndedAt: when(s.Ended), Brief: s.Brief,
 		Name: s.Name, Detail: s.Detail, Text: s.Text, Command: s.Command, Directory: s.Directory, Input: string(s.Input), Output: s.Output, OutputCut: s.Cut,
 		Files: codingFiles(s.Files), Event: s.Event,
 	}

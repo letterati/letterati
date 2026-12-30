@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 
 import type { Pane } from "@/aside"
 import { api } from "@/lib/coding"
+import { useLiveTurn, withLiveSteps } from "@/lib/live"
 import { firstLine } from "@/lib/plain"
 import { byParent, counted, type StepAt, taskOf } from "@/lib/steps"
 import { useStep, useSteps } from "@/lib/turns"
@@ -59,11 +60,19 @@ export function Subagent({
   pane: Pane
 }) {
   const { turnId, stepId } = at
-  const { steps, error, retry } = useSteps({ id: turnId }, revision)
+  const { steps, known, error, retry } = useSteps({ id: turnId }, revision)
+  const live = useLiveTurn(turnId)
   const all = useMemo(() => byParent(steps ?? nothing), [steps])
   const find = (id: bigint) => steps?.find((s) => s.id === id)
   const step = find(stepId) ?? turn?.agents.find((a) => a.id === stepId)
   const parent = step?.parent ? find(step.parent) : undefined
+  const childSteps = useMemo(
+    () =>
+      step?.key
+        ? withLiveSteps(all.get(stepId) ?? nothing, live, step.key, known, revision)
+        : (all.get(stepId) ?? nothing),
+    [all, stepId, step, live, known, revision],
+  )
   const together = step
     ? (all.get(step.parent)?.filter(isAgent) ?? turn?.agents ?? nothing)
     : nothing
@@ -98,16 +107,10 @@ export function Subagent({
         pane={pane}
       />
       <Among turnId={turnId} steps={together} here={stepId} pane={pane}>
-        <Body key={String(stepId)} running={step?.state === State.RUNNING} mark={steps}>
+        <Body key={String(stepId)} running={step?.state === State.RUNNING} mark={childSteps}>
           <OfTurn value={turnId}>
             {step && steps ? (
-              <Did
-                turnId={turnId}
-                step={step}
-                steps={all.get(stepId) ?? nothing}
-                name={name}
-                room={room}
-              />
+              <Did turnId={turnId} step={step} steps={childSteps} name={name} room={room} />
             ) : error ? (
               <div className="flex items-center gap-3">
                 <p role="alert" className="ui text-stuck">

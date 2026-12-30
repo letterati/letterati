@@ -10,6 +10,7 @@ import {
 
 import { api } from "./coding"
 import { listen } from "./core"
+import { settledTurn } from "./live"
 import { queries } from "./models"
 import { type Store, store } from "./store"
 import { useTalk } from "./talk"
@@ -177,13 +178,16 @@ export function useSteps({ id: turnId }: Pick<CodingTurn, "id">, revision: bigin
   const asked = useRef<bigint>(undefined)
   const late = !!data && data.known !== revision
   useEffect(() => {
+    if (data) settledTurn(turnId, data.known)
+  }, [turnId, data])
+  useEffect(() => {
     // One at a time: what changes meanwhile is asked for after it. What failed
     // is asked for again when there is something new.
     if (!late || isFetching || asked.current === revision) return
     asked.current = revision
     void refetch()
   }, [late, isFetching, revision, refetch])
-  return { steps: data?.steps, error, retry: () => void refetch() }
+  return { steps: data?.steps, known: data?.known, error, retry: () => void refetch() }
 }
 
 /** All of a step, if the list has only its beginning. */

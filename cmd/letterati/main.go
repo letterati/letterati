@@ -46,6 +46,7 @@ import (
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/keeper"
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
@@ -230,8 +231,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	chats := rooms.New(pool, clk, ring)
 	chats.Title = titles.Queue
 	chores := jobs.New(jobs.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Model: llm.NewClient(providers.Access, log), Line: providers.Line, Outages: providers.Outages, Kinds: []jobs.Kind{titles.Kind}})
+	streaming := live.New(clk)
 	coding := codingagent.New(codingagent.Options{
-		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached,
+		Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: attached, Live: streaming,
 		Drivers: map[string]driver.Driver{"codex": driver.Codex(), "claude": driver.Claude(), "antigravity": driver.Antigravity(), "pi": driver.Pi()},
 	})
 	commands := command.New(command.Options{Pool: pool, Clock: clk, Bell: ring, Spaces: spaces})
@@ -277,7 +279,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { alerts.Run(ctx) })
 	awake.Go(func() { links.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Forwards: links, IM: messaging, Speech: ears, Voices: speak, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Push: alerts, Notices: troubles, Bell: ring, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Forwards: links, IM: messaging, Speech: ears, Voices: speak, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Push: alerts, Notices: troubles, Bell: ring, Live: streaming, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], PublicURL: cfg.Server.PublicURL, Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}

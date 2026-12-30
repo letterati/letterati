@@ -28,6 +28,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/calls` | Writes down each call of a model that is made beside the agents' own steps, to search the web, draw, say something aloud or turn a recording into words, before the provider is asked, and completes it whatever becomes of it; whatever makes such a call goes through it |
 | `internal/jobs` | Does what Letterati does by itself with a model, in the background: the queue, which model is asked, trying again and giving up are the same for every kind of job, and each kind says in one place what it asks and what becomes of the answer |
 | `internal/keeper` | The keeper, a process of its own that alone has Docker and makes the containers that are Spaces, and the core's client for it |
+| `internal/live` | Ephemeral text that is still being written before it reaches the database, such as a coding agent's thinking, intermediate words, reply or running command output; kept in memory and bounded |
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/memory` | What an agent keeps for itself: its private memory, the public one that it has in all of its conversations, one about each person it has a private chat with and each group, and its notes; and the search of what was said |
 | `internal/models` | Which providers are connected, and which models serve which use, in their order, by default and for an agent |

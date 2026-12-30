@@ -19,6 +19,7 @@ import (
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
@@ -51,6 +52,10 @@ const (
 	// errorsKept is how much of the end of what a program printed as errors is
 	// read.
 	errorsKept = 4 << 10
+	// saveEvery and saveBytes bound how long pure streaming deltas may defer
+	// persisting read_offset to Postgres.
+	saveEvery = time.Second
+	saveBytes = 64 << 10
 )
 
 // memory is what the Host knows of one beside the columns: coding_agents.state.
@@ -114,10 +119,12 @@ type worker struct {
 	mem memory
 	// session is nil while no process is looked after, or when what the
 	// database has of it cannot be read.
-	session driver.Session
-	loaded  string // the process it belongs to
-	out     *reader
-	offset  int64
+	session     driver.Session
+	loaded      string // the process it belongs to
+	out         *reader
+	offset      int64
+	savedOffset int64
+	savedAt     time.Time
 	// puts are the files that go to its machine or are there, by their id, and
 	// moving those who bring them.
 	puts   map[uuid.UUID]*put
@@ -143,6 +150,7 @@ func (w *worker) detach() {
 		w.out.close()
 		w.out = nil
 	}
+	w.Live.ClearAuthor(w.id)
 }
 
 // errRests says that there is nothing left to do.
@@ -227,7 +235,7 @@ func (w *worker) load() error {
 		return nil
 	}
 	w.detach()
-	w.mem, w.session, w.loaded, w.offset, w.ending, w.listed = memory{}, nil, "", c.ReadOffset, false, nil
+	w.mem, w.session, w.loaded, w.offset, w.savedOffset, w.savedAt, w.ending, w.listed = memory{}, nil, "", c.ReadOffset, c.ReadOffset, w.Clock.Now(), false, nil
 	w.stopBy, w.answerBy, w.idleAt = time.Time{}, time.Time{}, time.Time{}
 	if err := json.Unmarshal(c.State, &w.mem); err != nil {
 		return err
@@ -265,6 +273,7 @@ func permission(free bool) string {
 type change struct {
 	write []byte
 	what  []happened
+	live  []driver.Live
 	run   []string
 }
 
@@ -276,6 +285,7 @@ type happened struct {
 
 func (c *change) add(r driver.Result, s driver.Settings) {
 	c.write = append(c.write, r.Write...)
+	c.live = append(c.live, r.Live...)
 	c.run = append(c.run, r.Run...)
 	for _, h := range r.What {
 		c.what = append(c.what, happened{h, s})
@@ -418,7 +428,7 @@ func (w *worker) begin(ctx context.Context) (time.Time, error) {
 	}
 
 	_, errorsFile := space.KeptWith(id, "errors")
-	w.offset = 0
+	w.offset, w.savedOffset, w.savedAt = 0, 0, w.Clock.Now()
 	recorded := false
 	starting, started := context.WithTimeout(ctx, callWithin)
 	defer started()
@@ -937,6 +947,9 @@ func (w *worker) due(ctx context.Context, in uuid.UUID, wrote, active bool) (ove
 		until = now.Add(pause)
 	}
 	times := []time.Time{w.answerBy, w.stopBy, lateBy}
+	if w.offset > w.savedOffset {
+		times = append(times, w.savedAt.Add(saveEvery))
+	}
 	for _, told := range w.mem.Ending {
 		times = append(times, told.Add(endsWithin))
 	}
@@ -1054,11 +1067,57 @@ func (w *worker) quiet() bool {
 }
 
 // commit writes down what happened while the process goes on, if anything did.
+// Pure streaming deltas update the in-memory live hub immediately and coalesce
+// read_offset commits so token streams do not hammer the database.
 func (w *worker) commit(ctx context.Context, ch change, read bool) error {
-	if !read && !w.quiet() && len(ch.what) == 0 && len(ch.write) == 0 && len(ch.run) == 0 && slices.Equal(w.tasks(), w.listed) && w.length() == contextOf(w.row.CodingAgent) {
-		return nil
+	durable := w.quiet() || len(ch.what) > 0 || len(ch.write) > 0 || len(ch.run) > 0 || !slices.Equal(w.tasks(), w.listed) || w.length() != contextOf(w.row.CodingAgent)
+	if !durable {
+		if !read && w.offset == w.savedOffset {
+			return nil
+		}
+		if len(ch.live) > 0 && w.offset-w.savedOffset < saveBytes && w.Clock.Now().Sub(w.savedAt) < saveEvery {
+			w.applyLive(ch)
+			return nil
+		}
 	}
 	return w.write(ctx, ch, w.loaded, nil)
+}
+
+func (w *worker) applyLive(ch change) {
+	if w.Live == nil {
+		return
+	}
+	for _, l := range ch.live {
+		var turn uuid.UUID
+		if t := cmp.Or(l.Turn, w.mem.Turn); t != "" {
+			turn = w.uid(t)
+		}
+		var key, parent string
+		if l.Key != "" {
+			key = stepKey(l.Key)
+		}
+		if l.Parent != "" {
+			parent = stepKey(l.Parent)
+		}
+		w.Live.Apply(live.Update{
+			Conversation: w.row.ConversationID,
+			Author:       w.id,
+			Turn:         turn,
+			Parent:       parent,
+			Key:          key,
+			Kind:         live.Kind(l.Kind),
+			Part:         l.Part,
+			Text:         l.Text,
+			Replace:      l.Replace,
+			Clear:        l.Clear,
+			AllParents:   l.AllParents,
+		})
+	}
+	for _, h := range ch.what {
+		if te, ok := h.Happening.(driver.TurnEnded); ok {
+			w.Live.ClearTurn(w.uid(te.Turn))
+		}
+	}
 }
 
 func (w *worker) write(ctx context.Context, ch change, process string, f *finished) error {
@@ -1078,6 +1137,12 @@ func (w *worker) write(ctx context.Context, ch change, process string, f *finish
 	})
 	if err != nil {
 		return fmt.Errorf("write down what a coding agent did: %w", err)
+	}
+	w.savedOffset, w.savedAt = w.offset, w.Clock.Now()
+	if f != nil {
+		w.Live.ClearAuthor(w.id)
+	} else {
+		w.applyLive(ch)
 	}
 	if w.news {
 		w.Bell.Ring()

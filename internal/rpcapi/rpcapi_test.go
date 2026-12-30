@@ -29,6 +29,7 @@ import (
 	"github.com/letterati/letterati/internal/im/lark/larktest"
 	"github.com/letterati/letterati/internal/im/telegram"
 	"github.com/letterati/letterati/internal/im/telegram/telegramtest"
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
@@ -62,6 +63,7 @@ type core struct {
 	im    *im.Service
 	pages *presence.Service
 	ring  *bell.Bell
+	live  *live.Hub
 	// models knows of outages, as a runner would tell it.
 	models *models.Service
 	spaces *space.Manager
@@ -87,7 +89,8 @@ func serve(t *testing.T) *core {
 	people.Machines = spaces
 	chats := rooms.New(pool, clk, ring)
 	kept, _ := tests3.Files(t, pool, clk, 10<<20)
-	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept, Drivers: codingtest.Vendors})
+	streaming := live.New(clk)
+	coding := codingagent.New(codingagent.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, Rooms: chats, Files: kept, Live: streaming, Drivers: codingtest.Vendors})
 	bots := telegramtest.New(t)
 	tg := telegram.New(bots.URL)
 	larks := larktest.New(clk.Now)
@@ -109,14 +112,14 @@ func serve(t *testing.T) *core {
 		Push:     tells,
 		Speech:   speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers}),
 		Voices:   voices.New(voices.Options{Pool: pool, Log: log, Models: providers, Files: kept}),
-		Auth:     a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Notices: notices.New(pool, clk, log, ring), Files: kept, Skills: skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: kept}), Bell: ring, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, PublicURL: "https://letterati.example", Version: "v1", Migration: 9, StartedAt: start,
+		Auth:     a, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: wake.New(wake.Options{}), Spaces: spaces, IM: messaging, Telegram: tg, Lark: scans, Presence: pages, Notices: notices.New(pool, clk, log, ring), Files: kept, Skills: skills.New(skills.Options{Pool: pool, Clock: clk, Log: log, Files: kept}), Bell: ring, Live: streaming, Pool: pool, Clock: clk, Log: log, CookieName: cookieName, PublicURL: "https://letterati.example", Version: "v1", Migration: 9, StartedAt: start,
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", rpcapi.Handler(o))
 	mux.Handle(rpcapi.FilesPath, rpcapi.Files(o))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return &core{srv, a, clk, pool, bots, larks, scans, messaging, pages, ring, providers, spaces}
+	return &core{srv, a, clk, pool, bots, larks, scans, messaging, pages, ring, streaming, providers, spaces}
 }
 
 // page is a browser's: it keeps the session cookie and sends it along.

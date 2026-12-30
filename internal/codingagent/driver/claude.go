@@ -26,7 +26,7 @@ const claudeOutside = "AskUserQuestion,CronCreate,ScheduleWakeup"
 func (claude) Command(o Open, errors string) string {
 	var run strings.Builder
 	run.WriteString("exec claude -p --input-format stream-json --output-format stream-json --verbose" +
-		" --replay-user-messages --forward-subagent-text --permission-prompt-tool stdio --disallowedTools " + claudeOutside)
+		" --include-partial-messages --replay-user-messages --forward-subagent-text --permission-prompt-tool stdio --disallowedTools " + claudeOutside)
 	if o.Session != "" {
 		run.WriteString(" --resume " + quoted(o.Session))
 	}
@@ -132,6 +132,15 @@ type claudeSession struct {
 	// it said of how that went, and why.
 	Compaction string
 	Went, Why  string
+
+	// Ephemeral streaming trackers for --include-partial-messages, not persisted.
+	liveMsg   map[string]string
+	liveBlock map[claudeBlockKey]LiveKind
+}
+
+type claudeBlockKey struct {
+	parent string
+	index  int
 }
 
 type claudeControl struct{ What, Value string }
@@ -410,6 +419,23 @@ type claudeLine struct {
 		ID string `json:"task_id"`
 	} `json:"tasks"`
 
+	// Of --include-partial-messages stream_event lines.
+	Event *struct {
+		Type    string `json:"type"`
+		Index   int    `json:"index"`
+		Message struct {
+			ID string `json:"id"`
+		} `json:"message"`
+		Block struct {
+			Type string `json:"type"`
+		} `json:"content_block"`
+		Delta struct {
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Thinking string `json:"thinking"`
+		} `json:"delta"`
+	} `json:"event"`
+
 	RequestID string `json:"request_id"`
 	Request   struct {
 		Subtype     string          `json:"subtype"`
@@ -460,6 +486,8 @@ func (s *claudeSession) Line(line []byte) Result {
 		s.moved(&l)
 	case "system":
 		s.system(&l)
+	case "stream_event":
+		s.streamed(&l)
 	case "assistant":
 		s.assistant(&l)
 	case "user":
@@ -749,6 +777,70 @@ type claudeBlock struct {
 	Content  json.RawMessage `json:"content"`
 }
 
+// streamed handles ephemeral partial message chunks from --include-partial-messages.
+func (s *claudeSession) streamed(l *claudeLine) {
+	ev := l.Event
+	if ev == nil {
+		return
+	}
+	turn := s.turnOf(l.Parent)
+	if turn == "" {
+		return
+	}
+	if s.liveMsg == nil {
+		s.liveMsg = map[string]string{}
+	}
+	if s.liveBlock == nil {
+		s.liveBlock = map[claudeBlockKey]LiveKind{}
+	}
+	switch ev.Type {
+	case "message_start":
+		if ev.Message.ID != "" {
+			s.liveMsg[l.Parent] = ev.Message.ID
+		}
+	case "content_block_start":
+		bk := claudeBlockKey{l.Parent, ev.Index}
+		switch ev.Block.Type {
+		case "thinking":
+			s.liveBlock[bk] = LiveThought
+		case "text":
+			if l.Parent == "" {
+				s.liveBlock[bk] = LiveReply
+			} else {
+				s.liveBlock[bk] = LiveWords
+			}
+		}
+	case "content_block_delta":
+		bk := claudeBlockKey{l.Parent, ev.Index}
+		key := cmp.Or(s.liveMsg[l.Parent], "live") + ":" + strconv.Itoa(ev.Index)
+		switch ev.Delta.Type {
+		case "thinking_delta":
+			if ev.Delta.Thinking != "" {
+				s.live(Live{Turn: turn, Parent: l.Parent, Key: key, Kind: LiveThought, Text: ev.Delta.Thinking})
+			}
+		case "text_delta":
+			if ev.Delta.Text != "" {
+				kind := s.liveBlock[bk]
+				if kind == "" {
+					if l.Parent == "" {
+						kind = LiveReply
+					} else {
+						kind = LiveWords
+					}
+				}
+				s.live(Live{Turn: turn, Parent: l.Parent, Key: key, Kind: kind, Text: ev.Delta.Text})
+			}
+		}
+	case "message_stop":
+		delete(s.liveMsg, l.Parent)
+		for bk := range s.liveBlock {
+			if bk.parent == l.Parent {
+				delete(s.liveBlock, bk)
+			}
+		}
+	}
+}
+
 func (s *claudeSession) assistant(l *claudeLine) {
 	if l.Parent == "" && s.Turn == "" && s.shortening() && l.Message.Model == claudeNobody {
 		return // what it says to that is in its status
@@ -794,12 +886,27 @@ func (s *claudeSession) assistant(l *claudeLine) {
 		switch {
 		case b.Type == "text":
 			s.hold(l.Parent, turn, key, l.Message.ID, b.Text)
+			if l.Parent == "" && strings.TrimSpace(b.Text) != "" {
+				// Replace streamed key with the held reply until tool_use or result settles it.
+				s.live(
+					Live{Turn: turn, Parent: l.Parent, Kind: LiveReply, Clear: true},
+					Live{Turn: turn, Parent: l.Parent, Key: s.Held[""].Key, Kind: LiveReply, Text: s.Held[""].Text, Replace: true},
+				)
+			} else if l.Parent != "" {
+				s.live(Live{Turn: turn, Parent: l.Parent, Kind: LiveWords, Clear: true})
+			}
 			continue
 		case b.Type == "thinking" && strings.TrimSpace(b.Thinking) != "":
 			s.words(l.Parent)
 			s.tell(Did{turn, Step{Key: key, Parent: l.Parent, Kind: Thought, State: Done, Text: b.Thinking}})
+			s.live(Live{Turn: turn, Parent: l.Parent, Kind: LiveThought, Clear: true})
 		case b.Type == "tool_use" || b.Type == "server_tool_use":
 			s.words(l.Parent)
+			s.live(
+				Live{Turn: turn, Parent: l.Parent, Kind: LiveThought, Clear: true},
+				Live{Turn: turn, Parent: l.Parent, Kind: LiveReply, Clear: true},
+				Live{Turn: turn, Parent: l.Parent, Kind: LiveWords, Clear: true},
+			)
 			o := open{Turn: turn, Step: s.toolStep(b.Name, b.Input)}
 			o.Step.Key, o.Step.Parent, o.Step.State = b.ID, l.Parent, Running
 			o.Quiet = o.Step.Kind == Plan

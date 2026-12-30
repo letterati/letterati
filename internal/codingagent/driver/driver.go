@@ -208,9 +208,41 @@ type Input struct {
 type Result struct {
 	Write []byte
 	What  []Happening
+	// Live are ephemeral streaming updates that are never written to the
+	// database: the finished step or turn still arrives in What.
+	Live []Live
 	// Run are commands for a shell on the machine, beside the program. Nobody
 	// waits for what comes of them.
 	Run []string
+}
+
+// LiveKind is what kind of ephemeral text a program is streaming right now.
+type LiveKind string
+
+const (
+	LiveThought LiveKind = "thought"
+	LiveWords   LiveKind = "words"
+	LiveReply   LiveKind = "reply"
+	LiveOutput  LiveKind = "output"
+)
+
+// Live is an ephemeral streaming update from a program.
+type Live struct {
+	Turn   string
+	Parent string
+	Key    string
+	Kind   LiveKind
+	// Part indexes sections that stream separately (such as Codex reasoning
+	// summary parts), joined with blank lines.
+	Part int
+	// Text is appended unless Replace is true.
+	Text    string
+	Replace bool
+	// Clear removes live item(s). When Key is set, removes that item; otherwise
+	// removes items for Turn matching Parent (or all parents when AllParents is
+	// true) and Kind (empty matches all kinds).
+	Clear      bool
+	AllParents bool
 }
 
 // Task is something that goes on beside a turn, or after it: a subagent, or a
