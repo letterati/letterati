@@ -22,6 +22,7 @@ import { queries } from "./models"
 import { shared } from "./preference"
 import { known } from "./rooms"
 import { zone } from "./talk"
+import { when } from "./when"
 
 export const api = createClient(CodingAgentService, transport)
 
@@ -200,22 +201,22 @@ const looked = (spaceId: string, again = false) =>
 export const useStandings = (spaceId: string, enabled: boolean) =>
   useQuery({ ...looked(spaceId), enabled })
 
-/** How the one in a room stands where it works. An agent's own Space is not
- * looked into for a page: of one there, it is told how it stood when it came. */
+/** How the one in a room stands where it works, whoever has that Space. */
 export function useStanding(
   roomId: string,
-  coding: Pick<CodingAgent, "own" | "spaceId" | "vendor">,
+  { spaceId, vendor }: Pick<CodingAgent, "spaceId" | "vendor">,
   enabled: boolean,
 ) {
-  const { own, spaceId, vendor } = coding
-  const inOwn = useQuery({
-    queryKey: ["coding", "standings", "room", roomId],
-    queryFn: ({ signal }) => api.lookAround({ roomId }, { signal }),
-    staleTime: Infinity,
-    enabled: enabled && own,
+  const { data, error } = useQuery({
+    queryKey: ["coding", "standings", spaceId, roomId],
+    queryFn: async ({ signal }) => {
+      const found = await api.lookAround({ roomId }, { signal })
+      choices.change((now) => noted(now, spaceId, found.standings))
+      return found
+    },
+    staleTime: 5 * 60_000,
+    enabled,
   })
-  const elsewhere = useStandings(spaceId, enabled && !own)
-  const { data, error } = own ? inOwn : elsewhere
   return { standing: standingOf(data?.standings, vendor), error }
 }
 
@@ -275,7 +276,18 @@ export const inviteCoding = async (work: Work & { id: string; roomId: string }) 
 /** Why it cannot go on, and what the user can do about it. */
 export function trouble(
   { kind }: CodingProblem,
-  { name, space, directory }: { name: string; space: string; directory: string },
+  {
+    name,
+    space,
+    directory,
+    again,
+  }: {
+    name: string
+    space: string
+    directory: string
+    /** When there is some of the quota again, as far as that is known. */
+    again?: number
+  },
   { vendor, own }: Partial<Pick<CodingAgent, "vendor" | "own">> = {},
 ): { text: string; todo: string } {
   switch (kind) {
@@ -290,7 +302,10 @@ export function trouble(
     case Problem.MISSING:
       return { text: m.coding_missing({ name, space }), todo: m.coding_missing_do() }
     case Problem.LIMIT:
-      return { text: m.coding_limit({ name }), todo: m.coding_limit_do() }
+      return {
+        text: m.coding_limit({ name }),
+        todo: again ? m.coding_limit_until({ when: when(again) }) : m.coding_limit_do(),
+      }
     case Problem.MODEL:
       return { text: m.coding_no_model(), todo: m.coding_no_model_do() }
     case Problem.BUSY:

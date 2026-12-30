@@ -218,8 +218,8 @@ func TestAPageHasCodingAgents(t *testing.T) {
 		}
 	}
 
-	// Of one in an agent's own Space the page is told what was found when it came,
-	// though the machine is away, and it cannot be told to ask or not to.
+	// While the machine is away, the page is told of one in an agent's own Space what was
+	// found when it came, and it cannot be told to ask or not to.
 	found := func() (*letterativ1.LookAroundResponse, error) {
 		res, err := coding.LookAround(ctx, connect.NewRequest(&letterativ1.LookAroundRequest{RoomId: room}))
 		if err != nil {
@@ -227,7 +227,7 @@ func TestAPageHasCodingAgents(t *testing.T) {
 		}
 		return res.Msg, nil
 	}
-	if _, err := found(); connect.CodeOf(err) != connect.CodeNotFound {
+	if _, err := found(); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Errorf("of one in the user's Space: %v", err)
 	}
 	exec(`UPDATE coding_agents SET own = true, permission = 'open', standing = '{"Vendor": "claude", "Installed": true, "SignedIn": true, "Models": [{"ID": "m", "Name": "M", "Efforts": ["low"]}]}'`)

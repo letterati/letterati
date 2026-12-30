@@ -99,16 +99,12 @@ type Standing struct {
 	Failure string
 }
 
-// looks remembers what was found. What is found for an agent in its own Space is
-// kept apart: the pages are told nothing of it, also when the Space is shared
-// later.
+// looks remembers what was found in each Space. It is about the machine, so it is the
+// same for whoever may look there, which is asked each time.
 type looks struct {
 	mu    sync.Mutex
-	found map[looker]looked
+	found map[uuid.UUID]looked
 }
-
-// looker is a Space and the agent whose own it was when it was looked at, or Nil.
-type looker struct{ space, agent uuid.UUID }
 
 type looked struct {
 	at        time.Time
@@ -126,7 +122,7 @@ func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Stan
 	} else if err := as.Ready(ctx, in); err != nil {
 		return nil, nil, err
 	}
-	found, err := h.lookAround(ctx, as, looker{space: in}, again)
+	found, err := h.lookAround(ctx, as, in, again)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -137,31 +133,48 @@ func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Stan
 	return found, recent, nil
 }
 
-// Found is what is known of the program of a coding agent that is in an agent's
-// own Space, and that Space: how it stood when it came. The machine is not asked,
-// since the pages may look for no program in that Space. ErrNone means that the room has no
-// such coding agent.
-func (h *Host) Found(ctx context.Context, room uuid.UUID) (Standing, uuid.UUID, error) {
-	var out Standing
-	row, err := dbq.New(h.Pool).FoundStanding(ctx, room)
+// inRoom is the coding agent in a room that has a Space to work in. ErrNone means that
+// there is none.
+func (h *Host) inRoom(ctx context.Context, room uuid.UUID) (dbq.ProgramInRoomRow, error) {
+	row, err := dbq.New(h.Pool).ProgramInRoom(ctx, room)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && row.SpaceID == nil {
-		return out, uuid.Nil, ErrNone
-	}
-	if err == nil {
-		err = json.Unmarshal(row.Standing, &out)
+		return row, ErrNone
 	}
 	if err != nil {
+		return row, fmt.Errorf("look up the coding agent in room %s: %w", room, err)
+	}
+	return row, nil
+}
+
+// Found is how the program of the coding agent in a room stands where it works, and that
+// Space, whoever has it. No machine is started for that. Where it cannot be found out now,
+// it is how it stood when the coding agent came, which is known of one in an agent's own
+// Space. ErrNone means that the room has no coding agent with a Space.
+func (h *Host) Found(ctx context.Context, room uuid.UUID) (Standing, uuid.UUID, error) {
+	var out Standing
+	row, err := h.inRoom(ctx, room)
+	if err != nil {
+		return out, uuid.Nil, err
+	}
+	all, err := h.lookAround(ctx, h.Spaces.ForCoding(row.ID).Quietly(), *row.SpaceID, false)
+	if i := slices.IndexFunc(all, func(s Standing) bool { return s.Vendor == row.Vendor }); i >= 0 {
+		out = all[i]
+	}
+	if row.Standing == nil || err == nil && out.Failure == "" {
+		return out, *row.SpaceID, err
+	}
+	out = Standing{}
+	if err := json.Unmarshal(row.Standing, &out); err != nil {
 		return out, uuid.Nil, fmt.Errorf("how the program in room %s stood: %w", room, err)
 	}
 	return out, *row.SpaceID, nil
 }
 
-func (h *Host) lookAround(ctx context.Context, as space.Agent, by looker, again bool) ([]Standing, error) {
+func (h *Host) lookAround(ctx context.Context, as space.Agent, in uuid.UUID, again bool) ([]Standing, error) {
 	ctx, cancel := context.WithTimeout(ctx, looksWithin)
 	defer cancel()
-	in := by.space
 	h.looks.mu.Lock()
-	last, known := h.looks.found[by]
+	last, known := h.looks.found[in]
 	h.looks.mu.Unlock()
 	if _, err := as.Stat(ctx, in, "~"); known && !again && errors.Is(err, space.ErrNotConnected) && h.Spaces.Asleep(in) {
 		return last.standings, nil // it is still as it was
@@ -180,9 +193,9 @@ func (h *Host) lookAround(ctx context.Context, as space.Agent, by looker, again 
 	if !slices.ContainsFunc(out, func(s Standing) bool { return s.Failure != "" }) {
 		h.looks.mu.Lock()
 		if h.looks.found == nil {
-			h.looks.found = map[looker]looked{}
+			h.looks.found = map[uuid.UUID]looked{}
 		}
-		h.looks.found[by] = looked{h.Clock.Now(), out}
+		h.looks.found[in] = looked{h.Clock.Now(), out}
 		h.looks.mu.Unlock()
 	}
 	return out, nil
@@ -489,10 +502,9 @@ type Maker func(ctx context.Context, own bool) rooms.Coming
 // unless its program cannot be let free there. ErrNoDirectory means that there is
 // no such directory.
 func (h *Host) Prepare(ctx context.Context, p Place) (Standing, Maker, error) {
-	in, by := p.Space, looker{space: p.Space}
-	as := h.Spaces.ForUser()
+	in, as := p.Space, h.Spaces.ForUser()
 	if p.Own {
-		as, by.agent = h.Spaces.ForOwn(p.Agent), p.Agent
+		as = h.Spaces.ForOwn(p.Agent)
 	}
 	directory, err := h.Find(ctx, p)
 	if err != nil {
@@ -501,7 +513,7 @@ func (h *Host) Prepare(ctx context.Context, p Place) (Standing, Maker, error) {
 	var stands Standing
 	// What was wrong a while ago may have been put right since.
 	for _, again := range []bool{false, true} {
-		all, err := h.lookAround(ctx, as, by, again)
+		all, err := h.lookAround(ctx, as, in, again)
 		if err != nil {
 			return Standing{}, nil, err
 		}

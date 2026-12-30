@@ -1167,25 +1167,6 @@ func (q *Queries) FormerCodingAgents(ctx context.Context, ids []uuid.UUID) ([]Fo
 	return items, nil
 }
 
-const foundStanding = `-- name: FoundStanding :one
-SELECT standing, space_id FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id
-WHERE m.conversation_id = $1 AND m.left_at IS NULL AND c.own
-`
-
-type FoundStandingRow struct {
-	Standing []byte
-	SpaceID  *uuid.UUID
-}
-
-// How the program of the one in a room stood in an agent's own Space when it came,
-// and that Space; none for every other.
-func (q *Queries) FoundStanding(ctx context.Context, conversationID uuid.UUID) (FoundStandingRow, error) {
-	row := q.db.QueryRow(ctx, foundStanding, conversationID)
-	var i FoundStandingRow
-	err := row.Scan(&i.Standing, &i.SpaceID)
-	return i, err
-}
-
 const getCodingAgent = `-- name: GetCodingAgent :one
 SELECT c.id, c.vendor, c.space_id, c.space_name, c.directory, c.model, c.effort, c.permission, c.language, c.grants, c.session_id, c.process_id, c.read_offset, c.state, c.problem, c.stopping_at, c.revision, c.created_at, c.credential, c.own, c.standing, c.context_tokens, c.context_window, c.context_limit, m.id AS member_id, m.conversation_id, (v.archived_at IS NOT NULL)::boolean AS archived,
     coding_shut(c.id) AS shut, COALESCE(coding_connectors(c.space_id, c.vendor), 'config')::text AS connectors,
@@ -1477,6 +1458,32 @@ func (q *Queries) OpenCompactions(ctx context.Context, ids []uuid.UUID) ([]Codin
 		return nil, err
 	}
 	return items, nil
+}
+
+const programInRoom = `-- name: ProgramInRoom :one
+SELECT c.id, c.vendor, c.space_id, c.standing FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id
+WHERE m.conversation_id = $1 AND m.left_at IS NULL
+`
+
+type ProgramInRoomRow struct {
+	ID       uuid.UUID
+	Vendor   string
+	SpaceID  *uuid.UUID
+	Standing []byte
+}
+
+// The program of the coding agent in a room and the Space where it works. With how it
+// stood there when it came, if that is an agent's own.
+func (q *Queries) ProgramInRoom(ctx context.Context, conversationID uuid.UUID) (ProgramInRoomRow, error) {
+	row := q.db.QueryRow(ctx, programInRoom, conversationID)
+	var i ProgramInRoomRow
+	err := row.Scan(
+		&i.ID,
+		&i.Vendor,
+		&i.SpaceID,
+		&i.Standing,
+	)
+	return i, err
 }
 
 const putCodingRequest = `-- name: PutCodingRequest :exec

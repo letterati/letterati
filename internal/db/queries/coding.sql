@@ -68,11 +68,11 @@ SELECT place_shut(id) FROM conversations WHERE id = @id AND space_id = @space_id
 -- forgotten: it has just come.
 SELECT EXISTS (SELECT FROM deliveries d JOIN members m ON m.id = d.member_id WHERE m.coding_agent_id = @id AND d.state <> 'pending');
 
--- name: FoundStanding :one
--- How the program of the one in a room stood in an agent's own Space when it came,
--- and that Space; none for every other.
-SELECT standing, space_id FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id
-WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL AND c.own;
+-- name: ProgramInRoom :one
+-- The program of the coding agent in a room and the Space where it works. With how it
+-- stood there when it came, if that is an agent's own.
+SELECT c.id, c.vendor, c.space_id, c.standing FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id
+WHERE m.conversation_id = @conversation_id AND m.left_at IS NULL;
 
 -- name: ListCodingDue :many
 -- Those whose process has to be looked after, or whose conversation is to be made

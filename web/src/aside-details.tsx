@@ -12,6 +12,7 @@ import { Approvals } from "@/coding-approvals"
 import { Context } from "@/coding-context"
 import { useCodingOpening } from "@/coding-opening"
 import { Place, usePlace } from "@/coding-place"
+import { Quota } from "@/coding-quota"
 import { AskingMenu, ModelMenu } from "@/coding-settings"
 import { Tasks } from "@/coding-tasks"
 import { isHere } from "@/lib/agents"
@@ -90,6 +91,7 @@ export function Details({
           />
         </Together>
       )}
+      {codingAgent?.spaceId && <Quota room={room.id} coding={codingAgent} shown={shown} />}
       <Together>
         <Topic room={room} />
         <Where room={room} />
