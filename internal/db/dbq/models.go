@@ -374,21 +374,6 @@ type Installation struct {
 	AwayMinutes  int32
 }
 
-type Job struct {
-	ID           int64
-	AgentID      uuid.UUID
-	Purpose      string
-	Provider     string
-	Model        string
-	BeganAt      time.Time
-	Result       *string
-	TookMs       *int64
-	InputTokens  *int64
-	CachedTokens *int64
-	OutputTokens *int64
-	Cost         *float64
-}
-
 type KibotosAccount struct {
 	Singleton bool
 	ID        uuid.UUID
@@ -423,6 +408,21 @@ type Memory struct {
 	Text      string
 	Step      int64
 	CreatedAt time.Time
+}
+
+type ModelCall struct {
+	ID           int64
+	AgentID      *uuid.UUID
+	Purpose      string
+	Provider     string
+	Model        string
+	BeganAt      time.Time
+	Result       *string
+	TookMs       *int64
+	InputTokens  *int64
+	CachedTokens *int64
+	OutputTokens *int64
+	Cost         *float64
 }
 
 type ModelList struct {

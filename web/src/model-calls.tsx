@@ -1,66 +1,72 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
-import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 
 import { tokens } from "@/lib/agent-contexts"
-import { cameToNothing, cost, outcome, type Purpose, purposeName, useJobs } from "@/lib/agent-jobs"
+import { useAgents } from "@/lib/agents"
+import {
+  cameToNothing,
+  cost,
+  outcome,
+  type Purpose,
+  purposeName,
+  useCalls,
+} from "@/lib/model-calls"
 import { providerName, useModels } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { when } from "@/lib/when"
 import { OneOf } from "@/one-of"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
-import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import { type Job, Job_State as State, type JobTotal } from "@rpc/letterati/v1/jobs_pb"
+import { type Call, Call_State as State, type CallTotal } from "@rpc/letterati/v1/calls_pb"
 import { Button } from "@/ui/button"
 
-/** Stands for no purpose in particular; none is called that. */
+/** Stands for no purpose or agent in particular; none is called that. */
 const all = "all"
 
-/** What models did for an agent beside its own steps: what that comes to, and each call by
- * itself. */
-export function AgentJobs({ agent, purpose }: { agent: Agent; purpose?: Purpose }) {
+/** What models did beside an agent's own steps, or for everybody and nobody where none is
+ * chosen: what that comes to, and each call by itself. */
+export function ModelCalls({
+  agentId,
+  purpose,
+  choose,
+}: {
+  agentId?: string
+  purpose?: Purpose
+  choose(purpose?: Purpose): void
+}) {
   const { data, error, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
-    useJobs(agent.id, purpose)
-  const navigate = useNavigate()
+    useCalls(agentId, purpose)
   // The providers' names are read by those who write them.
   useModels()
   if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
   const { purposes = [], totals = [], totalDays = 0 } = data.pages[0] ?? {}
-  const jobs = data.pages.flatMap((p) => p.jobs)
+  const calls = data.pages.flatMap((p) => p.calls)
   const offered = [...new Set([...purposes, ...(purpose ? [purpose] : [])])]
-  if (offered.length === 0) return <p className="ui text-muted-foreground">{m.jobs_none()}</p>
+  if (offered.length === 0) return <p className="ui text-muted-foreground">{m.calls_none()}</p>
   return (
     <>
       {totals.length > 0 && (
-        <Part title={m.jobs_total({ days: totalDays })}>
+        <Part title={m.calls_total({ days: totalDays })}>
           <Totals of={totals} />
-          <p className="remark text-pretty text-muted-foreground">{m.jobs_total_note()}</p>
+          <p className="remark text-pretty text-muted-foreground">{m.calls_total_note()}</p>
         </Part>
       )}
-      <Part title={m.jobs_calls()}>
+      <Part title={m.calls_calls()}>
         <div className="-mx-2 flex">
           <OneOf
-            label={m.jobs_purpose()}
+            label={m.calls_purpose()}
             value={purpose ?? all}
             choices={[
-              [all, m.jobs_all()],
+              [all, m.calls_all()],
               ...offered.map((o): [string, string] => [o, purposeName(o)]),
             ]}
-            choose={(to) =>
-              void navigate({
-                to: "/admin/agents/$agentId/jobs",
-                params: { agentId: agent.id },
-                search: to === all ? {} : { purpose: to as Purpose },
-                replace: true,
-              })
-            }
+            choose={(to) => choose(to === all ? undefined : (to as Purpose))}
           />
         </div>
-        {jobs.length > 0 ? (
-          <Calls of={jobs} />
+        {calls.length > 0 ? (
+          <Calls of={calls} named={!agentId} />
         ) : (
-          <p className="ui text-muted-foreground">{m.jobs_none_for()}</p>
+          <p className="ui text-muted-foreground">{m.calls_none_for()}</p>
         )}
         {isFetchNextPageError && <p className="ui text-stuck">{m.models_failed()}</p>}
         {hasNextPage && (
@@ -70,7 +76,7 @@ export function AgentJobs({ agent, purpose }: { agent: Agent; purpose?: Purpose 
             disabled={isFetchingNextPage}
             onClick={() => void fetchNextPage()}
           >
-            {m.jobs_more()}
+            {m.calls_more()}
           </Button>
         )}
       </Part>
@@ -89,7 +95,7 @@ const right = cn(cell, "text-right whitespace-nowrap")
 const wide = "max-lg:hidden"
 const narrow = "lg:hidden"
 
-const Model = ({ of: { provider, model } }: { of: Job | JobTotal }) => (
+const Model = ({ of: { provider, model } }: { of: Call | CallTotal }) => (
   <>
     {plain(model)}
     <span className="text-muted-foreground">
@@ -99,26 +105,26 @@ const Model = ({ of: { provider, model } }: { of: Job | JobTotal }) => (
   </>
 )
 
-function Totals({ of }: { of: JobTotal[] }) {
+function Totals({ of }: { of: CallTotal[] }) {
   return (
     <Card>
       <table className={table}>
         <thead className="label text-left text-muted-foreground">
           <tr>
-            <th className={cn(head, "pl-4.5 max-lg:w-full lg:min-w-21")}>{m.jobs_purpose()}</th>
-            <th className={cn(head, wide, "w-full")}>{m.jobs_model()}</th>
-            <th className={cn(right, "min-w-14 font-normal")}>{m.jobs_count()}</th>
-            <th className={cn(right, wide, "min-w-14 font-normal")}>{m.jobs_failed()}</th>
+            <th className={cn(head, "pl-4.5 max-lg:w-full lg:min-w-21")}>{m.calls_purpose()}</th>
+            <th className={cn(head, wide, "w-full")}>{m.calls_model()}</th>
+            <th className={cn(right, "min-w-14 font-normal")}>{m.calls_count()}</th>
+            <th className={cn(right, wide, "min-w-14 font-normal")}>{m.calls_failed()}</th>
             <th className={cn(right, wide, "min-w-16 font-normal")}>{m.contexts_step_input()}</th>
             <th className={cn(right, wide, "min-w-16 font-normal")}>{m.contexts_step_output()}</th>
             <th className={cn(right, "min-w-24 pr-4.5 font-normal lg:min-w-33")}>
-              {m.jobs_cost()}
+              {m.calls_cost()}
             </th>
           </tr>
         </thead>
         <tbody>
           {of.map((t) => {
-            const lacking = t.unpriced > 0 && m.jobs_unpriced({ count: t.unpriced })
+            const lacking = t.unpriced > 0 && m.calls_unpriced({ count: t.unpriced })
             return (
               <tr key={`${t.purpose} ${t.provider} ${t.model}`} className="border-t">
                 <td className={cn(cell, "pl-4.5 lg:whitespace-nowrap")}>
@@ -131,10 +137,10 @@ function Totals({ of }: { of: JobTotal[] }) {
                   <Model of={t} />
                 </td>
                 <td className={right}>
-                  {t.jobs}
+                  {t.calls}
                   {t.failed > 0 && (
                     <span className={cn("label block text-fault", narrow)}>
-                      {m.jobs_failed_count({ count: t.failed })}
+                      {m.calls_failed_count({ count: t.failed })}
                     </span>
                   )}
                 </td>
@@ -161,26 +167,29 @@ function Totals({ of }: { of: JobTotal[] }) {
   )
 }
 
-function Calls({ of }: { of: Job[] }) {
+/** Whose each is stands there where that is not the same for all. */
+function Calls({ of, named }: { of: Call[]; named: boolean }) {
+  const agents = useAgents()
+  const whose = ({ agentId }: Call) => agents?.find((a) => a.id === agentId)?.name
   return (
     <Card>
       <table className={table}>
         <thead className="label text-left text-muted-foreground">
           <tr>
-            <th className={cn(head, wide, "min-w-34 pl-4.5")}>{m.jobs_when()}</th>
-            <th className={cn(head, "max-lg:w-full max-lg:pl-4.5")}>{m.jobs_purpose()}</th>
-            <th className={cn(head, wide, "w-full")}>{m.jobs_model()}</th>
+            <th className={cn(head, wide, "min-w-34 pl-4.5")}>{m.calls_when()}</th>
+            <th className={cn(head, "max-lg:w-full max-lg:pl-4.5")}>{m.calls_purpose()}</th>
+            <th className={cn(head, wide, "w-full")}>{m.calls_model()}</th>
             <th className={cn(head, wide, "text-right")}>{m.contexts_step_input()}</th>
             <th className={cn(head, wide, "text-right")}>{m.contexts_step_read()}</th>
             <th className={cn(head, wide, "text-right")}>{m.contexts_step_output()}</th>
-            <th className={cn(head, wide, "text-right")}>{m.jobs_took()}</th>
-            <th className={cn(head, wide)}>{m.jobs_result()}</th>
-            <th className={cn(head, "pr-4.5 text-right")}>{m.jobs_cost()}</th>
+            <th className={cn(head, wide, "text-right")}>{m.calls_took()}</th>
+            <th className={cn(head, wide)}>{m.calls_result()}</th>
+            <th className={cn(head, "pr-4.5 text-right")}>{m.calls_cost()}</th>
           </tr>
         </thead>
         <tbody>
-          {of.map((j) => (
-            <Row key={j.id} of={j} />
+          {of.map((c) => (
+            <Row key={c.id} of={c} whose={named ? whose(c) : undefined} />
           ))}
         </tbody>
       </table>
@@ -188,7 +197,7 @@ function Calls({ of }: { of: Job[] }) {
   )
 }
 
-function Row({ of }: { of: Job }) {
+function Row({ of, whose }: { of: Call; whose?: string }) {
   const { began, purpose, model, state, tookMs, inputTokens, cachedTokens, outputTokens } = of
   const at = began ? when(timestampMs(began), "short") : ""
   const tone = cameToNothing(of) ? "text-fault" : state === State.GOING_ON && "text-working"
@@ -197,8 +206,14 @@ function Row({ of }: { of: Job }) {
       <td className={cn(cell, wide, "label pl-4.5 text-muted-foreground")}>{at}</td>
       <td className={cn(cell, "max-lg:pl-4.5 lg:whitespace-nowrap")}>
         {purposeName(purpose)}
+        {whose && (
+          <span className={cn("label block max-w-32 truncate text-muted-foreground", wide)}>
+            {whose}
+          </span>
+        )}
         <span className={cn("label block wrap-anywhere text-muted-foreground", narrow)}>
-          {at} · <span className="inline-block">{plain(model)}</span>
+          {at} · {whose && <>{whose} · </>}
+          <span className="inline-block">{plain(model)}</span>
         </span>
       </td>
       <td className={cn(cell, wide, "wrap-anywhere")}>

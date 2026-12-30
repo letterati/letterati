@@ -24,11 +24,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/letterati/letterati/internal/calls"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
-	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/prompt"
@@ -330,10 +330,10 @@ func (s *Service) make(ctx context.Context, agent uuid.UUID, v Voice, words stri
 	until, _ := ctx.Deadline()
 	part, cancel := context.WithTimeout(ctx, time.Until(until)/time.Duration(left)) //nolint:forbidigo // of a deadline
 	defer cancel()
-	said, err := jobs.Do(part, jobs.Store{Pool: s.Pool, Clock: s.Clock, Log: s.Log}, jobs.Job{Agent: agent, Purpose: jobs.Speak, Model: v.target().Speaker()},
-		func() (llm.Spoken, jobs.Outcome, error) {
+	said, err := calls.Do(part, calls.Store{Pool: s.Pool, Clock: s.Clock, Log: s.Log}, calls.Call{Agent: agent, Purpose: calls.Speak, Model: v.target().Speaker()},
+		func() (llm.Spoken, calls.Outcome, error) {
 			said, err := s.ask(part, v, words)
-			return said, jobs.Outcome{Usage: said.Usage}, err
+			return said, calls.Outcome{Usage: said.Usage}, err
 		})
 	if errors.Is(err, context.DeadlineExceeded) {
 		e := &llm.Error{Kind: llm.KindUnavailable, Provider: v.Provider, Err: err}

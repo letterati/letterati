@@ -20,11 +20,12 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/letterati/letterati/internal/agents"
+	"github.com/letterati/letterati/internal/calls"
 	"github.com/letterati/letterati/internal/command"
 	"github.com/letterati/letterati/internal/db/dbq"
-	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rpcapi"
+	"github.com/letterati/letterati/internal/speech"
 	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/voices"
 	"github.com/letterati/letterati/internal/wake"
@@ -38,10 +39,10 @@ func (m model) Generate(_ context.Context, of llm.Target, req llm.Request) (llm.
 	return m(of, req), nil
 }
 
-// Whatever a model is asked for an agent beside its own steps is on the agent's page before it
-// is answered, and what became of it afterwards, also when nobody is left to say that. None of
-// it says what it was about.
-func TestAPageHasTheJobsOfAnAgent(t *testing.T) {
+// Whatever a model is asked beside the agents' own steps is on a page before it is answered,
+// and what became of it afterwards, also when nobody is left to say that: on that of the
+// agent it is for, and with all others, for whomever. None of it says what it was about.
+func TestThePagesHaveTheCallsOfModels(t *testing.T) {
 	c := serve(t)
 	_, h := c.page()
 	c.login(t, h)
@@ -54,19 +55,19 @@ func TestAPageHasTheJobsOfAnAgent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// told is what the page of an agent has for a purpose: each call, and what they come to.
-	told := func(of uuid.UUID, purpose string) (each, totals []string) {
+	// told is what the page of an agent, or without one that of all, has for a purpose: each call, and what they come to.
+	told := func(of, purpose string) (each, totals []string) {
 		t.Helper()
-		res, err := letterativ1connect.NewJobServiceClient(h, url).ListJobs(ctx, connect.NewRequest(&letterativ1.ListJobsRequest{AgentId: of.String(), Purpose: purpose}))
+		res, err := letterativ1connect.NewCallServiceClient(h, url).ListCalls(ctx, connect.NewRequest(&letterativ1.ListCallsRequest{AgentId: of, Purpose: purpose}))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, j := range res.Msg.GetJobs() {
+		for _, j := range res.Msg.GetCalls() {
 			each = append(each, fmt.Sprintf("%s %s:%s %s %s over=%t %d/%d/%d cost=%t %.6f", j.GetPurpose(), j.GetProvider(), j.GetModel(), j.GetState(), j.GetWhy(),
 				j.TookMs != nil, j.GetInputTokens(), j.GetCachedTokens(), j.GetOutputTokens(), j.Cost != nil, j.GetCost()))
 		}
 		for _, s := range res.Msg.GetTotals() {
-			totals = append(totals, fmt.Sprintf("%s %s:%s %d failed=%d unpriced=%d cost=%t %.6f", s.GetPurpose(), s.GetProvider(), s.GetModel(), s.GetJobs(), s.GetFailed(), s.GetUnpriced(), s.Cost != nil, s.GetCost()))
+			totals = append(totals, fmt.Sprintf("%s %s:%s %d failed=%d unpriced=%d cost=%t %.6f", s.GetPurpose(), s.GetProvider(), s.GetModel(), s.GetCalls(), s.GetFailed(), s.GetUnpriced(), s.Cost != nil, s.GetCost()))
 		}
 		return each, totals
 	}
@@ -104,13 +105,13 @@ func TestAPageHasTheJobsOfAnAgent(t *testing.T) {
 	t.Cleanup(running.Wait)
 	running.Go(func() { runner.Run(ctx) })
 	<-asked
-	each, totals := told(ada, "")
+	each, totals := told(ada.String(), "")
 	expect("while it goes on", each, "search gemini:gemini-3.8-flash STATE_GOING_ON KIND_UNSPECIFIED over=false 0/0/0 cost=false 0.000000")
 	expect("what that comes to", totals, "search gemini:gemini-3.8-flash 1 failed=0 unpriced=0 cost=false 0.000000")
 	close(answer)
 	const searched = "search gemini:gemini-3.8-flash STATE_DONE KIND_UNSPECIFIED over=true 4000/1000/200 cost=true 0.003075"
 	for deadline := time.Now().Add(20 * time.Second); !slices.Contains(each, searched) && time.Now().Before(deadline); time.Sleep(2 * time.Millisecond) {
-		each, _ = told(ada, "")
+		each, _ = told(ada.String(), "")
 	}
 
 	// She has a voice that nobody knows the price of, and a painter that refuses.
@@ -126,6 +127,8 @@ func TestAPageHasTheJobsOfAnAgent(t *testing.T) {
 		case "/images/generations":
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = io.WriteString(w, `{"error":{"message":"No more boats today."}}`)
+		case "/models/gemini-transcribe-1:generateContent":
+			_, _ = io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"A heron."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":800,"candidatesTokenCount":40}}`)
 		default:
 			_, _ = io.WriteString(w, `{"status":200,"data":[]}`)
 		}
@@ -153,29 +156,50 @@ func TestAPageHasTheJobsOfAnAgent(t *testing.T) {
 		t.Errorf("she was told %q %v", got.Text, err)
 	}
 	// A core that was killed has left this one.
-	if _, err := dbq.New(c.pool).BeginJob(ctx, dbq.BeginJobParams{AgentID: ada, Purpose: jobs.Draw, Provider: llm.ProviderOpenAI, Model: "gpt-image-2", Now: c.clock.Now()}); err != nil {
+	if _, err := dbq.New(c.pool).BeginCall(ctx, dbq.BeginCallParams{AgentID: &ada, Purpose: calls.Draw, Provider: llm.ProviderOpenAI, Model: "gpt-image-2", Now: c.clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	if err := jobs.Interrupt(ctx, c.pool); err != nil {
+	if err := calls.Interrupt(ctx, c.pool); err != nil {
 		t.Fatal(err)
 	}
 	const (
 		refused = "draw openai:gpt-image-2 STATE_FAILED KIND_RATE_LIMITED over=true 0/0/0 cost=false 0.000000"
 		killed  = "draw openai:gpt-image-2 STATE_INTERRUPTED KIND_UNSPECIFIED over=false 0/0/0 cost=false 0.000000"
 	)
-	each, totals = told(ada, "")
+	each, totals = told(ada.String(), "")
 	expect("all of them", each, killed, refused, "speak vocu:v4.0 STATE_DONE KIND_UNSPECIFIED over=true 0/0/0 cost=false 0.000000", searched)
 	expect("what they come to", totals, "draw openai:gpt-image-2 2 failed=2 unpriced=0 cost=false 0.000000",
 		"speak vocu:v4.0 1 failed=0 unpriced=1 cost=false 0.000000", "search gemini:gemini-3.8-flash 1 failed=0 unpriced=0 cost=true 0.003075")
-	each, _ = told(ada, "draw")
+	each, _ = told(ada.String(), "draw")
 	expect("those that draw", each, killed, refused)
-	each, totals = told(bea, "")
+	each, totals = told(bea.String(), "")
 	expect("somebody else's", append(each, totals...))
+
+	// What the user says aloud is turned into words for no agent in particular.
+	ears := speech.New(speech.Options{
+		Pool: c.pool, Clock: c.clock, Log: log, Dir: t.TempDir(),
+		Access: func(context.Context, string) (llm.Access, error) {
+			return llm.Access{Key: "key", BaseURL: provider.URL}, nil
+		},
+		Models: func(context.Context) ([]llm.Target, error) { return llm.Transcribers[:1], nil },
+	})
+	const recording = "OggS and what else there is"
+	if words, err := ears.Hear(ctx, speech.Recording{Size: int64(len(recording)), Open: func(context.Context) (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader(recording)), nil
+	}}, ada); words != "A heron." || err != nil {
+		t.Errorf("heard %q %v", words, err)
+	}
+	const heard = "hear gemini:gemini-transcribe-1 STATE_DONE KIND_UNSPECIFIED over=true 800/0/40 cost=true 0.001300"
+	each, _ = told(ada.String(), "hear")
+	expect("what she had heard", each)
+	each, totals = told("", "")
+	expect("everybody's", each[:2], heard, killed)
+	expect("what everybody's come to", totals[:1], "hear gemini:gemini-transcribe-1 1 failed=0 unpriced=0 cost=true 0.001300")
 	var written string
-	if err := c.pool.QueryRow(ctx, "SELECT string_agg(jobs::text, ' ') FROM jobs").Scan(&written); err != nil {
+	if err := c.pool.QueryRow(ctx, "SELECT string_agg(c::text, ' ') FROM model_calls c").Scan(&written); err != nil {
 		t.Fatal(err)
 	}
-	for _, word := range []string{"harbour", "the sea", "morning", "boat", "market"} {
+	for _, word := range []string{"harbour", "the sea", "morning", "boat", "market", "heron"} {
 		if strings.Contains(written, word) {
 			t.Errorf("%q is written down in %s", word, written)
 		}

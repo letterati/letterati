@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: letterati/v1/jobs.proto
+// source: letterati/v1/calls.proto
 
 package letterativ1
 
@@ -22,27 +22,27 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type Job_State int32
+type Call_State int32
 
 const (
-	Job_STATE_UNSPECIFIED Job_State = 0
-	Job_STATE_GOING_ON    Job_State = 1
-	Job_STATE_DONE        Job_State = 2
+	Call_STATE_UNSPECIFIED Call_State = 0
+	Call_STATE_GOING_ON    Call_State = 1
+	Call_STATE_DONE        Call_State = 2
 	// Letterati was stopped meanwhile, or the connection to the Space broke off.
-	Job_STATE_INTERRUPTED Job_State = 3
+	Call_STATE_INTERRUPTED Call_State = 3
 	// The user stopped the agent meanwhile.
-	Job_STATE_STOPPED Job_State = 4
+	Call_STATE_STOPPED Call_State = 4
 	// There was no answer in time.
-	Job_STATE_LATE Job_State = 5
+	Call_STATE_LATE Call_State = 5
 	// There was nothing in the answer.
-	Job_STATE_EMPTY Job_State = 6
+	Call_STATE_EMPTY Call_State = 6
 	// The provider did not do it, and why says what was in the way.
-	Job_STATE_FAILED Job_State = 7
+	Call_STATE_FAILED Call_State = 7
 )
 
-// Enum value maps for Job_State.
+// Enum value maps for Call_State.
 var (
-	Job_State_name = map[int32]string{
+	Call_State_name = map[int32]string{
 		0: "STATE_UNSPECIFIED",
 		1: "STATE_GOING_ON",
 		2: "STATE_DONE",
@@ -52,7 +52,7 @@ var (
 		6: "STATE_EMPTY",
 		7: "STATE_FAILED",
 	}
-	Job_State_value = map[string]int32{
+	Call_State_value = map[string]int32{
 		"STATE_UNSPECIFIED": 0,
 		"STATE_GOING_ON":    1,
 		"STATE_DONE":        2,
@@ -64,36 +64,37 @@ var (
 	}
 )
 
-func (x Job_State) Enum() *Job_State {
-	p := new(Job_State)
+func (x Call_State) Enum() *Call_State {
+	p := new(Call_State)
 	*p = x
 	return p
 }
 
-func (x Job_State) String() string {
+func (x Call_State) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (Job_State) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_jobs_proto_enumTypes[0].Descriptor()
+func (Call_State) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_calls_proto_enumTypes[0].Descriptor()
 }
 
-func (Job_State) Type() protoreflect.EnumType {
-	return &file_letterati_v1_jobs_proto_enumTypes[0]
+func (Call_State) Type() protoreflect.EnumType {
+	return &file_letterati_v1_calls_proto_enumTypes[0]
 }
 
-func (x Job_State) Number() protoreflect.EnumNumber {
+func (x Call_State) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use Job_State.Descriptor instead.
-func (Job_State) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_jobs_proto_rawDescGZIP(), []int{2, 0}
+// Deprecated: Use Call_State.Descriptor instead.
+func (Call_State) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_calls_proto_rawDescGZIP(), []int{2, 0}
 }
 
-type ListJobsRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	AgentId string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+type ListCallsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty for those of all agents, and those that were made for none of them.
+	AgentId string `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	// Only those for this; empty for all of them.
 	Purpose string `protobuf:"bytes,2,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	// Only those before the one with this id; 0 for the beginning of the list.
@@ -102,21 +103,21 @@ type ListJobsRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListJobsRequest) Reset() {
-	*x = ListJobsRequest{}
-	mi := &file_letterati_v1_jobs_proto_msgTypes[0]
+func (x *ListCallsRequest) Reset() {
+	*x = ListCallsRequest{}
+	mi := &file_letterati_v1_calls_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListJobsRequest) String() string {
+func (x *ListCallsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListJobsRequest) ProtoMessage() {}
+func (*ListCallsRequest) ProtoMessage() {}
 
-func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_jobs_proto_msgTypes[0]
+func (x *ListCallsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_calls_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -127,62 +128,62 @@ func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListJobsRequest.ProtoReflect.Descriptor instead.
-func (*ListJobsRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_jobs_proto_rawDescGZIP(), []int{0}
+// Deprecated: Use ListCallsRequest.ProtoReflect.Descriptor instead.
+func (*ListCallsRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_calls_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *ListJobsRequest) GetAgentId() string {
+func (x *ListCallsRequest) GetAgentId() string {
 	if x != nil {
 		return x.AgentId
 	}
 	return ""
 }
 
-func (x *ListJobsRequest) GetPurpose() string {
+func (x *ListCallsRequest) GetPurpose() string {
 	if x != nil {
 		return x.Purpose
 	}
 	return ""
 }
 
-func (x *ListJobsRequest) GetBefore() int64 {
+func (x *ListCallsRequest) GetBefore() int64 {
 	if x != nil {
 		return x.Before
 	}
 	return 0
 }
 
-type ListJobsResponse struct {
+type ListCallsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Jobs  []*Job                 `protobuf:"bytes,1,rep,name=jobs,proto3" json:"jobs,omitempty"`
+	Calls []*Call                `protobuf:"bytes,1,rep,name=calls,proto3" json:"calls,omitempty"`
 	// Whether there are more.
 	Older bool `protobuf:"varint,2,opt,name=older,proto3" json:"older,omitempty"`
 	// The rest only comes with the beginning of the list, and is of all purposes, whichever was
-	// asked for. First what the agent has any for.
+	// asked for. First what there are any for.
 	Purposes []string `protobuf:"bytes,3,rep,name=purposes,proto3" json:"purposes,omitempty"`
 	// What those of the last days come to, by purpose and model, the one with the latest first.
-	Totals        []*JobTotal `protobuf:"bytes,4,rep,name=totals,proto3" json:"totals,omitempty"`
-	TotalDays     int32       `protobuf:"varint,5,opt,name=total_days,json=totalDays,proto3" json:"total_days,omitempty"`
+	Totals        []*CallTotal `protobuf:"bytes,4,rep,name=totals,proto3" json:"totals,omitempty"`
+	TotalDays     int32        `protobuf:"varint,5,opt,name=total_days,json=totalDays,proto3" json:"total_days,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListJobsResponse) Reset() {
-	*x = ListJobsResponse{}
-	mi := &file_letterati_v1_jobs_proto_msgTypes[1]
+func (x *ListCallsResponse) Reset() {
+	*x = ListCallsResponse{}
+	mi := &file_letterati_v1_calls_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListJobsResponse) String() string {
+func (x *ListCallsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListJobsResponse) ProtoMessage() {}
+func (*ListCallsResponse) ProtoMessage() {}
 
-func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_jobs_proto_msgTypes[1]
+func (x *ListCallsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_calls_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -193,58 +194,58 @@ func (x *ListJobsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListJobsResponse.ProtoReflect.Descriptor instead.
-func (*ListJobsResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_jobs_proto_rawDescGZIP(), []int{1}
+// Deprecated: Use ListCallsResponse.ProtoReflect.Descriptor instead.
+func (*ListCallsResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_calls_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *ListJobsResponse) GetJobs() []*Job {
+func (x *ListCallsResponse) GetCalls() []*Call {
 	if x != nil {
-		return x.Jobs
+		return x.Calls
 	}
 	return nil
 }
 
-func (x *ListJobsResponse) GetOlder() bool {
+func (x *ListCallsResponse) GetOlder() bool {
 	if x != nil {
 		return x.Older
 	}
 	return false
 }
 
-func (x *ListJobsResponse) GetPurposes() []string {
+func (x *ListCallsResponse) GetPurposes() []string {
 	if x != nil {
 		return x.Purposes
 	}
 	return nil
 }
 
-func (x *ListJobsResponse) GetTotals() []*JobTotal {
+func (x *ListCallsResponse) GetTotals() []*CallTotal {
 	if x != nil {
 		return x.Totals
 	}
 	return nil
 }
 
-func (x *ListJobsResponse) GetTotalDays() int32 {
+func (x *ListCallsResponse) GetTotalDays() int32 {
 	if x != nil {
 		return x.TotalDays
 	}
 	return 0
 }
 
-// Job is one call of a model. Of what a provider did not count nothing is there, and so it is
+// Call is one call of a model. Of what a provider did not count nothing is there, and so it is
 // with a cost that nobody knows.
-type Job struct {
+type Call struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Began *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=began,proto3" json:"began,omitempty"`
-	// "search", "draw" or "speak".
+	// "search", "draw", "speak" or "hear".
 	Purpose  string `protobuf:"bytes,3,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	Provider string `protobuf:"bytes,4,opt,name=provider,proto3" json:"provider,omitempty"`
 	// For what is said aloud that is the model that speaks, and not the voice.
 	Model string            `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`
-	State Job_State         `protobuf:"varint,6,opt,name=state,proto3,enum=letterati.v1.Job_State" json:"state,omitempty"`
+	State Call_State        `protobuf:"varint,6,opt,name=state,proto3,enum=letterati.v1.Call_State" json:"state,omitempty"`
 	Why   ModelProblem_Kind `protobuf:"varint,7,opt,name=why,proto3,enum=letterati.v1.ModelProblem_Kind" json:"why,omitempty"`
 	// Not there while it goes on, or when nobody saw the end of it.
 	TookMs *int64 `protobuf:"varint,8,opt,name=took_ms,json=tookMs,proto3,oneof" json:"took_ms,omitempty"`
@@ -253,26 +254,28 @@ type Job struct {
 	CachedTokens *int64 `protobuf:"varint,10,opt,name=cached_tokens,json=cachedTokens,proto3,oneof" json:"cached_tokens,omitempty"`
 	OutputTokens *int64 `protobuf:"varint,11,opt,name=output_tokens,json=outputTokens,proto3,oneof" json:"output_tokens,omitempty"`
 	// In dollars, by the prices of that time.
-	Cost          *float64 `protobuf:"fixed64,12,opt,name=cost,proto3,oneof" json:"cost,omitempty"`
+	Cost *float64 `protobuf:"fixed64,12,opt,name=cost,proto3,oneof" json:"cost,omitempty"`
+	// Empty where it was made for no agent in particular.
+	AgentId       string `protobuf:"bytes,13,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Job) Reset() {
-	*x = Job{}
-	mi := &file_letterati_v1_jobs_proto_msgTypes[2]
+func (x *Call) Reset() {
+	*x = Call{}
+	mi := &file_letterati_v1_calls_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Job) String() string {
+func (x *Call) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Job) ProtoMessage() {}
+func (*Call) ProtoMessage() {}
 
-func (x *Job) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_jobs_proto_msgTypes[2]
+func (x *Call) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_calls_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -283,102 +286,109 @@ func (x *Job) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Job.ProtoReflect.Descriptor instead.
-func (*Job) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_jobs_proto_rawDescGZIP(), []int{2}
+// Deprecated: Use Call.ProtoReflect.Descriptor instead.
+func (*Call) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_calls_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *Job) GetId() int64 {
+func (x *Call) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
 	return 0
 }
 
-func (x *Job) GetBegan() *timestamppb.Timestamp {
+func (x *Call) GetBegan() *timestamppb.Timestamp {
 	if x != nil {
 		return x.Began
 	}
 	return nil
 }
 
-func (x *Job) GetPurpose() string {
+func (x *Call) GetPurpose() string {
 	if x != nil {
 		return x.Purpose
 	}
 	return ""
 }
 
-func (x *Job) GetProvider() string {
+func (x *Call) GetProvider() string {
 	if x != nil {
 		return x.Provider
 	}
 	return ""
 }
 
-func (x *Job) GetModel() string {
+func (x *Call) GetModel() string {
 	if x != nil {
 		return x.Model
 	}
 	return ""
 }
 
-func (x *Job) GetState() Job_State {
+func (x *Call) GetState() Call_State {
 	if x != nil {
 		return x.State
 	}
-	return Job_STATE_UNSPECIFIED
+	return Call_STATE_UNSPECIFIED
 }
 
-func (x *Job) GetWhy() ModelProblem_Kind {
+func (x *Call) GetWhy() ModelProblem_Kind {
 	if x != nil {
 		return x.Why
 	}
 	return ModelProblem_KIND_UNSPECIFIED
 }
 
-func (x *Job) GetTookMs() int64 {
+func (x *Call) GetTookMs() int64 {
 	if x != nil && x.TookMs != nil {
 		return *x.TookMs
 	}
 	return 0
 }
 
-func (x *Job) GetInputTokens() int64 {
+func (x *Call) GetInputTokens() int64 {
 	if x != nil && x.InputTokens != nil {
 		return *x.InputTokens
 	}
 	return 0
 }
 
-func (x *Job) GetCachedTokens() int64 {
+func (x *Call) GetCachedTokens() int64 {
 	if x != nil && x.CachedTokens != nil {
 		return *x.CachedTokens
 	}
 	return 0
 }
 
-func (x *Job) GetOutputTokens() int64 {
+func (x *Call) GetOutputTokens() int64 {
 	if x != nil && x.OutputTokens != nil {
 		return *x.OutputTokens
 	}
 	return 0
 }
 
-func (x *Job) GetCost() float64 {
+func (x *Call) GetCost() float64 {
 	if x != nil && x.Cost != nil {
 		return *x.Cost
 	}
 	return 0
 }
 
-// JobTotal is what the calls of one model for one purpose come to.
-type JobTotal struct {
+func (x *Call) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+// CallTotal is what the calls of one model for one purpose come to.
+type CallTotal struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Purpose  string                 `protobuf:"bytes,1,opt,name=purpose,proto3" json:"purpose,omitempty"`
 	Provider string                 `protobuf:"bytes,2,opt,name=provider,proto3" json:"provider,omitempty"`
 	Model    string                 `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
-	Jobs     int32                  `protobuf:"varint,4,opt,name=jobs,proto3" json:"jobs,omitempty"`
+	Calls    int32                  `protobuf:"varint,4,opt,name=calls,proto3" json:"calls,omitempty"`
 	// Those of them that ended without an answer.
 	Failed int32 `protobuf:"varint,5,opt,name=failed,proto3" json:"failed,omitempty"`
 	// Those that were answered at a cost that nobody knows, so that it is not in the sum.
@@ -390,21 +400,21 @@ type JobTotal struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *JobTotal) Reset() {
-	*x = JobTotal{}
-	mi := &file_letterati_v1_jobs_proto_msgTypes[3]
+func (x *CallTotal) Reset() {
+	*x = CallTotal{}
+	mi := &file_letterati_v1_calls_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *JobTotal) String() string {
+func (x *CallTotal) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*JobTotal) ProtoMessage() {}
+func (*CallTotal) ProtoMessage() {}
 
-func (x *JobTotal) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_jobs_proto_msgTypes[3]
+func (x *CallTotal) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_calls_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -415,104 +425,105 @@ func (x *JobTotal) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use JobTotal.ProtoReflect.Descriptor instead.
-func (*JobTotal) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_jobs_proto_rawDescGZIP(), []int{3}
+// Deprecated: Use CallTotal.ProtoReflect.Descriptor instead.
+func (*CallTotal) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_calls_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *JobTotal) GetPurpose() string {
+func (x *CallTotal) GetPurpose() string {
 	if x != nil {
 		return x.Purpose
 	}
 	return ""
 }
 
-func (x *JobTotal) GetProvider() string {
+func (x *CallTotal) GetProvider() string {
 	if x != nil {
 		return x.Provider
 	}
 	return ""
 }
 
-func (x *JobTotal) GetModel() string {
+func (x *CallTotal) GetModel() string {
 	if x != nil {
 		return x.Model
 	}
 	return ""
 }
 
-func (x *JobTotal) GetJobs() int32 {
+func (x *CallTotal) GetCalls() int32 {
 	if x != nil {
-		return x.Jobs
+		return x.Calls
 	}
 	return 0
 }
 
-func (x *JobTotal) GetFailed() int32 {
+func (x *CallTotal) GetFailed() int32 {
 	if x != nil {
 		return x.Failed
 	}
 	return 0
 }
 
-func (x *JobTotal) GetUnpriced() int32 {
+func (x *CallTotal) GetUnpriced() int32 {
 	if x != nil {
 		return x.Unpriced
 	}
 	return 0
 }
 
-func (x *JobTotal) GetInputTokens() int64 {
+func (x *CallTotal) GetInputTokens() int64 {
 	if x != nil && x.InputTokens != nil {
 		return *x.InputTokens
 	}
 	return 0
 }
 
-func (x *JobTotal) GetOutputTokens() int64 {
+func (x *CallTotal) GetOutputTokens() int64 {
 	if x != nil && x.OutputTokens != nil {
 		return *x.OutputTokens
 	}
 	return 0
 }
 
-func (x *JobTotal) GetCost() float64 {
+func (x *CallTotal) GetCost() float64 {
 	if x != nil && x.Cost != nil {
 		return *x.Cost
 	}
 	return 0
 }
 
-var File_letterati_v1_jobs_proto protoreflect.FileDescriptor
+var File_letterati_v1_calls_proto protoreflect.FileDescriptor
 
-const file_letterati_v1_jobs_proto_rawDesc = "" +
+const file_letterati_v1_calls_proto_rawDesc = "" +
 	"\n" +
-	"\x17letterati/v1/jobs.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"^\n" +
-	"\x0fListJobsRequest\x12\x19\n" +
+	"\x18letterati/v1/calls.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\"_\n" +
+	"\x10ListCallsRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x18\n" +
 	"\apurpose\x18\x02 \x01(\tR\apurpose\x12\x16\n" +
-	"\x06before\x18\x03 \x01(\x03R\x06before\"\xba\x01\n" +
-	"\x10ListJobsResponse\x12%\n" +
-	"\x04jobs\x18\x01 \x03(\v2\x11.letterati.v1.JobR\x04jobs\x12\x14\n" +
+	"\x06before\x18\x03 \x01(\x03R\x06before\"\xbf\x01\n" +
+	"\x11ListCallsResponse\x12(\n" +
+	"\x05calls\x18\x01 \x03(\v2\x12.letterati.v1.CallR\x05calls\x12\x14\n" +
 	"\x05older\x18\x02 \x01(\bR\x05older\x12\x1a\n" +
-	"\bpurposes\x18\x03 \x03(\tR\bpurposes\x12.\n" +
-	"\x06totals\x18\x04 \x03(\v2\x16.letterati.v1.JobTotalR\x06totals\x12\x1d\n" +
+	"\bpurposes\x18\x03 \x03(\tR\bpurposes\x12/\n" +
+	"\x06totals\x18\x04 \x03(\v2\x17.letterati.v1.CallTotalR\x06totals\x12\x1d\n" +
 	"\n" +
-	"total_days\x18\x05 \x01(\x05R\ttotalDays\"\x94\x05\n" +
-	"\x03Job\x12\x0e\n" +
+	"total_days\x18\x05 \x01(\x05R\ttotalDays\"\xb1\x05\n" +
+	"\x04Call\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x120\n" +
 	"\x05began\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05began\x12\x18\n" +
 	"\apurpose\x18\x03 \x01(\tR\apurpose\x12\x1a\n" +
 	"\bprovider\x18\x04 \x01(\tR\bprovider\x12\x14\n" +
-	"\x05model\x18\x05 \x01(\tR\x05model\x12-\n" +
-	"\x05state\x18\x06 \x01(\x0e2\x17.letterati.v1.Job.StateR\x05state\x121\n" +
+	"\x05model\x18\x05 \x01(\tR\x05model\x12.\n" +
+	"\x05state\x18\x06 \x01(\x0e2\x18.letterati.v1.Call.StateR\x05state\x121\n" +
 	"\x03why\x18\a \x01(\x0e2\x1f.letterati.v1.ModelProblem.KindR\x03why\x12\x1c\n" +
 	"\atook_ms\x18\b \x01(\x03H\x00R\x06tookMs\x88\x01\x01\x12&\n" +
 	"\finput_tokens\x18\t \x01(\x03H\x01R\vinputTokens\x88\x01\x01\x12(\n" +
 	"\rcached_tokens\x18\n" +
 	" \x01(\x03H\x02R\fcachedTokens\x88\x01\x01\x12(\n" +
 	"\routput_tokens\x18\v \x01(\x03H\x03R\foutputTokens\x88\x01\x01\x12\x17\n" +
-	"\x04cost\x18\f \x01(\x01H\x04R\x04cost\x88\x01\x01\"\x9f\x01\n" +
+	"\x04cost\x18\f \x01(\x01H\x04R\x04cost\x88\x01\x01\x12\x19\n" +
+	"\bagent_id\x18\r \x01(\tR\aagentId\"\x9f\x01\n" +
 	"\x05State\x12\x15\n" +
 	"\x11STATE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eSTATE_GOING_ON\x10\x01\x12\x0e\n" +
@@ -529,12 +540,12 @@ const file_letterati_v1_jobs_proto_rawDesc = "" +
 	"\r_input_tokensB\x10\n" +
 	"\x0e_cached_tokensB\x10\n" +
 	"\x0e_output_tokensB\a\n" +
-	"\x05_cost\"\xb5\x02\n" +
-	"\bJobTotal\x12\x18\n" +
+	"\x05_cost\"\xb8\x02\n" +
+	"\tCallTotal\x12\x18\n" +
 	"\apurpose\x18\x01 \x01(\tR\apurpose\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x14\n" +
-	"\x05model\x18\x03 \x01(\tR\x05model\x12\x12\n" +
-	"\x04jobs\x18\x04 \x01(\x05R\x04jobs\x12\x16\n" +
+	"\x05model\x18\x03 \x01(\tR\x05model\x12\x14\n" +
+	"\x05calls\x18\x04 \x01(\x05R\x05calls\x12\x16\n" +
 	"\x06failed\x18\x05 \x01(\x05R\x06failed\x12\x1a\n" +
 	"\bunpriced\x18\x06 \x01(\x05R\bunpriced\x12&\n" +
 	"\finput_tokens\x18\a \x01(\x03H\x00R\vinputTokens\x88\x01\x01\x12(\n" +
@@ -542,43 +553,43 @@ const file_letterati_v1_jobs_proto_rawDesc = "" +
 	"\x04cost\x18\t \x01(\x01H\x02R\x04cost\x88\x01\x01B\x0f\n" +
 	"\r_input_tokensB\x10\n" +
 	"\x0e_output_tokensB\a\n" +
-	"\x05_cost2W\n" +
-	"\n" +
-	"JobService\x12I\n" +
-	"\bListJobs\x12\x1d.letterati.v1.ListJobsRequest\x1a\x1e.letterati.v1.ListJobsResponseB\xab\x01\n" +
-	"\x10com.letterati.v1B\tJobsProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
+	"\x05_cost2[\n" +
+	"\vCallService\x12L\n" +
+	"\tListCalls\x12\x1e.letterati.v1.ListCallsRequest\x1a\x1f.letterati.v1.ListCallsResponseB\xac\x01\n" +
+	"\x10com.letterati.v1B\n" +
+	"CallsProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
 var (
-	file_letterati_v1_jobs_proto_rawDescOnce sync.Once
-	file_letterati_v1_jobs_proto_rawDescData []byte
+	file_letterati_v1_calls_proto_rawDescOnce sync.Once
+	file_letterati_v1_calls_proto_rawDescData []byte
 )
 
-func file_letterati_v1_jobs_proto_rawDescGZIP() []byte {
-	file_letterati_v1_jobs_proto_rawDescOnce.Do(func() {
-		file_letterati_v1_jobs_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_letterati_v1_jobs_proto_rawDesc), len(file_letterati_v1_jobs_proto_rawDesc)))
+func file_letterati_v1_calls_proto_rawDescGZIP() []byte {
+	file_letterati_v1_calls_proto_rawDescOnce.Do(func() {
+		file_letterati_v1_calls_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_letterati_v1_calls_proto_rawDesc), len(file_letterati_v1_calls_proto_rawDesc)))
 	})
-	return file_letterati_v1_jobs_proto_rawDescData
+	return file_letterati_v1_calls_proto_rawDescData
 }
 
-var file_letterati_v1_jobs_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_letterati_v1_jobs_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
-var file_letterati_v1_jobs_proto_goTypes = []any{
-	(Job_State)(0),                // 0: letterati.v1.Job.State
-	(*ListJobsRequest)(nil),       // 1: letterati.v1.ListJobsRequest
-	(*ListJobsResponse)(nil),      // 2: letterati.v1.ListJobsResponse
-	(*Job)(nil),                   // 3: letterati.v1.Job
-	(*JobTotal)(nil),              // 4: letterati.v1.JobTotal
+var file_letterati_v1_calls_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_letterati_v1_calls_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_letterati_v1_calls_proto_goTypes = []any{
+	(Call_State)(0),               // 0: letterati.v1.Call.State
+	(*ListCallsRequest)(nil),      // 1: letterati.v1.ListCallsRequest
+	(*ListCallsResponse)(nil),     // 2: letterati.v1.ListCallsResponse
+	(*Call)(nil),                  // 3: letterati.v1.Call
+	(*CallTotal)(nil),             // 4: letterati.v1.CallTotal
 	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
 	(ModelProblem_Kind)(0),        // 6: letterati.v1.ModelProblem.Kind
 }
-var file_letterati_v1_jobs_proto_depIdxs = []int32{
-	3, // 0: letterati.v1.ListJobsResponse.jobs:type_name -> letterati.v1.Job
-	4, // 1: letterati.v1.ListJobsResponse.totals:type_name -> letterati.v1.JobTotal
-	5, // 2: letterati.v1.Job.began:type_name -> google.protobuf.Timestamp
-	0, // 3: letterati.v1.Job.state:type_name -> letterati.v1.Job.State
-	6, // 4: letterati.v1.Job.why:type_name -> letterati.v1.ModelProblem.Kind
-	1, // 5: letterati.v1.JobService.ListJobs:input_type -> letterati.v1.ListJobsRequest
-	2, // 6: letterati.v1.JobService.ListJobs:output_type -> letterati.v1.ListJobsResponse
+var file_letterati_v1_calls_proto_depIdxs = []int32{
+	3, // 0: letterati.v1.ListCallsResponse.calls:type_name -> letterati.v1.Call
+	4, // 1: letterati.v1.ListCallsResponse.totals:type_name -> letterati.v1.CallTotal
+	5, // 2: letterati.v1.Call.began:type_name -> google.protobuf.Timestamp
+	0, // 3: letterati.v1.Call.state:type_name -> letterati.v1.Call.State
+	6, // 4: letterati.v1.Call.why:type_name -> letterati.v1.ModelProblem.Kind
+	1, // 5: letterati.v1.CallService.ListCalls:input_type -> letterati.v1.ListCallsRequest
+	2, // 6: letterati.v1.CallService.ListCalls:output_type -> letterati.v1.ListCallsResponse
 	6, // [6:7] is the sub-list for method output_type
 	5, // [5:6] is the sub-list for method input_type
 	5, // [5:5] is the sub-list for extension type_name
@@ -586,30 +597,30 @@ var file_letterati_v1_jobs_proto_depIdxs = []int32{
 	0, // [0:5] is the sub-list for field type_name
 }
 
-func init() { file_letterati_v1_jobs_proto_init() }
-func file_letterati_v1_jobs_proto_init() {
-	if File_letterati_v1_jobs_proto != nil {
+func init() { file_letterati_v1_calls_proto_init() }
+func file_letterati_v1_calls_proto_init() {
+	if File_letterati_v1_calls_proto != nil {
 		return
 	}
 	file_letterati_v1_models_proto_init()
-	file_letterati_v1_jobs_proto_msgTypes[2].OneofWrappers = []any{}
-	file_letterati_v1_jobs_proto_msgTypes[3].OneofWrappers = []any{}
+	file_letterati_v1_calls_proto_msgTypes[2].OneofWrappers = []any{}
+	file_letterati_v1_calls_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_jobs_proto_rawDesc), len(file_letterati_v1_jobs_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_calls_proto_rawDesc), len(file_letterati_v1_calls_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_letterati_v1_jobs_proto_goTypes,
-		DependencyIndexes: file_letterati_v1_jobs_proto_depIdxs,
-		EnumInfos:         file_letterati_v1_jobs_proto_enumTypes,
-		MessageInfos:      file_letterati_v1_jobs_proto_msgTypes,
+		GoTypes:           file_letterati_v1_calls_proto_goTypes,
+		DependencyIndexes: file_letterati_v1_calls_proto_depIdxs,
+		EnumInfos:         file_letterati_v1_calls_proto_enumTypes,
+		MessageInfos:      file_letterati_v1_calls_proto_msgTypes,
 	}.Build()
-	File_letterati_v1_jobs_proto = out.File
-	file_letterati_v1_jobs_proto_goTypes = nil
-	file_letterati_v1_jobs_proto_depIdxs = nil
+	File_letterati_v1_calls_proto = out.File
+	file_letterati_v1_calls_proto_goTypes = nil
+	file_letterati_v1_calls_proto_depIdxs = nil
 }

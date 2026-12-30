@@ -1,11 +1,11 @@
-// Package jobs writes down the calls of a model that are made for an agent beside its own
-// steps: to search the web, to draw, to say something aloud. The user looks up there how many
-// there were, what they cost and how they ended. Nothing of what was asked or answered is
-// written down, and of an error only its kind.
+// Package calls writes down the calls of a model that are made beside the agents' own steps:
+// to search the web, to draw, to say something aloud, to turn a recording into words. The user
+// looks up there how many there were, what they cost and how they ended. Nothing of what was
+// asked or answered is written down, and of an error only its kind.
 //
 // Each is there before the provider is asked, and is completed when that is over. So one that
 // may have to be paid for is never missing, whatever became of the core meanwhile.
-package jobs
+package calls
 
 import (
 	"context"
@@ -22,14 +22,16 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 )
 
-// What a job is for. With Speak each voice that is asked is one of its own.
+// What a call is for. With Speak each voice that is asked is one of its own, and with Hear
+// each model.
 const (
 	Search = "search"
 	Draw   = "draw"
 	Speak  = "speak"
+	Hear   = "hear"
 )
 
-// How a job ended. Where the provider did not do it, that is an llm.ErrorKind instead.
+// How a call ended. Where the provider did not do it, that is an llm.ErrorKind instead.
 const (
 	OK = "ok"
 	// Empty is one that was answered with nothing.
@@ -43,21 +45,22 @@ const (
 	Interrupted = "interrupted"
 )
 
-// endWithin is how long it may take to write down how a job ended.
+// endWithin is how long it may take to write down how a call ended.
 const endWithin = 10 * time.Second
 
-// ErrUnwritten means that a job could not be written down, and that nobody was asked.
-var ErrUnwritten = errors.New("a job could not be written down")
+// ErrUnwritten means that a call could not be written down, and that nobody was asked.
+var ErrUnwritten = errors.New("a call could not be written down")
 
-// Store keeps the jobs in the database.
+// Store keeps the calls in the database.
 type Store struct {
 	Pool  *pgxpool.Pool
 	Clock clock.Clock
 	Log   *slog.Logger
 }
 
-// Job is one call of a model for an agent.
-type Job struct {
+// Call is one call of a model.
+type Call struct {
+	// Agent is whom it is made for; uuid.Nil where that is no agent in particular.
 	Agent   uuid.UUID
 	Purpose string
 	Model   llm.Target
@@ -73,12 +76,16 @@ type Outcome struct {
 	Empty bool
 }
 
-// Do has ask call the model of a job. The job is written down before that, and completed
+// Do has ask make a call. The call is written down before that, and completed
 // after it whatever has become of ctx. An error is that of ask, or ErrUnwritten.
-func Do[T any](ctx context.Context, s Store, j Job, ask func() (T, Outcome, error)) (T, error) {
+func Do[T any](ctx context.Context, s Store, c Call, ask func() (T, Outcome, error)) (T, error) {
 	began := s.Clock.Now()
-	id, err := dbq.New(s.Pool).BeginJob(ctx, dbq.BeginJobParams{
-		AgentID: j.Agent, Purpose: j.Purpose, Provider: j.Model.Provider, Model: j.Model.Model, Now: began,
+	var agent *uuid.UUID
+	if c.Agent != uuid.Nil {
+		agent = &c.Agent
+	}
+	id, err := dbq.New(s.Pool).BeginCall(ctx, dbq.BeginCallParams{
+		AgentID: agent, Purpose: c.Purpose, Provider: c.Model.Provider, Model: c.Model.Model, Now: began,
 	})
 	if err != nil {
 		var none T
@@ -87,7 +94,7 @@ func Do[T any](ctx context.Context, s Store, j Job, ask func() (T, Outcome, erro
 	}
 	var o Outcome
 	result := Interrupted // unless ask returns
-	defer func() { s.end(context.WithoutCancel(ctx), id, j, began, result, o) }()
+	defer func() { s.end(context.WithoutCancel(ctx), id, c, began, result, o) }()
 	answer, o, err := ask()
 	result = resultOf(ctx, o, err)
 	return answer, err
@@ -109,8 +116,8 @@ func resultOf(ctx context.Context, o Outcome, err error) string {
 	return Interrupted
 }
 
-func (s Store) end(ctx context.Context, id int64, j Job, began time.Time, result string, o Outcome) {
-	p := dbq.EndJobParams{ID: id, Result: result, TookMs: s.Clock.Now().Sub(began).Milliseconds()}
+func (s Store) end(ctx context.Context, id int64, c Call, began time.Time, result string, o Outcome) {
+	p := dbq.EndCallParams{ID: id, Result: result, TookMs: s.Clock.Now().Sub(began).Milliseconds()}
 	if u := o.Usage; u.Input > 0 { // no call has none: then nothing was counted
 		p.InputTokens, p.OutputTokens = &u.Input, &u.Output
 		if !u.CachedUnreported {
@@ -118,24 +125,24 @@ func (s Store) end(ctx context.Context, id int64, j Job, began time.Time, result
 		}
 	}
 	if !o.Priced {
-		o.Cost, o.Priced = j.Model.Cost(o.Usage, began)
+		o.Cost, o.Priced = c.Model.Cost(o.Usage, began)
 	}
 	if o.Priced {
 		p.Cost = &o.Cost
 	}
 	ctx, cancel := context.WithTimeout(ctx, endWithin)
 	defer cancel()
-	if err := dbq.New(s.Pool).EndJob(ctx, p); err != nil {
+	if err := dbq.New(s.Pool).EndCall(ctx, p); err != nil {
 		// It stays open, and counts as interrupted from the next start on.
-		s.Log.Error("write down how a job ended", "job", id, "agent", j.Agent, "result", result, "err", err)
+		s.Log.Error("write down how a call ended", "call", id, "agent", c.Agent, "result", result, "err", err)
 	}
 }
 
-// Interrupt says of all jobs that are open that they were interrupted. It is for a core that
+// Interrupt says of all calls that are open that they were interrupted. It is for a core that
 // starts, when nobody can be doing them any more.
 func Interrupt(ctx context.Context, pool *pgxpool.Pool) error {
-	if err := dbq.New(pool).InterruptJobs(ctx, Interrupted); err != nil {
-		return fmt.Errorf("mark the jobs that were interrupted: %w", err)
+	if err := dbq.New(pool).InterruptCalls(ctx, Interrupted); err != nil {
+		return fmt.Errorf("mark the calls that were interrupted: %w", err)
 	}
 	return nil
 }

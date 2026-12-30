@@ -49,7 +49,7 @@ func hears(t *testing.T, status int, answer string) *hearing {
 	return h
 }
 
-func (h *hearing) ask(t *testing.T, provider, kind string, names ...string) (string, error) {
+func (h *hearing) ask(t *testing.T, provider, kind string, names ...string) (llm.Transcript, error) {
 	t.Helper()
 	c := llm.NewClient(func(context.Context, string) (llm.Access, error) {
 		return llm.Access{Key: "sk-secret", BaseURL: h.URL + "/v1"}, nil
@@ -59,19 +59,19 @@ func (h *hearing) ask(t *testing.T, provider, kind string, names ...string) (str
 
 func TestARecordingInEachFormat(t *testing.T) {
 	t.Parallel()
-	const gemini = `{"candidates":[{"content":{"parts":[{"text":"Hm.","thought":true},{"text":"Good "},{"text":"morning."}]},"finishReason":"STOP"}],"usageMetadata":{}}`
+	const gemini = `{"candidates":[{"content":{"parts":[{"text":"Hm.","thought":true},{"text":"Good "},{"text":"morning."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":3,"thoughtsTokenCount":1}}`
 	for _, c := range []struct {
 		provider, kind, answer, path, asked, recording, key string
 	}{
 		{llm.ProviderGemini, "audio/mp4", gemini, "/v1/models/ears-1:generateContent",
 			`{"contents":[{"parts":[{"inlineData":{"data":"aGVsbG8=","mimeType":"audio/m4a"}}],"role":"user"}],"generationConfig":{"audioTranscriptionConfig":{"customVocabulary":["Ada","Kim"],"mode":"SMART"}}}`, "", "X-Goog-Api-Key"},
-		{llm.ProviderOpenAI, "audio/ogg", `{"text":"Good morning.","languages":[]}`, "/v1/audio/transcriptions", `{"keywords[]":["Ada","Kim"],"model":["ears-1"]}`, "voice.ogg audio/ogg hello", "Authorization"},
-		{local, "audio/webm", `{"text":"Good morning."}`, "/v1/audio/transcriptions", `{"model":["ears-1"],"prompt":["Ada, Kim"]}`, "voice.webm audio/webm hello", "Authorization"},
+		{llm.ProviderOpenAI, "audio/ogg", `{"text":"Good morning.","languages":[],"usage":{"type":"tokens","input_tokens":40,"output_tokens":4}}`, "/v1/audio/transcriptions", `{"keywords[]":["Ada","Kim"],"model":["ears-1"]}`, "voice.ogg audio/ogg hello", "Authorization"},
+		{local, "audio/webm", `{"text":"Good morning.","usage":{"type":"duration","seconds":3}}`, "/v1/audio/transcriptions", `{"model":["ears-1"],"prompt":["Ada, Kim"]}`, "voice.webm audio/webm hello", "Authorization"},
 	} {
 		h := hears(t, http.StatusOK, c.answer)
-		text, err := h.ask(t, c.provider, c.kind, "Ada", "Kim")
-		if err != nil || text != "Good morning." {
-			t.Errorf("%s: %q %v", c.provider, text, err)
+		got, err := h.ask(t, c.provider, c.kind, "Ada", "Kim")
+		if err != nil || got.Text != "Good morning." || c.provider != local && (got.Usage.Input != 40 || got.Usage.Output != 4) {
+			t.Errorf("%s: %+v %v", c.provider, got, err)
 		}
 		if h.path != c.path || h.asked != c.asked || h.recording != c.recording || !strings.HasSuffix(h.header.Get(c.key), "sk-secret") || h.size <= 0 {
 			t.Errorf("%s: asked %s with %s and %q, %d bytes, %v", c.provider, h.path, h.asked, h.recording, h.size, h.header)
@@ -102,10 +102,10 @@ func TestWhatComesOfARecording(t *testing.T) {
 		{"down", local, 503, `down`, llm.KindUnavailable},
 		{"refused", llm.ProviderOpenAI, 400, `{"error":{"message":"Invalid file format."}}`, llm.KindBadRequest},
 	} {
-		text, err := hears(t, c.status, c.answer).ask(t, c.provider, "audio/ogg")
+		got, err := hears(t, c.status, c.answer).ask(t, c.provider, "audio/ogg")
 		e, _ := errors.AsType[*llm.Error](err)
-		if c.want == "" && (err != nil || text != "") || c.want != "" && (e == nil || e.Kind != c.want || e.Provider != c.provider || strings.Contains(e.Error(), "sk-secret")) {
-			t.Errorf("%s, %s: %q %v", c.provider, c.name, text, err)
+		if c.want == "" && (err != nil || got.Text != "") || c.want != "" && (e == nil || e.Kind != c.want || e.Provider != c.provider || strings.Contains(e.Error(), "sk-secret")) {
+			t.Errorf("%s, %s: %q %v", c.provider, c.name, got.Text, err)
 		}
 	}
 }
