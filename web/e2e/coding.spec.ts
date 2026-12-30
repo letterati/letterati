@@ -482,3 +482,39 @@ test("a terminal beside the room is still there after the page is loaded anew", 
   await expect(button(page, "New terminal")).toBeVisible()
   await expect(page.locator("iframe")).toHaveCount(0)
 })
+
+test("one signs in with the coding agents on the page of an agent", async ({ page }) => {
+  const out = JSON.stringify({ codex: { signed_out: true }, claude: { signed_out: true } })
+  run(`mkdir -p .fake-coding && cat > .fake-coding/settings.json`, out)
+  // As with a machine of the user's own, so with one that is an agent's alone.
+  await there.give(page, "Exclusive")
+  await visit(page, "Ferney")
+  const one = (name: string) => page.getByRole("listitem", { name, exact: true })
+  await button(page, "Look again").click()
+  await expect(one("Pi")).toContainText("Signed in")
+  await expect(one("Claude Code")).toContainText("Not signed in")
+
+  const [terminal] = await Promise.all([
+    page.waitForEvent("popup"),
+    page.getByRole("link", { name: "Sign in to Claude Code" }).click(),
+  ])
+  // What the last attempt left may still be on the screen, and nothing that is typed goes
+  // through before the terminal is connected, which the page says meanwhile.
+  const asked = async () => {
+    await expect(terminal.getByRole("main")).toContainText("Paste code here")
+    await expect(terminal.getByRole("status")).toHaveCount(0)
+  }
+  await asked()
+  await terminal.keyboard.type("wrong\n")
+  await expect(terminal.getByText("Claude Code is not signed in yet.")).toBeVisible()
+  await button(terminal, "Try again").click()
+  await asked()
+  await Promise.all([terminal.waitForEvent("close"), terminal.keyboard.type("right\n")])
+  await expect(one("Claude Code")).toContainText("This week 10% left")
+
+  await button(page, "Sign in to Codex").click()
+  await expect(one("Codex")).toContainText("FAKE-CODE1")
+  run("cat > .fake-coding/code-entered", "yes")
+  await expect(one("Codex")).toContainText("5 hours 88% left")
+  await expect(one("Codex")).not.toContainText("FAKE-CODE1")
+})

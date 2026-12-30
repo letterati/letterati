@@ -53,6 +53,9 @@ func agyMain(args []string) {
 	case "--version":
 		fmt.Println(agyVersion)
 		return
+	case "login --no-browser":
+		signInHere("antigravity")
+		return
 	case "login --status":
 		switch {
 		case how.SignedOut:

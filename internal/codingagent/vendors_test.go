@@ -478,3 +478,76 @@ func TestThePagesAreToldOfAProgram(t *testing.T) {
 		})
 	}
 }
+
+// The user signs in with the vendors' own programs, in an agent's own Space as well: with
+// a code, or in a terminal in which the program runs, which goes once that is done.
+func TestSigningIn(t *testing.T) {
+	d := withVendors(t, "codex")
+	d.Give(d.ID, d.Agent, space.Exclusive)
+	ctx, home := t.Context(), d.Machine.Home+"/.fake-coding"
+	d.Machine.Root("mkdir -p " + home + ` && echo '{"codex": {"signed_out": true}, "claude": {"signed_out": true}}' > ` + home + "/settings.json && chown -R " + d.Machine.User + " " + home)
+	stands := func(i int) codingagent.Program {
+		t.Helper()
+		found, err := d.host.Programs(ctx, d.ID, false)
+		if err != nil || len(found) != len(codingagent.Vendors) {
+			t.Fatalf("there is %+v %v", found, err)
+		}
+		return found[i]
+	}
+	if codex, claude := stands(0), stands(1); codex.SignedIn || !codex.ByCode || claude.SignedIn || claude.ByCode {
+		t.Fatalf("at first Codex is %+v and Claude Code %+v", codex, claude)
+	}
+
+	enter := func(what string) {
+		d.Machine.Root("echo " + what + " > " + home + "/code-entered && chown " + d.Machine.User + " " + home + "/code-entered")
+	}
+	for range 2 {
+		c, err := d.host.BeginSignIn(ctx, d.ID, "codex")
+		if err != nil || c.Code != "FAKE-CODE1" || c.URL != "https://vendor.example/device" || c.Over {
+			t.Fatalf("the code is %+v %v", c, err)
+		}
+	}
+	enter("no")
+	d.until("the code to have failed", func() bool { c := stands(0).Code; return c != nil && c.Over && c.Failed != "" })
+	if c, err := d.host.BeginSignIn(ctx, d.ID, "codex"); err != nil || c.Over {
+		t.Fatalf("another code is %+v %v", c, err)
+	}
+	enter("yes")
+	d.until("Codex to be signed in", func() bool { now := stands(0); return now.SignedIn && now.Code == nil })
+	if _, err := d.host.BeginSignIn(ctx, d.ID, "claude"); !errors.Is(err, codingagent.ErrInvalid) {
+		t.Errorf("Claude Code has no code, but %v", err)
+	}
+
+	own, err := d.OwnTerminal(d.ID).Open(ctx, nil, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := d.host.SignInTerminal(d.ID, "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, err := at.Open(ctx, nil, 80, 24)
+	if err != nil || one.ID == own.ID {
+		t.Fatalf("the terminal is %+v %v", one, err)
+	}
+	page, over := space.TerminalPage{Page: "page", Stream: "one"}, space.TerminalState("")
+	err = at.Follow(ctx, one.ID, space.TerminalFollow{TerminalPage: page, Count: 1}, func(e space.TerminalEvent) error {
+		over = e.Over
+		if e.CaughtUp {
+			return at.Write(ctx, one.ID, page, 1, []byte("right\r"))
+		}
+		return nil
+	})
+	if err != nil || over != space.TerminalExited {
+		t.Fatalf("it is over: %q %v", over, err)
+	}
+	if now := stands(1); !now.SignedIn {
+		t.Errorf("then Claude Code is %+v", now)
+	}
+	if left, err := at.List(ctx); err != nil || len(left) != 0 {
+		t.Errorf("of the terminal there is left %+v %v", left, err)
+	}
+	if left, err := d.OwnTerminal(d.ID).List(ctx); err != nil || len(left) != 1 || left[0].State != space.TerminalRunning {
+		t.Errorf("the user's own terminal is %+v %v", left, err)
+	}
+}

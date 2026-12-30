@@ -1,7 +1,7 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { useMutation, useQuery } from "@tanstack/react-query"
 
-import type { CodingAgent, CodingQuota } from "@rpc/letterati/v1/coding_agents_pb"
+import type { CodingAgent, CodingQuota, CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
 
 import { api, asConfigured, useStanding } from "./coding"
 import { queries } from "./models"
@@ -25,6 +25,23 @@ export const useAccountAgain = (roomId: string) =>
     onSuccess: (found) => queries.setQueryData(account(roomId), found),
   })
 
+/** The same of a program in a Space, apart from any room. */
+const accountAt = (spaceId: string, vendor: CodingVendor) => ["coding", "account", spaceId, vendor]
+
+export const useAccountAt = (spaceId: string, vendor: CodingVendor, enabled: boolean) =>
+  useQuery({
+    queryKey: accountAt(spaceId, vendor),
+    queryFn: ({ signal }) => api.getCodingAccount({ spaceId, vendor }, { signal }),
+    refetchInterval: 5 * 60_000,
+    enabled,
+  })
+
+export const useAccountAtAgain = (spaceId: string, vendor: CodingVendor) =>
+  useMutation({
+    mutationFn: () => api.getCodingAccount({ spaceId, vendor, again: true }),
+    onSuccess: (found) => queries.setQueryData(accountAt(spaceId, vendor), found),
+  })
+
 type Window = Pick<CodingQuota, "group" | "used" | "resetsAt">
 
 export interface Group<T extends Pick<Window, "group">> {
@@ -41,6 +58,17 @@ export function groupsOf<T extends Pick<Window, "group">>(quotas: T[]) {
     else all.push({ name: q.group, quotas: [q] })
   }
   return all
+}
+
+/** What is left, in percent. */
+export const leftOf = ({ used }: Pick<Window, "used">) => Math.round(100 - used)
+
+/** What there is to say of a quota in one line: how much is left for each time, or of each
+ * group where there are several, that of which the least is left. */
+export function inShort<T extends Pick<Window, "group" | "used">>(quotas: T[]) {
+  const groups = groupsOf(quotas)
+  if (groups.length < 2) return quotas
+  return groups.map(({ quotas: all }) => all.reduce((a, b) => (b.used > a.used ? b : a)))
 }
 
 const wordsOf = (name: string) =>

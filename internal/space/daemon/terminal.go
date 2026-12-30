@@ -83,6 +83,8 @@ type terminalSpec struct {
 	Directory []byte `json:"directory"`
 	Cols      uint16 `json:"cols"`
 	Rows      uint16 `json:"rows"`
+	// Command runs instead of a shell to type in; empty for one.
+	Command string `json:"command,omitempty"`
 }
 
 // holder is who holds a terminal.
@@ -183,7 +185,11 @@ func holdTerminal(dir terminalDir) error {
 	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT, syscall.SIGQUIT)
 
-	cmd := exec.Command(shell(), "-l") //nolint:gosec,noctx // a shell is the point; it outlives any context
+	args := []string{"-l"}
+	if sp.Command != "" {
+		args = append(args, "-c", sp.Command)
+	}
+	cmd := exec.Command(shell(), args...) //nolint:gosec,noctx // a shell is the point; it outlives any context
 	cmd.Dir = string(sp.Directory)
 	// Its user is elsewhere, as over SSH, and programs go by that: one that logs in
 	// does not open a browser there.

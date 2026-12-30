@@ -16,7 +16,19 @@ service CodingAgentService {
   // not connected or belongs to an agent alone. Of the coding agent in a room it says
   // that in either kind of Space, and starts no machine for it.
   rpc LookAround(LookAroundRequest) returns (LookAroundResponse);
-  // GetCodingAccount says what the coding agent in a room is paid by, and how much of its
+  // ListCodingPrograms says how each of them stands in a Space, whoever has it, which
+  // takes some seconds the first time. It starts no machine, and fails with
+  // FailedPrecondition when the Space is not connected.
+  rpc ListCodingPrograms(ListCodingProgramsRequest) returns (ListCodingProgramsResponse);
+  // BeginCodingSignIn has a program ask its vendor for a code that the user enters on a
+  // page of the vendor's, and returns that; the one that waits already, if there is one.
+  // How it went is in ListCodingPrograms, and SystemService.Watch tells of it as of a
+  // change to the Spaces. It fails with InvalidArgument for a program that has no such
+  // code: with those one signs in in a terminal (TerminalPlace.signs_in).
+  rpc BeginCodingSignIn(BeginCodingSignInRequest) returns (BeginCodingSignInResponse);
+  // CancelCodingSignIn gives such a code up, or forgets one that led to nothing.
+  rpc CancelCodingSignIn(CancelCodingSignInRequest) returns (CancelCodingSignInResponse);
+  // GetCodingAccount says what a coding agent is paid by, and how much of its
   // quota is used. That takes some seconds unless the vendor was asked lately. It asks no
   // model and starts no machine. It fails with FailedPrecondition when the Space is not
   // connected and nothing is known from before.
@@ -129,8 +141,53 @@ message LookAroundResponse {
   repeated string recent = 2;
 }
 
+message ListCodingProgramsRequest {
+  string space_id = 1;
+  // Look again instead of saying what was found lately.
+  bool again = 2;
+}
+
+message ListCodingProgramsResponse {
+  repeated CodingProgram programs = 1;
+}
+
+message CodingProgram {
+  CodingStanding standing = 1;
+  // One signs in with a code, and not in a terminal.
+  bool by_code = 2;
+  // The code that waits, or that led to nothing.
+  CodingSignIn sign_in = 3;
+}
+
+// CodingSignIn is a code with which the user signs in on a page of the vendor's.
+message CodingSignIn {
+  string url = 1;
+  string code = 2;
+  // It does not count any more, and nobody was signed in: it ran out, for example.
+  bool failed = 3;
+}
+
+message BeginCodingSignInRequest {
+  string space_id = 1;
+  CodingVendor vendor = 2;
+}
+
+message BeginCodingSignInResponse {
+  CodingSignIn sign_in = 1;
+}
+
+message CancelCodingSignInRequest {
+  string space_id = 1;
+  CodingVendor vendor = 2;
+}
+
+message CancelCodingSignInResponse {}
+
 message GetCodingAccountRequest {
+  // The room that the coding agent is in, or else a Space and the program there.
   string room_id = 1;
+  string space_id = 3;
+  CodingVendor vendor = 4;
   // Ask the vendor again, unless that was done within the last minute or it does not want
   // to be asked so often.
   bool again = 2;

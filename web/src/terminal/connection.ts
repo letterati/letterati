@@ -2,19 +2,32 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect"
 
 import { transport } from "@/lib/core"
 import type { Target } from "@/lib/terminal-page"
+import { vendors } from "@/lib/vendors"
+import { CodingAgentService } from "@rpc/letterati/v1/coding_agents_pb"
 import { TerminalService, TerminalState as State } from "@rpc/letterati/v1/terminals_pb"
 
 import { Engine, type Hooks } from "./engine"
 import { control, lastLink } from "./links"
 
 const api = createClient(TerminalService, transport)
+const coding = createClient(CodingAgentService, transport)
 
 export { State }
 
 /** How the page stands with the terminal: while it is connecting, nothing typed goes
  * through and what was shown stays. The others have no terminal to show, but `over`: when
  * it ended here by itself, its last screen stays. Of a Space there may be `none` yet. */
-export type Phase = "connecting" | "live" | "over" | "none" | "in-use" | "logged-out" | "failed"
+export type Phase =
+  | "connecting"
+  | "live"
+  | "over"
+  | "none"
+  | "in-use"
+  | "logged-out"
+  | "failed"
+  /** It was to sign in with a coding agent: that is looked at, and is so. */
+  | "checking"
+  | "signed-in"
 
 export interface Snapshot {
   phase: Phase
@@ -92,7 +105,7 @@ export class Connection {
     const { place } = target
     this.target = target
     this.id = "id" in place ? place.id : ""
-    this.key = "id" in place ? place.id : place.space
+    this.key = "id" in place ? place.id : [place.space, place.signsIn].filter(Boolean).join(".")
     this.entered = entered
   }
 
@@ -102,7 +115,32 @@ export class Connection {
 
   private get place() {
     const { place } = this.target
-    return "room" in place ? { roomId: place.room } : { spaceId: place.space }
+    return "room" in place
+      ? { roomId: place.room }
+      : { spaceId: place.space, signsIn: this.signsIn?.vendor }
+  }
+
+  /** The coding agent that the user signs in with here. */
+  get signsIn() {
+    const { place } = this.target
+    return "space" in place && place.signsIn ? vendors[place.signsIn] : undefined
+  }
+
+  /** Finds out whether somebody is signed in now that the program has ended, which is its
+   * alone to say. If not, the user can try again. */
+  private async check(why = State.EXITED) {
+    const { place } = this.target
+    this.stop({ phase: "checking" })
+    try {
+      const { programs } = await coding.listCodingPrograms({
+        spaceId: "space" in place ? place.space : "",
+      })
+      const one = programs.find((p) => p.standing?.vendor === this.signsIn?.vendor)
+      if (one?.standing?.signedIn) return this.set({ phase: "signed-in" })
+    } catch {
+      // Then nobody knows, and what the program said last is still there to read.
+    }
+    this.set({ phase: "over", why })
   }
 
   subscribe = (listener: () => void) => {
@@ -306,13 +344,14 @@ export class Connection {
       }
       if (over !== undefined && !own.signal.aborted) {
         engine.release()
+        if (this.signsIn && over === State.EXITED) return await this.check()
         return this.stop({ phase: "over", why: over })
       }
     } catch (error) {
       if (own.signal.aborted) return
       if (this.gone(error)) {
         this.entered = false
-        return this.enter()
+        return this.signsIn ? this.check(State.LOST) : this.enter()
       }
       if (!this.worth(error)) return
     }

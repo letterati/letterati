@@ -1,7 +1,6 @@
 import { Code, ConnectError, createClient } from "@connectrpc/connect"
-import { queryOptions, useQuery } from "@tanstack/react-query"
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query"
 
-import { marks } from "@/marks"
 import { m } from "@/paraglide/messages"
 import {
   type CodingAgent,
@@ -15,40 +14,19 @@ import {
 import { GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
 
 import { type Model, type Offer, unlisted } from "./coding-models"
-import { transport } from "./core"
+import { listen, transport } from "./core"
 import { locale } from "./look"
 import type { Person } from "./mention"
 import { queries } from "./models"
 import { shared } from "./preference"
 import { known } from "./rooms"
 import { zone } from "./talk"
+import { nameOf, vendors } from "./vendors"
 import { when } from "./when"
 
+export { nameOf, vendors }
+
 export const api = createClient(CodingAgentService, transport)
-
-/** Those there are, as everybody else has a name, a portrait and a colour. */
-export const vendors: Record<string, Person & { vendor: CodingVendor }> = {
-  codex: { id: "codex", vendor: CodingVendor.CODEX, name: "Codex", mark: marks.codex, hue: 160 },
-  claude: {
-    id: "claude",
-    vendor: CodingVendor.CLAUDE,
-    name: "Claude Code",
-    mark: marks.claude,
-    hue: 62,
-  },
-  antigravity: {
-    id: "antigravity",
-    vendor: CodingVendor.ANTIGRAVITY,
-    name: "Antigravity",
-    mark: marks.antigravity,
-    hue: 285,
-  },
-  pi: { id: "pi", vendor: CodingVendor.PI, name: "Pi", mark: marks.pi, hue: 225 },
-}
-
-/** What one is called in this browser. */
-export const nameOf = (vendor: CodingVendor) =>
-  Object.values(vendors).find((v) => v.vendor === vendor)!.id
 
 /** The one in a room, by the id its words have. */
 export const personOf = ({ id, vendor }: Pick<CodingAgent, "id" | "vendor">): Person => ({
@@ -200,6 +178,36 @@ const looked = (spaceId: string, again = false) =>
 /** How each of them stands on a machine. */
 export const useStandings = (spaceId: string, enabled: boolean) =>
   useQuery({ ...looked(spaceId), enabled })
+
+const programs = ["coding", "programs"]
+
+/** How each of them stands in a Space, whoever has it, and how one signs in. The user may
+ * have been elsewhere to sign in: it is asked again when they come back. */
+export const usePrograms = (spaceId: string, enabled = true) =>
+  useQuery({
+    queryKey: [...programs, spaceId],
+    queryFn: async ({ signal }) => (await api.listCodingPrograms({ spaceId }, { signal })).programs,
+    refetchOnWindowFocus: "always",
+    enabled,
+  })
+
+export const useProgramsAgain = (spaceId: string) =>
+  useMutation({
+    mutationFn: async () => (await api.listCodingPrograms({ spaceId, again: true })).programs,
+    onSuccess: (found) => queries.setQueryData([...programs, spaceId], found),
+  })
+
+/** Somebody signed in, or a code came or went, which the core tells as a change to the
+ * Spaces. It knows for itself what has to be looked at anew. */
+let told: bigint | undefined
+listen(({ spaces }) => {
+  if (spaces === told) return
+  const first = told === undefined
+  told = spaces
+  if (first) return
+  void queries.invalidateQueries({ queryKey: programs })
+  void queries.invalidateQueries({ queryKey: ["coding", "standings"] })
+})
 
 /** How the one in a room stands where it works, whoever has that Space. */
 export function useStanding(

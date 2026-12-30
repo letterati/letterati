@@ -106,6 +106,13 @@ type looks struct {
 	found map[uuid.UUID]looked
 }
 
+// forget has the programs in a Space looked at anew.
+func (l *looks) forget(in uuid.UUID) {
+	l.mu.Lock()
+	delete(l.found, in)
+	l.mu.Unlock()
+}
+
 type looked struct {
 	at        time.Time
 	standings []Standing
@@ -181,7 +188,11 @@ func (h *Host) lookAround(ctx context.Context, as space.Agent, in uuid.UUID, aga
 	} else if err != nil {
 		return nil, err
 	}
-	if known && !again && h.Clock.Now().Before(last.at.Add(remembered)) {
+	signing, lately, err := h.signing(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if known && !again && !lately && h.Clock.Now().Before(last.at.Add(remembered)) {
 		return last.standings, nil
 	}
 	out := make([]Standing, len(Vendors))
@@ -198,6 +209,7 @@ func (h *Host) lookAround(ctx context.Context, as space.Agent, in uuid.UUID, aga
 		h.looks.found[in] = looked{h.Clock.Now(), out}
 		h.looks.mu.Unlock()
 	}
+	h.signedIn(ctx, in, signing, out)
 	return out, nil
 }
 

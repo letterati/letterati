@@ -26,6 +26,8 @@ import {
 } from "@/ui/dropdown-menu"
 import { Textarea } from "@/ui/textarea"
 
+import { CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
+
 import { type Connection, type Phase, State } from "./connection"
 import { asPasted } from "./links"
 
@@ -47,6 +49,8 @@ const tell = (what: Told) => {
 export function TerminalPage({ connection: c }: { connection: Connection }) {
   const { embed, back, place } = c.target
   const id = "id" in place ? place.id : place.space
+  const { signsIn } = c
+  const title = signsIn ? m.coding_sign_in_with({ name: signsIn.name }) : m.terminal()
   locale.use()
   const { phase, why, space, stopped, again, link, bottom, ctrl } = useSyncExternalStore(
     c.subscribe,
@@ -75,8 +79,14 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
     })
   }, [c, paste])
   useEffect(() => {
-    document.title = space ? `${space} · ${m.terminal()}` : m.terminal()
-  }, [space])
+    document.title = space ? `${space} · ${title}` : title
+  }, [space, title])
+  // What there was to do here is done.
+  useEffect(() => {
+    if (phase !== "signed-in") return
+    const timer = setTimeout(() => goBack(back), 1_500)
+    return () => clearTimeout(timer)
+  }, [phase, back])
   useKeyboardRoom()
   useFramed(id, phase)
 
@@ -112,18 +122,20 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
   }
 
   const usable = phase === "live" || phase === "connecting"
-  const standing = phase === "connecting" && (
+  const standing = (phase === "connecting" || phase === "checking") && (
     <output
       className={cn(
         "caption text-muted-foreground",
         embed && "absolute top-1 right-2 z-20 bg-background px-1",
       )}
     >
-      {again
-        ? m.terminal_again()
-        : stopped && space
-          ? m.terminal_starting({ space })
-          : m.terminal_connecting()}
+      {phase === "checking"
+        ? m.coding_sign_in_checking()
+        : again
+          ? m.terminal_again()
+          : stopped && space
+            ? m.terminal_starting({ space })
+            : m.terminal_connecting()}
     </output>
   )
   return (
@@ -139,7 +151,9 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
           >
             <ArrowLeft />
           </Button>
-          <h1 className="ui-strong min-w-0 flex-1 truncate">{space || m.terminal()}</h1>
+          <h1 className="ui-strong min-w-0 flex-1 truncate">
+            {signsIn && space ? `${title} · ${space}` : space || title}
+          </h1>
           {standing}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -170,6 +184,9 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
           </DropdownMenu>
         </header>
       )}
+      {signsIn?.vendor === CodingVendor.PI && usable && (
+        <p className="ui shrink-0 border-b px-4 py-2 text-pretty">{m.coding_pi_login()}</p>
+      )}
       <main className="relative min-h-0 flex-1 pt-1.5 pl-2.5">
         <div ref={host} className="size-full" aria-label={m.terminal()} />
         {embed && standing}
@@ -190,26 +207,30 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
           shown={again}
           embed={embed}
           starts={stopped ? space : ""}
+          signsIn={signsIn?.name}
           open={() => after(c.open())}
           restart={() => after(c.restart())}
           take={() => after(c.follow(true))}
           back={back}
         />
       </main>
-      {touch && usable && link && link !== put && (
+      {(touch || signsIn) && usable && link && link !== put && (
         <div className="flex shrink-0 gap-1.5 border-t px-2 py-1.5">
           <a
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            className={cn(buttonVariants({ variant: "outline" }), "h-11 min-w-0 flex-1")}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "min-w-0 pointer-coarse:h-11 pointer-coarse:flex-1",
+            )}
           >
             <span className="truncate">{m.terminal_link({ host: new URL(link).host })}</span>
           </a>
           <Button
             variant="ghost"
             aria-label={m.terminal_link_close()}
-            className="size-11"
+            className="pointer-coarse:size-11"
             onClick={() => setPut(link)}
           >
             <X />
@@ -218,13 +239,13 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
       )}
       {phase === "over" && again && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-2 pb-[max(--spacing(2),env(safe-area-inset-bottom))]">
-          <output className="ui min-w-0 flex-1 text-pretty">{words(why)}</output>
+          <output className="ui min-w-0 flex-1 text-pretty">{words(why, signsIn?.name)}</output>
           <Button
             variant="outline"
             className="pointer-coarse:h-11"
             onClick={() => after(c.restart())}
           >
-            {m.terminal_restart()}
+            {signsIn ? m.first_again() : m.terminal_restart()}
           </Button>
         </div>
       )}
@@ -256,14 +277,16 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
   )
 }
 
-const words = (why: State) =>
+const words = (why: State, signsIn?: string) =>
   why === State.RESTARTED
     ? m.terminal_restarted()
     : why === State.LOST
       ? m.terminal_lost()
       : why === State.STOPPED
         ? m.terminal_stopped()
-        : m.terminal_exited()
+        : signsIn
+          ? m.coding_sign_in_not({ name: signsIn })
+          : m.terminal_exited()
 
 /** Stands where the terminal would, when there is none to show. */
 function Instead({
@@ -272,6 +295,7 @@ function Instead({
   shown,
   embed,
   starts,
+  signsIn,
   open,
   restart,
   take,
@@ -284,6 +308,8 @@ function Instead({
   embed: boolean
   /** The Space whose machine starts with a terminal. */
   starts: string
+  /** The coding agent that the user signs in with here. */
+  signsIn?: string
   open(): void
   restart(): void
   take(): void
@@ -292,10 +318,17 @@ function Instead({
   const tall = "pointer-coarse:h-11"
   const [text, act] = ((): [string, ReactNode] | [] => {
     switch (phase) {
+      case "signed-in":
+        return [
+          m.coding_signed_in({ name: signsIn ?? "" }),
+          <Button key="back" className={tall} onClick={() => goBack(back)}>
+            {m.nav_back()}
+          </Button>,
+        ]
       case "over":
         if (shown) return []
         return [
-          words(why),
+          words(why, signsIn),
           <Button key="restart" className={tall} onClick={restart}>
             {m.terminal_restart()}
           </Button>,

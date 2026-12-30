@@ -122,7 +122,7 @@ func (s *service) OpenTerminal(ctx context.Context, req *connect.Request[spacev1
 	if err := errors.Join(os.RemoveAll(string(dir)), os.MkdirAll(string(dir), 0o700)); err != nil {
 		return nil, err
 	}
-	sp := terminalSpec{Directory: s.startIn(dirs), Cols: sizeOr(m.GetColumns(), 80), Rows: sizeOr(m.GetRows(), 24)}
+	sp := terminalSpec{Directory: s.startIn(dirs), Cols: sizeOr(m.GetColumns(), 80), Rows: sizeOr(m.GetRows(), 24), Command: m.GetCommand()}
 	if err := writeJSON(dir.spec(), sp); err != nil {
 		return nil, err
 	}

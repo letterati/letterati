@@ -3,6 +3,7 @@ syntax = "proto3";
 package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
+import "letterati/v1/coding_agents.proto";
 
 // TerminalService is the user's terminals on the machines of Spaces. A terminal goes on
 // there until it is ended: pages only connect to it, one at a time. What goes through
@@ -41,6 +42,10 @@ message TerminalPlace {
   // A Space, whichever agent has it. It has one terminal of its own. An agent that has
   // the Space to itself is told when the user opens it, or comes back after half an hour.
   string space_id = 2;
+  // With a Space, the terminal in which the user signs in with this program: that runs
+  // there and not a shell, so that it is over when the program ends. It goes by itself
+  // when that is so and somebody is signed in.
+  CodingVendor signs_in = 3;
 }
 
 enum TerminalState {

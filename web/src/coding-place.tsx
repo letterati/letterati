@@ -309,7 +309,7 @@ function Standing({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <p className="ui-strong text-pretty">{lacks(standing)({ name, space })}</p>
-      <Steps standing={standing} space={space} on={on}>
+      <Steps standing={standing} spaceId={spaceId} space={space} on={on}>
         {button}
       </Steps>
     </div>

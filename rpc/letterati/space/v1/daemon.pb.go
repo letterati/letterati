@@ -3302,7 +3302,10 @@ type OpenTerminalRequest struct {
 	Rows    uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
 	// One that is over begins again where it did before. Otherwise, and where that is no
 	// directory any more, it begins in the first of these that is one, or at home.
-	Directories   [][]byte `protobuf:"bytes,4,rep,name=directories,proto3" json:"directories,omitempty"`
+	Directories [][]byte `protobuf:"bytes,4,rep,name=directories,proto3" json:"directories,omitempty"`
+	// What runs there instead of a shell to type in, in a login shell so that it is found;
+	// the terminal is over when that ends. One that begins again takes it from here, too.
+	Command       string `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3363,6 +3366,13 @@ func (x *OpenTerminalRequest) GetDirectories() [][]byte {
 		return x.Directories
 	}
 	return nil
+}
+
+func (x *OpenTerminalRequest) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
 }
 
 type OpenTerminalResponse struct {
@@ -4447,12 +4457,13 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\bTerminal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
 	"\x05state\x18\x02 \x01(\x0e2!.letterati.space.v1.TerminalStateR\x05state\x12\x1c\n" +
-	"\tdirectory\x18\x03 \x01(\fR\tdirectory\"u\n" +
+	"\tdirectory\x18\x03 \x01(\fR\tdirectory\"\x8f\x01\n" +
 	"\x13OpenTerminalRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acolumns\x18\x02 \x01(\rR\acolumns\x12\x12\n" +
 	"\x04rows\x18\x03 \x01(\rR\x04rows\x12 \n" +
-	"\vdirectories\x18\x04 \x03(\fR\vdirectories\"j\n" +
+	"\vdirectories\x18\x04 \x03(\fR\vdirectories\x12\x18\n" +
+	"\acommand\x18\x05 \x01(\tR\acommand\"j\n" +
 	"\x14OpenTerminalResponse\x128\n" +
 	"\bterminal\x18\x01 \x01(\v2\x1c.letterati.space.v1.TerminalR\bterminal\x12\x18\n" +
 	"\astarted\x18\x02 \x01(\bR\astarted\"\x16\n" +

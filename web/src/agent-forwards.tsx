@@ -30,7 +30,7 @@ export function Forwards({ spaceId, agent }: { spaceId: string; agent: Agent }) 
         {m.forwards_title()}
       </h3>
       {!data!.ready && <p className="ui text-pretty text-caution">{m.forwards_not_ready()}</p>}
-      <ul className="border-t">
+      <ul className="-mx-2 border-t">
         {here.map((f) => (
           <One key={f.id} forward={f} agent={agent} />
         ))}
@@ -45,7 +45,7 @@ function One({ forward, agent }: { forward: Forward; agent: Agent }) {
   const hide = useAct(() => api.setForwardPublic({ forwardId, public: false }))
   const wrong = trouble(forward)
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)] gap-3 border-b py-1.5" aria-label={name}>
+    <li className="grid grid-cols-[minmax(0,1fr)] gap-3 border-b px-2 py-1.5" aria-label={name}>
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <div className="flex min-w-0 items-baseline gap-2.5">

@@ -36,6 +36,15 @@ const (
 	// CodingAgentServiceLookAroundProcedure is the fully-qualified name of the CodingAgentService's
 	// LookAround RPC.
 	CodingAgentServiceLookAroundProcedure = "/letterati.v1.CodingAgentService/LookAround"
+	// CodingAgentServiceListCodingProgramsProcedure is the fully-qualified name of the
+	// CodingAgentService's ListCodingPrograms RPC.
+	CodingAgentServiceListCodingProgramsProcedure = "/letterati.v1.CodingAgentService/ListCodingPrograms"
+	// CodingAgentServiceBeginCodingSignInProcedure is the fully-qualified name of the
+	// CodingAgentService's BeginCodingSignIn RPC.
+	CodingAgentServiceBeginCodingSignInProcedure = "/letterati.v1.CodingAgentService/BeginCodingSignIn"
+	// CodingAgentServiceCancelCodingSignInProcedure is the fully-qualified name of the
+	// CodingAgentService's CancelCodingSignIn RPC.
+	CodingAgentServiceCancelCodingSignInProcedure = "/letterati.v1.CodingAgentService/CancelCodingSignIn"
 	// CodingAgentServiceGetCodingAccountProcedure is the fully-qualified name of the
 	// CodingAgentService's GetCodingAccount RPC.
 	CodingAgentServiceGetCodingAccountProcedure = "/letterati.v1.CodingAgentService/GetCodingAccount"
@@ -81,7 +90,19 @@ type CodingAgentServiceClient interface {
 	// not connected or belongs to an agent alone. Of the coding agent in a room it says
 	// that in either kind of Space, and starts no machine for it.
 	LookAround(context.Context, *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error)
-	// GetCodingAccount says what the coding agent in a room is paid by, and how much of its
+	// ListCodingPrograms says how each of them stands in a Space, whoever has it, which
+	// takes some seconds the first time. It starts no machine, and fails with
+	// FailedPrecondition when the Space is not connected.
+	ListCodingPrograms(context.Context, *connect.Request[v1.ListCodingProgramsRequest]) (*connect.Response[v1.ListCodingProgramsResponse], error)
+	// BeginCodingSignIn has a program ask its vendor for a code that the user enters on a
+	// page of the vendor's, and returns that; the one that waits already, if there is one.
+	// How it went is in ListCodingPrograms, and SystemService.Watch tells of it as of a
+	// change to the Spaces. It fails with InvalidArgument for a program that has no such
+	// code: with those one signs in in a terminal (TerminalPlace.signs_in).
+	BeginCodingSignIn(context.Context, *connect.Request[v1.BeginCodingSignInRequest]) (*connect.Response[v1.BeginCodingSignInResponse], error)
+	// CancelCodingSignIn gives such a code up, or forgets one that led to nothing.
+	CancelCodingSignIn(context.Context, *connect.Request[v1.CancelCodingSignInRequest]) (*connect.Response[v1.CancelCodingSignInResponse], error)
+	// GetCodingAccount says what a coding agent is paid by, and how much of its
 	// quota is used. That takes some seconds unless the vendor was asked lately. It asks no
 	// model and starts no machine. It fails with FailedPrecondition when the Space is not
 	// connected and nothing is known from before.
@@ -145,6 +166,24 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			httpClient,
 			baseURL+CodingAgentServiceLookAroundProcedure,
 			connect.WithSchema(codingAgentServiceMethods.ByName("LookAround")),
+			connect.WithClientOptions(opts...),
+		),
+		listCodingPrograms: connect.NewClient[v1.ListCodingProgramsRequest, v1.ListCodingProgramsResponse](
+			httpClient,
+			baseURL+CodingAgentServiceListCodingProgramsProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("ListCodingPrograms")),
+			connect.WithClientOptions(opts...),
+		),
+		beginCodingSignIn: connect.NewClient[v1.BeginCodingSignInRequest, v1.BeginCodingSignInResponse](
+			httpClient,
+			baseURL+CodingAgentServiceBeginCodingSignInProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("BeginCodingSignIn")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelCodingSignIn: connect.NewClient[v1.CancelCodingSignInRequest, v1.CancelCodingSignInResponse](
+			httpClient,
+			baseURL+CodingAgentServiceCancelCodingSignInProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("CancelCodingSignIn")),
 			connect.WithClientOptions(opts...),
 		),
 		getCodingAccount: connect.NewClient[v1.GetCodingAccountRequest, v1.GetCodingAccountResponse](
@@ -225,6 +264,9 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 // codingAgentServiceClient implements CodingAgentServiceClient.
 type codingAgentServiceClient struct {
 	lookAround         *connect.Client[v1.LookAroundRequest, v1.LookAroundResponse]
+	listCodingPrograms *connect.Client[v1.ListCodingProgramsRequest, v1.ListCodingProgramsResponse]
+	beginCodingSignIn  *connect.Client[v1.BeginCodingSignInRequest, v1.BeginCodingSignInResponse]
+	cancelCodingSignIn *connect.Client[v1.CancelCodingSignInRequest, v1.CancelCodingSignInResponse]
 	getCodingAccount   *connect.Client[v1.GetCodingAccountRequest, v1.GetCodingAccountResponse]
 	listDirectories    *connect.Client[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse]
 	openCodingRoom     *connect.Client[v1.OpenCodingRoomRequest, v1.OpenCodingRoomResponse]
@@ -242,6 +284,21 @@ type codingAgentServiceClient struct {
 // LookAround calls letterati.v1.CodingAgentService.LookAround.
 func (c *codingAgentServiceClient) LookAround(ctx context.Context, req *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error) {
 	return c.lookAround.CallUnary(ctx, req)
+}
+
+// ListCodingPrograms calls letterati.v1.CodingAgentService.ListCodingPrograms.
+func (c *codingAgentServiceClient) ListCodingPrograms(ctx context.Context, req *connect.Request[v1.ListCodingProgramsRequest]) (*connect.Response[v1.ListCodingProgramsResponse], error) {
+	return c.listCodingPrograms.CallUnary(ctx, req)
+}
+
+// BeginCodingSignIn calls letterati.v1.CodingAgentService.BeginCodingSignIn.
+func (c *codingAgentServiceClient) BeginCodingSignIn(ctx context.Context, req *connect.Request[v1.BeginCodingSignInRequest]) (*connect.Response[v1.BeginCodingSignInResponse], error) {
+	return c.beginCodingSignIn.CallUnary(ctx, req)
+}
+
+// CancelCodingSignIn calls letterati.v1.CodingAgentService.CancelCodingSignIn.
+func (c *codingAgentServiceClient) CancelCodingSignIn(ctx context.Context, req *connect.Request[v1.CancelCodingSignInRequest]) (*connect.Response[v1.CancelCodingSignInResponse], error) {
+	return c.cancelCodingSignIn.CallUnary(ctx, req)
 }
 
 // GetCodingAccount calls letterati.v1.CodingAgentService.GetCodingAccount.
@@ -311,7 +368,19 @@ type CodingAgentServiceHandler interface {
 	// not connected or belongs to an agent alone. Of the coding agent in a room it says
 	// that in either kind of Space, and starts no machine for it.
 	LookAround(context.Context, *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error)
-	// GetCodingAccount says what the coding agent in a room is paid by, and how much of its
+	// ListCodingPrograms says how each of them stands in a Space, whoever has it, which
+	// takes some seconds the first time. It starts no machine, and fails with
+	// FailedPrecondition when the Space is not connected.
+	ListCodingPrograms(context.Context, *connect.Request[v1.ListCodingProgramsRequest]) (*connect.Response[v1.ListCodingProgramsResponse], error)
+	// BeginCodingSignIn has a program ask its vendor for a code that the user enters on a
+	// page of the vendor's, and returns that; the one that waits already, if there is one.
+	// How it went is in ListCodingPrograms, and SystemService.Watch tells of it as of a
+	// change to the Spaces. It fails with InvalidArgument for a program that has no such
+	// code: with those one signs in in a terminal (TerminalPlace.signs_in).
+	BeginCodingSignIn(context.Context, *connect.Request[v1.BeginCodingSignInRequest]) (*connect.Response[v1.BeginCodingSignInResponse], error)
+	// CancelCodingSignIn gives such a code up, or forgets one that led to nothing.
+	CancelCodingSignIn(context.Context, *connect.Request[v1.CancelCodingSignInRequest]) (*connect.Response[v1.CancelCodingSignInResponse], error)
+	// GetCodingAccount says what a coding agent is paid by, and how much of its
 	// quota is used. That takes some seconds unless the vendor was asked lately. It asks no
 	// model and starts no machine. It fails with FailedPrecondition when the Space is not
 	// connected and nothing is known from before.
@@ -371,6 +440,24 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 		CodingAgentServiceLookAroundProcedure,
 		svc.LookAround,
 		connect.WithSchema(codingAgentServiceMethods.ByName("LookAround")),
+		connect.WithHandlerOptions(opts...),
+	)
+	codingAgentServiceListCodingProgramsHandler := connect.NewUnaryHandler(
+		CodingAgentServiceListCodingProgramsProcedure,
+		svc.ListCodingPrograms,
+		connect.WithSchema(codingAgentServiceMethods.ByName("ListCodingPrograms")),
+		connect.WithHandlerOptions(opts...),
+	)
+	codingAgentServiceBeginCodingSignInHandler := connect.NewUnaryHandler(
+		CodingAgentServiceBeginCodingSignInProcedure,
+		svc.BeginCodingSignIn,
+		connect.WithSchema(codingAgentServiceMethods.ByName("BeginCodingSignIn")),
+		connect.WithHandlerOptions(opts...),
+	)
+	codingAgentServiceCancelCodingSignInHandler := connect.NewUnaryHandler(
+		CodingAgentServiceCancelCodingSignInProcedure,
+		svc.CancelCodingSignIn,
+		connect.WithSchema(codingAgentServiceMethods.ByName("CancelCodingSignIn")),
 		connect.WithHandlerOptions(opts...),
 	)
 	codingAgentServiceGetCodingAccountHandler := connect.NewUnaryHandler(
@@ -449,6 +536,12 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 		switch r.URL.Path {
 		case CodingAgentServiceLookAroundProcedure:
 			codingAgentServiceLookAroundHandler.ServeHTTP(w, r)
+		case CodingAgentServiceListCodingProgramsProcedure:
+			codingAgentServiceListCodingProgramsHandler.ServeHTTP(w, r)
+		case CodingAgentServiceBeginCodingSignInProcedure:
+			codingAgentServiceBeginCodingSignInHandler.ServeHTTP(w, r)
+		case CodingAgentServiceCancelCodingSignInProcedure:
+			codingAgentServiceCancelCodingSignInHandler.ServeHTTP(w, r)
 		case CodingAgentServiceGetCodingAccountProcedure:
 			codingAgentServiceGetCodingAccountHandler.ServeHTTP(w, r)
 		case CodingAgentServiceListDirectoriesProcedure:
@@ -484,6 +577,18 @@ type UnimplementedCodingAgentServiceHandler struct{}
 
 func (UnimplementedCodingAgentServiceHandler) LookAround(context.Context, *connect.Request[v1.LookAroundRequest]) (*connect.Response[v1.LookAroundResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.LookAround is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) ListCodingPrograms(context.Context, *connect.Request[v1.ListCodingProgramsRequest]) (*connect.Response[v1.ListCodingProgramsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.ListCodingPrograms is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) BeginCodingSignIn(context.Context, *connect.Request[v1.BeginCodingSignInRequest]) (*connect.Response[v1.BeginCodingSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.BeginCodingSignIn is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) CancelCodingSignIn(context.Context, *connect.Request[v1.CancelCodingSignInRequest]) (*connect.Response[v1.CancelCodingSignInResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.CancelCodingSignIn is not implemented"))
 }
 
 func (UnimplementedCodingAgentServiceHandler) GetCodingAccount(context.Context, *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error) {

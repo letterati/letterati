@@ -65,6 +65,7 @@ type Host struct {
 	Options
 	looks    looks
 	accounts accounts
+	codes    codes
 	// self tells this core from the ones before it.
 	self uuid.UUID
 }
