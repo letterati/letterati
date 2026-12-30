@@ -77,6 +77,41 @@ func (q *Queries) AwakeIn(ctx context.Context, agentID uuid.UUID) ([]AwakeInRow,
 	return items, nil
 }
 
+const callsWithin = `-- name: CallsWithin :many
+SELECT body FROM timeline
+WHERE agent_id = $1 AND seq > $2::bigint AND kind = 'called'
+  AND (body->>'step')::bigint = $2::bigint AND (body->>'place')::integer = $3::integer
+ORDER BY seq
+`
+
+type CallsWithinParams struct {
+	AgentID uuid.UUID
+	Step    int64
+	Place   int32
+}
+
+// What is known of the calls that the program made which a step ran with the call at a place
+// in it, in the order in which that was written down.
+func (q *Queries) CallsWithin(ctx context.Context, arg CallsWithinParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, callsWithin, arg.AgentID, arg.Step, arg.Place)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var body []byte
+		if err := rows.Scan(&body); err != nil {
+			return nil, err
+		}
+		items = append(items, body)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeContext = `-- name: CloseContext :exec
 UPDATE contexts SET closed_at = $1::timestamptz WHERE member_id = $2 AND closed_at IS NULL
 `
@@ -431,9 +466,10 @@ FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = 
 WHERE t.agent_id = $1 AND t.seq > $2
   AND ($3::uuid IS NULL OR m.conversation_id = $3)
   AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
+  AND NOT (t.kind = 'called' AND t.body ? 'open')
   AND ($4::text = '' OR $4 = CASE t.kind
     WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
-    WHEN 'summary' THEN 'note' ELSE t.kind END)
+    WHEN 'summary' THEN 'note' WHEN 'called' THEN 'result' ELSE t.kind END)
 ORDER BY t.seq
 LIMIT $5
 `
@@ -512,9 +548,10 @@ FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = 
 WHERE t.agent_id = $1 AND t.seq < $2
   AND ($3::uuid IS NULL OR m.conversation_id = $3)
   AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
+  AND NOT (t.kind = 'called' AND t.body ? 'open')
   AND ($4::text = '' OR $4 = CASE t.kind
     WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
-    WHEN 'summary' THEN 'note' ELSE t.kind END)
+    WHEN 'summary' THEN 'note' WHEN 'called' THEN 'result' ELSE t.kind END)
 ORDER BY t.seq DESC
 LIMIT $5
 `
@@ -536,7 +573,8 @@ type TimelineBeforeRow struct {
 // The entries of an agent before one of them, the newest first, for the user to
 // look at. show leaves only one kind: summaries count as notes, and of the steps
 // only those count in which something was thought. The result of a call that said
-// something is never among them: what was said is.
+// something is never among them: what was said is. Nor is it that a call in a program has
+// begun; what came of it is, and counts as a result.
 func (q *Queries) TimelineBefore(ctx context.Context, arg TimelineBeforeParams) ([]TimelineBeforeRow, error) {
 	rows, err := q.db.Query(ctx, timelineBefore,
 		arg.AgentID,

@@ -238,7 +238,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	commands.Handle("forward", command.Forward(links))
 	commands.Handle("process", command.Process(tools))
 	commands.Handle("room", command.Room(command.Rooms{Pool: pool, Clock: clk, Bell: ring, Host: coding}))
-	commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Clock: clk, Host: coding}))
+	commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Host: coding}))
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, InUse: time.Duration(inst.AwayMinutes) * time.Minute})
 	at, _ := auth.PlaceAt(cfg.Server.PublicURL)

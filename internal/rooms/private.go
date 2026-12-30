@@ -333,7 +333,7 @@ func (c Call) private(ctx context.Context, q dbq.DBTX, shut bool, res *Result) e
 	if err != nil {
 		return fmt.Errorf("who writes to agent %s: %w", c.Agent, err)
 	}
-	rows, err := dbq.New(q).ListPrivate(ctx, dbq.ListPrivateParams{AgentID: &c.Agent, Open: !shut, Most: maxListed})
+	rows, err := dbq.New(q).ListPrivate(ctx, dbq.ListPrivateParams{AgentID: &c.Agent, Open: !shut, Most: int32(c.listed())}) //nolint:gosec // a few hundred
 	if err != nil {
 		return fmt.Errorf("the private chats of agent %s: %w", c.Agent, err)
 	}

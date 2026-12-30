@@ -105,7 +105,7 @@ func (c CodingCall) History(ctx context.Context, tx pgx.Tx, before int64) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	return history(ctx, tx, p.Conversation, c.Coding, called, before)
+	return history(ctx, tx, p.Conversation, c.Coding, called, before, false)
 }
 
 // enter is the coding agent's room, and how it stands there.

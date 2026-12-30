@@ -18,9 +18,13 @@ import (
 // call is what the agent does with one call of a tool, by the step and its
 // place in that.
 func (w *wake) call(step int64, i int) rooms.Call {
+	id := fmt.Sprintf("%s:%d:%d", w.agent.ID, step, i)
+	if w.in != nil { // each call of a program counts by itself
+		id += fmt.Sprintf(":%d", w.in.number)
+	}
 	return rooms.Call{
 		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation,
-		ID: fmt.Sprintf("%s:%d:%d", w.agent.ID, step, i), Now: w.r.Clock.Now(),
+		ID: id, Now: w.r.Clock.Now(), Code: w.in != nil,
 		User: w.voice.Say("user"), Self: w.voice.Say("you"), Address: w.voice.Address, Coding: w.voice.Coders,
 		Rooms: w.voice.RoomsAt,
 	}

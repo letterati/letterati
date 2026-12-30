@@ -31,6 +31,7 @@ import { languageOf } from "@/lib/script"
 import { type Stuck, uncut } from "@/lib/stickers"
 import {
   at,
+  byProgram,
   byWake,
   type Filter,
   follow,
@@ -235,6 +236,9 @@ const Around = createContext<Wake>(undefined!)
 
 /** The step one has come to look at, for a moment. */
 const Marked = createContext<number | undefined>(undefined)
+
+/** What the programs of a wake called. */
+const Programs = createContext<ReturnType<typeof byProgram>>(new Map())
 
 /** Goes to the step that was asked for, once it is read. */
 function useStep(step: number | undefined, read: boolean) {
@@ -460,6 +464,8 @@ function WakeCard({
   }[state]
   // Only a step that goes on now has a call that runs.
   const going = state === WakeState.GOING
+  const programs = byProgram(entries)
+  const within = new Set([...programs.values()].flat())
   return (
     <section data-still aria-label={title} className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -480,11 +486,15 @@ function WakeCard({
       <Card>
         {before && <Missing read={() => more("older")}>{m.timeline_before()}</Missing>}
         <Around value={wake}>
-          <div className="grid grid-cols-[minmax(0,1fr)] py-1.5">
-            {entries.map((entry) => (
-              <Entry key={entry.id} entry={entry} all={entries} going={going} />
-            ))}
-          </div>
+          <Programs value={programs}>
+            <div className="grid grid-cols-[minmax(0,1fr)] py-1.5">
+              {entries
+                .filter((entry) => !within.has(entry))
+                .map((entry) => (
+                  <Entry key={entry.id} entry={entry} all={entries} going={going} />
+                ))}
+            </div>
+          </Programs>
         </Around>
         {after && <Missing read={() => more("newer")}>{m.timeline_after()}</Missing>}
       </Card>
@@ -869,10 +879,15 @@ const fits = ({ name: key, value }: Argument) =>
 
 function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: string }) {
   const { name, arguments: args, result, failed, pictures } = call
+  const made = use(Programs).get(call) ?? []
   const short = args.filter(fits)
   const long = args.filter((a) => !fits(a))
   const language = (key: string, text = "") =>
-    name === "run_command" && key === "command" ? languageOf(plain(text)) : undefined
+    name === "run_command" && key === "command"
+      ? languageOf(plain(text))
+      : name === "run_js" && key === "code"
+        ? "typescript"
+        : undefined
   const same = ({ body }: TimelineEntry) =>
     body.case === "call"
       ? body.value
@@ -883,7 +898,14 @@ function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: str
     <Opens
       label={<code className="code">{plain(name)}</code>}
       shows={plain(given(call)).slice(0, 200)}
-      end={failed ? <span className="text-fault">{m.timeline_call_failed()}</span> : state}
+      end={
+        (made.length > 0 || failed || state) && (
+          <span className="flex gap-3 tabular-nums">
+            {made.length > 0 && <span>{m.timeline_program_calls({ count: made.length })}</span>}
+            {failed ? <span className="text-fault">{m.timeline_call_failed()}</span> : state}
+          </span>
+        )
+      }
     >
       {short.length > 0 && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
@@ -907,6 +929,18 @@ function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: str
           pick={(whole) => same(whole)?.arguments.find((a) => a.name === key)?.value}
         />
       ))}
+      {made.length > 0 && (
+        <ul aria-label={m.timeline_program()} className="-mx-4.5">
+          {made.map(
+            ({ id: own, body }) =>
+              body.case === "call" && (
+                <li key={own}>
+                  <Call id={own} call={body.value} />
+                </li>
+              ),
+          )}
+        </ul>
+      )}
       {result && (
         <Printed
           id={id}

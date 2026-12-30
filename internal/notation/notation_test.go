@@ -51,7 +51,7 @@ func TestIDsAreReadBack(t *testing.T) {
 
 func TestTimesAreReadBack(t *testing.T) {
 	at := time.Date(2027, 1, 18, 9, 0, 0, 0, time.UTC)
-	for _, s := range []string{notation.Time(at, time.UTC), "2027-01-18 09:00", "2027-01-18T09:00", "2027-01-18 09:00:00", "2027-01-18 周一 09:00", "2027-01-18 monday 09:00"} {
+	for _, s := range []string{notation.Time(at, time.UTC), "2027-01-18 09:00", "2027-01-18T09:00", "2027-01-18 09:00:00", "2027-01-18T09:00:00.000", "2027-01-18 周一 09:00", "2027-01-18 monday 09:00"} {
 		if got, clock, err := notation.ReadTime(s); err != nil || !clock || !got.Equal(at) {
 			t.Errorf("%s: %v, %v, %v", s, got, clock, err)
 		}
@@ -71,7 +71,7 @@ func TestTimesAreReadBack(t *testing.T) {
 }
 
 func TestZones(t *testing.T) {
-	for s, want := range map[string]int{"Asia/Tokyo": 9 * 3600, "+09:00": 9 * 3600, "-0330": -(3*3600 + 1800), "UTC": 0} {
+	for s, want := range map[string]int{"Asia/Tokyo": 9 * 3600, "+09:00": 9 * 3600, "-0330": -(3*3600 + 1800), "UTC": 0, "Z": 0} {
 		zone, _, err := notation.Zone(s)
 		if err != nil {
 			t.Errorf("%s: %v", s, err)
@@ -115,7 +115,7 @@ func TestLengthsAreReadBack(t *testing.T) {
 func TestAZoneAfterATime(t *testing.T) {
 	for s, want := range map[string][2]string{
 		"2027-01-18 Mon 09:00 Asia/Tokyo": {"2027-01-18 Mon 09:00", "Asia/Tokyo"}, "2027-01-18 09:00 (Asia/Tokyo)": {"2027-01-18 09:00", "Asia/Tokyo"},
-		"2027-01-18T09:00:00+09:00": {"2027-01-18T09:00:00", "+09:00"}, "2027-01-18 Mon 09:00 -03:30": {"2027-01-18 Mon 09:00", "-03:30"},
+		"2027-01-18T09:00:00+09:00": {"2027-01-18T09:00:00", "+09:00"}, "2027-01-18T09:00:00.000Z": {"2027-01-18T09:00:00.000", "Z"}, "2027-01-18 Mon 09:00 -03:30": {"2027-01-18 Mon 09:00", "-03:30"},
 		" 2027-01-18 Mon 09:00 ": {"2027-01-18 Mon 09:00", ""}, "+20m": {"+20m", ""}, "at nine": {"at nine", ""},
 	} {
 		if at, zone := notation.CutZone(s); at != want[0] || zone != want[1] {

@@ -36,6 +36,11 @@ const (
 	maxPage = 6_000
 	maxLine = 20_000
 	lead    = 40
+	// What a program is given goes into its memory and not before the agent, so that it is
+	// more: as many rooms, as many lines of a room, and about as many characters.
+	codeListed = 500
+	codePage   = 200
+	codeSize   = 200_000
 	// maxPlace is how much is shown of a directory and of the name of a Space.
 	maxPlace = 1_000
 	// shortID is how much of a room's id an agent is given: enough to tell its
@@ -188,6 +193,9 @@ type Line struct {
 	// the agent reminded itself of, or was told by a program, and Space what the Space
 	// of that is called.
 	Text, Space string
+	// Bare is what was said as a program is given it: custom emoji are what they stand for,
+	// and brackets stay as they are.
+	Bare string
 	// ToMain says that the agent told itself this in its main conversation,
 	// and Topic what the room was called, or with Private who the private chat is with.
 	// With Private, KindStopped was in a private chat, and with Blocked it is that the
@@ -257,6 +265,8 @@ type Call struct {
 	Rooms string
 	// Via is where what it says is sent as well; nil for the web alone.
 	Via *events.Via
+	// Code says that a program of the agent's asks. It is given more at once.
+	Code bool
 
 	whisper bool
 	topic   *events.Topic
@@ -890,6 +900,14 @@ func (c Call) NoCoding(ctx context.Context, q dbq.DBTX) (*Result, error) {
 	return nil, nil
 }
 
+// listed is how many rooms, private chats or groups a list has.
+func (c Call) listed() int {
+	if c.Code {
+		return codeListed
+	}
+	return maxListed
+}
+
 // List lists the rooms the agent is in, its private chats and its groups. With shut it lists
 // alone those people who wrote to it and may not talk with it, and those groups that it does
 // not take part in.
@@ -929,8 +947,8 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 		return Result{}, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
 	}
 	its := rows
-	rows = rows[:min(len(rows), maxListed)]
-	alone = alone[:min(len(alone), maxListed)]
+	rows = rows[:min(len(rows), c.listed())]
+	alone = alone[:min(len(alone), c.listed())]
 	var ids []uuid.UUID
 	for _, r := range rows {
 		ids = append(ids, r.Conversation.ID)
@@ -1080,7 +1098,7 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 	if err != nil {
 		return Result{}, err
 	}
-	res, err := history(ctx, tx, in, c.Agent, called, before)
+	res, err := history(ctx, tx, in, c.Agent, called, before, c.Code)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1104,9 +1122,14 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 	return res, err
 }
 
-// history is a page of what happened in a room, as one of those there reads it.
-func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID, called map[uuid.UUID]string, before int64) (Result, error) {
-	lines, ids, err := lines(ctx, tx, in.ID, one, called, max(before, 0), nil, page)
+// history is a page of what happened in a room, as one of those there reads it, or, with
+// code, as a program of theirs is given it.
+func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID, called map[uuid.UUID]string, before int64, code bool) (Result, error) {
+	most, long := page, maxPage
+	if code {
+		most, long = codePage, codeSize
+	}
+	lines, ids, err := lines(ctx, tx, in.ID, one, called, max(before, 0), nil, most)
 	if err != nil {
 		return Result{}, err
 	}
@@ -1119,8 +1142,8 @@ func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID,
 		return Result{}, err
 	}
 	n := 0
-	for size := 0; n < min(len(lines), page); n++ {
-		if size += lines[n].long(); n > 0 && size > maxPage {
+	for size := 0; n < min(len(lines), most); n++ {
+		if size += lines[n].long(); n > 0 && size > long {
 			break
 		}
 	}
@@ -1128,6 +1151,15 @@ func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID,
 		res.Page.Before = ids[n-1]
 	}
 	res.Page.show(lines[:n], maxLine)
+	if !code {
+		res.Page.apart()
+		return res, nil
+	}
+	for i, l := range res.Page.Lines {
+		if l.Kind == events.KindMessage {
+			res.Page.Lines[i].Text = l.Bare
+		}
+	}
 	return res, nil
 }
 
@@ -1161,6 +1193,7 @@ func (c Call) Before(ctx context.Context, tx pgx.Tx, event int64) (Result, error
 		}
 		if size <= maxPage || most == 200 {
 			res.Page.show(lines[:n], most)
+			res.Page.apart()
 			break
 		}
 	}
@@ -1173,8 +1206,15 @@ func (p *Page) show(lines []Line, most int) {
 		if r := []rune(l.Text); len(r) > most {
 			l.Text, p.Cut = string(r[:most])+"…", true
 		}
-		l.Text = strings.ReplaceAll(l.Text, "\n", "\n  ") // so that no line of it looks like another entry
 		p.Lines = append(p.Lines, l)
+	}
+}
+
+// apart sets in all that is said but its first line, so that no other looks like an entry of
+// its own.
+func (p *Page) apart() {
+	for i := range p.Lines {
+		p.Lines[i].Text = strings.ReplaceAll(p.Lines[i].Text, "\n", "\n  ")
 	}
 }
 
@@ -1270,7 +1310,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 		err = e.Decode(&m)
 		l.Text, l.Files, l.Quote, l.Turn = Quote(events.EmojiByID(m.Text, m.Emoji)), m.Files, m.Quote, m.Turn
 		l.Whisper, l.Named, l.Unshown, l.ForwardedFrom = m.Whisper, m.Named, m.Unshown, m.ForwardedFrom
-		l.Number, l.ReplyTo, l.Pictures = e.ID, m.ReplyTo, m.Emoji
+		l.Number, l.ReplyTo, l.Pictures, l.Bare = e.ID, m.ReplyTo, m.Emoji, events.WithoutTags(m.Text, m.Emoji)
 		if m.ReplyTo != nil {
 			l.ReplyBy = called[m.ReplyTo.By]
 		}

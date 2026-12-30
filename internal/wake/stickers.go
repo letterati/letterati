@@ -317,10 +317,14 @@ func (w *wake) findStickers(tx pgx.Tx, words string) (string, bool, error) {
 			all[i].Note = ""
 		}
 	}
+	most := maxItems
+	if w.in != nil {
+		most = len(all)
+	}
 	looked := stickers.Words(words)
 	found := stickers.Find(all, looked)
-	told := prompt.Stickers{Total: len(all), Found: len(found), Searched: len(looked) > 0, More: max(0, len(found)-maxItems)}
-	for _, f := range found[:min(len(found), maxItems)] {
+	told := prompt.Stickers{Total: len(all), Found: len(found), Searched: len(looked) > 0, More: max(0, len(found)-most)}
+	for _, f := range found[:min(len(found), most)] {
 		told.Items = append(told.Items, f.Item)
 	}
 	name := "sticker_found"
@@ -333,16 +337,28 @@ func (w *wake) findStickers(tx pgx.Tx, words string) (string, bool, error) {
 	return w.voice.Stickers(name, told), true, nil
 }
 
+// refusedName is what is wrong with a name or a note that something in the library is to have,
+// if that is what an error says.
+func refusedName(err error) (refused, bool) {
+	for _, one := range []struct {
+		is  error
+		say refused
+	}{
+		{stickers.NameEmpty, "sticker_name_empty"}, {stickers.NameLong, "sticker_name_long"}, {stickers.NameMarks, "sticker_name_marks"}, {stickers.NameLine, "sticker_name_line"},
+		{stickers.ErrNote, "sticker_note_long"},
+	} {
+		if errors.Is(err, one.is) {
+			return one.say, true
+		}
+	}
+	return "", false
+}
+
 // collected finds what the agent wants to have in its library, and checks all of it. n has
 // what the agent said for it. An error may be refused.
 func (w *wake) collected(told *prompt.Stickers, n *stickers.New, id string) (err error) {
-	for bad, name := range map[error]refused{
-		stickers.NameEmpty: "sticker_name_empty", stickers.NameLong: "sticker_name_long", stickers.NameMarks: "sticker_name_marks", stickers.NameLine: "sticker_name_line",
-		stickers.ErrNote: "sticker_note_long",
-	} {
-		if errors.Is(stickers.CheckName(n.Name), bad) || errors.Is(stickers.CheckNote(n.Note), bad) {
-			return name
-		}
+	if no, is := refusedName(errors.Join(stickers.CheckName(n.Name), stickers.CheckNote(n.Note))); is {
+		return no
 	}
 	emoji := strings.TrimSpace(n.Is.Emoji)
 	if emoji != "" {

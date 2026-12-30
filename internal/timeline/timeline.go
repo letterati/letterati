@@ -34,6 +34,7 @@ const (
 	KindNote   = "note"   // Note
 	// KindSummary is a Summary.
 	KindSummary = "summary"
+	KindCalled  = "called" // Called; no context shows it
 )
 
 // Heard is what the agent was told of an event besides what is in that.
@@ -83,6 +84,39 @@ type Result struct {
 	Error  bool   `json:"error,omitempty"`
 	// Pictures are those it shows.
 	Pictures []events.File `json:"pictures,omitempty"`
+}
+
+// Called is a call that a program of the agent's made, which the call at Place among those of
+// Step runs. They are counted from 1. With Open it has only begun: it does something that
+// cannot be written down together with its result, and without another of the same number
+// nobody knows whether it was done.
+type Called struct {
+	Step   int64           `json:"step"`
+	Place  int             `json:"place"`
+	Number int             `json:"number"`
+	Name   string          `json:"name"`
+	Args   json.RawMessage `json:"args"`
+	Open   bool            `json:"open,omitempty"`
+	// Text is what it was answered with, as far as it is kept, and Error and Pictures are as in
+	// Result.
+	Text     string        `json:"text,omitempty"`
+	Error    bool          `json:"error,omitempty"`
+	Pictures []events.File `json:"pictures,omitempty"`
+}
+
+// CallsWithin are all of these of one program, as they were written down.
+func CallsWithin(ctx context.Context, q dbq.DBTX, agent uuid.UUID, step int64, place int) ([]Called, error) {
+	rows, err := dbq.New(q).CallsWithin(ctx, dbq.CallsWithinParams{AgentID: agent, Step: step, Place: int32(place)}) //nolint:gosec // one of a few
+	if err != nil {
+		return nil, fmt.Errorf("the calls of a program of step %d: %w", step, err)
+	}
+	out := make([]Called, len(rows))
+	for i, raw := range rows {
+		if err := json.Unmarshal(raw, &out[i]); err != nil {
+			return nil, fmt.Errorf("a call of a program of step %d: %w", step, err)
+		}
+	}
+	return out, nil
 }
 
 // Note is something the core tells the agent.

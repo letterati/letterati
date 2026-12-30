@@ -232,6 +232,9 @@ func (w *wake) history(tx pgx.Tx, call rooms.Call, room, turn string, before int
 		return "", false, err
 	}
 	if turn != "" && found && w.r.Coding != nil {
+		if w.in != nil {
+			w.in.reads()
+		}
 		return w.r.Coding.Turn(w.ctx, tx, w.voice, in.ID, turn, before)
 	}
 	res, err := call.History(w.ctx, tx, room, before)
@@ -242,10 +245,16 @@ func (w *wake) history(tx pgx.Tx, call rooms.Call, room, turn string, before int
 	if err != nil {
 		return "", false, err
 	}
-	if res.Refused || before > 0 || w.r.Coding == nil {
-		return text, !res.Refused, nil
+	if res.Refused {
+		return text, false, nil
 	}
-	now, err := w.r.Coding.Now(w.ctx, tx, w.voice, in.ID)
+	var now string
+	if before <= 0 && w.r.Coding != nil {
+		now, err = w.r.Coding.Now(w.ctx, tx, w.voice, in.ID)
+	}
+	if w.in != nil {
+		return w.voice.WithCoding(text, now), true, err
+	}
 	if now != "" {
 		text += "\n\n" + now
 	}

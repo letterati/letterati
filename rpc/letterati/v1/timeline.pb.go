@@ -1698,7 +1698,10 @@ type TimelineCall struct {
 	Result *Passage `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
 	Failed bool     `protobuf:"varint,5,opt,name=failed,proto3" json:"failed,omitempty"`
 	// The pictures the agent was shown with the result.
-	Pictures      []*File `protobuf:"bytes,6,rep,name=pictures,proto3" json:"pictures,omitempty"`
+	Pictures []*File `protobuf:"bytes,6,rep,name=pictures,proto3" json:"pictures,omitempty"`
+	// The id of the call that ran the program which made this one; empty for those that the
+	// agent made itself.
+	Within        string `protobuf:"bytes,7,opt,name=within,proto3" json:"within,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1773,6 +1776,13 @@ func (x *TimelineCall) GetPictures() []*File {
 		return x.Pictures
 	}
 	return nil
+}
+
+func (x *TimelineCall) GetWithin() string {
+	if x != nil {
+		return x.Within
+	}
+	return ""
 }
 
 type Argument struct {
@@ -2101,14 +2111,15 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x04text\x18\x03 \x01(\v2\x15.letterati.v1.PassageR\x04text\x123\n" +
 	"\treasoning\x18\x04 \x01(\v2\x15.letterati.v1.PassageR\treasoning\x12\x16\n" +
 	"\x06sealed\x18\x05 \x01(\bR\x06sealed\x12.\n" +
-	"\x04open\x18\x06 \x03(\v2\x1a.letterati.v1.TimelineCallR\x04open\"\xdf\x01\n" +
+	"\x04open\x18\x06 \x03(\v2\x1a.letterati.v1.TimelineCallR\x04open\"\xf7\x01\n" +
 	"\fTimelineCall\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x124\n" +
 	"\targuments\x18\x03 \x03(\v2\x16.letterati.v1.ArgumentR\targuments\x12-\n" +
 	"\x06result\x18\x04 \x01(\v2\x15.letterati.v1.PassageR\x06result\x12\x16\n" +
 	"\x06failed\x18\x05 \x01(\bR\x06failed\x12.\n" +
-	"\bpictures\x18\x06 \x03(\v2\x12.letterati.v1.FileR\bpictures\"K\n" +
+	"\bpictures\x18\x06 \x03(\v2\x12.letterati.v1.FileR\bpictures\x12\x16\n" +
+	"\x06within\x18\a \x01(\tR\x06within\"K\n" +
 	"\bArgument\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12+\n" +
 	"\x05value\x18\x02 \x01(\v2\x15.letterati.v1.PassageR\x05value\"\xe9\x01\n" +

@@ -1,0 +1,96 @@
+{{/* What the functions that an agent calls in a program (run_js) give back, where that is not
+what the call of the tool is answered with: a list stands below that as rows to be read, and
+within the object here, to be worked with. A text whose name is not here is the one of
+results.tmpl, whose first line is the object, and what stands below it is "text" in that.
+
+The same thing has the same name as there and as in what the filter of a listener is given. All
+names are always there, with null for what has no value: whoever reads one that is not there
+made a mistake, and is told so. A time is one that new Date() reads and that every tool takes,
+and a size is in bytes. */}}
+
+{{/* room_history */}}
+{{define "code/history"}}{{$all := list}}{{range .Room.Page.Lines}}{{$all = push $all (($.Telling .).Gives "line")}}{{end}}
+{{- json (.Gives "history_of") "zone" .Room.Page.Zone "before?" .Room.Page.Before "messages" $all}}{{end}}
+{{define "code/history_none"}}{{json (.Gives "history_of") "zone?" "" "before?" 0 "messages" list}}{{end}}
+{{define "code/history_of"}}{{with .Room.Room}}{{json "room" (id "room" .ID) "topic" .Topic "platform?" .Platform}}{{end}}{{end}}
+{{define "code/line"}}{{$text := .Line.Text}}{{$turn := ""}}
+{{- if eq .Line.Kind "message"}}{{with .Line.Turn}}{{$turn = .ID}}{{end}}
+{{- else if eq .Line.Kind "turn"}}{{$text = .Told "turn_brief"}}{{$turn = .Line.Turn.ID}}
+{{- else if eq .Line.Kind "command"}}{{$text = .Line.Command.Command}}
+{{- else if not (or (eq .Line.Kind "pass") (eq .Line.Kind "reminder") (eq .Line.Kind "program") (eq .Line.Kind "listener") (eq .Line.Kind "await"))}}{{$text = .Change}}{{end}}
+{{- $files := .GivenFiles .Line.Files .Line.Named}}{{$to := ""}}{{with .Line.ReplyTo}}{{with .Event}}{{$to = id "message" .}}{{end}}{{end}}
+{{- with .Line}}{{json "message?" (known "message" .Number) "kind" .Kind "at" ($.Time .At $.Room.Page.Zone) (account .By) "to" .To "text" $text "files" $files "reply_to?" $to "whisper" .Whisper "turn?" (known "turn" $turn)}}{{end}}{{end}}
+{{define "code/given_file"}}{{with index .Files 0}}{{json "file?" (known "file" .Number) "name" .Name "type?" (kind .Type) "bytes?" .Size "sticker" (ne .Sticker nil)}}{{end}}{{end}}
+{{define "code/coding_turn"}}{{with .Coding}}{{$files := list}}{{range .Turn.Files}}{{$files = push $files .Path}}{{end}}
+{{- json "turn" (id "turn" .Turn.ID) "name" .Name "state" .Turn.State "began" ($.Time .Began .Zone) "took" (span .Turn.TookMS) "directory" .Directory "problem?" (($.Stopped .Turn.Problem).Told "problem") "detail?" .Turn.Detail "commands" .Turn.Commands "failed" .Turn.Failed "files" $files "more_files" .Turn.More "before?" .Before "text" .Text}}{{end}}{{end}}
+
+{{define "code/coding_now"}}{{with .Coding}}{{$state := "idle"}}{{$turn := ""}}{{$took := ""}}{{$doing := ""}}{{$for := ""}}{{if .Asked}}{{$for = $.Whom}}{{end}}
+{{- if .Turn.ID}}{{$state = "working"}}{{$turn = id "turn" .Turn.ID}}{{$took = span .Turn.TookMS}}{{if and .Step.Kind (not .Asked)}}{{$doing = $.Told "coding_step"}}{{end}}{{else if .Waits}}{{$state = "not_started"}}{{end}}
+{{- json "name" .Name "state" $state "turn?" $turn "took?" $took "connected" (not .Away) "doing?" $doing "waits_for?" $for "asks" $.Requests}}{{end}}{{end}}
+
+{{/* search_past */}}
+{{define "code/search_found"}}{{$all := list}}{{range .Memory.Found.Entries}}{{$all = push $all (($.Remembering .).Gives "past")}}{{end}}
+{{- json "found" .Memory.Found.Total "zone" .Memory.Found.Zone "messages" $all}}{{end}}
+{{define "code/search_none"}}{{json "found" 0 "zone?" "" "messages" list}}{{end}}
+{{define "code/past"}}{{with index .Memory.Found.Entries 0}}{{$kind := "message"}}{{$by := "you"}}
+{{- if .Passed}}{{$kind = "pass"}}{{else if .Called}}{{$by = .Called}}{{else if .ByExternal}}{{$by = .Room}}{{else if eq .Kind "heard"}}{{$by = $.Who .By}}{{else if eq .Kind "summary"}}{{$kind = "summary"}}{{end}}
+{{- json "message?" (known "message" .Number) "kind" $kind "at" ($.Time .At $.Memory.Found.Zone) (account $by) "text" .Text "files" ($.GivenFiles .Files .Named) "whisper" .Whisper "room?" (roomID .In) "topic?" .Room}}{{end}}{{end}}
+
+{{/* list_rooms */}}
+{{define "code/rooms_listed"}}{{json "rooms" (.GivenRooms .Room.Listed "room_given") "without_agents" (.GivenRooms .Room.Agentless "room_given") "private" (.GivenRooms .Room.Private "private_given") "groups" (.GivenRooms .Room.Groups "group_given") "refused" (add .Room.Shut .Room.ShutGroups)}}{{end}}
+{{define "code/rooms_none"}}{{template "code/rooms_listed" .}}{{end}}
+{{define "code/private_refused"}}{{json "private" (.GivenRooms .Room.Private "private_given") "groups" (.GivenRooms .Room.Groups "group_given")}}{{end}}
+{{define "code/room_given"}}{{with .Room.Room}}{{$from := ""}}{{if .From.Main}}{{$from = "main"}}{{else if .From.ID}}{{$from = id "room" .From.ID}}{{end}}
+{{- json "room" (id "room" .ID) "topic" .Topic "members" .Names "last_at" ($.Time .LastAt $.Room.Page.Zone) "archived" .Archived "here" .Here "opened_from?" $from "space?" .Works.Name "directory?" .Works.Directory}}{{end}}{{end}}
+{{define "code/private_given"}}{{with .Room.Room}}{{$account := ""}}{{with .Handle}}{{$account = printf "@%s" (plain .)}}{{end}}
+{{- json "room" (id "room" .ID) "name" .Topic "account?" $account "platform" ($.On .Platform) "last_at" ($.Time .LastAt $.Room.Page.Zone) "blocked" .Blocked "noted" .Noted}}{{end}}{{end}}
+{{define "code/group_given"}}{{with .Room.Room}}{{json "room" (id "room" .ID) "topic" .Topic "platform" ($.On .Platform) "last_at" ($.Time .LastAt $.Room.Page.Zone) "standing" .Standing "noted" .Noted}}{{end}}{{end}}
+
+{{/* What wakes it. */}}
+{{define "code/wakes_listed"}}{{$reminders := list}}{{range .Reminder.Listed}}{{$reminders = push $reminders (($.Of .).Gives "reminder_given")}}{{end}}
+{{- $listeners := list}}{{range .Room.Listeners}}{{$place := ""}}{{if .Main}}{{$place = "main"}}{{else if .ID}}{{$place = id "room" .ID}}{{end}}
+{{- $listeners = push $listeners (json "listener" (id "listener" .Number) "event" .On "place?" $place "once" .Once "text" .Text "filter?" .Filter)}}{{end}}
+{{- json "reminders" $reminders "listeners" $listeners (.Gives "rules_given")}}{{end}}
+{{define "code/reminder_given"}}{{$zone := .Reminder.Zone}}{{with .Reminder.One}}{{if .Zone}}{{$zone = .Zone}}{{end}}{{$room := ""}}{{if .Room}}{{$room = roomID .Conversation}}{{end}}
+{{- json "reminder" (id "reminder" .Number) "time" ($.Time .Due $zone) "zone" $zone "repeat?" .Repeat "until?" .Until "text" .Text "preset" .Preset "room?" $room}}{{end}}{{end}}
+{{define "code/rules_given"}}{{$own := list}}{{range .Room.Rules.Own}}{{$place := .Place}}{{if .ID}}{{$place = id "room" .ID}}{{end}}
+{{- $own = push $own (json "event?" .On "place?" $place "wake" .How "quiet?" (pause .Quiet))}}{{end}}
+{{- $else := list}}{{range .Defaults}}{{$else = push $else (json "event" .On "wake" .How "quiet?" (pause .Quiet))}}{{end}}
+{{- json "rules" $own "defaults" $else "nap_after?" (pause .Room.Rules.Rests)}}{{end}}
+{{define "code/rule_set"}}{{json "ok" true (.Gives "rules_given")}}{{end}}
+{{define "code/listener_set"}}{{with index .Room.Listeners 0}}{{json "ok" true "listener" (id "listener" .Number) "tried_on" $.Room.Tried.Of "matched" $.Room.Tried.Through}}{{end}}{{end}}
+
+{{/* Pictures and stickers. */}}
+{{define "code/picture_shown"}}{{json "ok" true "files" (.GivenFiles .Files nil)}}{{end}}
+{{define "code/sticker_found"}}{{$all := list}}{{range .Stickers.Items}}{{$all = push $all (($.Sticking .).Gives "sticker_given")}}{{end}}{{json "stickers" $all "total" .Stickers.Total}}{{end}}
+{{define "code/sticker_unfound"}}{{json "stickers" list "total" .Stickers.Total}}{{end}}
+{{define "code/sticker_empty"}}{{json "stickers" list "total" 0}}{{end}}
+{{define "code/sticker_given"}}{{with .Stickers.Item}}{{json "name" .Name "kind" .Kind "emoji" .File.Sticker.Emoji "moves" (ne .File.Sticker.Format "static") "set?" .File.Sticker.Set "note?" .Note "favorite" .Favorite "file" (id "file" .File.Number)}}{{end}}{{end}}
+{{define "code/sticker_shown"}}{{with .Stickers}}{{$one := .One.Sticker}}{{if .One.Copy}}{{json "ok" true "name?" .Item.Name "emoji" $one.Emoji "moves" (ne $one.Format "static") "set?" $one.Set}}{{else}}{{json "error" "picture_unavailable" "name?" .Item.Name}}{{end}}{{end}}{{end}}
+
+{{/* What it keeps, and what it was. */}}
+{{define "code/memory_page"}}{{with .Memory.Page}}{{json ($.Gives "memory_what") "first" .First "last" .Last "total" .Lines "next?" .Next "line_cut" .Cut "text" .Text}}{{end}}{{end}}
+{{define "code/memory_nothing_yet"}}{{json (.Gives "memory_what") "first?" 0 "last?" 0 "total" 0 "next?" 0 "line_cut" false "text" ""}}{{end}}
+{{define "code/memory_private_empty"}}{{template "code/memory_nothing_yet" .}}{{end}}
+{{define "code/memory_public_empty"}}{{template "code/memory_nothing_yet" .}}{{end}}
+{{define "code/person_none"}}{{template "code/memory_nothing_yet" .}}{{end}}
+{{define "code/group_none"}}{{template "code/memory_nothing_yet" .}}{{end}}
+{{define "code/self_versions"}}{{$all := list}}{{range .Versions}}{{$all = push $all (json "version" .Number "time" .When "by" (($.By .).Told "version_by") "restored_from?" .Restored "same_as_now" .Same "began?" .Began)}}{{end}}{{json "versions" $all "older" .Most}}{{end}}
+
+{{/* web_search */}}
+{{define "code/web_search_found"}}{{with .Found}}{{$all := list}}{{range .Sources}}{{$all = push $all (json "title?" .Title "url" .URL)}}{{end}}
+{{- json "ok" true "model" .Model "text" .Text "cut" .Cut "sources" $all}}{{end}}{{end}}
+
+{{/* Commands and files in a Space. */}}
+{{define "code/command_state"}}{{$end := .Space.End}}{{with .Command}}{{$state := .State}}{{$why := .Reason}}{{if eq .State "gone"}}{{$state = "unknown"}}{{$why = "space_removed"}}{{else if eq .State "lost"}}{{$state = "unknown"}}{{end}}
+{{- $output := .Output}}{{if $end}}{{$output = printf "%s\n… (left out here) …\n%s" .Output $end}}{{end}}
+{{- json "state" $state "exit_code" .ExitCode "output" $output "cut" .Cut "bytes" .Size "all_in?" .Path "took" (span .TookMS) "process" (id "process" .ID) "reason?" $why}}{{end}}{{end}}
+{{define "code/command_background"}}{{if .Space.State}}{{json "state" "running" "exit_code" nil "output" "" "cut" true "bytes?" 0 "all_in?" "" "took?" "" "process" (id "process" .Command.ID) "reason" (printf "space %s" (.Told "space_state"))}}{{else}}{{template "code/command_state" .}}{{end}}{{end}}
+{{define "code/file_page"}}{{with .Space.File}}{{json "path" .Path "first" .First "last" .Last "next?" .Next "lines_cut" .Cut "text" .Text}}{{end}}{{end}}
+{{define "code/file_empty"}}{{json "path" .Space.File.Path "first?" 0 "last?" 0 "next?" 0 "lines_cut" false "text" ""}}{{end}}
+
+{{/* coding_agent_status */}}
+{{define "code/coding_spaces"}}{{$all := list}}{{range .CodingSpaces}}{{$programs := list}}{{range .Programs}}{{$windows := list}}
+{{- range .Windows}}{{$windows = push $windows (json "models?" .Group "used" .Used "length?" (pause .Long) "resets_in?" (pause .In) "reset_since" .Over)}}{{end}}
+{{- $programs = push $programs (json "name" .Name "installed" .Installed "signed_in" .SignedIn "paid_by?" (printf "%s" .Paid) "plan?" .Plan "windows" $windows "unknown?" (printf "%s" (or .Failure .Unknown)) "asked_ago?" (pause .Ago))}}{{end}}
+{{- $all = push $all (json "space" .Name "connected" (not .State) "coding_agents" $programs)}}{{end}}{{json "spaces" $all}}{{end}}

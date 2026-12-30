@@ -26,6 +26,7 @@ import (
 	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/script"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -77,6 +78,13 @@ var functions = template.FuncMap{
 	"length":         notation.Length,
 	"id":             identify,
 	"maxQuestion":    func() int { return MaxQuestion },
+	"maxCalls":       func() int { return MaxCalls },
+	"maxSearches":    func() int { return MaxSearches },
+	"maxPictures":    func() int { return MaxPictures },
+	"maxCodeHits":    func() int { return memory.CodeHits },
+	"maxCodeListed":  func() int { return memory.CodeListed },
+	"codeWithin":     func() string { return notation.Length(script.Within) },
+	"codeComputes":   func() string { return notation.Length(script.Computes) },
 	"maxAloud":       func() int { return MaxAloud },
 	"maxSaid":        func() int { return rooms.MaxSaid },
 	"listened":       func() []string { return events.Listened },
@@ -127,13 +135,13 @@ func indent(s string) string {
 }
 
 // sources are the files that the texts of each language are in, and those of Command. The
-// first has what is the same in all of them, and the second what calls are answered with,
-// which is so, too.
+// first has what is the same in all of them, and the second and the third what calls are
+// answered with, which is so, too.
 var sources = func() map[string][]string {
-	const forms, results = "text/forms.tmpl", "text/results.tmpl"
+	const forms, results, code = "text/forms.tmpl", "text/results.tmpl", "text/code.tmpl"
 	out := map[string][]string{Command.Language: {forms, "text/en.tmpl", "text/command.tmpl"}}
 	for _, l := range Languages {
-		out[l] = []string{forms, results, "text/" + l + ".tmpl", "text/private." + l + ".tmpl", "text/group." + l + ".tmpl"}
+		out[l] = []string{forms, results, code, "text/" + l + ".tmpl", "text/private." + l + ".tmpl", "text/group." + l + ".tmpl"}
 	}
 	return out
 }()
@@ -142,6 +150,15 @@ var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for name, from := range sources {
 		out[name] = template.Must(template.New(name).Option("missingkey=error").Funcs(functions).Funcs(resultFunctions).ParseFS(written, from...))
+	}
+	return out
+}()
+
+// codeTexts are the same for a program, in which every name is there whatever its value.
+var codeTexts = func() map[string]*template.Template {
+	out := map[string]*template.Template{}
+	for _, l := range Languages {
+		out[l] = template.Must(texts[l].Clone()).Funcs(template.FuncMap{"json": whole})
 	}
 	return out
 }()
@@ -160,6 +177,9 @@ type Voice struct {
 	// Taken are the hues others use, as a list.
 	Taken string
 
+	// InCode says that a program of the agent's is spoken to, which takes data and no words:
+	// what it is given is in text/code.tmpl, where the names of texts begin with "code/".
+	InCode bool
 	// InRoom says that this is about a room and not the main conversation.
 	// Where a text needs other words there, they are the one with "room/"
 	// before its name.
@@ -351,6 +371,8 @@ type words struct {
 	CodingSpaces []CodingSpace
 	// Library is what became of its call of `letterati sticker`.
 	Library Library
+	// Ran is what came of a program that it ran.
+	Ran Ran
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
 	// Terminal is the Space at whose terminal the user is.
@@ -839,7 +861,9 @@ func (v Voice) Nap(size int) string {
 
 func (v Voice) write(name string, w words) string {
 	t := v.texts()
-	if v.Private != nil && t.Lookup("private/"+name) != nil {
+	if v.InCode && t.Lookup("code/"+name) != nil {
+		name = "code/" + name
+	} else if v.Private != nil && t.Lookup("private/"+name) != nil {
 		name = "private/" + name
 	} else if v.Group != nil && t.Lookup("group/"+name) != nil {
 		name = "group/" + name
@@ -856,10 +880,14 @@ func (v Voice) write(name string, w words) string {
 
 // texts are those of the voice's language.
 func (v Voice) texts() *template.Template {
-	if t := texts[v.Language]; t != nil {
+	all := texts
+	if v.InCode {
+		all = codeTexts
+	}
+	if t := all[v.Language]; t != nil {
 		return t
 	}
-	return texts[Languages[0]]
+	return all[Languages[0]]
 }
 
 // execute writes the text of just this name, about whatever that speaks of.
@@ -881,8 +909,14 @@ func (v Voice) Now(at time.Time, tz string) string {
 	return v.write("now", words{When: v.Time(at, tz) + " (" + place(tz).String() + ")"})
 }
 
-// Time writes a time in the zone it happened in, the same in every language.
-func (v Voice) Time(at time.Time, tz string) string { return notation.Time(at, place(tz)) }
+// Time writes a time in the zone it happened in, the same in every language, and for a
+// program as those read it.
+func (v Voice) Time(at time.Time, tz string) string {
+	if v.InCode {
+		return at.In(place(tz)).Format(time.RFC3339)
+	}
+	return notation.Time(at, place(tz))
+}
 
 // place is a zone as it was kept; UTC when there is none of that name.
 func place(tz string) *time.Location {

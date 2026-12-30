@@ -383,6 +383,11 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "web_search"}}在网上查一件事：新近发生的、可能变了的，或者你没有把握的。由另一个模型替你搜索，把查到的写下来，附上网页地址。它只看得到 question，所以要用到的都写进去；question 会发到外面，私事不要写。一次查一个问题，最多要一分钟左右。{{if .Searchers}}默认由 {{index .Searchers 0}} 搜索，也可以指定别的模型：{{range $i, $m := slice .Searchers 1}}{{if $i}}、{{end}}{{$m}}{{end}}。{{end}}{{end}}
 {{define "web_search_question"}}完整的问题，一两句话，用最可能查到资料的语言写。写清楚说的是哪里、什么时候、哪个版本；写日期，不要写「今天」。{{end}}
 {{define "web_search_model"}}由哪个模型搜索，写说明里的名字。用默认的就写 null。{{end}}
+{{define "run_js"}}运行一段你写的 JavaScript。你的工具在里面是函数，名字一样，参数也一样，写在一个对象里，比如 await room_history({ room: "room_1a2b3c4d" })，本来写 null 的可以不写。只有 say、react、pass_on、open_room、invite 不在里面：对谁说什么，由你自己来说。要从很多东西里挑出一些来处理、对很多东西做同一件事，或者筛选、比较、合计很多内容时用它，比自己一个个看准：只有 return 的和 console.log 的回到你眼前。只调一两次的，或者要看了内容才知道下一步的，直接调用工具。
+函数返回：
+{{template "code_given" .}}
+做不成的会抛出错误，里面写着原因，比如 e.error === "room_archived"；在它之前做成的不会撤回。只是上网查、在 Space 里看的，可以用 Promise.all 同时做。这里碰不到网络和文件，变量也不留到下一次。最多调用 {{maxCalls}} 次{{if .Search}}、上网查 {{maxSearches}} 次{{end}}，总共 {{codeWithin}}。{{end}}
+{{define "run_js_code"}}一个 async 函数的函数体，可以直接用 await 和 return。{{end}}
 {{/* 给替 Agent 搜索的模型的说明。它不是 Agent，也不会知道 Agent 的事。 */}}
 {{define "web_searcher"}}你负责查资料。请用网页搜索查清楚下面的问题，根据查到的内容写一段简短的回答。
 - 先写结论。写明信息是什么时候的、出自哪里。

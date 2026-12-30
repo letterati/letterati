@@ -10,7 +10,7 @@ import {
 import type { Read, Side } from "./timeline"
 
 vi.mock("./core", () => ({ listen: () => {}, transport: {} }))
-const { add, byWake, given, onward } = await import("./timeline")
+const { add, byProgram, byWake, given, onward } = await import("./timeline")
 
 type Body = MessageInitShape<typeof TimelineEntrySchema>["body"]
 const heard: Body = { case: "heard", value: {} }
@@ -19,6 +19,10 @@ const step = (...open: string[]): Body => ({
   value: { open: open.map((id) => ({ id })) },
 })
 const call = (id: string): Body => ({ case: "call", value: { id, result: { text: "ok" } } })
+const made = (within: string, n: number): Body => ({
+  case: "call",
+  value: { id: `${within}:${n}`, within },
+})
 
 /** An answer: entries by their id and the wake they are of, and how many steps
  * each of the wakes has. */
@@ -62,6 +66,32 @@ test("wakes that went on side by side are told apart, the latest first", () => {
     "older",
   ])
   expect(told(all)).toEqual(["2: 2 4 6", "1: 1 3 5"])
+})
+
+test("what a program called is told with the call that ran it", () => {
+  const all = answer(
+    [
+      [1, 1, made("not read", 1)],
+      [2, 1, step("a")],
+      [3, 1, made("a", 1)],
+      [4, 1, made("a", 2)],
+      [5, 1, call("a")],
+      [6, 1, step("a")], // some providers count anew in each step
+      [7, 1, made("a", 1)],
+    ],
+    [[1, 2]],
+  ).entries
+  expect(
+    [...byProgram(all)].map(([ran, calls]) => [
+      all.findIndex(({ body }) =>
+        body.case === "step" ? body.value.open.includes(ran) : body.value === ran,
+      ),
+      calls.map((e) => Number(e.id)),
+    ]),
+  ).toEqual([
+    [4, [3, 4]],
+    [5, [7]],
+  ])
 })
 
 test("a wake of which only a part was read says so", () => {

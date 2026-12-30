@@ -22,6 +22,9 @@ const (
 	// what it is shown stays before it until it sums up; the whole is in a file.
 	maxOutput  = 10_000
 	lastOutput = 2_000
+	// codeText is how much of an output or of a file a program of the agent's is given: it
+	// goes into its memory and not before the agent.
+	codeText = 200_000
 	// maxCommand is how much of a command the agent is told, to know it again,
 	// and maxListed how much in a list.
 	maxCommand = 200
@@ -149,25 +152,28 @@ func (h here) about(p space.Process, most int) events.Command {
 // tell is a command with its output: all of it, or the beginning and the end.
 // What cannot be read is left out.
 func (h here) tell(ctx context.Context, p space.Process) (events.Command, string) {
-	c := h.about(p, maxCommand)
-	const most = maxOutput * utf8.UTFMax
+	c, shown := h.about(p, maxCommand), maxOutput
+	if h.code {
+		shown = codeText
+	}
+	most := shown * utf8.UTFMax
 	head, err := h.Output(ctx, h.id, p.ID, 0, most)
 	if err != nil {
 		return c, ""
 	}
 	c.Size = max(c.Size, int64(len(head)))
 	begins := []rune(text(head))
-	if len(head) < most && len(begins) <= maxOutput {
+	if len(head) < most && len(begins) <= shown {
 		c.Output = trimmed(string(begins))
 		return c, ""
 	}
-	tail, err := h.Output(ctx, h.id, p.ID, -most, most)
+	tail, err := h.Output(ctx, h.id, p.ID, -int64(most), most)
 	if err != nil {
 		return c, ""
 	}
 	ends := []rune(text(tail))
-	c.Cut, c.Output = true, string(begins[:min(len(begins), maxOutput/2)])
-	return c, trimmed(string(ends[max(0, len(ends)-maxOutput/2):]))
+	c.Cut, c.Output = true, string(begins[:min(len(begins), shown/2)])
+	return c, trimmed(string(ends[max(0, len(ends)-shown/2):]))
 }
 
 // end is a command with the end of its output, from the beginning of a line

@@ -312,6 +312,14 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 		call := r.call(t.Call)
 		call.Result, call.Failed, call.Pictures = r.passage(res.Text), res.Error, filesOf(res.Pictures)
 		out.Body = &letterativ1.TimelineEntry_Call{Call: call}
+	case timeline.KindCalled:
+		var one timeline.Called
+		if err := t.Decode(&one); err != nil {
+			return nil, err
+		}
+		call := r.call(t.Call)
+		call.Within, call.Result, call.Failed, call.Pictures = t.Within, r.passage(one.Text), one.Error, filesOf(one.Pictures)
+		out.Body = &letterativ1.TimelineEntry_Call{Call: call}
 	case timeline.KindNote:
 		var n timeline.Note
 		if err := t.Decode(&n); err != nil {
