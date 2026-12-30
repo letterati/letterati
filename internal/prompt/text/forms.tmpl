@@ -87,7 +87,9 @@ themselves stand below, set in where they are not the agent's. */}}
 {{quote .Due.Text}}{{end}}
 {{define "every"}}{{if eq .Repeat "daily"}}every day{{else if eq .Repeat "weekdays"}}Monday to Friday{{else if eq .Repeat "weekly"}}every week{{else if eq .Repeat "monthly"}}every month{{else}}every {{.Repeat}}{{end}}{{if .Until}} until {{.Until}}{{end}}{{end}}
 {{define "listener_due"}}{{with .Listener}}[{{$.When}}, {{id "listener" .Number}}, which you set for yourself on {{$.Time .SetAt $.Zone}}{{if .Room}} in the room “{{plain .Room}}”; that is archived now, or you are not in it any more{{end}}; {{if $.InRoom}}nobody else here sees it{{else}}not something {{template "user" $}} said{{end}}]
-{{- if .Once}}
+{{- if .Failed}}
+[Its filter went wrong with what came now, so it is gone: {{plain .Failed}}]
+{{- else if .Once}}
 [You wanted it to wake you once, so it is gone now.]
 {{- else}}
 [It wakes you the next time, too. Once it is of no more use, cancel it.]
@@ -222,7 +224,15 @@ one by one. */}}
 {{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}place {{.Place}}{{else}}everywhere{{end}}{{end}}
 {{define "listener_one"}}{{id "listener" .Number}}: {{.On}}{{if .ID}}{{template "listener_place" .}}{{else}} everywhere{{end}}{{if .Once}}, once{{end}}{{end}}
 {{define "listener_rows"}}{{range .Room.Listeners}}
-- {{template "listener_one" .}}. You wrote: {{indent .Text}}{{end}}{{end}}
+- {{template "listener_one" .}}. You wrote: {{indent .Text}}{{if .Filter}}
+  filter: {{indent .Filter}}{{end}}{{end}}{{end}}
+{{/* What a filter is given, by an example of each: these say how a value is written, too, as with
+the @ of an account, which a type does not. */}}
+{{define "filter_given"}}message: { at: "2027-01-18T09:00:00+08:00", from: "Lee", account: "@lee", text: "Is it out?" } // account: null for whoever has none
+reaction: { at, from, account, emoji: ["👍"], message: "message_4821" } // emoji: [] when taken back{{if .KnowsCoding}}
+coding_agent: { at, text: "Tests pass.", failed: false, files: [{ path: "src/main.go", added: 12, removed: 3 }] } // files: changed with its tools{{end}}{{end}}
+{{define "tried_rows"}}{{range .Room.Tried.Shown}}
+- {{$.Time .At $.Room.Page.Zone}}, {{id "room" .ID}}{{if eq .On "coding_agent"}}, {{if .Failed}}failed{{else}}done{{end}}{{range $i, $f := .Files}}{{if lt $i 3}}, {{plain $f.Path}}{{else if eq $i 3}}, …{{end}}{{end}}{{else}}, {{plain .From}}{{with .Account}} ({{plain .}}){{end}}{{if eq .On "reaction"}}, {{if .Emoji}}{{join .Emoji " "}} on{{else}}took it back from{{end}} {{id "message" .Message}}{{else}}, {{id "message" .Message}}{{end}}{{end}}{{if .Text}}: {{short .Text}}{{end}}{{end}}{{end}}
 {{define "reminder_when"}}{{with .Reminder}}{{if .One.Zone}}{{$.Time .One.Due .One.Zone}} {{.One.Zone}}, which is {{$.Time .One.Due .Zone}} where {{template "user" $}} is{{else}}{{$.Time .One.Due .Zone}} ({{.Zone}}){{end}}; that is in {{length $.In}}{{if .One.Repeat}}; {{template "every" .One}}{{end}}{{end}}{{end}}
 {{define "reminder_rows"}}{{range .Reminder.Listed}}
 - {{id "reminder" .Number}}: {{template "reminder_when" ($.Of .)}}{{if .Room}}; set in {{if .Private}}the private chat with{{else if .Group}}the group{{else}}the room{{end}} “{{plain .Room}}”{{end}}. {{if .Preset}}The one that was there from the start: time of your own.{{else}}{{indent .Text}}{{end}}{{end}}{{end}}

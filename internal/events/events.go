@@ -677,6 +677,8 @@ type Listener struct {
 	Text   string    `json:"text"`
 	SetAt  time.Time `json:"set_at"`
 	Once   bool      `json:"once,omitempty"`
+	// Failed is what went wrong with its filter, so that it is over in any case.
+	Failed string `json:"failed,omitempty"`
 	// On is what it is, one of Listened, and By who said or did it; empty for the user.
 	On string `json:"on"`
 	By string `json:"by,omitempty"`

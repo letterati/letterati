@@ -177,6 +177,10 @@ FROM coding_steps s CROSS JOIN LATERAL jsonb_array_elements(s.brief->'files') f
 WHERE s.turn_id = @turn_id AND s.kind = 'edit' AND s.state = 'done'
 GROUP BY 1 ORDER BY min(s.id), 1 LIMIT @most;
 
+-- name: TurnDirectory :one
+-- The directory that a turn was in.
+SELECT c.directory FROM coding_turns t JOIN coding_agents c ON c.id = t.coding_agent_id WHERE t.id = @id;
+
 -- name: EndCodingSteps :execrows
 -- The process is gone, and nobody can say any more how these went.
 UPDATE coding_steps s SET state = @state, ended_at = @now::timestamptz, revision = nextval('coding_revision')

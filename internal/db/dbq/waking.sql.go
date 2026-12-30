@@ -13,8 +13,8 @@ import (
 )
 
 const addListener = `-- name: AddListener :one
-INSERT INTO listeners (agent_id, number, member_id, event, conversation_id, once, text, set_at)
-SELECT $1, COALESCE(max(l.number), 0) + 1, $2, $3, $4, $5, $6, $7
+INSERT INTO listeners (agent_id, number, member_id, event, conversation_id, filter, once, text, set_at)
+SELECT $1, COALESCE(max(l.number), 0) + 1, $2, $3, $4, $5, $6, $7, $8
 FROM listeners l WHERE l.agent_id = $1
 RETURNING number
 `
@@ -24,6 +24,7 @@ type AddListenerParams struct {
 	MemberID       uuid.UUID
 	Event          string
 	ConversationID *uuid.UUID
+	Filter         *string
 	Once           bool
 	Text           string
 	Now            time.Time
@@ -36,6 +37,7 @@ func (q *Queries) AddListener(ctx context.Context, arg AddListenerParams) (int32
 		arg.MemberID,
 		arg.Event,
 		arg.ConversationID,
+		arg.Filter,
 		arg.Once,
 		arg.Text,
 		arg.Now,
@@ -107,6 +109,20 @@ func (q *Queries) DeleteWakeRule(ctx context.Context, arg DeleteWakeRuleParams) 
 	return result.RowsAffected(), nil
 }
 
+const endListener = `-- name: EndListener :exec
+UPDATE listeners SET state = 'over' WHERE agent_id = $1 AND number = $2
+`
+
+type EndListenerParams struct {
+	AgentID uuid.UUID
+	Number  int32
+}
+
+func (q *Queries) EndListener(ctx context.Context, arg EndListenerParams) error {
+	_, err := q.db.Exec(ctx, endListener, arg.AgentID, arg.Number)
+	return err
+}
+
 const endListenersIn = `-- name: EndListenersIn :exec
 UPDATE listeners SET state = 'over' WHERE conversation_id = $1::uuid AND state = 'on' AND ($2::uuid IS NULL OR agent_id = $2)
 `
@@ -162,8 +178,68 @@ func (q *Queries) EndWaitsForUser(ctx context.Context, arg EndWaitsForUserParams
 	return err
 }
 
+const heardBefore = `-- name: HeardBefore :many
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of FROM events e
+JOIN members me ON me.conversation_id = e.conversation_id AND me.person_id = $1::uuid
+LEFT JOIN members b ON b.id = e.author_id
+LEFT JOIN persons p ON p.id = b.person_id
+WHERE ($2::uuid IS NULL OR e.conversation_id = $2) AND e.author_id <> me.id
+  AND EXISTS (SELECT FROM deliveries d WHERE d.event_id = e.id AND d.member_id = me.id AND d.state <> 'unheard')
+  AND CASE $3::text
+    WHEN 'message' THEN e.kind = 'message'
+    WHEN 'reaction' THEN e.kind = 'reaction' AND p.kind <> 'agent'
+    WHEN 'coding_agent' THEN e.kind = 'turn' OR e.kind = 'message' AND e.payload ? 'turn'
+  END
+ORDER BY e.id DESC LIMIT $4
+`
+
+type HeardBeforeParams struct {
+	AgentID        uuid.UUID
+	ConversationID *uuid.UUID
+	Event          string
+	Most           int32
+}
+
+// The last that an agent was told of a kind that it can listen for, in one conversation or
+// wherever it is. What it was never told is not among them, such as what was whispered to
+// another.
+func (q *Queries) HeardBefore(ctx context.Context, arg HeardBeforeParams) ([]Event, error) {
+	rows, err := q.db.Query(ctx, heardBefore,
+		arg.AgentID,
+		arg.ConversationID,
+		arg.Event,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.Kind,
+			&i.ConversationID,
+			&i.AuthorID,
+			&i.Payload,
+			&i.OccurredAt,
+			&i.Tz,
+			&i.BecauseOf,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listListeners = `-- name: ListListeners :many
-SELECT l.agent_id, l.number, l.member_id, l.event, l.conversation_id, l.once, l.text, l.state, l.set_at, COALESCE(c.topic, '') AS topic, COALESCE(outside(c.id), '')::text AS outside,
+SELECT l.agent_id, l.number, l.member_id, l.event, l.conversation_id, l.once, l.text, l.state, l.set_at, l.filter, COALESCE(c.topic, '') AS topic, COALESCE(outside(c.id), '')::text AS outside,
     EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = l.conversation_id)::boolean AS main
 FROM listeners l LEFT JOIN conversations c ON c.id = l.conversation_id
 WHERE l.agent_id = $1 AND l.state = 'on'
@@ -196,6 +272,7 @@ func (q *Queries) ListListeners(ctx context.Context, agentID uuid.UUID) ([]ListL
 			&i.Listener.Text,
 			&i.Listener.State,
 			&i.Listener.SetAt,
+			&i.Listener.Filter,
 			&i.Topic,
 			&i.Outside,
 			&i.Main,
@@ -259,7 +336,7 @@ func (q *Queries) ListWakeRules(ctx context.Context, agentID uuid.UUID) ([]ListW
 }
 
 const listenersFor = `-- name: ListenersFor :many
-SELECT agent_id, number, member_id, event, conversation_id, once, text, state, set_at FROM listeners l
+SELECT agent_id, number, member_id, event, conversation_id, once, text, state, set_at, filter FROM listeners l
 WHERE l.state = 'on' AND l.event = $1 AND (l.conversation_id IS NULL OR l.conversation_id = $2::uuid)
 ORDER BY l.agent_id, l.number
 `
@@ -290,6 +367,7 @@ func (q *Queries) ListenersFor(ctx context.Context, arg ListenersForParams) ([]L
 			&i.Text,
 			&i.State,
 			&i.SetAt,
+			&i.Filter,
 		); err != nil {
 			return nil, err
 		}
@@ -299,20 +377,6 @@ func (q *Queries) ListenersFor(ctx context.Context, arg ListenersForParams) ([]L
 		return nil, err
 	}
 	return items, nil
-}
-
-const meetListener = `-- name: MeetListener :exec
-UPDATE listeners SET state = 'over' WHERE agent_id = $1 AND number = $2 AND once
-`
-
-type MeetListenerParams struct {
-	AgentID uuid.UUID
-	Number  int32
-}
-
-func (q *Queries) MeetListener(ctx context.Context, arg MeetListenerParams) error {
-	_, err := q.db.Exec(ctx, meetListener, arg.AgentID, arg.Number)
-	return err
 }
 
 const putWakeRule = `-- name: PutWakeRule :exec

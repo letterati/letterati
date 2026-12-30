@@ -142,7 +142,7 @@ func (w *wake) definitions() []llm.Tool {
 		listened = slices.DeleteFunc(slices.Clone(listened), func(on string) bool { return on == events.OnCoding })
 	}
 	wakes = append(wakes, tool(toolListen, param{"event", `"string","enum":["` + strings.Join(listened, `","`) + `"]`}, param{"place", typeTextOrNull},
-		param{"once", typeYesOrNull}, param{"text", typeText}))
+		param{"filter", typeTextOrNull}, param{"once", typeYesOrNull}, param{"text", typeText}))
 	if w.voice.Search {
 		of := []param{{"question", typeText}}
 		if len(w.voice.Searchers) > 0 {
@@ -316,6 +316,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Wake  string        `json:"wake"`
 		Quiet string        `json:"quiet"`
 		Once  bool          `json:"once"`
+		// Filter is JavaScript.
+		Filter string `json:"filter"`
 		// Of what it puts on a message.
 		Message json.RawMessage `json:"message"`
 		Emoji   string          `json:"emoji"`
@@ -443,7 +445,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolSetReminder:
 		return w.remind(tx, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until})
 	case toolListen:
-		return told(call.Listen(w.ctx, tx, rooms.Listening{On: args.Event, Place: string(args.Place), Text: text, Once: args.Once}))
+		return told(call.Listen(w.ctx, tx, rooms.Listening{On: args.Event, Place: string(args.Place), Filter: args.Filter, Text: text, Once: args.Once}))
 	case toolSetWakeRule:
 		return told(call.Rule(w.ctx, tx, rooms.Ruling{On: args.Event, Place: string(args.Place), Wake: args.Wake, Quiet: args.Quiet}))
 	case toolListWakes:

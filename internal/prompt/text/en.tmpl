@@ -517,9 +517,12 @@ Where none of yours matches:{{template "default_rows" $}}
 {{define "add_event_listener"}}Wake when something happens, where you set this, and see what you wrote in text. What is said to you here{{if .KnowsCoding}} and the end of a turn you gave a coding agent here wake{{else}} wakes{{end}} you anyway, without this.{{end}}
 {{define "add_event_listener_event"}}message (somebody else says something), reaction (somebody puts an emoji on a message or takes it back){{if .KnowsCoding}}, coding_agent (one ends a turn, done or failed){{end}}.{{end}}
 {{define "add_event_listener_place"}}Where: an id from list_rooms, or everywhere; null for here.{{end}}
+{{define "add_event_listener_filter"}}Which of these wake you, as a JavaScript function that returns true for them; null for all. It is given one at a time, by event:
+{{template "filter_given" .}}
+Such as e => e.text.includes("release"){{end}}
 {{define "add_event_listener_once"}}true to take it away once it has woken you; null to wake every time until you cancel it.{{end}}
 {{define "add_event_listener_text"}}What to do then, and why.{{end}}
-{{define "listener_set"}}{{with index .Room.Listeners 0}}Set, as {{template "listener_one" .}}.{{end}}{{end}}
+{{define "listener_set"}}{{with index .Room.Listeners 0}}Set, as {{template "listener_one" .}}.{{if .Filter}}{{with $.Room.Tried}}{{if .Of}} The filter was tried on {{.Of}} from before, and {{if .Through}}lets {{.Through}} through. The last of them:{{else}}lets none through. The last of all:{{end}}{{template "tried_rows" $}}{{else}} There was none before to try the filter on, only made-up ones.{{end}}{{end}}{{end}}{{end}}{{end}}
 {{define "listeners_listed"}}{{if .Room.Listeners}}Your listeners:{{template "listener_rows" $}}{{else}}You have no listeners.{{end}}{{end}}
 {{define "listener_cancelled"}}Cancelled {{id "listener" .Room.Number}}.{{end}}
 {{define "listener_unknown"}}Nothing done: you have no {{id "listener" .Room.Number}}. list_wakes shows your listeners.{{end}}
@@ -529,6 +532,8 @@ Where none of yours matches:{{template "default_rows" $}}
 {{define "listener_archived"}}Not set: the room “{{plain .Room.Room.Topic}}” is archived.{{end}}
 {{define "listener_no_text"}}Not set: text is empty, and you would not know what to do then.{{end}}
 {{define "listener_text_long"}}Not set: text is {{.Room.Size}} characters long, and may have {{.Room.Max}}.{{end}}
+{{define "listener_filter_long"}}Not set: filter is {{.Room.Size}} characters long, and may have {{.Room.Max}}.{{end}}
+{{define "listener_filter_wrong"}}Not set: something is wrong with filter: {{plain .Room.Tried.Problem}}{{end}}
 {{define "listener_full"}}Not set: you have {{.Room.Max}} listeners already, and that is the most. Cancel what is of no more use.{{end}}
 
 {{define "set_reminder"}}Set a reminder for yourself. When it is due, it wakes you and shows you what you wrote; what you do then, and whether you say anything, you decide then. It comes in the conversation where you set it, or in your main conversation if that room is archived by then or you are not in it any more. To change one, cancel it and set another.{{end}}
