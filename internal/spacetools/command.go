@@ -18,8 +18,9 @@ import (
 const (
 	// maxOutput is how much of an output a result holds, in characters, and
 	// lastOutput how much of its end the agent is told when a command in the
-	// background has ended.
-	maxOutput  = 5_000
+	// background has ended. Much of an output is of no use to the agent, and
+	// what it is shown stays before it until it sums up; the whole is in a file.
+	maxOutput  = 10_000
 	lastOutput = 2_000
 	// maxCommand is how much of a command the agent is told, to know it again,
 	// and maxListed how much in a list.
