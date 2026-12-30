@@ -192,7 +192,7 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 		return no("reminder_text_long", "")
 	}
 	var interval bool
-	if res.Every, interval = Interval(p.Repeat); interval && res.Every < Often {
+	if res.Every, interval = Interval(p.Repeat); interval && res.Every < Shortest {
 		return no("reminder_often", "")
 	}
 	if !interval && !slices.Contains([]string{"", Daily, Weekdays, Weekly, Monthly}, p.Repeat) {
@@ -252,6 +252,11 @@ func (c Call) Set(ctx context.Context, tx pgx.Tx, n New) (Result, error) {
 		var ok bool
 		if p.DueAt, ok = next(dbq.Reminder{Repeat: p.Repeat, FirstAt: p.FirstAt, Until: p.Until, DueAt: due.Truncate(time.Minute)}, now, zone); !ok {
 			return no("reminder_never", until(p.Until))
+		}
+	}
+	if interval && res.Every < Often {
+		if last := wall(p.DueAt.Add((MostOften - 1) * res.Every).In(zone)); p.Until == nil || p.Until.After(last) {
+			p.Until = &last
 		}
 	}
 	pending, err := List(ctx, tx, c.Agent, false)

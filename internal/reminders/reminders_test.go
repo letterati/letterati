@@ -109,7 +109,7 @@ func TestSetting(t *testing.T) {
 		{reminders.New{Time: "+20m", Text: strings.Repeat("茶", reminders.MaxText+1)}, "reminder_text_long", "", ""},
 		{reminders.New{Time: "18:00", Text: "Look.", Repeat: "1h", Until: "2026-12-23 Wed 20:00"}, "reminder_set", "2026-12-23 10:00", ""},
 		{reminders.New{Time: "18:00", Text: "Look.", Repeat: "15m"}, "reminder_set", "2026-12-23 10:00", ""},
-		{reminders.New{Time: "18:00", Text: "Look.", Repeat: "14m"}, "reminder_often", "", ""},
+		{reminders.New{Time: "18:00", Text: "Look.", Repeat: "59s"}, "reminder_often", "", ""},
 		{reminders.New{Time: "18:00", Text: "Look.", Repeat: "0h"}, "reminder_often", "", ""},
 		{reminders.New{Time: "18:00", Text: "Look.", Repeat: "1h", Until: "2026-12-23 17:30"}, "reminder_never", "", ""},
 		{reminders.New{Time: "+20m", Text: "Tea.", Repeat: "yearly"}, "reminder_no_repeat", "", ""},
@@ -146,6 +146,22 @@ func TestSetting(t *testing.T) {
 	res := c.set("Ada", reminders.New{Time: "2026-12-24 Thu 09:00 +09:00", Text: "Tea."})
 	if want := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC); res.Say != "reminder_set" || !res.One.Due.Equal(want) || res.One.Zone != "+09:00" {
 		t.Errorf("by how far it is from UTC: %+v", res)
+	}
+}
+
+// What comes every few minutes ends by itself, whatever was asked for: each time costs money.
+func TestShortIntervalsEnd(t *testing.T) {
+	c := newCaller(t, "Ada")
+	for _, s := range []struct{ repeat, until, want string }{
+		{"5m", "", "2026-12-24 Thu 03:55"},
+		{"5m", "2027-12-23", "2026-12-24 Thu 03:55"},
+		{"5m", "2026-12-23 20:00", "2026-12-23 Wed 20:00"},
+		{"14m", "", "2026-12-24 Thu 21:46"},
+		{"15m", "", ""},
+	} {
+		if res := c.set("Ada", reminders.New{Time: "18:00", Text: "Look.", Repeat: s.repeat, Until: s.until}); res.Say != "reminder_set" || res.One.Until != s.want {
+			t.Errorf("every %s until %q: %s, until %q", s.repeat, s.until, res.Say, res.One.Until)
+		}
 	}
 }
 
