@@ -256,7 +256,7 @@ func TestACompatibleModelIsTriedOnce(t *testing.T) {
 	o, list := newOllama(t, ""), `{"data":[{"id":"calls","context_length":128000},{"id":"speaks"}]}`
 	close(o.loaded)
 	o.list.Store(&list)
-	id, err := s.ConnectCompatible(ctx, models.Compatible{Name: "Rack", BaseURL: o.URL + "/v1"})
+	id, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "Rack", BaseURL: o.URL + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}

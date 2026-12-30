@@ -13,6 +13,7 @@ import (
 
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
+	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/testpg"
 )
 
@@ -77,14 +78,14 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 	close(open.loaded)
 
 	key := "secret-1"
-	first, err := s.ConnectCompatible(ctx, models.Compatible{Name: " My computer ", BaseURL: open.URL + "/v1/"})
+	first, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: " My computer ", BaseURL: open.URL + "/v1/"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ConnectCompatible(ctx, models.Compatible{Name: "Rack", BaseURL: locked.URL + "/v1"}); kind(err) != llm.KindAuth {
+	if _, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "Rack", BaseURL: locked.URL + "/v1"}); kind(err) != llm.KindAuth {
 		t.Errorf("without the key: %v", err)
 	}
-	second, err := s.ConnectCompatible(ctx, models.Compatible{Name: "Rack", BaseURL: locked.URL + "/v1", Key: &key})
+	second, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "Rack", BaseURL: locked.URL + "/v1", Key: &key})
 	if err != nil || second == first {
 		t.Fatalf("%s %v", second, err)
 	}
@@ -142,6 +143,37 @@ func TestCompatibleProvidersSideBySide(t *testing.T) {
 	}
 }
 
+// DeepSeek's address has no list and no /v1, which Anthropic's own programs add. That it
+// speaks as Anthropic does stays with it when the rest is changed.
+func TestAProviderThatSpeaksAsAnthropicDoes(t *testing.T) {
+	t.Parallel()
+	ctx, s := t.Context(), service(t, testpg.Pool(t))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/anthropic/v1/messages" || r.Header.Get("x-api-key") != "secret-1" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"a","name":"`+prompt.Trial().Tools[0].Name+`"}}`+"\n\n"+
+			`data: {"type":"content_block_stop","index":0}`+"\n\n"+`data: {"type":"message_stop"}`+"\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	key := "secret-1"
+	id, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIAnthropic, Name: "DeepSeek", BaseURL: srv.URL + "/anthropic", Key: &key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConnectCompatible(ctx, models.Compatible{ID: id, API: llm.APIOpenAI, Name: "Deep", BaseURL: srv.URL + "/anthropic/"}); err != nil {
+		t.Fatal(err)
+	}
+	of := llm.Target{Provider: id, Model: "deepseek-flash"}
+	if err := s.SetList(ctx, nil, models.Chat, []llm.Target{of}); err != nil {
+		t.Error(err)
+	}
+	if err := s.SetList(ctx, nil, models.Hearing, []llm.Target{of}); !errors.Is(err, models.ErrDeaf) {
+		t.Errorf("to transcribe: %v", err)
+	}
+}
+
 func TestWhatACompatibleProviderCannotBe(t *testing.T) {
 	t.Parallel()
 	ctx, s, o := t.Context(), service(t, testpg.Pool(t)), newOllama(t, "")
@@ -149,14 +181,15 @@ func TestWhatACompatibleProviderCannotBe(t *testing.T) {
 		models.Compatible
 		want error
 	}{
-		"no name":        {models.Compatible{Name: " ", BaseURL: o.URL}, models.ErrCompatible},
-		"two lines":      {models.Compatible{Name: "a\nb", BaseURL: o.URL}, models.ErrCompatible},
-		"a long name":    {models.Compatible{Name: strings.Repeat("a", 61), BaseURL: o.URL}, models.ErrCompatible},
-		"no address":     {models.Compatible{Name: "a"}, models.ErrBaseURL},
-		"half of one":    {models.Compatible{Name: "a", BaseURL: "localhost:11434"}, models.ErrBaseURL},
+		"an unknown API": {models.Compatible{API: "gemini", Name: "a", BaseURL: o.URL}, models.ErrUnknown},
+		"no name":        {models.Compatible{API: llm.APIOpenAI, Name: " ", BaseURL: o.URL}, models.ErrCompatible},
+		"two lines":      {models.Compatible{API: llm.APIOpenAI, Name: "a\nb", BaseURL: o.URL}, models.ErrCompatible},
+		"a long name":    {models.Compatible{API: llm.APIOpenAI, Name: strings.Repeat("a", 61), BaseURL: o.URL}, models.ErrCompatible},
+		"no address":     {models.Compatible{API: llm.APIOpenAI, Name: "a"}, models.ErrBaseURL},
+		"half of one":    {models.Compatible{API: llm.APIOpenAI, Name: "a", BaseURL: "localhost:11434"}, models.ErrBaseURL},
 		"another's id":   {models.Compatible{ID: llm.ProviderOpenAI, Name: "a", BaseURL: o.URL}, models.ErrUnknown},
-		"nobody's id":    {models.Compatible{ID: llm.NewCompatible(), Name: "a", BaseURL: o.URL}, nil},
-		"nobody's there": {models.Compatible{Name: "a", BaseURL: "http://127.0.0.1:1/v1"}, nil},
+		"nobody's id":    {models.Compatible{ID: llm.NewCompatible(llm.APIOpenAI), Name: "a", BaseURL: o.URL}, nil},
+		"nobody's there": {models.Compatible{API: llm.APIOpenAI, Name: "a", BaseURL: "http://127.0.0.1:1/v1"}, nil},
 	} {
 		_, err := s.ConnectCompatible(ctx, c.Compatible)
 		if err == nil || c.want != nil && !errors.Is(err, c.want) || c.want == nil && kind(err) == "" {
@@ -173,7 +206,7 @@ func TestWhatACompatibleProviderCannotBe(t *testing.T) {
 func TestChoosingAModelThatTakesLong(t *testing.T) {
 	t.Parallel()
 	ctx, s, o := t.Context(), service(t, testpg.Pool(t)), newOllama(t, "")
-	id, err := s.ConnectCompatible(ctx, models.Compatible{Name: "My computer", BaseURL: o.URL + "/v1"})
+	id, err := s.ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "My computer", BaseURL: o.URL + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +243,7 @@ func TestChoosingAModelThatTakesLong(t *testing.T) {
 func TestWithoutItsKeyFileACompatibleProviderIsStillKnown(t *testing.T) {
 	t.Parallel()
 	ctx, pool, o := t.Context(), testpg.Pool(t), newOllama(t, "")
-	id, err := service(t, pool).ConnectCompatible(ctx, models.Compatible{Name: "My computer", BaseURL: o.URL + "/v1"})
+	id, err := service(t, pool).ConnectCompatible(ctx, models.Compatible{API: llm.APIOpenAI, Name: "My computer", BaseURL: o.URL + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}

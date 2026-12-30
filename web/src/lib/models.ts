@@ -40,6 +40,14 @@ const known = (id: string) => told()?.providers.find((p) => p.id === id)
  * anything about. */
 export const isCompatible = (id: string) => !!known(id)?.compatible
 
+/** The APIs that such a server may speak, as they are called everywhere. */
+export const apis = { openai: "OpenAI", anthropic: "Anthropic" } as const
+export type Api = keyof typeof apis
+
+/** Whether such a server may turn recordings into words: Anthropic's API has nothing for
+ * that. */
+export const mayTranscribe = (id: string) => known(id)?.api === "openai"
+
 /** The providers' names are the same in every language; ChatGPT's says which
  * of the two ways to OpenAI it is. A compatible one has the name it was given. */
 export const providerName = (id: string) =>

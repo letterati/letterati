@@ -66,8 +66,8 @@ type ModelServiceClient interface {
 	// Connect checks an API key and keeps it. It fails with InvalidArgument
 	// and no ModelProblem for a base URL that cannot be one.
 	Connect(context.Context, *connect.Request[v1.ConnectRequest]) (*connect.Response[v1.ConnectResponse], error)
-	// ConnectCompatible connects a server that speaks as OpenAI does, or changes
-	// one. It fails with InvalidArgument and no ModelProblem for an address or a
+	// ConnectCompatible connects a server that speaks as OpenAI or Anthropic does, or
+	// changes one. It fails with InvalidArgument and no ModelProblem for an address or a
 	// name that cannot be one.
 	ConnectCompatible(context.Context, *connect.Request[v1.ConnectCompatibleRequest]) (*connect.Response[v1.ConnectCompatibleResponse], error)
 	// StartChatGPTLogin returns the page on which the owner lets the core use
@@ -245,8 +245,8 @@ type ModelServiceHandler interface {
 	// Connect checks an API key and keeps it. It fails with InvalidArgument
 	// and no ModelProblem for a base URL that cannot be one.
 	Connect(context.Context, *connect.Request[v1.ConnectRequest]) (*connect.Response[v1.ConnectResponse], error)
-	// ConnectCompatible connects a server that speaks as OpenAI does, or changes
-	// one. It fails with InvalidArgument and no ModelProblem for an address or a
+	// ConnectCompatible connects a server that speaks as OpenAI or Anthropic does, or
+	// changes one. It fails with InvalidArgument and no ModelProblem for an address or a
 	// name that cannot be one.
 	ConnectCompatible(context.Context, *connect.Request[v1.ConnectCompatibleRequest]) (*connect.Response[v1.ConnectCompatibleResponse], error)
 	// StartChatGPTLogin returns the page on which the owner lets the core use

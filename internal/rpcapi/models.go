@@ -121,6 +121,7 @@ func provider(p models.Provider) *letterativ1.Provider {
 	return &letterativ1.Provider{
 		Efforts: llm.Efforts(p.ID), Speaks: llm.Speaks(p.ID), OnlySpeaks: llm.OnlySpeaks(p.ID),
 		Id: p.ID, Connected: !p.Lost, Account: p.Account, BaseUrl: p.BaseURL, Compatible: llm.IsCompatible(p.ID), Name: p.Name,
+		Api: llm.CompatibleAPI(p.ID),
 	}
 }
 
@@ -134,7 +135,7 @@ func (s *modelService) Connect(ctx context.Context, req *connect.Request[lettera
 
 func (s *modelService) ConnectCompatible(ctx context.Context, req *connect.Request[letterativ1.ConnectCompatibleRequest]) (*connect.Response[letterativ1.ConnectCompatibleResponse], error) {
 	id, err := s.Models.ConnectCompatible(ctx, models.Compatible{
-		ID: req.Msg.GetId(), Name: req.Msg.GetName(), BaseURL: req.Msg.GetBaseUrl(), Key: req.Msg.Key,
+		ID: req.Msg.GetId(), API: req.Msg.GetApi(), Name: req.Msg.GetName(), BaseURL: req.Msg.GetBaseUrl(), Key: req.Msg.Key,
 	})
 	if err != nil {
 		return nil, modelError(err)

@@ -6,7 +6,9 @@ import { type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
 import { useAgents } from "@/lib/agents"
 import {
+  type Api,
   api,
+  apis,
   briefly,
   isCompatible,
   isConnected,
@@ -36,6 +38,7 @@ import {
 import { Button, buttonVariants } from "@/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/field"
 import { Input } from "@/ui/input"
+import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 /** Where each provider hands out its keys. */
 const keyPages: Record<string, string> = {
@@ -86,7 +89,7 @@ function ProviderRow({ provider, all }: { provider: Provider; all: GetModelsResp
               {chatgpt
                 ? m.provider_by_login()
                 : compatible
-                  ? m.provider_by_address()
+                  ? m.provider_by_address({ api: apis[provider.api as Api] })
                   : m.provider_by_key()}
             </p>
             {connected ? (
@@ -288,7 +291,7 @@ function Length({
   )
 }
 
-/** Another server that speaks as OpenAI does. There may be any number. */
+/** Another server that speaks as OpenAI or Anthropic does. There may be any number. */
 function NewCompatible() {
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
@@ -325,11 +328,13 @@ export function Compatible({
   const [name, setName] = useState(provider?.name ?? "")
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? "")
   const [key, setKey] = useState("")
+  const [speaks, setSpeaks] = useState((provider?.api || "openai") as Api)
   const [sent, setSent] = useState(false)
   const change = useChange(
     () =>
       api.connectCompatible({
         id: provider?.id,
+        api: speaks,
         name,
         baseUrl,
         key: provider?.connected && !key.trim() ? undefined : key,
@@ -352,6 +357,26 @@ export function Compatible({
 
   return (
     <form ref={form} onSubmit={submit} className="grid gap-4 pt-2 pb-3">
+      {!provider && (
+        <Field>
+          <FieldLabel id={`${id}-api`}>{m.compatible_api()}</FieldLabel>
+          <ToggleGroup
+            aria-labelledby={`${id}-api`}
+            aria-describedby={`${id}-api-note`}
+            variant="outline"
+            value={[speaks]}
+            // Pressing the chosen one again would leave none.
+            onValueChange={([next]) => next && setSpeaks(next as Api)}
+          >
+            {Object.entries(apis).map(([of, called]) => (
+              <ToggleGroupItem key={of} value={of} className="max-md:h-11">
+                {called}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <FieldDescription id={`${id}-api-note`}>{m.compatible_api_fixed()}</FieldDescription>
+        </Field>
+      )}
       <Field data-invalid={unnamed || undefined}>
         <FieldLabel htmlFor={`${id}-name`}>{m.compatible_name()}</FieldLabel>
         <Input
@@ -380,7 +405,9 @@ export function Compatible({
           className="code max-md:h-11"
         />
         {badUrl && <FieldError>{m.key_url_wrong()}</FieldError>}
-        <FieldDescription id={`${id}-url-note`}>{m.compatible_url_note()}</FieldDescription>
+        <FieldDescription id={`${id}-url-note`}>
+          {speaks === "anthropic" ? m.compatible_url_note_anthropic() : m.compatible_url_note()}
+        </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-key`}>{m.compatible_key()}</FieldLabel>
