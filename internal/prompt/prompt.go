@@ -51,6 +51,8 @@ var functions = template.FuncMap{
 	"lastPause":      func() int { return int(rooms.LastPause / time.Minute) },
 	"maxOpen":        func() int { return rooms.MaxOpen },
 	"often":          func() time.Duration { return reminders.Often },
+	"mostOften":      func() int { return reminders.MostOften },
+	"shortest":       func() time.Duration { return reminders.Shortest },
 	"maxPending":     func() int { return reminders.MaxPending },
 	"maxReminder":    func() int { return reminders.MaxText },
 	"defaults":       func() []events.Default { return events.Defaults },

@@ -17,8 +17,14 @@ const (
 	Monthly  = "monthly"
 )
 
-// Often is the shortest interval at which one may come. Each time wakes the agent.
-const Often = 15 * time.Minute
+// Each time that one comes wakes the agent. So one at an interval shorter than Often ends by
+// itself, after it came MostOften times: nobody wants that for ever, as while they wait for
+// a parcel. Its last time is worked out once, when it is set, and stands in it as Until.
+const (
+	Shortest  = time.Minute
+	Often     = 15 * time.Minute
+	MostOften = 120
+)
 
 // Interval is how long it is from one time to the next where a repeat is written as that,
 // such as 1h or 2d, and not as one of the words above.
