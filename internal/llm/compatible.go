@@ -267,3 +267,64 @@ func tried(ctx context.Context, t Target, err error) error {
 	}
 	return err
 }
+
+// typed are the arguments of a call with the types that the tool asked for. Many models
+// write every argument as plain text, and it is the server that makes numbers and lists
+// of them. Not every server does where a parameter may be null as well: Alibaba Cloud's
+// hands on "10", "false" and "[\"Ada\"]". A parameter that may be a text stays as it is.
+func typed(call ToolCall, tools []Tool) json.RawMessage {
+	i := slices.IndexFunc(tools, func(t Tool) bool { return t.Name == call.Name })
+	var args map[string]json.RawMessage
+	var schema struct {
+		Properties map[string]struct {
+			Type json.RawMessage `json:"type"`
+		} `json:"properties"`
+	}
+	if i < 0 || json.Unmarshal(call.Args, &args) != nil || json.Unmarshal(tools[i].Parameters, &schema) != nil {
+		return call.Args
+	}
+	changed := false
+	for name, raw := range args {
+		var text, one string
+		var kinds []string
+		if json.Unmarshal(raw, &text) != nil {
+			continue
+		}
+		if kind := schema.Properties[name].Type; json.Unmarshal(kind, &one) == nil {
+			kinds = []string{one}
+		} else if json.Unmarshal(kind, &kinds) != nil {
+			continue
+		}
+		var meant any
+		if slices.Contains(kinds, "string") || json.Unmarshal([]byte(text), &meant) != nil {
+			continue
+		}
+		is := "null"
+		switch v := meant.(type) {
+		case bool:
+			is = "boolean"
+		case float64:
+			is = "number"
+			if v == math.Trunc(v) && slices.Contains(kinds, "integer") {
+				is = "integer"
+			}
+		case string:
+			is = "string"
+		case []any:
+			is = "array"
+		case map[string]any:
+			is = "object"
+		}
+		if slices.Contains(kinds, is) {
+			args[name], changed = json.RawMessage(text), true
+		}
+	}
+	if !changed {
+		return call.Args
+	}
+	out, err := json.Marshal(args)
+	if err != nil {
+		return call.Args
+	}
+	return out
+}

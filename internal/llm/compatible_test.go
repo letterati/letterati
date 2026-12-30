@@ -164,6 +164,22 @@ func TestTheListOfACompatibleServer(t *testing.T) {
 	}
 }
 
+// Alibaba Cloud hands on as text whatever is given for a parameter that may be null as well.
+func TestArgumentsHaveTheTypesThatTheToolAskedFor(t *testing.T) {
+	t.Parallel()
+	c, _ := server(t, "", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
+		stream(w, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"run","arguments":"{\"wait\":\"10\",\"keep\":\"false\",\"to\":\"[\\\"Ada\\\"]\",\"none\":\"null\",\"odd\":\"soon\",\"text\":\"12\"}"}}]},"finish_reason":"tool_calls"}]}`)
+	})
+	res, err := c.Generate(t.Context(), llm.Target{Provider: local, Model: "m"}, llm.Request{Messages: hi.Messages, Tools: []llm.Tool{{Name: "run", Parameters: json.RawMessage(`{"type":"object","properties":{
+		"wait":{"type":["integer","null"]},"keep":{"type":["boolean","null"]},"to":{"type":["array","null"]},"none":{"type":["integer","null"]},"odd":{"type":"integer"},"text":{"type":["string","null"]}}}`)}}})
+	if err != nil || len(res.ToolCalls) != 1 {
+		t.Fatal(res, err)
+	}
+	if got := string(res.ToolCalls[0].Args); got != `{"keep":false,"none":null,"odd":"soon","text":"12","to":["Ada"],"wait":10}` {
+		t.Errorf("called with %s", got)
+	}
+}
+
 func TestTryingAModel(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
