@@ -30,6 +30,7 @@ import (
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/auth"
 	"github.com/letterati/letterati/internal/bell"
+	"github.com/letterati/letterati/internal/calls"
 	"github.com/letterati/letterati/internal/chatgpt"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
@@ -43,7 +44,6 @@ import (
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/lark"
 	"github.com/letterati/letterati/internal/im/telegram"
-	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
@@ -181,7 +181,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("read the installation: %w", err)
 	}
-	if err := jobs.Interrupt(ctx, pool); err != nil {
+	if err := calls.Interrupt(ctx, pool); err != nil {
 		return err
 	}
 	secrets, err := vault.Open(cfg.Secrets.KeyFile, log)

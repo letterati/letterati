@@ -17,11 +17,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/letterati/letterati/internal/calls"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
-	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/space"
@@ -147,13 +147,13 @@ func (d Drawings) draw(ctx context.Context, by Caller, call daemon.DrawCall, tol
 	}
 
 	began, log := d.Clock.Now(), d.Log.With("agent", by.Agent, "model", called[i])
-	picture, err := jobs.Do(ctx, jobs.Store{Pool: d.Pool, Clock: d.Clock, Log: d.Log}, jobs.Job{Agent: by.Agent, Purpose: jobs.Draw, Model: list[i]},
-		func() (*llm.Drawn, jobs.Outcome, error) {
+	picture, err := calls.Do(ctx, calls.Store{Pool: d.Pool, Clock: d.Clock, Log: d.Log}, calls.Call{Agent: by.Agent, Purpose: calls.Draw, Model: list[i]},
+		func() (*llm.Drawn, calls.Outcome, error) {
 			picture, err := d.Client.Draw(ctx, list[i], want, d.Dir)
 			if err != nil {
-				return nil, jobs.Outcome{}, err
+				return nil, calls.Outcome{}, err
 			}
-			return picture, jobs.Outcome{Usage: picture.Usage, Cost: picture.Cost, Priced: picture.Priced}, nil
+			return picture, calls.Outcome{Usage: picture.Usage, Cost: picture.Cost, Priced: picture.Priced}, nil
 		})
 	if err != nil {
 		if ctx.Err() != nil {

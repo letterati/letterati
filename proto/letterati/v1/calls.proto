@@ -5,15 +5,17 @@ package letterati.v1;
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/models.proto";
 
-// JobService shows the calls of models that were made for an agent beside its own steps, and
-// what they cost: when it searched the web, had something drawn or said something aloud. What
-// was asked and answered is written down nowhere there, and nobody changes any of it.
-service JobService {
-  // ListJobs returns them, the latest first.
-  rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
+// CallService shows the calls of models that were made beside the agents' own steps, and what
+// they cost: when one searched the web, had something drawn or said something aloud, and when
+// a recording was turned into words. What was asked and answered is written down nowhere
+// there, and nobody changes any of it.
+service CallService {
+  // ListCalls returns them, the latest first.
+  rpc ListCalls(ListCallsRequest) returns (ListCallsResponse);
 }
 
-message ListJobsRequest {
+message ListCallsRequest {
+  // Empty for those of all agents, and those that were made for none of them.
   string agent_id = 1;
   // Only those for this; empty for all of them.
   string purpose = 2;
@@ -21,21 +23,21 @@ message ListJobsRequest {
   int64 before = 3;
 }
 
-message ListJobsResponse {
-  repeated Job jobs = 1;
+message ListCallsResponse {
+  repeated Call calls = 1;
   // Whether there are more.
   bool older = 2;
   // The rest only comes with the beginning of the list, and is of all purposes, whichever was
-  // asked for. First what the agent has any for.
+  // asked for. First what there are any for.
   repeated string purposes = 3;
   // What those of the last days come to, by purpose and model, the one with the latest first.
-  repeated JobTotal totals = 4;
+  repeated CallTotal totals = 4;
   int32 total_days = 5;
 }
 
-// Job is one call of a model. Of what a provider did not count nothing is there, and so it is
+// Call is one call of a model. Of what a provider did not count nothing is there, and so it is
 // with a cost that nobody knows.
-message Job {
+message Call {
   enum State {
     STATE_UNSPECIFIED = 0;
     STATE_GOING_ON = 1;
@@ -53,7 +55,7 @@ message Job {
   }
   int64 id = 1;
   google.protobuf.Timestamp began = 2;
-  // "search", "draw" or "speak".
+  // "search", "draw", "speak" or "hear".
   string purpose = 3;
   string provider = 4;
   // For what is said aloud that is the model that speaks, and not the voice.
@@ -68,14 +70,16 @@ message Job {
   optional int64 output_tokens = 11;
   // In dollars, by the prices of that time.
   optional double cost = 12;
+  // Empty where it was made for no agent in particular.
+  string agent_id = 13;
 }
 
-// JobTotal is what the calls of one model for one purpose come to.
-message JobTotal {
+// CallTotal is what the calls of one model for one purpose come to.
+message CallTotal {
   string purpose = 1;
   string provider = 2;
   string model = 3;
-  int32 jobs = 4;
+  int32 calls = 4;
   // Those of them that ended without an answer.
   int32 failed = 5;
   // Those that were answered at a cost that nobody knows, so that it is not in the sum.

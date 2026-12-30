@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ForwardRouteImport } from './routes/forward'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminCallsRouteImport } from './routes/admin.calls'
 import { Route as AdminCoreRouteImport } from './routes/admin.core'
 import { Route as AdminModelsRouteImport } from './routes/admin.models'
 import { Route as AdminNoticesRouteImport } from './routes/admin.notices'
@@ -28,8 +29,8 @@ import { Route as AgentsAgentIdIndexRouteImport } from './routes/agents.$agentId
 import { Route as AgentsAgentIdFavoritesRouteImport } from './routes/agents.$agentId.favorites'
 import { Route as AgentsAgentIdProfileRouteImport } from './routes/agents.$agentId.profile'
 import { Route as AdminAgentsAgentIdIndexRouteImport } from './routes/admin.agents.$agentId.index'
+import { Route as AdminAgentsAgentIdCallsRouteImport } from './routes/admin.agents.$agentId.calls'
 import { Route as AdminAgentsAgentIdImRouteImport } from './routes/admin.agents.$agentId.im'
-import { Route as AdminAgentsAgentIdJobsRouteImport } from './routes/admin.agents.$agentId.jobs'
 import { Route as AdminAgentsAgentIdMemoryRouteImport } from './routes/admin.agents.$agentId.memory'
 import { Route as AdminAgentsAgentIdRemindersRouteImport } from './routes/admin.agents.$agentId.reminders'
 import { Route as AdminAgentsAgentIdSkillsRouteImport } from './routes/admin.agents.$agentId.skills'
@@ -65,6 +66,11 @@ const SettingsRoute = SettingsRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCallsRoute = AdminCallsRouteImport.update({
+  id: '/calls',
+  path: '/calls',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminCoreRoute = AdminCoreRouteImport.update({
@@ -137,14 +143,14 @@ const AdminAgentsAgentIdIndexRoute = AdminAgentsAgentIdIndexRouteImport.update({
   path: '/agents/$agentId/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminAgentsAgentIdCallsRoute = AdminAgentsAgentIdCallsRouteImport.update({
+  id: '/agents/$agentId/calls',
+  path: '/agents/$agentId/calls',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminAgentsAgentIdImRoute = AdminAgentsAgentIdImRouteImport.update({
   id: '/agents/$agentId/im',
   path: '/agents/$agentId/im',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminAgentsAgentIdJobsRoute = AdminAgentsAgentIdJobsRouteImport.update({
-  id: '/agents/$agentId/jobs',
-  path: '/agents/$agentId/jobs',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAgentsAgentIdMemoryRoute =
@@ -219,6 +225,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
+  '/admin/calls': typeof AdminCallsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/admin/notices': typeof AdminNoticesRoute
@@ -233,8 +240,8 @@ export interface FileRoutesByFullPath {
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces/': typeof AdminSpacesIndexRoute
   '/agents/$agentId/': typeof AgentsAgentIdIndexRoute
+  '/admin/agents/$agentId/calls': typeof AdminAgentsAgentIdCallsRoute
   '/admin/agents/$agentId/im': typeof AdminAgentsAgentIdImRoute
-  '/admin/agents/$agentId/jobs': typeof AdminAgentsAgentIdJobsRoute
   '/admin/agents/$agentId/memory': typeof AdminAgentsAgentIdMemoryRoute
   '/admin/agents/$agentId/reminders': typeof AdminAgentsAgentIdRemindersRoute
   '/admin/agents/$agentId/skills': typeof AdminAgentsAgentIdSkillsRoute
@@ -252,6 +259,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
+  '/admin/calls': typeof AdminCallsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/admin/notices': typeof AdminNoticesRoute
@@ -266,8 +274,8 @@ export interface FileRoutesByTo {
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces': typeof AdminSpacesIndexRoute
   '/agents/$agentId': typeof AgentsAgentIdIndexRoute
+  '/admin/agents/$agentId/calls': typeof AdminAgentsAgentIdCallsRoute
   '/admin/agents/$agentId/im': typeof AdminAgentsAgentIdImRoute
-  '/admin/agents/$agentId/jobs': typeof AdminAgentsAgentIdJobsRoute
   '/admin/agents/$agentId/memory': typeof AdminAgentsAgentIdMemoryRoute
   '/admin/agents/$agentId/reminders': typeof AdminAgentsAgentIdRemindersRoute
   '/admin/agents/$agentId/skills': typeof AdminAgentsAgentIdSkillsRoute
@@ -287,6 +295,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
+  '/admin/calls': typeof AdminCallsRoute
   '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/admin/notices': typeof AdminNoticesRoute
@@ -301,8 +310,8 @@ export interface FileRoutesById {
   '/agents/$agentId/profile': typeof AgentsAgentIdProfileRoute
   '/admin/spaces/': typeof AdminSpacesIndexRoute
   '/agents/$agentId/': typeof AgentsAgentIdIndexRoute
+  '/admin/agents/$agentId/calls': typeof AdminAgentsAgentIdCallsRoute
   '/admin/agents/$agentId/im': typeof AdminAgentsAgentIdImRoute
-  '/admin/agents/$agentId/jobs': typeof AdminAgentsAgentIdJobsRoute
   '/admin/agents/$agentId/memory': typeof AdminAgentsAgentIdMemoryRoute
   '/admin/agents/$agentId/reminders': typeof AdminAgentsAgentIdRemindersRoute
   '/admin/agents/$agentId/skills': typeof AdminAgentsAgentIdSkillsRoute
@@ -323,6 +332,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/forward'
     | '/settings'
+    | '/admin/calls'
     | '/admin/core'
     | '/admin/models'
     | '/admin/notices'
@@ -337,8 +347,8 @@ export interface FileRouteTypes {
     | '/agents/$agentId/profile'
     | '/admin/spaces/'
     | '/agents/$agentId/'
+    | '/admin/agents/$agentId/calls'
     | '/admin/agents/$agentId/im'
-    | '/admin/agents/$agentId/jobs'
     | '/admin/agents/$agentId/memory'
     | '/admin/agents/$agentId/reminders'
     | '/admin/agents/$agentId/skills'
@@ -356,6 +366,7 @@ export interface FileRouteTypes {
     | '/'
     | '/forward'
     | '/settings'
+    | '/admin/calls'
     | '/admin/core'
     | '/admin/models'
     | '/admin/notices'
@@ -370,8 +381,8 @@ export interface FileRouteTypes {
     | '/agents/$agentId/profile'
     | '/admin/spaces'
     | '/agents/$agentId'
+    | '/admin/agents/$agentId/calls'
     | '/admin/agents/$agentId/im'
-    | '/admin/agents/$agentId/jobs'
     | '/admin/agents/$agentId/memory'
     | '/admin/agents/$agentId/reminders'
     | '/admin/agents/$agentId/skills'
@@ -390,6 +401,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/forward'
     | '/settings'
+    | '/admin/calls'
     | '/admin/core'
     | '/admin/models'
     | '/admin/notices'
@@ -404,8 +416,8 @@ export interface FileRouteTypes {
     | '/agents/$agentId/profile'
     | '/admin/spaces/'
     | '/agents/$agentId/'
+    | '/admin/agents/$agentId/calls'
     | '/admin/agents/$agentId/im'
-    | '/admin/agents/$agentId/jobs'
     | '/admin/agents/$agentId/memory'
     | '/admin/agents/$agentId/reminders'
     | '/admin/agents/$agentId/skills'
@@ -472,6 +484,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/calls': {
+      id: '/admin/calls'
+      path: '/calls'
+      fullPath: '/admin/calls'
+      preLoaderRoute: typeof AdminCallsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/core': {
@@ -572,18 +591,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAgentsAgentIdIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/agents/$agentId/calls': {
+      id: '/admin/agents/$agentId/calls'
+      path: '/agents/$agentId/calls'
+      fullPath: '/admin/agents/$agentId/calls'
+      preLoaderRoute: typeof AdminAgentsAgentIdCallsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/agents/$agentId/im': {
       id: '/admin/agents/$agentId/im'
       path: '/agents/$agentId/im'
       fullPath: '/admin/agents/$agentId/im'
       preLoaderRoute: typeof AdminAgentsAgentIdImRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/agents/$agentId/jobs': {
-      id: '/admin/agents/$agentId/jobs'
-      path: '/agents/$agentId/jobs'
-      fullPath: '/admin/agents/$agentId/jobs'
-      preLoaderRoute: typeof AdminAgentsAgentIdJobsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/agents/$agentId/memory': {
@@ -667,6 +686,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminCallsRoute: typeof AdminCallsRoute
   AdminCoreRoute: typeof AdminCoreRoute
   AdminModelsRoute: typeof AdminModelsRoute
   AdminNoticesRoute: typeof AdminNoticesRoute
@@ -675,8 +695,8 @@ interface AdminRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
   AdminSpacesSpaceIdRoute: typeof AdminSpacesSpaceIdRoute
   AdminSpacesIndexRoute: typeof AdminSpacesIndexRoute
+  AdminAgentsAgentIdCallsRoute: typeof AdminAgentsAgentIdCallsRoute
   AdminAgentsAgentIdImRoute: typeof AdminAgentsAgentIdImRoute
-  AdminAgentsAgentIdJobsRoute: typeof AdminAgentsAgentIdJobsRoute
   AdminAgentsAgentIdMemoryRoute: typeof AdminAgentsAgentIdMemoryRoute
   AdminAgentsAgentIdRemindersRoute: typeof AdminAgentsAgentIdRemindersRoute
   AdminAgentsAgentIdSkillsRoute: typeof AdminAgentsAgentIdSkillsRoute
@@ -688,6 +708,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminCallsRoute: AdminCallsRoute,
   AdminCoreRoute: AdminCoreRoute,
   AdminModelsRoute: AdminModelsRoute,
   AdminNoticesRoute: AdminNoticesRoute,
@@ -696,8 +717,8 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminIndexRoute: AdminIndexRoute,
   AdminSpacesSpaceIdRoute: AdminSpacesSpaceIdRoute,
   AdminSpacesIndexRoute: AdminSpacesIndexRoute,
+  AdminAgentsAgentIdCallsRoute: AdminAgentsAgentIdCallsRoute,
   AdminAgentsAgentIdImRoute: AdminAgentsAgentIdImRoute,
-  AdminAgentsAgentIdJobsRoute: AdminAgentsAgentIdJobsRoute,
   AdminAgentsAgentIdMemoryRoute: AdminAgentsAgentIdMemoryRoute,
   AdminAgentsAgentIdRemindersRoute: AdminAgentsAgentIdRemindersRoute,
   AdminAgentsAgentIdSkillsRoute: AdminAgentsAgentIdSkillsRoute,

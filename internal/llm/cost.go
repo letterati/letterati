@@ -23,11 +23,12 @@ var (
 )
 
 // rates are those of the models that an agent can search the web with and that are asked
-// directly, and of the one that speaks, each in the order of its days: the standard prices on
-// developers.openai.com/api/docs/pricing and on aistudio.google.com/docs/pricing as of
-// 2026-12-28. A model is known by the whole of its name and not by how that begins, since a
-// newer one may cost something else. Older ones are left out, and those whose price goes by
-// more than their tokens.
+// directly, of the one that speaks and of the one that listens, each in the order of its days:
+// the standard prices on developers.openai.com/api/docs/pricing and on
+// aistudio.google.com/docs/pricing as of 2026-12-28, and for the last one as of 2026-12-30. A
+// model is known by the whole of its name and not by how that begins, since a newer one may
+// cost something else. Older ones are left out, and those whose price goes by more than their
+// tokens, or by the minute, as that of gpt-transcribe does.
 var rates = map[string][]rate{
 	"gpt-6.3-astra": {{in: 8e-6, read: 0.4e-6, write: 10e-6, out: 40e-6}},
 	"gpt-6.2-astra": {{in: 8e-6, read: 0.4e-6, write: 10e-6, out: 40e-6}},
@@ -59,6 +60,8 @@ var rates = map[string][]rate{
 	"gemini-3.1-flash-lite": {{in: 0.25e-6, read: 0.025e-6, out: 1.5e-6}},
 	"gemini-3-flash":        {{in: 0.5e-6, read: 0.05e-6, out: 3e-6}},
 	"gemini-2.5-flash-lite": {{in: 0.1e-6, read: 0.01e-6, out: 0.4e-6}},
+
+	"gemini-transcribe-1": {{in: 1.25e-6, out: 7.5e-6}},
 
 	geminiSpeaker: {{in: 0.5e-6, out: 9e-6}, {from: dearer, in: 1e-6, out: 18e-6}},
 }

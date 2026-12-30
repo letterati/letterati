@@ -24,6 +24,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/letterati/letterati/internal/calls"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
@@ -262,11 +263,16 @@ func (s *Service) ask(ctx context.Context, t llm.Target, r Recording, names []st
 	if err != nil || kind == "" { // it ends before that, or is something else
 		return "", ErrUnknown
 	}
-	words, err := s.client.Transcribe(ctx, t, llm.Recording{Type: kind, Size: r.Size, Data: io.MultiReader(bytes.NewReader(head), from)}, names)
-	if err != nil && from.failed.Load() {
-		return "", lost(ctx, err) // which is not the service's doing
-	}
-	return events.Clean(words), err
+	heard, err := calls.Do(ctx, calls.Store{Pool: s.Pool, Clock: s.Clock, Log: s.Log}, calls.Call{Purpose: calls.Hear, Model: t},
+		func() (llm.Transcript, calls.Outcome, error) {
+			// Without any words nobody spoke, and that is an answer, too.
+			heard, err := s.client.Transcribe(ctx, t, llm.Recording{Type: kind, Size: r.Size, Data: io.MultiReader(bytes.NewReader(head), from)}, names)
+			if err != nil && from.failed.Load() {
+				err = lost(ctx, err) // which is not the service's doing
+			}
+			return heard, calls.Outcome{Usage: heard.Usage}, err
+		})
+	return events.Clean(heard.Text), err
 }
 
 func lost(ctx context.Context, err error) error {

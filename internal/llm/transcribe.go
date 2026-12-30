@@ -60,12 +60,19 @@ var endings = map[string]string{"audio/ogg": "ogg", "audio/webm": "webm", "audio
 // maxTranscript bounds an answer. Hours of talk are less.
 const maxTranscript = 4 << 20
 
-// Transcribe returns what is said in a recording, which is nothing when nobody
-// speaks. names are what may come up in it, for their spelling.
-func (c *Client) Transcribe(ctx context.Context, t Target, r Recording, names []string) (string, error) {
+// Transcript is what is said in a recording, which is nothing when nobody speaks, and what
+// the provider counted for it.
+type Transcript struct {
+	Text  string
+	Usage Usage
+}
+
+// Transcribe returns what is said in a recording. names are what may come up in it, for
+// their spelling.
+func (c *Client) Transcribe(ctx context.Context, t Target, r Recording, names []string) (Transcript, error) {
 	access, err := c.access(ctx, t.Provider)
 	if err != nil {
-		return "", classify(t.Provider, err)
+		return Transcript{}, classify(t.Provider, err)
 	}
 	ask, read := openAITranscription, readTranscription
 	if t.Provider == ProviderGemini {
@@ -73,18 +80,18 @@ func (c *Client) Transcribe(ctx context.Context, t Target, r Recording, names []
 	}
 	post, err := ask(t, r, names)
 	if err != nil {
-		return "", &Error{Kind: KindBadRequest, Provider: t.Provider, Err: err}
+		return Transcript{}, &Error{Kind: KindBadRequest, Provider: t.Provider, Err: err}
 	}
 	defer func() { _ = post.body.Close() }()
 	answer, err := c.post(ctx, access.base(t.Provider)+post.path, access.header(t.Provider), post)
 	if err != nil {
-		return "", access.classify(t.Provider, err)
+		return Transcript{}, access.classify(t.Provider, err)
 	}
-	text, err := read(answer)
+	out, err := read(answer)
 	if err != nil {
-		return "", access.classify(t.Provider, err)
+		return out, access.classify(t.Provider, err)
 	}
-	return text, nil
+	return out, nil
 }
 
 // posted is a request with a recording in it.
@@ -157,14 +164,20 @@ func openAITranscription(t Target, r Recording, names []string) (posted, error) 
 	}, nil
 }
 
-func readTranscription(answer []byte) (string, error) {
+func readTranscription(answer []byte) (Transcript, error) {
 	var a struct {
-		Text *string `json:"text"`
+		Text  *string         `json:"text"`
+		Usage json.RawMessage `json:"usage"`
 	}
 	if err := json.Unmarshal(answer, &a); err != nil || a.Text == nil {
-		return "", &Error{Kind: KindUnavailable, Err: errors.New("the answer is no transcription")}
+		return Transcript{}, &Error{Kind: KindUnavailable, Err: errors.New("the answer is no transcription")}
 	}
-	return *a.Text, nil
+	var u struct {
+		Input  count `json:"input_tokens"`
+		Output count `json:"output_tokens"`
+	}
+	_ = json.Unmarshal(a.Usage, &u) // some count seconds, and some nothing
+	return Transcript{Text: *a.Text, Usage: Usage{Input: u.Input.n, CachedUnreported: true, Output: u.Output.n}}, nil
 }
 
 // geminiTranscription is Gemini's request. It refuses instructions beside the
@@ -207,7 +220,7 @@ func geminiTranscription(t Target, r Recording, names []string) (posted, error) 
 	}, nil
 }
 
-func readGeminiTranscription(answer []byte) (string, error) {
+func readGeminiTranscription(answer []byte) (Transcript, error) {
 	var a struct {
 		Candidates []struct {
 			Content struct {
@@ -224,17 +237,18 @@ func readGeminiTranscription(answer []byte) (string, error) {
 		Usage json.RawMessage `json:"usageMetadata"`
 	}
 	if err := json.Unmarshal(answer, &a); err != nil || len(a.Candidates) == 0 && a.Usage == nil && a.Feedback.BlockReason == "" {
-		return "", &Error{Kind: KindUnavailable, Err: errors.New("the answer is no transcription")}
+		return Transcript{}, &Error{Kind: KindUnavailable, Err: errors.New("the answer is no transcription")}
 	}
+	out := Transcript{Usage: geminiUsage(a.Usage)}
 	if why := a.Feedback.BlockReason; why != "" {
-		return "", &Error{Kind: KindBadRequest, Code: why, Err: errors.New("it was not transcribed")}
+		return out, &Error{Kind: KindBadRequest, Code: why, Err: errors.New("it was not transcribed")}
 	}
 	if len(a.Candidates) == 0 {
-		return "", nil // nobody speaks
+		return out, nil // nobody speaks
 	}
 	// What was cut short must not pass for all that was said.
 	if why := a.Candidates[0].FinishReason; why != "" && why != "STOP" {
-		return "", &Error{Kind: KindBadRequest, Code: why, Err: errors.New("it was not transcribed to its end")}
+		return out, &Error{Kind: KindBadRequest, Code: why, Err: errors.New("it was not transcribed to its end")}
 	}
 	var text strings.Builder
 	for _, p := range a.Candidates[0].Content.Parts {
@@ -242,7 +256,23 @@ func readGeminiTranscription(answer []byte) (string, error) {
 			text.WriteString(p.Text)
 		}
 	}
-	return text.String(), nil
+	out.Text = text.String()
+	return out, nil
+}
+
+// geminiUsage reads what Gemini counted. Its reference does not say that it does so for a
+// recording, and an answer without that is as good.
+func geminiUsage(raw json.RawMessage) Usage {
+	var u struct {
+		Prompt   count `json:"promptTokenCount"`
+		Cached   count `json:"cachedContentTokenCount"`
+		Output   count `json:"candidatesTokenCount"`
+		Thoughts count `json:"thoughtsTokenCount"`
+	}
+	_ = json.Unmarshal(raw, &u)
+	return Usage{
+		Input: u.Prompt.n, Cached: u.Cached.n, CachedUnreported: !u.Cached.reported, Output: u.Output.n + u.Thoughts.n, Reasoning: u.Thoughts.n,
+	}
 }
 
 // TryTranscribing makes one call with a second of silence, to see whether a model is
