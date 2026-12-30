@@ -9,6 +9,7 @@ import {
   effortsOf,
   hasModels,
   isCompatible,
+  mayTranscribe,
   isConnected,
   listOf,
   type Model,
@@ -330,7 +331,7 @@ function Add({
       : use === "draw"
         ? offers.every((o) => o.data?.length === 0) && m.models_draw_nobody()
         : use === "hearing" &&
-          !providers.some((p) => transcriber(p) || isCompatible(p)) &&
+          !providers.some((p) => transcriber(p) || mayTranscribe(p)) &&
           m.models_hearing_nobody()
   if (nobody) return <p className="remark text-pretty text-muted-foreground">{nobody}</p>
   return (
@@ -346,7 +347,7 @@ function Add({
         use === "hearing"
           ? (from) => {
               const its = transcriber(from)
-              return its ? [model(from, its)] : isCompatible(from) ? undefined : []
+              return its ? [model(from, its)] : mayTranscribe(from) ? undefined : []
             }
           : undefined
       }

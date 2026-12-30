@@ -463,8 +463,11 @@ type Provider struct {
 	Efforts []string `protobuf:"bytes,8,rep,name=efforts,proto3" json:"efforts,omitempty"`
 	// Whether it has voices for agents to say something aloud with (VoiceService), and whether
 	// that is all it has: then it has no models for any use.
-	Speaks        bool `protobuf:"varint,9,opt,name=speaks,proto3" json:"speaks,omitempty"`
-	OnlySpeaks    bool `protobuf:"varint,10,opt,name=only_speaks,json=onlySpeaks,proto3" json:"only_speaks,omitempty"`
+	Speaks     bool `protobuf:"varint,9,opt,name=speaks,proto3" json:"speaks,omitempty"`
+	OnlySpeaks bool `protobuf:"varint,10,opt,name=only_speaks,json=onlySpeaks,proto3" json:"only_speaks,omitempty"`
+	// The API that a compatible one speaks: "openai" for Chat Completions, or "anthropic"
+	// for Messages. Only the former may transcribe.
+	Api           string `protobuf:"bytes,11,opt,name=api,proto3" json:"api,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -560,6 +563,13 @@ func (x *Provider) GetOnlySpeaks() bool {
 		return x.OnlySpeaks
 	}
 	return false
+}
+
+func (x *Provider) GetApi() string {
+	if x != nil {
+		return x.Api
+	}
+	return ""
 }
 
 // How many tokens a model takes; 0 where it is not known.
@@ -736,7 +746,9 @@ type ConnectCompatibleRequest struct {
 	Name    string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	BaseUrl string `protobuf:"bytes,3,opt,name=base_url,json=baseUrl,proto3" json:"base_url,omitempty"`
 	// Empty for a server that wants none; absent to keep the one there is.
-	Key           *string `protobuf:"bytes,4,opt,name=key,proto3,oneof" json:"key,omitempty"`
+	Key *string `protobuf:"bytes,4,opt,name=key,proto3,oneof" json:"key,omitempty"`
+	// As Provider.api, for another one. It does not change afterwards.
+	Api           string `protobuf:"bytes,6,opt,name=api,proto3" json:"api,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -795,6 +807,13 @@ func (x *ConnectCompatibleRequest) GetBaseUrl() string {
 func (x *ConnectCompatibleRequest) GetKey() string {
 	if x != nil && x.Key != nil {
 		return *x.Key
+	}
+	return ""
+}
+
+func (x *ConnectCompatibleRequest) GetApi() string {
+	if x != nil {
+		return x.Api
 	}
 	return ""
 }
@@ -1635,7 +1654,7 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\aproblem\x18\x01 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x120\n" +
 	"\x05until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05until\x12\x16\n" +
-	"\x06effort\x18\x04 \x01(\tR\x06effort\"\x8a\x02\n" +
+	"\x06effort\x18\x04 \x01(\tR\x06effort\"\x9c\x02\n" +
 	"\bProvider\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tconnected\x18\x02 \x01(\bR\tconnected\x12\x18\n" +
@@ -1649,7 +1668,8 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\x06speaks\x18\t \x01(\bR\x06speaks\x12\x1f\n" +
 	"\vonly_speaks\x18\n" +
 	" \x01(\bR\n" +
-	"onlySpeaksJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
+	"onlySpeaks\x12\x10\n" +
+	"\x03api\x18\v \x01(\tR\x03apiJ\x04\b\a\x10\bR\x0econtext_length\"k\n" +
 	"\vModelLength\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
@@ -1659,12 +1679,13 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x19\n" +
 	"\bbase_url\x18\x03 \x01(\tR\abaseUrl\"\x11\n" +
-	"\x0fConnectResponse\"\x8e\x01\n" +
+	"\x0fConnectResponse\"\xa0\x01\n" +
 	"\x18ConnectCompatibleRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x19\n" +
 	"\bbase_url\x18\x03 \x01(\tR\abaseUrl\x12\x15\n" +
-	"\x03key\x18\x04 \x01(\tH\x00R\x03key\x88\x01\x01B\x06\n" +
+	"\x03key\x18\x04 \x01(\tH\x00R\x03key\x88\x01\x01\x12\x10\n" +
+	"\x03api\x18\x06 \x01(\tR\x03apiB\x06\n" +
 	"\x04_keyJ\x04\b\x05\x10\x06R\x0econtext_length\"+\n" +
 	"\x19ConnectCompatibleResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x1a\n" +

@@ -102,6 +102,38 @@ func TestWhatDeepSeekThoughtGoesBack(t *testing.T) {
 	}
 }
 
+// By Anthropic's API DeepSeek refuses them as well, and Claude refuses its own.
+func TestWhatIsThoughtGoesBackByAnthropicsAPI(t *testing.T) {
+	t.Parallel()
+	const other, own = `[{"text":"hm","providerMetadata":{"anthropic":{"signature":"O"}}}]`, `[{"text":"well","providerMetadata":{"anthropic":{"signature":"E"}}}]`
+	for model, wanted := range map[string][2]string{
+		"deepseek-flash":  {`{"signature":"","thinking":"","type":"thinking"},`, `{"signature":"E","thinking":"well","type":"thinking"},`},
+		"glm-6":           {``, `{"signature":"E","thinking":"well","type":"thinking"},`},
+		"claude-opus-5-6": {``, ``},
+	} {
+		c, _ := server(t, "", func(w http.ResponseWriter, r *http.Request, body map[string]any) {
+			if r.URL.Path != "/v1/messages" || r.Header.Get("anthropic-version") == "" {
+				t.Errorf("%s with %v", r.URL.Path, r.Header)
+			}
+			want(t, model, body["messages"], `[{"content":[{"text":"U","type":"text"}],"role":"user"},{"content":[`+wanted[0]+`{"text":"A","type":"text"}],"role":"assistant"},`+
+				`{"content":[{"text":"V","type":"text"}],"role":"user"},{"content":[`+wanted[1]+`{"text":"B","type":"text"}],"role":"assistant"},{"content":[{"text":"W","type":"text"}],"role":"user"}]`)
+			// It counts what went in only at the end, and says nothing of what it kept.
+			stream(w, `{"type":"message_start","message":{"usage":{"input_tokens":0}}}`,
+				`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":3,"cache_read_input_tokens":4,"cache_creation_input_tokens":0,"output_tokens":5}}`, `{"type":"message_stop"}`)
+		})
+		res, err := c.Generate(t.Context(), llm.Target{Provider: nest, Model: model}, llm.Request{Messages: []llm.Message{
+			{Role: llm.RoleUser, Text: "U"},
+			{Role: llm.RoleAssistant, Text: "A", Reasoning: []llm.Reasoning{{Provider: nest, Model: "other", Data: json.RawMessage(other)}}},
+			{Role: llm.RoleUser, Text: "V"},
+			{Role: llm.RoleAssistant, Text: "B", Reasoning: []llm.Reasoning{{Provider: nest, Model: model, Data: json.RawMessage(own)}}},
+			{Role: llm.RoleUser, Text: "W"},
+		}})
+		if err != nil || res.Usage != (llm.Usage{Input: 7, Cached: 4, Output: 5}) {
+			t.Errorf("%s: %+v %v", model, res.Usage, err)
+		}
+	}
+}
+
 func TestTheListOfACompatibleServer(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -139,17 +171,18 @@ func TestTryingAModel(t *testing.T) {
 		body   string
 		kind   llm.ErrorKind
 	}{
-		"it calls":          {200, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"ready","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`, ""},
-		"it only talks":     {200, `{"choices":[{"delta":{"content":"ready(yes)"},"finish_reason":"stop"}]}`, llm.KindNoTools},
-		"it calls nonsense": {200, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"ready","arguments":"yes"}}]},"finish_reason":"tool_calls"}]}`, llm.KindNoTools},
-		"no tools, Ollama":  {400, `{"error":{"message":"registry.ollama.ai/library/gemma:2b does not support tools","type":"invalid_request_error"}}`, llm.KindNoTools},
-		"no tools, vLLM":    {400, `{"object":"error","message":"\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set","type":"BadRequestError","code":400}`, llm.KindNoTools},
-		"no model, Ollama":  {404, `{"error":{"message":"model \"m\" not found, try pulling it first","type":"api_error"}}`, llm.KindNoModel},
-		"no model, vLLM":    {404, `{"object":"error","message":"The model m does not exist.","type":"NotFoundError","code":404}`, llm.KindNoModel},
-		"no model, 400":     {400, `{"error":{"message":"Model Not Exist","type":"invalid_request_error"}}`, llm.KindNoModel},
-		"no such page":      {404, `404 page not found`, llm.KindNoModel},
-		"a refused key":     {401, `{"error":{"message":"no tools for you"}}`, llm.KindAuth},
-		"it broke":          {500, `{"error":"model runner has unexpectedly stopped"}`, llm.KindUnavailable},
+		"it calls":           {200, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"ready","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`, ""},
+		"it only talks":      {200, `{"choices":[{"delta":{"content":"ready(yes)"},"finish_reason":"stop"}]}`, llm.KindNoTools},
+		"it calls nonsense":  {200, `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"ready","arguments":"yes"}}]},"finish_reason":"tool_calls"}]}`, llm.KindNoTools},
+		"no tools, Ollama":   {400, `{"error":{"message":"registry.ollama.ai/library/gemma:2b does not support tools","type":"invalid_request_error"}}`, llm.KindNoTools},
+		"no tools, vLLM":     {400, `{"object":"error","message":"\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set","type":"BadRequestError","code":400}`, llm.KindNoTools},
+		"no model, Ollama":   {404, `{"error":{"message":"model \"m\" not found, try pulling it first","type":"api_error"}}`, llm.KindNoModel},
+		"no model, vLLM":     {404, `{"object":"error","message":"The model m does not exist.","type":"NotFoundError","code":404}`, llm.KindNoModel},
+		"no model, 400":      {400, `{"error":{"message":"Model Not Exist","type":"invalid_request_error"}}`, llm.KindNoModel},
+		"no model, DeepSeek": {400, `{"type":"error","error":{"type":"invalid_request_error","message":"The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed m."}}`, llm.KindNoModel},
+		"no such page":       {404, `404 page not found`, llm.KindNoModel},
+		"a refused key":      {401, `{"error":{"message":"no tools for you"}}`, llm.KindAuth},
+		"it broke":           {500, `{"error":"model runner has unexpectedly stopped"}`, llm.KindUnavailable},
 	} {
 		c1, _ := server(t, "", func(w http.ResponseWriter, _ *http.Request, _ map[string]any) {
 			w.WriteHeader(c.status)

@@ -17,7 +17,8 @@ import (
 // computer, or a service that says it is compatible with OpenAI. They differ in
 // what they take beyond the first few members, and some refuse a whole request for
 // one they do not know. So it has as few as possible, and nothing in it needs more
-// than the roles every model was trained with.
+// than the roles every model was trained with. Those that speak as Anthropic does are
+// asked as in messages.go.
 
 // optional are the members that a server may refuse, by naming them, and that
 // a request can do without: then there is no count of the tokens, and no limit to
@@ -102,7 +103,7 @@ func compatibleTurn(t Target, m turn) object {
 	for _, r := range m.reasoning {
 		thought += r.Text
 	}
-	if thought != "" || strings.Contains(strings.ToLower(t.Model), "deepseek") {
+	if thought != "" || isDeepSeek(t.Model) {
 		msg["reasoning_content"] = thought
 	}
 	if len(m.ToolCalls) > 0 {
@@ -111,16 +112,31 @@ func compatibleTurn(t Target, m turn) object {
 	return msg
 }
 
+// isDeepSeek goes by the name of the model, since many servers have it.
+func isDeepSeek(model string) bool { return strings.Contains(strings.ToLower(model), "deepseek") }
+
 func (e endpoint) compatible(ctx context.Context, t Target, req Request, turns []turn) (Result, error) {
-	body := compatibleBody(t, req, turns)
+	res, err := without(compatibleBody(t, req, turns), optional, func(body object) (Result, error) { return e.chat(ctx, t, req, body) })
+	// A server that does not know how its model marks its thoughts leaves them in the
+	// text.
+	if thought, rest, ok := strings.Cut(res.Text, "</think>"); ok && strings.HasPrefix(strings.TrimSpace(thought), "<think>") {
+		res.Text = strings.TrimSpace(rest)
+	}
+	return res, err
+}
+
+// compatibleMessages is Anthropic's Messages, as any other server speaks it. Without
+// being told how to think, a model does so as its server has it.
+func (e endpoint) compatibleMessages(ctx context.Context, t Target, req Request, turns []turn) (Result, error) {
+	return without(messagesBody(t, req, turns), []string{"thinking"}, func(body object) (Result, error) { return e.messages(ctx, t, req, body) })
+}
+
+// without sends a request, and once more without each of the optional members that the
+// server refuses by name.
+func without(body object, optional []string, send func(object) (Result, error)) (Result, error) {
 	for {
-		res, err := e.chat(ctx, t, req, body)
+		res, err := send(body)
 		if err == nil {
-			// A server that does not know how its model marks its thoughts leaves
-			// them in the text.
-			if thought, rest, ok := strings.Cut(res.Text, "</think>"); ok && strings.HasPrefix(strings.TrimSpace(thought), "<think>") {
-				res.Text = strings.TrimSpace(rest)
-			}
 			return res, nil
 		}
 		we, ok := errors.AsType[*wireError](err)
@@ -152,12 +168,18 @@ func (l *length) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// noList reports whether a server answered that it has none.
+func noList(err error) bool {
+	we, ok := errors.AsType[*wireError](err)
+	return ok && slices.Contains([]int{http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented}, we.status)
+}
+
 // compatible lists all a server has. It says little about what they are good
 // for, and one without a list is told by hand which model to use.
 func (l lister) compatible(ctx context.Context) ([]Model, error) {
 	var raw json.RawMessage
 	err := l.get(ctx, "/models", nil, &raw)
-	if we, ok := errors.AsType[*wireError](err); ok && slices.Contains([]int{http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented}, we.status) {
+	if noList(err) {
 		return nil, nil
 	}
 	if err != nil {

@@ -24,8 +24,8 @@ var Transcribers = []Target{{Provider: ProviderGemini, Model: "gemini-transcribe
 
 // Transcribes reports whether a target can be asked for that.
 func (t Target) Transcribes() bool {
-	if IsCompatible(t.Provider) {
-		return t.Model != ""
+	if IsCompatible(t.Provider) { // Anthropic's API has nothing for it
+		return t.Model != "" && CompatibleAPI(t.Provider) == APIOpenAI
 	}
 	for _, one := range Transcribers {
 		if one.Provider == t.Provider && one.Model == t.Model {

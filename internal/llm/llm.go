@@ -36,15 +36,43 @@ const (
 // they are shown. Beside them there may be any number of compatible ones.
 var Providers = []string{ProviderChatGPT, ProviderAnthropic, ProviderOpenAI, ProviderGemini, ProviderOpenRouter, ProviderVocu}
 
-// compatible begins the id of a server that speaks Chat Completions as OpenAI
-// does. There may be several, so each has an id of its own, and a name for people.
-const compatible = "compatible:"
+// compatible begins the id of a server that speaks as another provider does. There may
+// be several, so each has an id of its own, and a name for people. Behind it comes which
+// API the server speaks, but for OpenAI's, which was the only one at first.
+const (
+	compatible          = "compatible:"
+	compatibleAnthropic = compatible + APIAnthropic + ":"
+)
 
-// NewCompatible returns an id for another one.
-func NewCompatible() string { return compatible + uuid.NewString() }
+// The APIs that a compatible provider may speak: OpenAI's Chat Completions and
+// Anthropic's Messages.
+const (
+	APIOpenAI    = "openai"
+	APIAnthropic = "anthropic"
+)
+
+// NewCompatible returns an id for another one that speaks an API.
+func NewCompatible(api string) string {
+	if api == APIAnthropic {
+		return compatibleAnthropic + uuid.NewString()
+	}
+	return compatible + uuid.NewString()
+}
 
 // IsCompatible reports whether a provider is such a server.
 func IsCompatible(provider string) bool { return strings.HasPrefix(provider, compatible) }
+
+// CompatibleAPI is the API that a compatible provider speaks, and empty for every other
+// provider.
+func CompatibleAPI(provider string) string {
+	switch {
+	case strings.HasPrefix(provider, compatibleAnthropic):
+		return APIAnthropic
+	case IsCompatible(provider):
+		return APIOpenAI
+	}
+	return ""
+}
 
 // baseURLs are the providers' own addresses. ChatGPT's access token works on
 // OpenAI's.
@@ -69,14 +97,24 @@ type Access struct {
 }
 
 func (a Access) base(provider string) string {
-	if a.BaseURL != "" {
-		return strings.TrimRight(a.BaseURL, "/")
+	if a.BaseURL == "" {
+		return baseURLs[provider]
 	}
-	return baseURLs[provider]
+	url := strings.TrimRight(a.BaseURL, "/")
+	if CompatibleAPI(provider) == APIAnthropic && !strings.HasSuffix(url, "/v1") {
+		url += "/v1" // Anthropic's own programs add it, so the addresses that services name are without
+	}
+	return url
 }
 
 func (a Access) header(provider string) map[string]string {
+	if CompatibleAPI(provider) == APIAnthropic {
+		provider = ProviderAnthropic
+	}
 	if a.Key == "" {
+		if provider == ProviderAnthropic {
+			return map[string]string{"anthropic-version": anthropicVersion}
+		}
 		return nil
 	}
 	switch provider {
@@ -415,13 +453,18 @@ func (c *Client) Generate(ctx context.Context, t Target, req Request) (Result, e
 		res, err = e.chat(ctx, t, req, chatBody(t, req, turns))
 	case ProviderAnthropic:
 		e.url += "/messages"
-		res, err = e.messages(ctx, t, req, turns)
+		res, err = e.messages(ctx, t, req, messagesBody(t, req, turns))
 	case ProviderGemini:
 		e.url += "/models/" + t.Model + ":streamGenerateContent?alt=sse"
 		res, err = e.generateContent(ctx, t, req, turns)
 	default:
 		if !IsCompatible(t.Provider) {
 			err = &Error{Kind: KindBadRequest, Err: errors.New("unknown provider")}
+			break
+		}
+		if CompatibleAPI(t.Provider) == APIAnthropic {
+			e.url += "/messages"
+			res, err = e.compatibleMessages(ctx, t, req, turns)
 			break
 		}
 		e.url += "/chat/completions"

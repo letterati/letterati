@@ -15,11 +15,14 @@ import (
 	"github.com/letterati/letterati/internal/prompt"
 )
 
-// Compatible is a server that speaks as OpenAI does: a service, or a program on
-// the user's own computer.
+// Compatible is a server that speaks as OpenAI or Anthropic does: a service, or a
+// program on the user's own computer.
 type Compatible struct {
 	// ID is that of one to change; empty for another one.
-	ID      string
+	ID string
+	// API is which of the two another one speaks (llm.APIOpenAI). One that is there keeps
+	// its own: what was thought and said with it is written down as that API has it.
+	API     string
 	Name    string
 	BaseURL string
 	// Key is empty for a server that asks for none, and nil to keep the one
@@ -44,7 +47,10 @@ func (s *Service) ConnectCompatible(ctx context.Context, c Compatible) (string, 
 	}
 	access := llm.Access{BaseURL: url, Name: c.Name}
 	if c.ID == "" {
-		c.ID = llm.NewCompatible()
+		if c.API != llm.APIOpenAI && c.API != llm.APIAnthropic {
+			return "", ErrUnknown
+		}
+		c.ID = llm.NewCompatible(c.API)
 	} else {
 		if !llm.IsCompatible(c.ID) {
 			return "", ErrUnknown
