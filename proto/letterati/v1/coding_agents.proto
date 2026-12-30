@@ -357,6 +357,9 @@ message CodingTurn {
   CodingStep at = 12;
   // Whose it is: the coding agent in the room, or one that was there before.
   string coding_agent_id = 13;
+  // The subagents that the coding agent itself sent out, as in a list, in the order
+  // they began. One may go on after the turn has ended.
+  repeated CodingStep agents = 14;
 }
 
 message ListTurnsRequest {

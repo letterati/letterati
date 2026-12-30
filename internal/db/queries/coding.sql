@@ -352,6 +352,12 @@ SELECT DISTINCT ON (turn_id) id, turn_id, brief, started_at FROM coding_steps
 WHERE turn_id = ANY(@turns::uuid[]) AND parent = '' AND state = 'running' AND kind <> 'asked'
 ORDER BY turn_id, id DESC;
 
+-- name: AgentsSentOut :many
+-- The subagents that coding agents themselves sent out in some turns.
+SELECT id, turn_id, state, brief, started_at, ended_at FROM coding_steps
+WHERE turn_id = ANY(@turns::uuid[]) AND parent = '' AND kind = 'agent'
+ORDER BY id;
+
 -- name: CodingSteps :many
 -- In the order they began, with the id of the step each belongs to.
 SELECT s.id, s.state, s.brief, s.started_at, s.ended_at, s.revision, COALESCE(p.id, 0)::bigint AS parent_id

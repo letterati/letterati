@@ -12,6 +12,49 @@ import (
 	"github.com/google/uuid"
 )
 
+const agentsSentOut = `-- name: AgentsSentOut :many
+SELECT id, turn_id, state, brief, started_at, ended_at FROM coding_steps
+WHERE turn_id = ANY($1::uuid[]) AND parent = '' AND kind = 'agent'
+ORDER BY id
+`
+
+type AgentsSentOutRow struct {
+	ID        int64
+	TurnID    uuid.UUID
+	State     string
+	Brief     []byte
+	StartedAt time.Time
+	EndedAt   *time.Time
+}
+
+// The subagents that coding agents themselves sent out in some turns.
+func (q *Queries) AgentsSentOut(ctx context.Context, turns []uuid.UUID) ([]AgentsSentOutRow, error) {
+	rows, err := q.db.Query(ctx, agentsSentOut, turns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentsSentOutRow
+	for rows.Next() {
+		var i AgentsSentOutRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TurnID,
+			&i.State,
+			&i.Brief,
+			&i.StartedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const askCompaction = `-- name: AskCompaction :execrows
 INSERT INTO coding_compactions (id, coding_agent_id, asked_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
 `

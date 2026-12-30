@@ -427,6 +427,9 @@ func codingTurn(t *codingagent.Turn) *letterativ1.CodingTurn {
 	if t.At != nil {
 		out.At = codingStep(t.At)
 	}
+	for i := range t.Agents {
+		out.Agents = append(out.Agents, codingStep(&t.Agents[i]))
+	}
 	return out
 }
 

@@ -1,7 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 
-import type { CodingCompaction, CodingStep, CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
+import {
+  type CodingCompaction,
+  type CodingStep,
+  CodingStep_Kind as Kind,
+  type CodingTurn,
+} from "@rpc/letterati/v1/coding_agents_pb"
 
 import { api } from "./coding"
 import { listen } from "./core"
@@ -17,6 +22,8 @@ interface Watched {
   /** The compaction that is wanted or runs. */
   compaction?: CodingCompaction
   revision?: string
+  /** The subagents that are at work, of whichever turn. */
+  agents?: string
   busy?: boolean
   /** Something happened while the latest were on their way. */
   again?: boolean
@@ -76,17 +83,23 @@ listen(({ rooms: told }) => {
     if (!room || all.length === 0) continue
     const turn = codingAgent?.turn
     const revision = all.map((one) => `${one.id} ${one.revision}`).join()
+    const agents = codingAgent?.tasks
+      .flatMap(({ step }) => (step?.kind === Kind.AGENT ? step.id : []))
+      .join()
     const was = room.turn?.id
     const over = !!room.compaction && room.compaction.id !== codingAgent?.compaction?.id
     room.turn = turn
     room.compaction = codingAgent?.compaction
     const now = room.now.get()
     if (now && (turn || room.compaction)) room.now.set(current(room, now))
-    // The turn that runs is told with every word; any other is asked for.
-    const changed = revision !== room.revision && (over || !(turn && turn.id === was))
+    // The turn that runs is told with every word; any other is asked for, as when a
+    // subagent of an earlier one has ended.
+    const changed =
+      revision !== room.revision && (over || agents !== room.agents || !(turn && turn.id === was))
     // The first ones may still be on their way, from before this.
     if ((now || room.busy) && (changed || room.failed)) void load(id)
     room.revision = revision
+    room.agents = agents
   }
 })
 
@@ -145,7 +158,7 @@ export function merge(have: CodingStep[], changed: CodingStep[]) {
  * only what changed, whenever the core has told that something did. That may be
  * after the turn has ended: a subagent goes on, or it is only then known how a
  * command went. */
-export function useSteps({ id: turnId }: CodingTurn, revision: bigint) {
+export function useSteps({ id: turnId }: Pick<CodingTurn, "id">, revision: bigint) {
   const queryKey = ["coding", "steps", turnId]
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,

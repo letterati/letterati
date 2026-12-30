@@ -25,11 +25,14 @@ import { m } from "@/paraglide/messages"
 import { Present } from "@/present"
 import { backOf, doingOf, faces, nudges, Rests, useMembers } from "@/room"
 import { type Room as Place, Sentence, Turn } from "@/turn"
+import { Subagent } from "@/subagent"
+import { SubagentPages } from "@/subagent-row"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   type CodingAgent,
   type CodingProblem,
   CodingProblem_Kind as Problem,
+  CodingState as State,
   CodingStep_Kind as Kind,
 } from "@rpc/letterati/v1/coding_agents_pb"
 import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
@@ -76,6 +79,10 @@ export function CodingRoom({
   const compact = useCompact(id)
   const tasks = coding?.tasks.length ?? 0
   const pane = usePane(id)
+  const { agent: page } = pane
+  const ofPage = page && turns?.turns.find((t) => t.id === page.turnId)
+  const sender = page && programs.find((p) => p.id === ofPage?.codingAgentId)
+  const pages = { opened: page, open: pane.openAgent }
   const toTasks = () => pane.open("details")
   const comers = useComers(room, `rooms/${id}`, people, agents)
   const movable = offered(useSpaces().data?.spaces ?? []).length > 0
@@ -128,167 +135,184 @@ export function CodingRoom({
   }
 
   return (
-    <Beside
-      pane={pane}
-      aside={
-        <Aside
-          room={room}
-          archived={archived}
-          people={people}
-          agents={agents}
-          pane={pane}
-          turns={turns}
-        />
-      }
-    >
-      <Conversation
-        id={id}
-        name={topic}
-        back={backOf(archived)}
-        unread={room.unread}
-        draft={writes ? `rooms/${id}` : undefined}
-        who={anybody}
-        present={present}
-        since={working?.workingSince}
-        place={working?.workingIn}
-        searching={working?.searching}
-        room={named}
-        told
-        nudge={nudging}
-        // Where it waits for somebody else, it is not at work.
-        work={{
-          turns,
-          draw,
-          compacted,
-          by: (of) => personOf(program(of.codingAgentId)),
-          present: who,
-          busy,
-        }}
-        head={
-          <>
-            <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
-            {coding?.context && who && (
-              <ContextButton
-                name={who.name}
-                room={id}
-                archived={archived}
-                coding={coding}
-                context={coding.context}
-              />
-            )}
-            <Present room={room} people={people} nudge={nudging} />
-            <PaneButton pane={pane} />
-          </>
+    <SubagentPages value={pages}>
+      <Beside
+        pane={pane}
+        page={
+          page &&
+          programs[0] && (
+            <Subagent
+              at={page}
+              turn={ofPage}
+              name={personOf(sender ?? programs[0]).name}
+              revision={(sender ?? programs[0]).revision}
+              tasks={coding?.tasks ?? []}
+              roomId={id}
+              room={place}
+              pane={pane}
+            />
+          )
         }
-        status={(archived || several || !coding) && status}
-        trouble={
-          <>
-            <Stuck of={stuck} />
-            {who && request && (
-              <Asks
-                key={request.id}
-                who={who}
-                request={request}
-                more={requests.length - 1}
-                place={place}
-              />
-            )}
-            {coding && away ? (
-              <Note text={m.coding_away(facts)}>
-                <SpaceLink id={coding.spaceId} />
-              </Note>
-            ) : (
-              coding &&
-              problem && (
-                <div className="mb-3">
-                  <Trouble {...facts} room={id} problem={problem} coding={coding} />
-                </div>
-              )
-            )}
-          </>
+        aside={
+          <Aside
+            room={room}
+            archived={archived}
+            people={people}
+            agents={agents}
+            pane={pane}
+            turns={turns}
+          />
         }
       >
-        {coding && !coding.spaceId && (
-          <Note text={m.coding_space_gone({ space: spaceName, name: facts.name })}>
-            <Link
-              to="/rooms/new"
-              className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
-            >
-              {m.coding_new_room()}
-            </Link>
-            {movable && (
-              <Button
-                variant="outline"
-                className="max-md:h-11"
-                onClick={() => pane.open("details")}
-              >
-                {m.room_place_new()}
-              </Button>
-            )}
-          </Note>
-        )}
-        {writes && (
-          <Composer
-            draft={`rooms/${id}`}
-            comers={comers}
-            called={anybody}
-            near={[id]}
-            name={speaksTo?.name ?? m.room_everyone()}
-            hue={several || !who ? (busy ? who : working && present)?.hue : who.hue}
-            working={busy || !!working}
-            people={people}
-            recipient={speaksTo?.id}
-            speakTo={(one) => speakTo(id, one)}
-            nudge={archived ? undefined : (one) => nudge(id, one)}
-            compact={
-              who && { name: who.name, open: !!compaction, begin: () => compact.mutateAsync() }
-            }
-            placeholder={
-              (turn || working) && !several
-                ? m.chat_say_more()
-                : speaksTo
-                  ? m.chat_say({ name: speaksTo.name })
-                  : m.room_say_nobody()
-            }
-            above={
-              turn || compaction || working ? (
-                <AtWork
+        <Conversation
+          id={id}
+          name={topic}
+          back={backOf(archived)}
+          unread={room.unread}
+          draft={writes ? `rooms/${id}` : undefined}
+          who={anybody}
+          present={present}
+          since={working?.workingSince}
+          place={working?.workingIn}
+          searching={working?.searching}
+          room={named}
+          told
+          nudge={nudging}
+          // Where it waits for somebody else, it is not at work.
+          work={{
+            turns,
+            draw,
+            compacted,
+            by: (of) => personOf(program(of.codingAgentId)),
+            present: who,
+            busy,
+          }}
+          head={
+            <>
+              <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>
+              {coding?.context && who && (
+                <ContextButton
+                  name={who.name}
                   room={id}
-                  coding={coding && (turn || compaction) && coding}
-                  who={who}
-                  named={named}
-                  member={working}
-                  agent={present}
-                  place={place}
-                  more={
-                    tasks > 0 && (
-                      <Button variant="ghost" size="sm" className={beside} onClick={toTasks}>
-                        {m.tasks_beside({ count: tasks })}
-                      </Button>
-                    )
-                  }
+                  archived={archived}
+                  coding={coding}
+                  context={coding.context}
                 />
-              ) : rests ? (
-                <Rests key={rests.until} room={id} of={rests} />
+              )}
+              <Present room={room} people={people} nudge={nudging} />
+              <PaneButton pane={pane} />
+            </>
+          }
+          status={(archived || several || !coding) && status}
+          trouble={
+            <>
+              <Stuck of={stuck} />
+              {who && request && (
+                <Asks
+                  key={request.id}
+                  who={who}
+                  request={request}
+                  more={requests.length - 1}
+                  place={place}
+                />
+              )}
+              {coding && away ? (
+                <Note text={m.coding_away(facts)}>
+                  <SpaceLink id={coding.spaceId} />
+                </Note>
               ) : (
-                // Nobody waits for it and it may go on for days, so it has no light.
-                tasks > 0 && (
-                  <div className={line}>
-                    <output className="min-w-0 flex-1 truncate text-muted-foreground">
-                      {m.tasks_left({ count: tasks })}
-                    </output>
-                    <Button variant="ghost" size="sm" className={beside} onClick={toTasks}>
-                      {m.tasks_show()}
-                    </Button>
+                coding &&
+                problem && (
+                  <div className="mb-3">
+                    <Trouble {...facts} room={id} problem={problem} coding={coding} />
                   </div>
                 )
-              )
-            }
-            send={(...what) => say(id, ...what)}
-          />
-        )}
-      </Conversation>
-    </Beside>
+              )}
+            </>
+          }
+        >
+          {coding && !coding.spaceId && (
+            <Note text={m.coding_space_gone({ space: spaceName, name: facts.name })}>
+              <Link
+                to="/rooms/new"
+                className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+              >
+                {m.coding_new_room()}
+              </Link>
+              {movable && (
+                <Button
+                  variant="outline"
+                  className="max-md:h-11"
+                  onClick={() => pane.open("details")}
+                >
+                  {m.room_place_new()}
+                </Button>
+              )}
+            </Note>
+          )}
+          {writes && (
+            <Composer
+              draft={`rooms/${id}`}
+              comers={comers}
+              called={anybody}
+              near={[id]}
+              name={speaksTo?.name ?? m.room_everyone()}
+              hue={several || !who ? (busy ? who : working && present)?.hue : who.hue}
+              working={busy || !!working}
+              people={people}
+              recipient={speaksTo?.id}
+              speakTo={(one) => speakTo(id, one)}
+              nudge={archived ? undefined : (one) => nudge(id, one)}
+              compact={
+                who && { name: who.name, open: !!compaction, begin: () => compact.mutateAsync() }
+              }
+              placeholder={
+                (turn || working) && !several
+                  ? m.chat_say_more()
+                  : speaksTo
+                    ? m.chat_say({ name: speaksTo.name })
+                    : m.room_say_nobody()
+              }
+              above={
+                turn || compaction || working ? (
+                  <AtWork
+                    room={id}
+                    coding={coding && (turn || compaction) && coding}
+                    who={who}
+                    named={named}
+                    member={working}
+                    agent={present}
+                    place={place}
+                    more={
+                      tasks > 0 && (
+                        <Button variant="ghost" size="sm" className={beside} onClick={toTasks}>
+                          {m.tasks_beside({ count: tasks })}
+                        </Button>
+                      )
+                    }
+                  />
+                ) : rests ? (
+                  <Rests key={rests.until} room={id} of={rests} />
+                ) : (
+                  // Nobody waits for it and it may go on for days, so it has no light.
+                  tasks > 0 && (
+                    <div className={line}>
+                      <output className="min-w-0 flex-1 truncate text-muted-foreground">
+                        {m.tasks_left({ count: tasks })}
+                      </output>
+                      <Button variant="ghost" size="sm" className={beside} onClick={toTasks}>
+                        {m.tasks_show()}
+                      </Button>
+                    </div>
+                  )
+                )
+              }
+              send={(...what) => say(id, ...what)}
+            />
+          )}
+        </Conversation>
+      </Beside>
+    </SubagentPages>
   )
 }
 
@@ -352,6 +376,11 @@ function AtWork({
     )
   }
   const at = !stopping && !waits && !away ? turn?.at : undefined
+  // Of several that it waits for, none is what it is at.
+  const waitsFor =
+    at?.kind === Kind.AGENT
+      ? (turn?.agents.filter((a) => a.state === State.RUNNING).length ?? 0)
+      : 0
   const since = waits
     ? request.askedAt
     : turn
@@ -369,7 +398,11 @@ function AtWork({
       ) : !turn && !away ? (
         m.step_compacting()
       ) : at ? (
-        <Sentence of={words(at, place.directory, heard)} />
+        waitsFor > 1 ? (
+          m.coding_waits_agents({ count: waitsFor })
+        ) : (
+          <Sentence of={words(at, place.directory, heard)} />
+        )
       ) : (
         (away ? m.coding_was_working : m.coding_working)()
       )}

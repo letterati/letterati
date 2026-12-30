@@ -215,9 +215,22 @@ export const byParent = (steps: CodingStep[]) => Map.groupBy(steps, (s) => s.par
 /** Where a step is in the conversation of its room. */
 export type StepAt = Pick<StepPlace, "turnId" | "stepId">
 
-/** Whether a subagent, or one that it sent out, did a step. */
-export const holds = (all: Map<bigint, CodingStep[]>, agent: bigint, step: bigint): boolean =>
-  !!all.get(agent)?.some(({ id }) => id === step || holds(all, id, step))
+/** The step of the coding agent's own in which another was done: itself, or the
+ * subagent that did it or sent out whoever did. */
+export function outermost(steps: CodingStep[], id: bigint) {
+  const byId = new Map(steps.map((s) => [s.id, s]))
+  let step = byId.get(id)
+  while (step?.parent) step = byId.get(step.parent)
+  return step
+}
+
+/** How many there are without what the user had to do with, as the core counts them. */
+export const counted = (steps: CodingStep[]) =>
+  steps.filter(({ kind }) => kind !== Kind.HEARD && kind !== Kind.ASKED).length
+
+/** What a subagent was sent out to do, in one line. */
+export const taskOf = ({ name, text }: CodingStep) =>
+  plain(name) || firstLine(text) || m.task_agent()
 
 /** What goes on, each under the subagent that began it, if that is still at work. */
 export function nested(tasks: CodingTask[]) {
