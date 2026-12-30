@@ -103,6 +103,10 @@
 // the vendor says instead of the quota; "used" are the two shares, and "resets" the two
 // times.
 //
+// One signs in with it, too, which takes signed_out out of the settings: as Codex with a
+// code, once the file code-entered is there with "yes" in it, or in vain with anything
+// else; as Claude Code and Antigravity in a terminal, by typing right.
+//
 // The models are fake-large and fake-small, with the efforts low and high; a
 // turn with any other fails. As Pi, whose models have the name of who serves
 // them in front, they are fake/fake-large and fake/fake-small, and there are 300
@@ -418,6 +422,49 @@ func standingOf(vendor string) standing {
 		}
 	}
 	return all[vendor]
+}
+
+// signIn notes down that somebody signed in.
+func signIn(vendor string) {
+	all := map[string]map[string]any{}
+	b, err := os.ReadFile(keepAt("settings.json"))
+	if err == nil {
+		err = json.Unmarshal(b, &all)
+	}
+	delete(all[vendor], "signed_out")
+	if err == nil {
+		b, err = json.Marshal(all)
+	}
+	if err == nil {
+		err = os.WriteFile(keepAt("settings.json"), b, 0o600) //nolint:gosec // its own directory
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake: sign in:", err)
+		os.Exit(2)
+	}
+}
+
+// codeEntered waits for somebody to say how it went at the vendor's.
+func codeEntered() bool {
+	for {
+		if b, err := os.ReadFile(keepAt("code-entered")); err == nil && len(b) > 0 {
+			_ = os.Remove(keepAt("code-entered"))
+			return strings.TrimSpace(string(b)) == "yes"
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// signInHere signs in with a code that is typed in the terminal.
+func signInHere(vendor string) {
+	fmt.Print("Open this page to sign in:\r\n\r\nhttps://vendor.example/oauth/authorize?client=fake&code=true\r\n\r\nPaste code here if prompted > ")
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	if strings.TrimSpace(line) != "right" {
+		fmt.Println("Login failed: the code is wrong")
+		os.Exit(1)
+	}
+	signIn(vendor)
+	fmt.Println("Login successful.")
 }
 
 // used is how much of five hours and of a week is, in percent, unless the settings say

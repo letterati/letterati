@@ -95,7 +95,11 @@ type TerminalPlace struct {
 	RoomId string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	// A Space, whichever agent has it. It has one terminal of its own. An agent that has
 	// the Space to itself is told when the user opens it, or comes back after half an hour.
-	SpaceId       string `protobuf:"bytes,2,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	SpaceId string `protobuf:"bytes,2,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	// With a Space, the terminal in which the user signs in with this program: that runs
+	// there and not a shell, so that it is over when the program ends. It goes by itself
+	// when that is so and somebody is signed in.
+	SignsIn       CodingVendor `protobuf:"varint,3,opt,name=signs_in,json=signsIn,proto3,enum=letterati.v1.CodingVendor" json:"signs_in,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -142,6 +146,13 @@ func (x *TerminalPlace) GetSpaceId() string {
 		return x.SpaceId
 	}
 	return ""
+}
+
+func (x *TerminalPlace) GetSignsIn() CodingVendor {
+	if x != nil {
+		return x.SignsIn
+	}
+	return CodingVendor_CODING_VENDOR_UNSPECIFIED
 }
 
 type Terminal struct {
@@ -1309,10 +1320,11 @@ var File_letterati_v1_terminals_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_terminals_proto_rawDesc = "" +
 	"\n" +
-	"\x1cletterati/v1/terminals.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"C\n" +
+	"\x1cletterati/v1/terminals.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/coding_agents.proto\"z\n" +
 	"\rTerminalPlace\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x19\n" +
-	"\bspace_id\x18\x02 \x01(\tR\aspaceId\"\xa4\x01\n" +
+	"\bspace_id\x18\x02 \x01(\tR\aspaceId\x125\n" +
+	"\bsigns_in\x18\x03 \x01(\x0e2\x1a.letterati.v1.CodingVendorR\asignsIn\"\xa4\x01\n" +
 	"\bTerminal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x121\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1b.letterati.v1.TerminalStateR\x05state\x12\x1c\n" +
@@ -1441,44 +1453,46 @@ var file_letterati_v1_terminals_proto_goTypes = []any{
 	(*SetTerminalPresenceResponse)(nil), // 17: letterati.v1.SetTerminalPresenceResponse
 	(*EndTerminalRequest)(nil),          // 18: letterati.v1.EndTerminalRequest
 	(*EndTerminalResponse)(nil),         // 19: letterati.v1.EndTerminalResponse
-	(*timestamppb.Timestamp)(nil),       // 20: google.protobuf.Timestamp
+	(CodingVendor)(0),                   // 20: letterati.v1.CodingVendor
+	(*timestamppb.Timestamp)(nil),       // 21: google.protobuf.Timestamp
 }
 var file_letterati_v1_terminals_proto_depIdxs = []int32{
-	0,  // 0: letterati.v1.Terminal.state:type_name -> letterati.v1.TerminalState
-	20, // 1: letterati.v1.Terminal.opened_at:type_name -> google.protobuf.Timestamp
-	1,  // 2: letterati.v1.ListTerminalsRequest.place:type_name -> letterati.v1.TerminalPlace
-	2,  // 3: letterati.v1.ListTerminalsResponse.terminals:type_name -> letterati.v1.Terminal
-	1,  // 4: letterati.v1.OpenTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
-	2,  // 5: letterati.v1.OpenTerminalResponse.terminal:type_name -> letterati.v1.Terminal
-	1,  // 6: letterati.v1.RestartTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
-	1,  // 7: letterati.v1.FollowTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
-	11, // 8: letterati.v1.FollowTerminalResponse.output:type_name -> letterati.v1.TerminalOutput
-	0,  // 9: letterati.v1.FollowTerminalResponse.over:type_name -> letterati.v1.TerminalState
-	1,  // 10: letterati.v1.WriteTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
-	1,  // 11: letterati.v1.ResizeTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
-	1,  // 12: letterati.v1.SetTerminalPresenceRequest.place:type_name -> letterati.v1.TerminalPlace
-	1,  // 13: letterati.v1.EndTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
-	3,  // 14: letterati.v1.TerminalService.ListTerminals:input_type -> letterati.v1.ListTerminalsRequest
-	5,  // 15: letterati.v1.TerminalService.OpenTerminal:input_type -> letterati.v1.OpenTerminalRequest
-	7,  // 16: letterati.v1.TerminalService.RestartTerminal:input_type -> letterati.v1.RestartTerminalRequest
-	9,  // 17: letterati.v1.TerminalService.FollowTerminal:input_type -> letterati.v1.FollowTerminalRequest
-	12, // 18: letterati.v1.TerminalService.WriteTerminal:input_type -> letterati.v1.WriteTerminalRequest
-	14, // 19: letterati.v1.TerminalService.ResizeTerminal:input_type -> letterati.v1.ResizeTerminalRequest
-	16, // 20: letterati.v1.TerminalService.SetTerminalPresence:input_type -> letterati.v1.SetTerminalPresenceRequest
-	18, // 21: letterati.v1.TerminalService.EndTerminal:input_type -> letterati.v1.EndTerminalRequest
-	4,  // 22: letterati.v1.TerminalService.ListTerminals:output_type -> letterati.v1.ListTerminalsResponse
-	6,  // 23: letterati.v1.TerminalService.OpenTerminal:output_type -> letterati.v1.OpenTerminalResponse
-	8,  // 24: letterati.v1.TerminalService.RestartTerminal:output_type -> letterati.v1.RestartTerminalResponse
-	10, // 25: letterati.v1.TerminalService.FollowTerminal:output_type -> letterati.v1.FollowTerminalResponse
-	13, // 26: letterati.v1.TerminalService.WriteTerminal:output_type -> letterati.v1.WriteTerminalResponse
-	15, // 27: letterati.v1.TerminalService.ResizeTerminal:output_type -> letterati.v1.ResizeTerminalResponse
-	17, // 28: letterati.v1.TerminalService.SetTerminalPresence:output_type -> letterati.v1.SetTerminalPresenceResponse
-	19, // 29: letterati.v1.TerminalService.EndTerminal:output_type -> letterati.v1.EndTerminalResponse
-	22, // [22:30] is the sub-list for method output_type
-	14, // [14:22] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	20, // 0: letterati.v1.TerminalPlace.signs_in:type_name -> letterati.v1.CodingVendor
+	0,  // 1: letterati.v1.Terminal.state:type_name -> letterati.v1.TerminalState
+	21, // 2: letterati.v1.Terminal.opened_at:type_name -> google.protobuf.Timestamp
+	1,  // 3: letterati.v1.ListTerminalsRequest.place:type_name -> letterati.v1.TerminalPlace
+	2,  // 4: letterati.v1.ListTerminalsResponse.terminals:type_name -> letterati.v1.Terminal
+	1,  // 5: letterati.v1.OpenTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
+	2,  // 6: letterati.v1.OpenTerminalResponse.terminal:type_name -> letterati.v1.Terminal
+	1,  // 7: letterati.v1.RestartTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
+	1,  // 8: letterati.v1.FollowTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
+	11, // 9: letterati.v1.FollowTerminalResponse.output:type_name -> letterati.v1.TerminalOutput
+	0,  // 10: letterati.v1.FollowTerminalResponse.over:type_name -> letterati.v1.TerminalState
+	1,  // 11: letterati.v1.WriteTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
+	1,  // 12: letterati.v1.ResizeTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
+	1,  // 13: letterati.v1.SetTerminalPresenceRequest.place:type_name -> letterati.v1.TerminalPlace
+	1,  // 14: letterati.v1.EndTerminalRequest.place:type_name -> letterati.v1.TerminalPlace
+	3,  // 15: letterati.v1.TerminalService.ListTerminals:input_type -> letterati.v1.ListTerminalsRequest
+	5,  // 16: letterati.v1.TerminalService.OpenTerminal:input_type -> letterati.v1.OpenTerminalRequest
+	7,  // 17: letterati.v1.TerminalService.RestartTerminal:input_type -> letterati.v1.RestartTerminalRequest
+	9,  // 18: letterati.v1.TerminalService.FollowTerminal:input_type -> letterati.v1.FollowTerminalRequest
+	12, // 19: letterati.v1.TerminalService.WriteTerminal:input_type -> letterati.v1.WriteTerminalRequest
+	14, // 20: letterati.v1.TerminalService.ResizeTerminal:input_type -> letterati.v1.ResizeTerminalRequest
+	16, // 21: letterati.v1.TerminalService.SetTerminalPresence:input_type -> letterati.v1.SetTerminalPresenceRequest
+	18, // 22: letterati.v1.TerminalService.EndTerminal:input_type -> letterati.v1.EndTerminalRequest
+	4,  // 23: letterati.v1.TerminalService.ListTerminals:output_type -> letterati.v1.ListTerminalsResponse
+	6,  // 24: letterati.v1.TerminalService.OpenTerminal:output_type -> letterati.v1.OpenTerminalResponse
+	8,  // 25: letterati.v1.TerminalService.RestartTerminal:output_type -> letterati.v1.RestartTerminalResponse
+	10, // 26: letterati.v1.TerminalService.FollowTerminal:output_type -> letterati.v1.FollowTerminalResponse
+	13, // 27: letterati.v1.TerminalService.WriteTerminal:output_type -> letterati.v1.WriteTerminalResponse
+	15, // 28: letterati.v1.TerminalService.ResizeTerminal:output_type -> letterati.v1.ResizeTerminalResponse
+	17, // 29: letterati.v1.TerminalService.SetTerminalPresence:output_type -> letterati.v1.SetTerminalPresenceResponse
+	19, // 30: letterati.v1.TerminalService.EndTerminal:output_type -> letterati.v1.EndTerminalResponse
+	23, // [23:31] is the sub-list for method output_type
+	15, // [15:23] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_terminals_proto_init() }
@@ -1486,6 +1500,7 @@ func file_letterati_v1_terminals_proto_init() {
 	if File_letterati_v1_terminals_proto != nil {
 		return
 	}
+	file_letterati_v1_coding_agents_proto_init()
 	file_letterati_v1_terminals_proto_msgTypes[9].OneofWrappers = []any{
 		(*FollowTerminalResponse_Output)(nil),
 		(*FollowTerminalResponse_CaughtUp)(nil),

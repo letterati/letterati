@@ -61,6 +61,8 @@ type Agent struct {
 	// user where a room works.
 	user, own    bool
 	coding, room uuid.UUID
+	// programs is the one Space of ForPrograms.
+	programs uuid.UUID
 	// quiet does nothing that counts as a use of the Space.
 	quiet bool
 }
@@ -99,6 +101,12 @@ func (m *Manager) ForCoding(id uuid.UUID) Agent { return Agent{m: m, own: true, 
 // (ErrNotFound). In one that an agent has to itself it is only for as long as a coding
 // agent of the room could work there.
 func (m *Manager) ForRoom(id uuid.UUID) Agent { return Agent{m: m, own: true, room: id} }
+
+// ForPrograms is what the user sees and does of the coding agents' programs in one Space
+// apart from any room: how they stand there, what is left of their quotas, and signing in.
+// It is as ForUser, but in that one Space, whoever has it, since the accounts are the
+// user's there as well.
+func (m *Manager) ForPrograms(space uuid.UUID) Agent { return Agent{m: m, own: true, programs: space} }
 
 // ForOwn is what the core looks for in a Space that an agent has to itself, when
 // the agent wants a coding agent there. It is as ForUser, so that the agent does
@@ -218,6 +226,9 @@ func (a Agent) mayOwn(ctx context.Context, q *dbq.Queries, space uuid.UUID) erro
 	switch {
 	case a.user:
 		return nil // everywhere
+	case a.programs != uuid.Nil:
+		_, err = q.GetSpace(ctx, space)
+		may = space == a.programs
 	case a.room != uuid.Nil:
 		shut, err = q.MayWorkForRoom(ctx, dbq.MayWorkForRoomParams{ID: a.room, SpaceID: space})
 		may = shut == ""

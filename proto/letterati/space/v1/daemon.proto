@@ -525,6 +525,9 @@ message OpenTerminalRequest {
   // One that is over begins again where it did before. Otherwise, and where that is no
   // directory any more, it begins in the first of these that is one, or at home.
   repeated bytes directories = 4;
+  // What runs there instead of a shell to type in, in a login shell so that it is found;
+  // the terminal is over when that ends. One that begins again takes it from here, too.
+  string command = 5;
 }
 
 message OpenTerminalResponse {

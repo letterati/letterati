@@ -75,27 +75,86 @@ func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Reques
 	}
 	res := &letterativ1.LookAroundResponse{Recent: recent}
 	for _, f := range found {
-		setup, err := s.Coding.Setup(ctx, at, f.Vendor)
+		one, err := s.standing(ctx, at, f)
 		if err != nil {
-			return nil, codingError(err)
-		}
-		one := &letterativ1.CodingStanding{
-			Vendor: vendors[f.Vendor], Installed: f.Installed, Version: space.Clean(f.Version), SignedIn: f.SignedIn, Model: space.Clean(f.Model), Effort: space.Clean(f.Effort),
-			NotFree: space.Clean(f.NotFree), InstallCommand: setup.Install, SignInCommand: setup.SignIn, Failure: f.Failure,
-		}
-		for _, m := range f.Models {
-			model := &letterativ1.CodingModel{Id: space.Clean(m.ID), Name: space.Clean(m.Name), Provider: space.Clean(m.Provider)}
-			for _, e := range m.Efforts {
-				model.Efforts = append(model.Efforts, space.Clean(e))
-			}
-			one.Models = append(one.Models, model)
-			if m.Default && one.Model == "" {
-				one.Model = model.Id
-			}
+			return nil, err
 		}
 		res.Standings = append(res.Standings, one)
 	}
 	return connect.NewResponse(res), nil
+}
+
+// standing is how a program stands in a Space, with how it is set up there.
+func (s *codingAgentService) standing(ctx context.Context, at uuid.UUID, f codingagent.Standing) (*letterativ1.CodingStanding, error) {
+	setup, err := s.Coding.Setup(ctx, at, f.Vendor)
+	if err != nil {
+		return nil, codingError(err)
+	}
+	one := &letterativ1.CodingStanding{
+		Vendor: vendors[f.Vendor], Installed: f.Installed, Version: space.Clean(f.Version), SignedIn: f.SignedIn, Model: space.Clean(f.Model), Effort: space.Clean(f.Effort),
+		NotFree: space.Clean(f.NotFree), InstallCommand: setup.Install, SignInCommand: setup.SignIn, Failure: f.Failure,
+	}
+	for _, m := range f.Models {
+		model := &letterativ1.CodingModel{Id: space.Clean(m.ID), Name: space.Clean(m.Name), Provider: space.Clean(m.Provider)}
+		for _, e := range m.Efforts {
+			model.Efforts = append(model.Efforts, space.Clean(e))
+		}
+		one.Models = append(one.Models, model)
+		if m.Default && one.Model == "" {
+			one.Model = model.Id
+		}
+	}
+	return one, nil
+}
+
+func (s *codingAgentService) ListCodingPrograms(ctx context.Context, req *connect.Request[letterativ1.ListCodingProgramsRequest]) (*connect.Response[letterativ1.ListCodingProgramsResponse], error) {
+	id, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	found, err := s.Coding.Programs(ctx, id[0], req.Msg.GetAgain())
+	if err != nil {
+		return nil, codingError(err)
+	}
+	res := &letterativ1.ListCodingProgramsResponse{}
+	for _, f := range found {
+		one := &letterativ1.CodingProgram{ByCode: f.ByCode}
+		if one.Standing, err = s.standing(ctx, id[0], f.Standing); err != nil {
+			return nil, err
+		}
+		if f.Code != nil {
+			one.SignIn = codingSignIn(*f.Code)
+		}
+		res.Programs = append(res.Programs, one)
+	}
+	return connect.NewResponse(res), nil
+}
+
+func codingSignIn(c driver.Code) *letterativ1.CodingSignIn {
+	return &letterativ1.CodingSignIn{Url: c.URL, Code: c.Code, Failed: c.Failed != ""}
+}
+
+func (s *codingAgentService) BeginCodingSignIn(ctx context.Context, req *connect.Request[letterativ1.BeginCodingSignInRequest]) (*connect.Response[letterativ1.BeginCodingSignInResponse], error) {
+	id, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.Coding.BeginSignIn(ctx, id[0], vendorOf(req.Msg.GetVendor()))
+	if err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.BeginCodingSignInResponse{SignIn: codingSignIn(c)}), nil
+}
+
+func (s *codingAgentService) CancelCodingSignIn(ctx context.Context, req *connect.Request[letterativ1.CancelCodingSignInRequest]) (*connect.Response[letterativ1.CancelCodingSignInResponse], error) {
+	id, err := parse(req.Msg.GetSpaceId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Coding.CancelSignIn(ctx, id[0], vendorOf(req.Msg.GetVendor())); err != nil {
+		return nil, codingError(err)
+	}
+	return connect.NewResponse(&letterativ1.CancelCodingSignInResponse{}), nil
 }
 
 var unknowns = map[driver.Reason]letterativ1.CodingUnknown{
@@ -110,12 +169,21 @@ var unknowns = map[driver.Reason]letterativ1.CodingUnknown{
 }
 
 func (s *codingAgentService) GetCodingAccount(ctx context.Context, req *connect.Request[letterativ1.GetCodingAccountRequest]) (*connect.Response[letterativ1.GetCodingAccountResponse], error) {
-	id, err := parse(req.Msg.GetRoomId())
-	if err != nil {
+	r := req.Msg
+	var a codingagent.Account
+	var why driver.Reason
+	if r.GetSpaceId() != "" {
+		id, err := parse(r.GetSpaceId())
+		if err != nil {
+			return nil, err
+		}
+		a, why, err = s.Coding.AccountAt(ctx, id[0], vendorOf(r.GetVendor()), r.GetAgain())
+		if err != nil {
+			return nil, codingError(err)
+		}
+	} else if id, err := parse(r.GetRoomId()); err != nil {
 		return nil, err
-	}
-	a, why, err := s.Coding.AccountIn(ctx, id[0], req.Msg.GetAgain())
-	if err != nil {
+	} else if a, why, err = s.Coding.AccountIn(ctx, id[0], r.GetAgain()); err != nil {
 		return nil, codingError(err)
 	}
 	out := &letterativ1.CodingAccount{SignedIn: a.SignedIn, ByUse: a.Paid == driver.ByUse, Plan: a.Plan, At: timestamppb.New(a.At)}

@@ -453,7 +453,7 @@ function Trouble({
         </p>
       )}
       {steps && (
-        <Steps standing={steps} space={space} on={on}>
+        <Steps standing={steps} spaceId={spaceId} space={space} on={on}>
           {m.coding_step_say()}
         </Steps>
       )}

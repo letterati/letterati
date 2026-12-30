@@ -109,13 +109,26 @@ func (h *Host) AccountIn(ctx context.Context, room uuid.UUID, again bool) (a Acc
 	if err != nil {
 		return a, "", err
 	}
-	as := h.Spaces.ForCoding(row.ID).Quietly()
-	// It also says whether the coding agent may work there still.
-	_, away := as.Stat(ctx, *row.SpaceID, "~")
+	return h.accountOf(ctx, h.Spaces.ForCoding(row.ID).Quietly(), program{*row.SpaceID, row.Vendor}, again)
+}
+
+// AccountAt is as AccountIn for a program in a Space, apart from any room.
+func (h *Host) AccountAt(ctx context.Context, in uuid.UUID, vendor string, again bool) (a Account, why driver.Reason, err error) {
+	if h.Drivers[vendor] == nil {
+		return a, "", ErrInvalid
+	}
+	ctx, cancel := context.WithTimeout(ctx, looksWithin)
+	defer cancel()
+	return h.accountOf(ctx, h.Spaces.ForPrograms(in).Quietly(), program{in, vendor}, again)
+}
+
+func (h *Host) accountOf(ctx context.Context, as space.Agent, p program, again bool) (a Account, why driver.Reason, err error) {
+	// It also says whether anything may be done there still.
+	_, away := as.Stat(ctx, p.space, "~")
 	if away != nil && !errors.Is(away, space.ErrNotConnected) {
 		return a, "", away
 	}
-	a, counted := h.account(ctx, as, program{*row.SpaceID, row.Vendor}, away == nil, again)
+	a, counted := h.account(ctx, as, p, away == nil, again)
 	if a.At.IsZero() {
 		return a, "", away
 	}

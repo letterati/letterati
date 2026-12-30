@@ -74,8 +74,11 @@ func claudeMain(args []string) {
 		}
 		fmt.Println(`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","email":"someone@example.com","orgName":"Example","subscriptionType":"max"}`)
 		return
+	case len(args) == 2 && args[0] == "auth" && args[1] == "login":
+		signInHere("claude")
+		return
 	case at("--input-format") != "stream-json" || at("--output-format") != "stream-json":
-		fmt.Fprintln(os.Stderr, "fake claude: only --version, auth status and stream-json both ways")
+		fmt.Fprintln(os.Stderr, "fake claude: only --version, auth status, auth login and stream-json both ways")
 		os.Exit(2)
 	}
 	c := &claude{session: uuid(), appended: at("--append-system-prompt"), effort: how.Effort, mode: "default", waiting: map[string]chan json.RawMessage{}}

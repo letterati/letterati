@@ -4,16 +4,22 @@ INSERT INTO terminals (id, space_id, conversation_id, opened_at)
 SELECT @id, @space_id, c.id, @now FROM conversations c WHERE c.id = @conversation_id AND c.archived_at IS NULL;
 
 -- name: InsertOwnTerminal :execrows
--- A Space has one of its own.
-INSERT INTO terminals (id, space_id, opened_at) VALUES (@id, @space_id, @now)
-ON CONFLICT (space_id) WHERE conversation_id IS NULL DO NOTHING;
+-- A Space has one of its own, and one to sign in with each program.
+INSERT INTO terminals (id, space_id, signs_in, opened_at) VALUES (@id, @space_id, sqlc.narg(signs_in), @now)
+ON CONFLICT (space_id, COALESCE(signs_in, '')) WHERE conversation_id IS NULL DO NOTHING;
 
 -- name: ListTerminalsOf :many
--- Those of a room in a Space, or without one the Space's own.
-SELECT * FROM terminals WHERE space_id = @space_id AND conversation_id IS NOT DISTINCT FROM sqlc.narg(conversation_id)::uuid ORDER BY opened_at, id;
+-- Those of a room in a Space, or without one the Space's own, or that to sign in with a
+-- program.
+SELECT * FROM terminals WHERE space_id = @space_id AND conversation_id IS NOT DISTINCT FROM sqlc.narg(conversation_id)::uuid
+  AND signs_in IS NOT DISTINCT FROM sqlc.narg(signs_in)::text ORDER BY opened_at, id;
 
 -- name: GetTerminalOf :one
-SELECT * FROM terminals WHERE id = @id AND space_id = @space_id AND conversation_id IS NOT DISTINCT FROM sqlc.narg(conversation_id)::uuid;
+SELECT * FROM terminals WHERE id = @id AND space_id = @space_id AND conversation_id IS NOT DISTINCT FROM sqlc.narg(conversation_id)::uuid
+  AND signs_in IS NOT DISTINCT FROM sqlc.narg(signs_in)::text;
+
+-- name: ListSignIns :many
+SELECT signs_in::text AS program, opened_at FROM terminals WHERE space_id = @space_id AND signs_in IS NOT NULL ORDER BY opened_at, id;
 
 -- name: ListTerminalsIn :many
 SELECT * FROM terminals WHERE space_id = @space_id ORDER BY opened_at, id;

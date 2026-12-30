@@ -59,13 +59,22 @@ func where(p *letterativ1.TerminalPlace) (room, in uuid.UUID, err error) {
 	return uuid.Nil, ids[0], nil
 }
 
+// ofSpace is the terminal that a Space has of its own, or that to sign in with a program.
+func (s *terminalService) ofSpace(p *letterativ1.TerminalPlace, in uuid.UUID) (space.Terminals, error) {
+	if p.GetSignsIn() == letterativ1.CodingVendor_CODING_VENDOR_UNSPECIFIED {
+		return s.Spaces.OwnTerminal(in), nil
+	}
+	t, err := s.Coding.SignInTerminal(in, vendorOf(p.GetSignsIn()))
+	return t, terminalError(err)
+}
+
 func (s *terminalService) of(ctx context.Context, p *letterativ1.TerminalPlace) (space.Terminals, error) {
 	room, in, err := where(p)
 	switch {
 	case err != nil:
 		return space.Terminals{}, err
 	case in != uuid.Nil:
-		return s.Spaces.OwnTerminal(in), nil
+		return s.ofSpace(p, in)
 	}
 	t, err := s.Coding.Terminals(ctx, room)
 	return t, terminalError(err)
@@ -130,7 +139,14 @@ func (s *terminalService) OpenTerminal(ctx context.Context, req *connect.Request
 	}
 	var t space.Terminal
 	if in != uuid.Nil {
-		t, err = s.Spaces.OwnTerminal(in).Open(ctx, nil, req.Msg.GetColumns(), req.Msg.GetRows())
+		own, err := s.ofSpace(req.Msg.GetPlace(), in)
+		if err != nil {
+			return nil, err
+		}
+		t, err = own.Open(ctx, nil, req.Msg.GetColumns(), req.Msg.GetRows())
+		if err != nil {
+			return nil, terminalError(err)
+		}
 	} else {
 		t, err = s.Coding.OpenTerminal(ctx, room, string(req.Msg.GetDirectory()), req.Msg.GetColumns(), req.Msg.GetRows())
 	}
@@ -150,7 +166,11 @@ func (s *terminalService) RestartTerminal(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	if in != uuid.Nil {
-		err = s.Spaces.OwnTerminal(in).Restart(ctx, id[0], nil, req.Msg.GetColumns(), req.Msg.GetRows())
+		var own space.Terminals
+		if own, err = s.ofSpace(req.Msg.GetPlace(), in); err != nil {
+			return nil, err
+		}
+		err = own.Restart(ctx, id[0], nil, req.Msg.GetColumns(), req.Msg.GetRows())
 	} else {
 		err = s.Coding.RestartTerminal(ctx, room, id[0], req.Msg.GetColumns(), req.Msg.GetRows())
 	}

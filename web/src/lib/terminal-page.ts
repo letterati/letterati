@@ -2,9 +2,11 @@
  * may WebAssembly run. These are the way to it, and what it and the pane that frames it
  * say to each other. */
 
+import { vendors } from "./vendors"
+
 /** What a terminal belongs to: a room, which may have several, or a Space, which has one
- * of its own. */
-export type Place = { room: string; id: string } | { space: string }
+ * of its own, and one for each coding agent to sign in with. */
+export type Place = { room: string; id: string } | { space: string; signsIn?: string }
 
 export interface Target {
   place: Place
@@ -24,6 +26,10 @@ export function hrefOf(room: string, id: string, back?: string) {
 export const hrefOfSpace = (space: string, back: string) =>
   `/terminal/spaces/${encodeURIComponent(space)}?${new URLSearchParams({ back })}`
 
+/** Where the user signs in with a coding agent, by what that is called in `vendors`. */
+export const hrefOfSignIn = (space: string, vendor: string, back: string) =>
+  `/terminal/spaces/${encodeURIComponent(space)}?${new URLSearchParams({ signin: vendor, back })}`
+
 const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 const address = new RegExp(`^/terminal/(?:rooms/(${uuid})/(${uuid})|spaces/(${uuid}))/?$`)
 
@@ -31,7 +37,9 @@ const address = new RegExp(`^/terminal/(?:rooms/(${uuid})/(${uuid})|spaces/(${uu
 export function targetOf(href: string): Target | undefined {
   const { pathname, searchParams, origin } = new URL(href)
   const [, room, id, space] = address.exec(pathname) ?? []
-  const place = room && id ? { room, id } : space ? { space } : undefined
+  const signsIn = searchParams.get("signin") ?? undefined
+  if (signsIn !== undefined && !Object.hasOwn(vendors, signsIn)) return undefined
+  const place = room && id ? { room, id } : space ? { space, signsIn } : undefined
   if (!place) return undefined
   return {
     place,

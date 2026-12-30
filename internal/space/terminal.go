@@ -80,6 +80,9 @@ type Terminal struct {
 type Terminals struct {
 	a           Agent
 	space, room uuid.UUID
+	// signsIn is the program that the user signs in with there, and command what runs
+	// for that; empty for a shell.
+	signsIn, command string
 }
 
 // Terminals are those of a room in a Space, for as long as a may do something there.
@@ -93,6 +96,26 @@ func (m *Manager) OwnTerminal(space uuid.UUID) Terminals {
 	return Terminals{a: Agent{m: m, user: true}, space: space}
 }
 
+// SignInTerminal is the one of a Space in which command runs, with which the user signs
+// in with a coding agent's program. For the rest it is as OwnTerminal.
+func (m *Manager) SignInTerminal(space uuid.UUID, program, command string) Terminals {
+	t := m.OwnTerminal(space)
+	t.signsIn, t.command = program, command
+	return t
+}
+
+// SignIn is a terminal that was opened to sign in with a program, and not ended yet.
+type SignIn = dbq.ListSignInsRow
+
+// SignIns lists those in a Space.
+func (m *Manager) SignIns(ctx context.Context, space uuid.UUID) ([]SignIn, error) {
+	all, err := dbq.New(m.o.Pool).ListSignIns(ctx, space)
+	if err != nil {
+		return nil, fmt.Errorf("list the terminals to sign in: %w", err)
+	}
+	return all, nil
+}
+
 func (t Terminals) q() *dbq.Queries { return dbq.New(t.a.m.o.Pool) }
 
 // in is the room in the database, or nil.
@@ -101,6 +124,14 @@ func (t Terminals) in() *uuid.UUID {
 		return nil
 	}
 	return &t.room
+}
+
+// program is signsIn in the database, or nil.
+func (t Terminals) program() *string {
+	if t.signsIn == "" {
+		return nil
+	}
+	return &t.signsIn
 }
 
 // Space is what the Space is called.
@@ -115,7 +146,7 @@ func (t Terminals) Stopped() bool { return t.a.m.Asleep(t.space) }
 
 // row fails with ErrNotFound for the terminal of another place.
 func (t Terminals) row(ctx context.Context, id uuid.UUID) (dbq.Terminal, error) {
-	row, err := t.q().GetTerminalOf(ctx, dbq.GetTerminalOfParams{ID: id, ConversationID: t.in(), SpaceID: t.space})
+	row, err := t.q().GetTerminalOf(ctx, dbq.GetTerminalOfParams{ID: id, ConversationID: t.in(), SpaceID: t.space, SignsIn: t.program()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, ErrNotFound
 	}
@@ -130,7 +161,7 @@ func (t Terminals) List(ctx context.Context) ([]Terminal, error) {
 	if err := t.a.check(ctx, t.space, ""); err != nil {
 		return nil, err
 	}
-	rows, err := t.q().ListTerminalsOf(ctx, dbq.ListTerminalsOfParams{ConversationID: t.in(), SpaceID: t.space})
+	rows, err := t.q().ListTerminalsOf(ctx, dbq.ListTerminalsOfParams{ConversationID: t.in(), SpaceID: t.space, SignsIn: t.program()})
 	if err != nil {
 		return nil, fmt.Errorf("list the terminals: %w", err)
 	}
@@ -183,7 +214,7 @@ func (t Terminals) Open(ctx context.Context, directories []string, columns, rows
 	now := t.a.m.o.Clock.Now()
 	one, err := t.begin(ctx, id, true, directories, columns, rows, func(ctx context.Context, q *dbq.Queries) error {
 		if t.room == uuid.Nil {
-			n, err := q.InsertOwnTerminal(ctx, dbq.InsertOwnTerminalParams{ID: id, SpaceID: t.space, Now: now})
+			n, err := q.InsertOwnTerminal(ctx, dbq.InsertOwnTerminalParams{ID: id, SpaceID: t.space, SignsIn: t.program(), Now: now})
 			if err == nil && n == 0 {
 				err = errThere
 			}
@@ -251,7 +282,7 @@ func (t Terminals) begin(ctx context.Context, id uuid.UUID, fresh bool, director
 	if err != nil {
 		return Terminal{}, fmt.Errorf("write down a terminal: %w", err)
 	}
-	req := &spacev1.OpenTerminalRequest{Id: id.String(), Columns: columns, Rows: rows}
+	req := &spacev1.OpenTerminalRequest{Id: id.String(), Columns: columns, Rows: rows, Command: t.command}
 	for _, d := range directories {
 		if d != "" && len(d) <= maxPath {
 			req.Directories = append(req.Directories, []byte(d))

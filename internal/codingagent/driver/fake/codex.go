@@ -142,6 +142,7 @@ type codexParams struct {
 	Capabilities struct {
 		Opted []string `json:"optOutNotificationMethods"`
 	} `json:"capabilities"`
+	Type      string          `json:"type"`
 	Thread    string          `json:"threadId"`
 	Turn      string          `json:"turnId"`
 	Expected  string          `json:"expectedTurnId"`
@@ -187,6 +188,24 @@ func (s *codexServer) call(method string, raw json.RawMessage) (any, func(), err
 			return obj{"account": obj{"type": "apiKey"}, "requiresOpenaiAuth": true}, nil, nil
 		}
 		return obj{"account": obj{"type": "chatgpt", "email": "someone@example.com", "planType": "pro", "workspaceName": "Example"}, "requiresOpenaiAuth": true}, nil, nil
+	case "account/login/start":
+		if p.Type != "chatgptDeviceCode" {
+			return nil, nil, fmt.Errorf("fake codex: no login of type %q", p.Type)
+		}
+		id := uuid()
+		return obj{"type": p.Type, "loginId": id, "verificationUrl": "https://vendor.example/device", "userCode": "FAKE-CODE1"}, func() {
+			go func() {
+				entered := codeEntered()
+				if entered {
+					signIn("codex")
+				}
+				done := obj{"loginId": id, "success": entered, "error": nil}
+				if !entered {
+					done["error"] = "device auth timed out after 15 minutes"
+				}
+				s.notify("account/login/completed", done)
+			}()
+		}, nil
 	case "account/rateLimits/read":
 		resets := how.quota("codex")
 		if how.Refuses != "" {
