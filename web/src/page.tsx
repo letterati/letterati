@@ -14,6 +14,7 @@ export function Page({
   below,
   above,
   scroller,
+  columns,
   children,
 }: {
   title: ReactNode
@@ -25,6 +26,9 @@ export function Page({
   /** What stays where it is while the rest scrolls. */
   above?: ReactNode
   scroller?: Ref<HTMLDivElement>
+  /** Where there is room for them, what is in it are columns: they have all of the page,
+   * and each of them scrolls by itself (`columns.tsx`). */
+  columns?: boolean
   children: ReactNode
 }) {
   return (
@@ -53,9 +57,17 @@ export function Page({
         className={cn(
           "overflow-y-auto px-6 pb-12 max-md:px-3.5",
           above ? "mt-4" : "pt-7 max-md:pt-5",
+          columns && "lg:overflow-hidden lg:p-0",
         )}
       >
-        <div className="mx-auto grid max-w-190 grid-cols-[minmax(0,1fr)]">{children}</div>
+        <div
+          className={cn(
+            "mx-auto grid max-w-190 grid-cols-[minmax(0,1fr)]",
+            columns && "lg:h-full lg:max-w-none",
+          )}
+        >
+          {children}
+        </div>
       </div>
     </div>
   )

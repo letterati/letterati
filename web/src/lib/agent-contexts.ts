@@ -43,12 +43,17 @@ export const useContext = (agentId: string, id: string) =>
     queryFn: ({ signal }) => api.getContext({ agentId, id }, { signal }),
   })
 
-/** What a model was sent in a step. */
+/** What a model was sent in a step. Until that is there, it is what the one before it was
+ * sent, with the step that this is of. */
 export const useRequest = (agentId: string, contextId: string, step: bigint) =>
   useQuery({
     queryKey: ["context", agentId, contextId, String(step)],
-    queryFn: ({ signal }) => api.getContextStep({ agentId, contextId, step }, { signal }),
+    queryFn: async ({ signal }) => ({
+      step,
+      sent: await api.getContextStep({ agentId, contextId, step }, { signal }),
+    }),
     staleTime: Infinity,
+    placeholderData: keepPreviousData,
   })
 
 /** One text in that, once somebody wants to read it. */
@@ -152,6 +157,22 @@ export function cacheName({ cache, inputTokens, cachedTokens }: ModelCall, alone
       return `${(alone ? m.cache_unknown_long : m.cache_unknown)()} · ${why}`
     default:
       return ""
+  }
+}
+
+/** The same where there is hardly any room: how much came out of the cache, or that
+ * nothing did. */
+export function cacheShare({ cache, inputTokens, cachedTokens }: ModelCall) {
+  switch (cache?.state) {
+    case State.FIRST:
+      return m.cache_first()
+    case State.HIT:
+    case State.PARTIAL:
+      return percent(Number(cachedTokens ?? 0n) / Math.max(Number(inputTokens ?? 0n), 1))
+    case State.MISS:
+      return m.cache_miss()
+    default:
+      return "—"
   }
 }
 

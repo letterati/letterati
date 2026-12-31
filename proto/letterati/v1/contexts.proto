@@ -186,8 +186,11 @@ message ContextItem {
   bool reasoning = 7;
   // What the pictures are called that the model was shown with it.
   repeated string pictures = 8;
-  // An estimate.
-  int64 tokens = 9;
+  reserved 9;
+  reserved "tokens";
+  // How many calls a step made. They are the last lines of its text, one each, so that
+  // words that only look like a call are not taken for one.
+  int32 calls = 10;
 }
 
 message GetContextTextRequest {

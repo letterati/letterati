@@ -13,6 +13,7 @@ export const Block = ({
   code,
   language,
   fromEnd,
+  whole,
   children,
 }: {
   title?: string
@@ -21,6 +22,8 @@ export const Block = ({
   language?: string
   /** Shows the end first when there is more than fits. */
   fromEnd?: boolean
+  /** It has a place to itself, which scrolls. */
+  whole?: boolean
   children?: ReactNode
 }) => (
   <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
@@ -35,7 +38,8 @@ export const Block = ({
       // went wrong.
       <div
         className={cn(
-          "flex max-h-80 overflow-y-auto bg-muted",
+          "flex bg-muted",
+          !whole && "max-h-80 overflow-y-auto",
           fromEnd ? "flex-col-reverse" : "flex-col",
         )}
       >
