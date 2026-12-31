@@ -318,7 +318,7 @@ func (w *wake) look() error {
 		}
 		if moved.is {
 			// Before what was said since, whose times go by it.
-			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.ZoneChanged(moved.from, w.zone), Zone: w.zone}); err != nil {
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.ZoneChanged(moved.from, w.zone), About: "zone_changed", Zone: w.zone}); err != nil {
 				return err
 			}
 		}
@@ -336,7 +336,7 @@ func (w *wake) look() error {
 			// and where.
 			if slices.Contains(aside.out, d.Event.ID) {
 				if d.Event.ID == aside.out[0] {
-					if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Room(aside.note)}); err != nil {
+					if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Room(aside.note), About: "left_out"}); err != nil {
 						return err
 					}
 				}
@@ -349,17 +349,18 @@ func (w *wake) look() error {
 			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindHeard, d.Event.ID, as); err != nil {
 				return err
 			}
-			note := ""
+			note, about := "", ""
 			switch d.Event.Kind {
 			case events.KindLetter:
-				note = w.voice.Say("first")
+				note, about = w.voice.Say("first"), "first_meeting"
 			case events.KindJoined:
+				about = "caught_up"
 				if note, err = w.catchUp(tx, events.FromRow(d.Event, nil)); err != nil {
 					return err
 				}
 			}
 			if note != "" {
-				if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: note}); err != nil {
+				if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: note, About: about}); err != nil {
 					return err
 				}
 			}
@@ -370,7 +371,7 @@ func (w *wake) look() error {
 			}
 		}
 		if !last.Next.IsZero() {
-			note := timeline.Note{Text: w.voice.LastWake(last.Most, last.Next, w.zone), Once: true}
+			note := timeline.Note{Text: w.voice.LastWake(last.Most, last.Next, w.zone), About: "last_wake", Once: true}
 			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, note); err != nil {
 				return err
 			}
@@ -1015,13 +1016,13 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 			return err
 		}
 		if s.Cut && cuts+1 < maxCuts {
-			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("cut"), Once: true}); err != nil {
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("cut"), About: "cut", Once: true}); err != nil {
 				return err
 			}
 		}
 		if w.unsaid(s) {
 			w.told = true
-			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("unsaid"), Once: true}); err != nil {
+			if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("unsaid"), About: "unsaid", Once: true}); err != nil {
 				return err
 			}
 		}

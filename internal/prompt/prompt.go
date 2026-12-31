@@ -5,6 +5,7 @@
 package prompt
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -135,13 +136,13 @@ func indent(s string) string {
 }
 
 // sources are the files that the texts of each language are in, and those of Command. The
-// first has what is the same in all of them, and the second and the third what calls are
-// answered with, which is so, too.
+// first four have what is the same in all of them: the rows of lists, what an agent is told of
+// what happens, and what calls are answered with.
 var sources = func() map[string][]string {
-	const forms, results, code = "text/forms.tmpl", "text/results.tmpl", "text/code.tmpl"
+	const forms, heads, results, code = "text/forms.tmpl", "text/heads.tmpl", "text/results.tmpl", "text/code.tmpl"
 	out := map[string][]string{Command.Language: {forms, "text/en.tmpl", "text/command.tmpl"}}
 	for _, l := range Languages {
-		out[l] = []string{forms, results, code, "text/" + l + ".tmpl", "text/private." + l + ".tmpl", "text/group." + l + ".tmpl"}
+		out[l] = []string{forms, heads, results, code, "text/" + l + ".tmpl", "text/private." + l + ".tmpl", "text/group." + l + ".tmpl"}
 	}
 	return out
 }()
@@ -149,7 +150,7 @@ var sources = func() map[string][]string {
 var texts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
 	for name, from := range sources {
-		out[name] = template.Must(template.New(name).Option("missingkey=error").Funcs(functions).Funcs(resultFunctions).ParseFS(written, from...))
+		out[name] = template.Must(template.New(name).Option("missingkey=error").Funcs(functions).Funcs(resultFunctions).Funcs(headFunctions).ParseFS(written, from...))
 	}
 	return out
 }()
@@ -229,7 +230,7 @@ type Voice struct {
 	MeetsCoders bool
 	// Names are what everybody is called, by their id as a person and as a
 	// member of the conversation.
-	Names map[uuid.UUID]string
+	Names map[uuid.UUID]rooms.Called
 	// Own are the names by which the agent's library has the stickers and custom emoji that
 	// something is about (stickers.Own).
 	Own map[string]string
@@ -290,7 +291,7 @@ func (v Voice) Attached(f events.File) Attached { return Attached{f, v.Own[f.Key
 
 // Who is what somebody is called.
 func (v Voice) Who(id uuid.UUID) string {
-	if name := v.Names[id]; name != "" {
+	if name := v.Names[id].Name; name != "" {
 		return name
 	}
 	return v.Say("user")
@@ -330,9 +331,16 @@ type words struct {
 	Via *events.Via
 	// Origin is where a forwarded message was first.
 	Origin *events.Origin
-	// ReplyTo is what a message is a reply to, and ReplyBy who said that.
-	ReplyTo *events.Reply
-	ReplyBy string
+	// ReplyTo is what a message is a reply to, and ReplyBy, or in full Answered, who said that.
+	ReplyTo  *events.Reply
+	ReplyBy  string
+	Answered Speaker
+	// Speaker is whose words something is told in, or who did it, and Words are what stands
+	// below the first line. Event is what happened, where Letterati itself tells of it.
+	Speaker      Speaker
+	Words, Event string
+	// WasDue is when a reminder should have come that is late.
+	WasDue string
 	// Number is that of a message, and Numbers those of what the agent just said.
 	Number  int64
 	Numbers []int64
@@ -906,7 +914,7 @@ func (w words) Here(name string) string { return w.write(name, w) }
 // Now is the note a request ends with when something new was heard. It alone says in which
 // zone times are: that holds for all before it, and would only be repeated there.
 func (v Voice) Now(at time.Time, tz string) string {
-	return v.write("now", words{When: v.Time(at, tz) + " (" + place(tz).String() + ")"})
+	return v.write("now", words{When: v.Time(at, tz), Zone: place(tz).String()})
 }
 
 // Time writes a time in the zone it happened in, the same in every language, and for a
@@ -930,7 +938,7 @@ func place(tz string) *time.Location {
 // Request puts a context, what it shows and a last note, if any, together. What
 // is in the pictures is still to be filled in.
 func (v Voice) Request(c timeline.Context, items []timeline.Entry, note string) (llm.Request, error) {
-	req := llm.Request{Tools: c.Tools, CacheKey: "context:" + c.ID.String(), NoteLead: v.Say("note_lead"), PicturesLead: v.Say("pictures_lead")}
+	req := llm.Request{Tools: c.Tools, CacheKey: "context:" + c.ID.String(), PicturesLead: v.Say("pictures_lead")}
 	for i, p := range v.head(c) {
 		if i > 0 {
 			req.System += "\n\n"
@@ -978,16 +986,23 @@ func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 	return m, nil
 }
 
-// shorten leaves out the middle of a text that is too long. Where it comes from
-// stands at its beginning.
+// shorten leaves out the middle of a text that is too long, but nothing of the first line,
+// which says where it comes from, unless that alone is half of what there is room for.
 func (v Voice) shorten(text string) string {
-	r := []rune(text)
-	left := len(r) - v.Longest
+	head, rest, below := strings.Cut(text, "\n")
+	most := v.Longest
+	if n := utf8.RuneCountInString(head) + 1; below && n <= most/2 {
+		head, most = head+"\n", most-n
+	} else {
+		head, rest = "", text
+	}
+	r := []rune(rest)
+	left := len(r) - most
 	if left <= 0 {
 		return text
 	}
-	half := v.Longest / 2
-	return string(r[:half]) + "\n" + v.write("left_out", words{Text: strconv.Itoa(left)}) + "\n" + string(r[len(r)-half:])
+	half := most / 2
+	return head + string(r[:half]) + "\n" + v.write("left_out", words{Text: strconv.Itoa(left)}) + "\n" + string(r[len(r)-half:])
 }
 
 func (v Voice) whole(it timeline.Entry) (llm.Message, error) {
@@ -1025,7 +1040,7 @@ func (v Voice) whole(it timeline.Entry) (llm.Message, error) {
 		if err := it.Decode(&n); err != nil {
 			return llm.Message{}, err
 		}
-		return v.note(n.Text), nil
+		return v.note(words{Text: n.Text, Event: cmp.Or(n.About, "note")}), nil
 	case timeline.KindSummary:
 		var s timeline.Summary
 		if err := it.Decode(&s); err != nil {
@@ -1038,8 +1053,8 @@ func (v Voice) whole(it timeline.Entry) (llm.Message, error) {
 
 // note has the user's role, though it is not theirs: some providers move the
 // notes of a developer to the front, and this one has its place.
-func (v Voice) note(text string) llm.Message {
-	return llm.Message{Role: llm.RoleUser, Text: v.write("note", words{Text: text})}
+func (v Voice) note(w words) llm.Message {
+	return llm.Message{Role: llm.RoleUser, Text: v.write("note", w)}
 }
 
 // Heard is what the agent is shown of something that happened.
@@ -1052,181 +1067,123 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	if e == nil {
 		return llm.Message{}, fmt.Errorf("an event is missing")
 	}
-	w := words{When: v.Time(e.At, e.TZ), Number: e.ID}
-	if e.Kind == events.KindCommand {
-		if err := e.Decode(&w.Command); err != nil {
-			return llm.Message{}, err
+	w := words{When: v.Time(e.At, e.TZ), Number: e.ID, Zone: e.TZ}
+	switch e.Kind {
+	case events.KindMessage, events.KindPass, events.KindReaction, events.KindEdited:
+		return v.line(e, w)
+	case events.KindGoodbye:
+		return v.told(e.Kind, w), nil
+	case events.KindStopped, events.KindResumed, events.KindMet:
+		if !v.InRoom {
+			break
 		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("command", w)}, nil
+		return v.line(e, w)
 	}
-	if e.Kind == events.KindReminder {
-		if err := e.Decode(&w.Due); err != nil {
-			return llm.Message{}, err
+	into, tells := map[string]any{
+		events.KindCommand: &w.Command, events.KindReminder: &w.Due, events.KindListener: &w.Listener, events.KindAwait: &w.Await,
+		events.KindAway: &events.Away{}, events.KindProgram: &w.Program, events.KindIM: &w.IM, events.KindRebuilt: &w.Rebuilt,
+		events.KindChanged: &w.Changed, events.KindAvatar: &w.Avatar, events.KindProfile: &w.Profile, events.KindForward: &w.Forward,
+		events.KindTerminal: &w.Terminal, events.KindAccess: &w.Access, events.KindInvited: &w.Invited, events.KindGroup: &w.OfGroup,
+		events.KindStopped: &events.Stopped{}, events.KindResumed: &w.Met, events.KindMet: &w.Met,
+		events.KindLetter: &events.Letter{}, events.KindNap: &events.Nap{},
+	}[e.Kind]
+	if !tells {
+		if v.InRoom {
+			return v.line(e, w)
 		}
-		w.Zone = e.TZ
+		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
+	}
+	if err := e.Decode(into); err != nil {
+		return llm.Message{}, err
+	}
+	switch e.Kind {
+	case events.KindCommand:
+		w.Command.Output = v.unforged(w.Command.Output, "a command")
+	case events.KindProgram:
+		w.Words = v.unforged(w.Program.Text, "a program")
+	case events.KindReminder:
+		came := e.At.Add(time.Duration(w.Due.LateMS) * time.Millisecond)
+		w.When, w.WasDue = v.Time(came, e.TZ), w.When
 		if w.Due.Zone != "" {
-			w.There = v.Time(e.At, w.Due.Zone)
+			w.There = v.Time(came, w.Due.Zone)
 		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("reminder_due", w)}, nil
-	}
-	if e.Kind == events.KindListener {
-		if err := e.Decode(&w.Listener); err != nil {
-			return llm.Message{}, err
-		}
-		w.Zone = e.TZ
-		return llm.Message{Role: llm.RoleUser, Text: v.write("listener_due", w)}, nil
-	}
-	if e.Kind == events.KindAwait {
-		if err := e.Decode(&w.Await); err != nil {
-			return llm.Message{}, err
-		}
-		w.Zone = e.TZ
-		return llm.Message{Role: llm.RoleUser, Text: v.write("await_due", w)}, nil
-	}
-	if e.Kind == events.KindAway {
+		return v.told("reminder_due", w), nil
+	case events.KindListener:
+		return v.told("listener_due", w), nil
+	case events.KindAwait:
+		return v.told("await_due", w), nil
+	case events.KindAway:
 		var err error
 		if w.Waits, err = v.waits(e); err != nil {
 			return llm.Message{}, err
 		}
-		w.Zone = e.TZ
-		return llm.Message{Role: llm.RoleUser, Text: v.write("away", w)}, nil
-	}
-	if e.Kind == events.KindProgram {
-		if err := e.Decode(&w.Program); err != nil {
-			return llm.Message{}, err
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("program", w)}, nil
-	}
-	if e.Kind == events.KindIM {
-		if err := e.Decode(&w.IM); err != nil {
-			return llm.Message{}, err
-		}
+	case events.KindIM:
 		if w.IM.Of != nil {
 			w.IM.Emoji = events.EmojiByName(w.IM.Emoji, v.Own)
-			return llm.Message{Role: llm.RoleUser, Text: v.write("not_reacted", w)}, nil
+			return v.told("not_reacted", w), nil
 		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("im", w)}, nil
-	}
-	if e.Kind == events.KindRebuilt {
-		if err := e.Decode(&w.Rebuilt); err != nil {
-			return llm.Message{}, err
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("rebuilt", w)}, nil
-	}
-	if e.Kind == events.KindChanged {
-		if err := e.Decode(&w.Changed); err != nil {
-			return llm.Message{}, err
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("changed", w)}, nil
-	}
-	if e.Kind == events.KindAvatar {
-		if err := e.Decode(&w.Avatar); err != nil {
-			return llm.Message{}, err
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("avatar", w), Pictures: v.pictures(pictured(w.Avatar))}, nil
-	}
-	if e.Kind == events.KindProfile {
-		if err := e.Decode(&w.Profile); err != nil {
-			return llm.Message{}, err
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("profile", w)}, nil
-	}
-	if e.Kind == events.KindForward {
-		if err := e.Decode(&w.Forward); err != nil {
-			return llm.Message{}, err
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("forward", w)}, nil
-	}
-	if e.Kind == events.KindTerminal {
-		if err := e.Decode(&w.Terminal); err != nil {
-			return llm.Message{}, err
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("terminal", w)}, nil
-	}
-	if e.Kind == events.KindAccess {
-		if err := e.Decode(&w.Access); err != nil {
-			return llm.Message{}, err
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write("access", w)}, nil
-	}
-	if e.Kind == events.KindInvited {
-		if err := e.Decode(&w.Invited); err != nil {
-			return llm.Message{}, err
-		}
+	case events.KindAvatar:
+		m := v.told(e.Kind, w)
+		m.Pictures = v.pictures(pictured(w.Avatar))
+		return m, nil
+	case events.KindInvited:
 		w.To = rooms.Short(w.Invited.Group)
-		return llm.Message{Role: llm.RoleUser, Text: v.write("invited", w)}, nil
-	}
-	if e.Kind == events.KindGroup {
-		if err := e.Decode(&w.OfGroup); err != nil {
-			return llm.Message{}, err
-		}
+	case events.KindGroup:
 		w.To = rooms.Short(w.OfGroup.Group)
-		return llm.Message{Role: llm.RoleUser, Text: v.write("group", w)}, nil
-	}
-	if e.Kind == events.KindGoodbye || e.Kind == events.KindStopped && !v.InRoom {
-		return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
-	}
-	if (e.Kind == events.KindResumed || e.Kind == events.KindMet) && !v.InRoom {
-		if err := e.Decode(&w.Met); err != nil { // the first says less
-			return llm.Message{}, err
-		}
+	case events.KindResumed, events.KindMet: // the first says less
 		w.There, w.Away = v.Time(w.Met.Since, e.TZ), e.At.Sub(w.Met.Since)
-		return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
+	case events.KindLetter:
+		l := into.(*events.Letter)
+		w.To, w.Text, w.Sign, w.Place = l.To, l.Text, l.Sign, l.Place
+	case events.KindNap:
+		w.Text, w.Event = into.(*events.Nap).Text, e.Kind
+		return v.note(w), nil
 	}
-	if v.InRoom || e.Kind == events.KindPass || e.Kind == events.KindReaction || e.Kind == events.KindEdited {
-		line, err := rooms.LineOf(*e, v.Names)
-		if err != nil {
-			return llm.Message{}, err
-		}
-		line = v.own(line)
-		w.Line, w.To, w.Files, w.Quote = line, rooms.Short(e.Conversation), line.Files, line.Quote
-		w.ReplyTo, w.ReplyBy = line.ReplyTo, line.ReplyBy
-		if e.Kind == events.KindPass {
-			// Only a room has a page that anybody can be given the link of.
-			if from := e.Conversation; line.ToMain && !line.Private && !line.Group {
+	return v.told(e.Kind, w), nil
+}
+
+// told is a message in the words of that name.
+func (v Voice) told(name string, w words) llm.Message {
+	return llm.Message{Role: llm.RoleUser, Text: v.write(name, w)}
+}
+
+// line is what was said or done in a conversation.
+func (v Voice) line(e *events.Event, w words) (llm.Message, error) {
+	l, err := rooms.LineOf(*e, v.Names)
+	if err != nil {
+		return llm.Message{}, err
+	}
+	l = v.own(l)
+	w.Line, w.To, w.Files, w.Quote, w.ReplyTo, w.ReplyBy = l, rooms.Short(e.Conversation), l.Files, l.Quote, l.ReplyTo, l.ReplyBy
+	if w.Speaker = v.speaker(e.Author); !w.Speaker.Known() && !v.InRoom {
+		w.Speaker.Name = v.Say("user") // nobody else speaks there
+	}
+	if l.ReplyTo != nil {
+		w.Answered = v.speaker(l.ReplyTo.By)
+	}
+	by := w.Speaker
+	if w.Origin = l.ForwardedFrom; w.Origin != nil {
+		w.Voice = v
+		by = w.First(w.Origin)
+	}
+	w.Words = v.said(l.Text, by)
+	switch e.Kind {
+	case events.KindPass:
+		// Only a room has a page that anybody can be given the link of.
+		if from := e.Conversation; l.ToMain && !l.Private && !l.Group {
+			w.RoomLink = v.RoomsAt + from.String()
+		} else if from, err = uuid.Parse(l.OtherID); err == nil {
+			if w.To = rooms.Short(from); !l.OtherPrivate && !l.OtherGroup {
 				w.RoomLink = v.RoomsAt + from.String()
-			} else if from, err = uuid.Parse(line.OtherID); err == nil {
-				if w.To = rooms.Short(from); !line.OtherPrivate && !line.OtherGroup {
-					w.RoomLink = v.RoomsAt + from.String()
-				}
 			}
 		}
-		name := "happened"
-		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge || e.Kind == events.KindReaction || e.Kind == events.KindEdited {
-			name = e.Kind
-		}
-		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil
+		return v.told(e.Kind, w), nil
+	case events.KindMessage, events.KindTurn, events.KindNudge, events.KindReaction, events.KindEdited:
+		m := v.told(e.Kind, w)
+		m.Pictures = v.pictures(w.Files)
+		return m, nil
 	}
-	switch e.Kind {
-	case events.KindLetter:
-		var l events.Letter
-		if err := e.Decode(&l); err != nil {
-			return llm.Message{}, err
-		}
-		w.To, w.Text, w.Sign, w.Place = l.To, l.Text, l.Sign, l.Place
-	case events.KindMessage:
-		var m events.Message
-		if err := e.Decode(&m); err != nil {
-			return llm.Message{}, err
-		}
-		w.Text, w.Files, w.Quote, w.Via, w.Origin = events.EmojiByName(m.Text, v.Own), m.Files, m.Quote, m.Via, m.ForwardedFrom
-		w.Line.Named = m.Named
-		if m.ReplyTo != nil {
-			w.ReplyTo, w.ReplyBy = m.ReplyTo, v.Names[m.ReplyTo.By]
-		}
-		if w.Origin != nil {
-			w.Text = rooms.Quote(w.Text) // somebody else wrote it
-		}
-	case events.KindNap:
-		var n events.Nap
-		if err := e.Decode(&n); err != nil {
-			return llm.Message{}, err
-		}
-		return v.note(n.Text), nil
-	default:
-		return llm.Message{}, fmt.Errorf("event %d: unknown kind %q", e.ID, e.Kind)
-	}
-	return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w), Pictures: v.pictures(w.Files)}, nil
+	return v.told("happened", w), nil
 }
 
 // Waits is something that waits for the user in a room, as an agent is told of it. Link is

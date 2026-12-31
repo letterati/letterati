@@ -219,11 +219,6 @@ type Request struct {
 	// request. An Anthropic request puts its second cache breakpoint on the
 	// last of them; 0 puts none.
 	History int
-	// NoteLead opens a developer message that has to go as a user message:
-	// it says that the note is nobody's words. Anthropic needs it when the
-	// transcript ends with the model's own message, and Gemini when the
-	// request holds nothing but notes.
-	NoteLead string
 	// PicturesLead opens a user message with the pictures of the tool results
 	// before it, for the providers whose results are nothing but text.
 	PicturesLead string

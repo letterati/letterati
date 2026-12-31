@@ -216,6 +216,8 @@ type Line struct {
 	Named         []events.NamedFile
 	Unshown       bool
 	ForwardedFrom *events.Origin
+	// Via is where it was written; nil for the web.
+	Via *events.Via
 	// Command is how one of the agent's own commands ended.
 	Command events.Command
 	// Files are what was sent along with a message.
@@ -1131,7 +1133,7 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 
 // history is a page of what happened in a room, as one of those there reads it, or, with
 // code, as a program of theirs is given it.
-func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID, called map[uuid.UUID]string, before int64, code bool) (Result, error) {
+func history(ctx context.Context, tx pgx.Tx, in dbq.Conversation, one uuid.UUID, called map[uuid.UUID]Called, before int64, code bool) (Result, error) {
 	most, long := page, maxPage
 	if code {
 		most, long = codePage, codeSize
@@ -1221,7 +1223,7 @@ func (p *Page) show(lines []Line, most int) {
 // its own.
 func (p *Page) apart() {
 	for i := range p.Lines {
-		p.Lines[i].Text = strings.ReplaceAll(p.Lines[i].Text, "\n", "\n  ")
+		p.Lines[i].Text = strings.ReplaceAll(Quote(p.Lines[i].Text), "\n", "\n  ")
 	}
 }
 
@@ -1290,7 +1292,7 @@ func (c Call) worksIn(ctx context.Context, q dbq.DBTX, room uuid.UUID) (Place, e
 
 // lines are one more than most of the last events before one, the latest
 // first, and their ids, as one of those there reads them.
-func lines(ctx context.Context, tx pgx.Tx, room, one uuid.UUID, called map[uuid.UUID]string, before int64, missedBy *uuid.UUID, most int) ([]Line, []int64, error) {
+func lines(ctx context.Context, tx pgx.Tx, room, one uuid.UUID, called map[uuid.UUID]Called, before int64, missedBy *uuid.UUID, most int) ([]Line, []int64, error) {
 	rows, err := dbq.New(tx).History(ctx, dbq.HistoryParams{
 		ConversationID: &room, Before: before, AgentID: one, MissedBy: missedBy, Most: int32(most) + 1, //nolint:gosec // a page
 	})
@@ -1317,21 +1319,21 @@ func lines(ctx context.Context, tx pgx.Tx, room, one uuid.UUID, called map[uuid.
 }
 
 // LineOf tells an event with everybody by the name they are called.
-func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
-	l := Line{Kind: e.Kind, At: e.At, By: called[e.Author]}
+func LineOf(e events.Event, called map[uuid.UUID]Called) (Line, error) {
+	l := Line{Kind: e.Kind, At: e.At, By: called[e.Author].Name}
 	var err error
 	switch e.Kind {
 	case events.KindMessage:
 		var m events.Message
 		err = e.Decode(&m)
-		l.Text, l.Files, l.Quote, l.Turn = Quote(events.EmojiByID(m.Text, m.Emoji)), m.Files, m.Quote, m.Turn
-		l.Whisper, l.Named, l.Unshown, l.ForwardedFrom = m.Whisper, m.Named, m.Unshown, m.ForwardedFrom
+		l.Text, l.Files, l.Quote, l.Turn = Breaks(events.EmojiByID(m.Text, m.Emoji)), m.Files, m.Quote, m.Turn
+		l.Whisper, l.Named, l.Unshown, l.ForwardedFrom, l.Via = m.Whisper, m.Named, m.Unshown, m.ForwardedFrom, m.Via
 		l.Number, l.ReplyTo, l.Pictures, l.Bare = e.ID, m.ReplyTo, m.Emoji, events.WithoutTags(m.Text, m.Emoji)
 		if m.ReplyTo != nil {
-			l.ReplyBy = called[m.ReplyTo.By]
+			l.ReplyBy = called[m.ReplyTo.By].Name
 		}
 		for _, id := range m.To {
-			l.To = append(l.To, called[id])
+			l.To = append(l.To, called[id].Name)
 		}
 		l.All = m.All
 		if m.Topic != nil {
@@ -1340,7 +1342,7 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindReaction:
 		var r events.Reaction
 		err = e.Decode(&r)
-		l.ReplyTo, l.ReplyBy, l.Number, l.Whisper = &r.Of, called[r.Of.By], r.Of.Event, r.Whisper
+		l.ReplyTo, l.ReplyBy, l.Number, l.Whisper = &r.Of, called[r.Of.By].Name, r.Of.Event, r.Whisper
 		for _, one := range r.Emoji {
 			l.Emoji = append(l.Emoji, shown(one))
 		}
@@ -1348,22 +1350,22 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindEdited:
 		var m events.Edited
 		err = e.Decode(&m)
-		l.ReplyTo, l.ReplyBy, l.Number = &m.Of, called[m.Of.By], m.Of.Event
-		l.Text, l.Pictures = Quote(events.EmojiByID(m.Text, m.Emoji)), m.Emoji
+		l.ReplyTo, l.ReplyBy, l.Number = &m.Of, called[m.Of.By].Name, m.Of.Event
+		l.Text, l.Pictures = Breaks(events.EmojiByID(m.Text, m.Emoji)), m.Emoji
 		if !m.SameFiles {
 			l.Files, l.Named = m.Files, m.Named
 		}
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)
-		l.Text, l.ToMain, l.Topic, l.Private, l.Group, l.Out = Quote(p.Text), p.ToMain, p.Topic, p.Private, p.Group, p.Out
+		l.Text, l.ToMain, l.Topic, l.Private, l.Group, l.Out = Breaks(p.Text), p.ToMain, p.Topic, p.Private, p.Group, p.Out
 		if p.Other != nil {
 			l.Other, l.OtherID, l.OtherPrivate, l.OtherGroup = p.Other.Topic, p.Other.ID.String(), p.Other.Private, p.Other.Group
 		}
 	case events.KindJoined, events.KindRemoved, events.KindNudge:
 		var m events.Member
 		err = e.Decode(&m)
-		l.Whom = called[m.Member]
+		l.Whom = called[m.Member].Name
 	case events.KindRenamed:
 		var r events.Renamed
 		err = e.Decode(&r)
@@ -1375,25 +1377,25 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 	case events.KindPaused, events.KindResumed, events.KindParted, events.KindMet:
 		var p events.Paused // the others say more, of no use here
 		err = e.Decode(&p)
-		l.Whom = called[p.Agent]
+		l.Whom = called[p.Agent].Name
 	case events.KindCommand:
 		err = e.Decode(&l.Command)
 	case events.KindReminder:
 		var r events.Reminder
 		err = e.Decode(&r)
-		l.Text = Quote(r.Text)
+		l.Text = Breaks(r.Text)
 	case events.KindAwait:
 		var a events.Await
 		err = e.Decode(&a)
-		l.Text, l.Topic = Quote(a.Text), a.Topic
+		l.Text, l.Topic = Breaks(a.Text), a.Topic
 	case events.KindListener:
 		var h events.Listener
 		err = e.Decode(&h)
-		l.Text, l.Number = Quote(h.Text), int64(h.Number)
+		l.Text, l.Number = Breaks(h.Text), int64(h.Number)
 	case events.KindProgram:
 		var p events.Program
 		err = e.Decode(&p)
-		l.Text, l.Space = Quote(p.Text), p.Space
+		l.Text, l.Space = Breaks(p.Text), p.Space
 	case events.KindTurn:
 		err = e.Decode(&l.Turn)
 	case events.KindStopped:

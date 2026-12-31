@@ -133,7 +133,7 @@ func TestATalkOnAPlatform(t *testing.T) {
 	}
 	got := all(asked[0])
 	for _, want := range []string{
-		"You have a bot on Carrier now, “Ada”, so that Kim can talk with you there too.", "Kim is now paired with your bot “Ada” on Carrier, by the account “Kim (@kim_k)”", "Kim, on Carrier]\nHello from afar.",
+		`"event":"bot_connected"`, `"platform":"Carrier","bot":"Ada","by":"Kim","account":"Kim (@kim_k)"`, "\"from\":\"Kim\",\"on\":\"Carrier\"}\nHello from afar.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("she does not read %q in %s", want, got)
@@ -239,7 +239,7 @@ func TestFilesOnAPlatform(t *testing.T) {
 	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 	m.passed()
 	n := len(m.asked("Ada")) - 2
-	if got := all(m.asked("Ada")[n]); !strings.Contains(got, "Kim, on Pigeon") || !strings.Contains(got, "picture.png") {
+	if got := all(m.asked("Ada")[n]); !strings.Contains(got, `"from":"Kim","on":"Pigeon"`) || !strings.Contains(got, "picture.png") {
 		t.Errorf("she reads %s", got)
 	}
 }
@@ -387,7 +387,7 @@ func TestWhatDidNotArriveIsTold(t *testing.T) {
 	n := len(m.asked("Ada"))
 	m.tells(m.home("Ada").Conversation, "Are you there?")
 	m.passed()
-	if got := all(m.asked("Ada")[n]); !strings.Contains(got, "Something you said did not get to Carrier, or not all of it: “Hello yourself.”. The bot is blocked there") {
+	if got := all(m.asked("Ada")[n]); !strings.Contains(got, `"platform":"Carrier","text":"Hello yourself.","reason":"bot_blocked_or_account_gone"`) {
 		t.Errorf("she reads %s", got)
 	}
 }

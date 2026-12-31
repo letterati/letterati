@@ -315,7 +315,7 @@ func Rebuild(ctx context.Context, pool *pgxpool.Pool, a agents.Agent, roomsAt st
 		}
 		items = items[:min(call.Shown, len(items))]
 		if call.Ask != "" {
-			ask, err := json.Marshal(timeline.Note{Text: call.Ask})
+			ask, err := json.Marshal(timeline.Note{Text: call.Ask, About: timeline.AboutSumUp})
 			if err != nil {
 				return err
 			}

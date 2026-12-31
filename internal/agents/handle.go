@@ -18,7 +18,7 @@ var handlePattern = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
 // reserved are the words that are in the addresses of the pages, or that name somebody
 // else where one is mentioned.
-var reserved = []string{"new", "letterati", "agent", "agents", "user", "you", "me", "all", "everyone", "everybody"}
+var reserved = []string{"new", "letterati", "agent", "agents", "user", "you", "me", "all", "everyone", "everybody", "guest", "program", "command"}
 
 func isReserved(handle string) bool {
 	if slices.Contains(reserved, handle) {

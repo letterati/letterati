@@ -180,7 +180,7 @@ func conversation(provider string) llm.Request {
 			{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c2", Name: "t", Text: "R2", IsError: true}},
 			{Role: llm.RoleDeveloper, Text: "N2"},
 		},
-		History: 5, CacheKey: "ctx-1", NoteLead: "(note)",
+		History: 5, CacheKey: "ctx-1",
 		Tools: []llm.Tool{{Name: "t", Description: "d", Parameters: json.RawMessage(`{"type":"object"}`)}},
 	}
 }
@@ -235,12 +235,12 @@ func TestRequestsInEachFormat(t *testing.T) {
 		// Only roles that everybody knows, in turns, and what was thought in the
 		// member it came in.
 		local: {
-			"messages": `[{"content":"S","role":"system"},{"content":"(note)\nN1\n\nU1","role":"user"},` +
+			"messages": `[{"content":"S","role":"system"},{"content":"N1\n\nU1","role":"user"},` +
 				`{"content":"A1","reasoning_content":"E","role":"assistant","tool_calls":[` +
 				`{"function":{"arguments":"{\"a\":1}","name":"t"},"id":"c1","type":"function"},` +
 				`{"function":{"arguments":"{}","name":"t"},"id":"c2","type":"function"}]},` +
 				`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
-				`{"content":"(note)\nN2","role":"user"}]`,
+				`{"content":"N2","role":"user"}]`,
 			"tools":  `[{"function":{"description":"d","name":"t","parameters":{"type":"object"}},"type":"function"}]`,
 			"stream": `true`, "stream_options": `{"include_usage":true}`, "max_tokens": `16384`, "model": `"m-1"`,
 		},
@@ -251,7 +251,7 @@ func TestRequestsInEachFormat(t *testing.T) {
 				`{"content":[{"signature":"E","thinking":"","type":"thinking"},{"text":"A1","type":"text"},{"id":"c1","input":{"a":1},"name":"t","type":"tool_use"},{"id":"c2","input":{},"name":"t","type":"tool_use"}],"role":"assistant"},` +
 				`{"content":[{"content":"R1","tool_use_id":"c1","type":"tool_result"},` +
 				`{"cache_control":{"type":"ephemeral"},"content":"R2","is_error":true,"tool_use_id":"c2","type":"tool_result"},` +
-				`{"text":"(note)\nN2","type":"text"}],"role":"user"}]`,
+				`{"text":"N2","type":"text"}],"role":"user"}]`,
 			"max_tokens": `16384`,
 		},
 		// Its thoughts are bound to what stood before them, so none go back.
@@ -463,14 +463,14 @@ func TestChatGPTGetsNothingItRefuses(t *testing.T) {
 	}
 }
 
-// With no message to answer, a note has to pass for one; it says it is none.
-func TestANoteAloneIsMarked(t *testing.T) {
+// With no message to answer, a note has to pass for one.
+func TestANoteAloneIsAMessage(t *testing.T) {
 	for name, wanted := range map[string]string{
-		llm.ProviderAnthropic: `[{"content":[{"text":"A","type":"text"}],"role":"assistant"},{"content":[{"text":"(note)\nN","type":"text"}],"role":"user"}]`,
-		llm.ProviderGemini:    `[{"parts":[{"text":"(note)\nN"}],"role":"user"}]`,
+		llm.ProviderAnthropic: `[{"content":[{"text":"A","type":"text"}],"role":"assistant"},{"content":[{"text":"N","type":"text"}],"role":"user"}]`,
+		llm.ProviderGemini:    `[{"parts":[{"text":"N"}],"role":"user"}]`,
 	} {
 		p := answering(t, http.StatusOK, answers[name]...)
-		req := llm.Request{NoteLead: "(note)", Messages: []llm.Message{{Role: llm.RoleDeveloper, Text: "N"}}}
+		req := llm.Request{Messages: []llm.Message{{Role: llm.RoleDeveloper, Text: "N"}}}
 		if name == llm.ProviderAnthropic {
 			req.Messages = append([]llm.Message{{Role: llm.RoleAssistant, Text: "A"}}, req.Messages...)
 		}

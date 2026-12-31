@@ -159,7 +159,7 @@ func TestAGoodbyeAndMeetingAgain(t *testing.T) {
 	w.tells(both, "Who is here?", "Bea")
 	w.passed()
 	w.once("Bea", "", `{"error":"agent_parted","name":"Ada"}`)
-	w.once("Bea", "Which colour?", "Kim and Ada said goodbye")
+	w.once("Bea", "Which colour?", `"event":"said_goodbye","who":["Kim","Ada"]`)
 	m.carrier.Write("Ada", incoming("1", "From afar."), incoming("2", "Far away."))
 	const answer = "This is Letterati, not Ada: the two of you have said goodbye. What you write here does not reach Ada and is not kept. You can meet again in Letterati on the web, under Administration → Ada."
 	m.until("they are answered there", func() bool {

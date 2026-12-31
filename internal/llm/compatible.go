@@ -64,7 +64,7 @@ func compatibleBody(t Target, req Request, turns []turn) object {
 			say(m.Text, m.Pictures)
 		case RoleDeveloper:
 			// A role that few know, and a system message may only stand first.
-			say(strings.TrimSpace(req.NoteLead+"\n"+m.Text), nil)
+			say(m.Text, nil)
 		case RoleAssistant:
 			if m.empty() {
 				continue

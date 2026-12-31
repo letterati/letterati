@@ -16,6 +16,7 @@ import {
 
 import { CacheUse } from "@/cache-use"
 import { Block } from "@/code"
+import { Facts } from "@/facts"
 import { Code } from "@/coloured"
 import { Menu } from "@/coding-menu"
 import { span } from "@/elapsed"
@@ -25,6 +26,7 @@ import { platformName } from "@/lib/im"
 import { forwarded, lacking } from "@/lib/lines"
 import { locale } from "@/lib/look"
 import { briefly, providerName, useModels, written } from "@/lib/models"
+import { brief, headed } from "@/lib/head"
 import { plain } from "@/lib/plain"
 import { portraitOf } from "@/lib/portrait"
 import { languageOf } from "@/lib/script"
@@ -875,7 +877,7 @@ const Aside = ({
 }) => (
   <Opens
     label={label}
-    shows={plain(text?.text ?? "")
+    shows={brief(text?.text ?? "")
       .trim()
       .slice(0, 200)}
   >
@@ -1048,20 +1050,25 @@ function Words({
   pick: Pick
 }) {
   const [open, setOpen] = useState(false)
-  const { text, whole } = useRest(id, of, pick)
-  if (!text) return null
+  const { text: passage, whole } = useRest(id, of, pick)
+  if (!passage) return null
+  // Only what Letterati told is opened. What somebody wrote has no head here.
+  const { head, told, words: text } = long ? headed(passage) : { words: passage }
   const folds = !long && (text.length > characters || text.split("\n").length > lines)
   return (
     <>
-      <p
-        className={cn(
-          className,
-          "wrap-anywhere whitespace-pre-wrap",
-          folds && !open && "line-clamp-8",
-        )}
-      >
-        {emoji ? <Typed text={whole ? uncut(text) : text} emoji={emoji} /> : text}
-      </p>
+      {head && <Facts of={{ ...head, ...told }} />}
+      {text && (
+        <p
+          className={cn(
+            className,
+            "wrap-anywhere whitespace-pre-wrap",
+            folds && !open && "line-clamp-8",
+          )}
+        >
+          {emoji ? <Typed text={whole ? uncut(text) : text} emoji={emoji} /> : text}
+        </p>
+      )}
       {folds && (
         <Quiet press={() => setOpen(!open)}>{open ? m.timeline_less() : m.timeline_more()}</Quiet>
       )}

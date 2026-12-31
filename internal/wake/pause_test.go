@@ -151,14 +151,14 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 		t.Errorf("in the room %s", got)
 	}
 
-	w.mind("Ada", "home: Kim has you go on.", say("Here I am."))
+	w.mind("Ada", "home: you_woke_from_hibernation", say("Here I am."))
 	w.resumes("Ada")
 	w.coded()
 	w.passed()
-	w.once("Ada", "", "Fail now.", "On the page.", "From afar.", "Far away.", "]\nKim wants tea.", "What was missed does not come again.]\nWater the plants.", ", reminder_1,", "in the background of the Space “Test”]",
-		"Kim has you go on. You were paused on 2026-12-23 Wed 17:", "3 days ago, and have not")
+	w.once("Ada", "", "Fail now.", "On the page.", "From afar.", "Far away.", "}\nKim wants tea.", "}\nWater the plants.", `"id":"reminder_1"`, `"event":"command_ended"`,
+		`"by":"Kim","you_slept_since":"2026-12-23 Wed 17:`, `"you_slept_for":"3d`)
 	w.once("Ada", "Which colour?", "To you, Ada.", "Is it blue?")
-	w.once("Ada", "The door", "]\nIt is mended.")
+	w.once("Ada", "The door", "}\nIt is mended.")
 	if got := w.talk(home); !strings.HasSuffix(got, "|Kim resumed|Ada: Here I am.") || strings.Count(got, "Here I am.") != 1 {
 		t.Errorf("at home %s", got)
 	}
@@ -187,7 +187,7 @@ func TestPausingWhileOneThinks(t *testing.T) {
 	}
 	home := h.home("Ada").Conversation
 	h.mind("Ada", "home: How are you?", say("Well."))
-	h.mind("Ada", "home: has you go on", say("Well, now as then."))
+	h.mind("Ada", "home: you_woke_from_hibernation", say("Well, now as then."))
 	h.mind("Ada", "room: Which colour?", sayTo("Blue."))
 	h.tells(home, "How are you?")
 	room := h.open("Which colour?", "Ada")
@@ -229,7 +229,7 @@ func TestNoCallRunsAfterAPause(t *testing.T) {
 		return nil
 	}
 	h.mind("Ada", "home: How are you?", say("Well."))
-	h.mind("Ada", "home: has you go on", say("Well again."))
+	h.mind("Ada", "home: you_woke_from_hibernation", say("Well again."))
 	h.tells(home, "How are you?")
 	h.until("she answers", func() bool { h.clock.Advance(100 * time.Millisecond); return strings.Contains(h.talk(home), "again.") })
 	h.passed()
@@ -261,11 +261,11 @@ func TestPausingInTheMiddleOfACommand(t *testing.T) {
 		return w.count("SELECT count(*) FROM events WHERE kind = 'command'") == 1
 	})
 	w.passed()
-	w.mind("Ada", "home: has you go on", say("I see."))
+	w.mind("Ada", "home: you_woke_from_hibernation", say("I see."))
 	w.resumes("Ada")
 	w.ended()
 	got := w.sees("Ada", "")
-	if strings.Count(got, `{"state":"stopped","took":`) != 2 || strings.Count(got, `{"error":"interrupted",`) != 1 || !strings.Contains(got, "in the background of the Space “Test”") {
+	if strings.Count(got, `"state":"stopped","took":`) != 2 || strings.Count(got, `{"error":"interrupted",`) != 1 || !strings.Contains(got, `"event":"command_ended"`) {
 		t.Errorf("she sees %s", got)
 	}
 	if got := w.talk(home); got != "Kim: Build it.|Kim paused|Kim resumed|Ada: I see." {

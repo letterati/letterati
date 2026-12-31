@@ -7,6 +7,7 @@ import { memo, type ReactNode, useState } from "react"
 import { cell, wide } from "@/agent-contexts"
 import { CacheUse } from "@/cache-use"
 import { Block } from "@/code"
+import { Facts } from "@/facts"
 import {
   cacheRule,
   endName,
@@ -22,6 +23,7 @@ import {
   useText,
 } from "@/lib/agent-contexts"
 import { useModels } from "@/lib/models"
+import { brief, headed } from "@/lib/head"
 import { plain } from "@/lib/plain"
 import { when } from "@/lib/when"
 import { Options } from "@/options"
@@ -561,6 +563,7 @@ function Opens({
   const all = begins && begins.length === 0 ? begins.text : undefined
   const { data, error } = useText(agentId, contextId, step, what, open && all === undefined)
   const text = all ?? data
+  const { head, told: facts, words } = headed(text ?? "")
   return (
     <div className="border-t [contain-intrinsic-size:auto_2.25rem] max-md:[contain-intrinsic-size:auto_3.5rem] [content-visibility:auto] first:border-t-0">
       <div className="flex items-center">
@@ -584,7 +587,7 @@ function Opens({
               <span className="shrink-0 text-muted-foreground tabular-nums">{tokens(size)}</span>
             )}
             <span className="min-w-0 flex-1 truncate text-muted-foreground max-md:order-last max-md:basis-full max-md:empty:hidden">
-              {!open && begins && plain(begins.text).replaceAll(/\s+/g, " ")}
+              {!open && begins && brief(begins.text).replaceAll(/\s+/g, " ")}
             </span>
             <span className="label flex shrink-0 gap-2.5 text-muted-foreground max-md:ml-auto">
               {end}
@@ -595,8 +598,9 @@ function Opens({
       </div>
       {open && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4.5 pb-3 md:pl-10.5">
-          {text !== undefined && (
-            <Block code={language === "json" ? pretty(text) : text} language={language}>
+          {head && <Facts of={{ ...head, ...facts }} />}
+          {text !== undefined && (words || !head) && (
+            <Block code={language === "json" ? pretty(words) : words} language={language}>
               {!text && m.timeline_blank()}
             </Block>
           )}

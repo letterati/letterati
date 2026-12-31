@@ -683,8 +683,11 @@ type Listener struct {
 	// Failed is what went wrong with its filter, so that it is over in any case.
 	Failed string `json:"failed,omitempty"`
 	// On is what it is, one of Listened, and By who said or did it; empty for the user.
-	On string `json:"on"`
-	By string `json:"by,omitempty"`
+	// Vouched says that this is an agent or a coding agent, and nobody from outside, who
+	// chooses the name. It is missing in the older ones.
+	On      string `json:"on"`
+	By      string `json:"by,omitempty"`
+	Vouched bool   `json:"vouched,omitempty"`
 	// Message is what was said, or what somebody reacted to with Emoji; none when they took
 	// that back. State is that of the turn that ended.
 	Message int64    `json:"message,omitempty"`

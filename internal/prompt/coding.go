@@ -94,10 +94,11 @@ func CodingHeard(language string, before []rooms.Line, said rooms.Line, sent [][
 			}
 			break
 		}
-		l.Text = string(r)
+		l.Text = rooms.Quote(string(r)) // it stands below a line in brackets
 		res.Page.Lines = append(res.Page.Lines, l)
 	}
 	slices.Reverse(res.Page.Lines)
+	said.Text = rooms.Quote(said.Text)
 	lines := make([]SentLine, len(res.Page.Lines))
 	for i, l := range res.Page.Lines {
 		lines[i] = SentLine{l, sent[len(before)-len(lines)+i]}
