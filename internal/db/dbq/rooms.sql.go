@@ -892,6 +892,38 @@ func (q *Queries) Standing(ctx context.Context, ids []uuid.UUID) ([]StandingRow,
 	return items, nil
 }
 
+const topicsOfRooms = `-- name: TopicsOfRooms :many
+SELECT c.id, c.topic FROM conversations c
+WHERE c.id = ANY($1::uuid[]) AND outside(c.id) = '' AND NOT EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = c.id)
+`
+
+type TopicsOfRoomsRow struct {
+	ID    uuid.UUID
+	Topic string
+}
+
+// What those of some conversations are called that are rooms: neither an agent's main one nor
+// one in which people from outside speak.
+func (q *Queries) TopicsOfRooms(ctx context.Context, ids []uuid.UUID) ([]TopicsOfRoomsRow, error) {
+	rows, err := q.db.Query(ctx, topicsOfRooms, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopicsOfRoomsRow
+	for rows.Next() {
+		var i TopicsOfRoomsRow
+		if err := rows.Scan(&i.ID, &i.Topic); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unseen = `-- name: Unseen :many
 SELECT m.conversation_id, COALESCE(m.person_id, m.coding_agent_id)::uuid AS who, count(*)::integer AS count
 FROM members m JOIN deliveries d ON d.member_id = m.id AND d.state = 'pending' JOIN events e ON e.id = d.event_id

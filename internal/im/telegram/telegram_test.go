@@ -400,6 +400,22 @@ func TestSend(t *testing.T) {
 		}
 	}
 
+	// Rooms are buttons, or links where Telegram takes no button to such an address.
+	door := im.Outgoing{Text: "Done. [Look](http://localhost/rooms/1)", Without: "Done.", Doors: []im.Door{{Label: "Open", URL: "http://localhost/rooms/1"}}}
+	if a := send(door); a.Outcome != im.Sent {
+		t.Errorf("%+v", a)
+	}
+	if m := last(); m.Text() != "Done." || fmt.Sprint(m.Params["reply_markup"]) != "map[inline_keyboard:[[map[text:Open url:http://localhost/rooms/1]]]]" {
+		t.Errorf("%+v", m)
+	}
+	s.Next("sendRichMessage", telegramtest.Refuse(400, "Bad Request: inline keyboard button URL is invalid", 0))
+	if a := send(door); a.Outcome != im.Sent {
+		t.Errorf("%+v", a)
+	}
+	if m := last(); m.Method != "sendRichMessage" || m.Text() != door.Text || m.Params["reply_markup"] != nil {
+		t.Errorf("%+v", m)
+	}
+
 	before := len(s.Sent(token))
 	for _, c := range []struct {
 		answer func(http.ResponseWriter)

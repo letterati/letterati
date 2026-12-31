@@ -307,6 +307,11 @@ type Outgoing struct {
 	// Text is Markdown, and no longer than the platform takes. A custom emoji stands in it
 	// as in events.Message, always with its id.
 	Text string
+	// Doors are the rooms that Text ends with a link to, and Without is what it says without
+	// those links, for a platform that shows them as buttons. Whatever it cannot show so, it
+	// sends Text of, which has all of them.
+	Doors   []Door
+	Without string
 	// System means that the core says this and not the agent, in plain words. It
 	// has to look other than what the agent says.
 	System bool
@@ -441,6 +446,8 @@ type Options struct {
 	Speech *speech.Service
 	// Presence knows whether the user is at the web.
 	Presence *presence.Service
+	// PublicURL is where the user's browser finds the Web UI; empty when nobody said.
+	PublicURL string
 	// Notices are told of what did not get here; nil when nobody keeps any.
 	Notices *notices.Box
 	// Adapters are those there are, by the platform's name in the database.

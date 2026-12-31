@@ -30,6 +30,8 @@ const (
 	// sayKeyAdded and sayKeyDeleted are of a passkey, with which one logs in.
 	sayKeyAdded   = "passkey_added"
 	sayKeyDeleted = "passkey_deleted"
+	// sayOpen is on a button that opens a room.
+	sayOpen = "open"
 	// sayFiles is followed by the names of the files, with sayAnd between them.
 	sayFiles = "files"
 	sayAnd   = "and"
@@ -51,6 +53,7 @@ var said = map[string]map[string]string{
 		sayInvited:    "This is Letterati, not {agent}. {agent} is now in the group “{group}”, and is told nothing of what is said there until you allow it: in Letterati on the web, under {agent} → Contacts.",
 		sayKeyAdded:   "This is Letterati, not {agent}. The passkey “{passkey}” was added, and Letterati on the web can be opened with it. If that was not you, delete it there under Settings.",
 		sayKeyDeleted: "This is Letterati, not {agent}. The passkey “{passkey}” was deleted, and Letterati on the web cannot be opened with it any more.",
+		sayOpen:       "Open “{room}”",
 		sayFiles:      "Sent by {agent}, to be seen in Letterati on the web: ",
 		sayAnd:        ", ",
 
@@ -74,6 +77,7 @@ var said = map[string]map[string]string{
 		sayInvited:    "这是 Letterati，不是 {agent}。{agent} 已经进了群聊“{group}”，在你允许之前，它看不到群里说的话，也不会发言。请到 Letterati 网页的「{agent} → 联系人」里决定。",
 		sayKeyAdded:   "这是 Letterati，不是 {agent}。已添加 Passkey“{passkey}”，可以用它登录 Letterati 的网页。如果不是你本人操作，请在网页的「设置」里删除。",
 		sayKeyDeleted: "这是 Letterati，不是 {agent}。已删除 Passkey“{passkey}”，不能再用它登录 Letterati 的网页。",
+		sayOpen:       "打开“{room}”",
 		sayFiles:      "{agent} 发了文件，在 Letterati 的网页上看：",
 		sayAnd:        "、",
 
@@ -86,7 +90,7 @@ var said = map[string]map[string]string{
 	},
 }
 
-// words fills in what the text names: a group or a passkey, by its name.
+// words fills in what the text names: a group, a passkey or a room, by its name.
 func words(language, what, agent, named string) string {
 	in := said[language]
 	if in == nil {
@@ -97,7 +101,7 @@ func words(language, what, agent, named string) string {
 		text = in[sayTrouble]
 	}
 	// At once, so that nothing is put in what a name has in it.
-	return strings.NewReplacer("{agent}", agent, "{group}", named, "{passkey}", named).Replace(text)
+	return strings.NewReplacer("{agent}", agent, "{group}", named, "{passkey}", named, "{room}", named).Replace(text)
 }
 
 // maxFileName is how many characters of a file's name are shown on a platform.
