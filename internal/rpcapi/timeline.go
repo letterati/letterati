@@ -371,7 +371,8 @@ func (r *timelineReader) entry(ctx context.Context, t timeline.Trace) (*letterat
 			return nil, err
 		}
 		call := r.call(t.Call)
-		call.Result, call.Failed, call.Pictures = r.passage(res.Text), res.Error, filesOf(res.Pictures)
+		call.Result, call.Held, call.Pictures = r.passage(res.Text), res.Held(), filesOf(res.Pictures)
+		call.Failed = res.Error && !call.Held
 		out.Body = &letterativ1.TimelineEntry_Call{Call: call}
 	case timeline.KindCalled:
 		var one timeline.Called

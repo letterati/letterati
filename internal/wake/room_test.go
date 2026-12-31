@@ -21,6 +21,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/timeline"
 )
 
 // house has several agents, each with a mind of its own.
@@ -366,6 +367,10 @@ func TestAnAgentLooksBeforeItSpeaks(t *testing.T) {
 	h.passed()
 	if got := h.talk(room); !strings.HasSuffix(got, "Kim: Which colour?|Kim: Bea likes blue.|Kim: Go on, both.|Ada: Then I take red.|Ada: Or pink.|Bea: Green.") {
 		t.Errorf("they said %s", got)
+	}
+	troubled, err := timeline.Wakes(t.Context(), h.pool, timeline.WakeQuery{Agent: h.ids["Ada"], Only: timeline.WakesTroubled, Most: 10, Now: h.clock.Now()})
+	if err != nil || len(troubled.Wakes) > 0 {
+		t.Errorf("that counts as trouble: %+v, %v", troubled.Wakes, err)
 	}
 }
 

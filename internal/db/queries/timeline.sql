@@ -126,10 +126,11 @@ SELECT COALESCE((
 
 -- name: TimelineMarks :many
 -- What tells where the wakes of a member begin and end. wakes says that an event
--- was a reason to wake, and failed that a call was.
+-- was a reason to wake, and failed that a call was. Words that were kept back once are none
+-- of those: see timeline.Result.Held.
 SELECT t.seq, t.kind, t.known_at, t.event_id, COALESCE(d.wakes, false)::boolean AS wakes,
     (t.body ? 'calls' AND NOT t.body ? 'silent')::boolean AS goes_on, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id,
-    (t.kind IN ('result', 'called') AND t.body ? 'error')::boolean AS failed
+    (t.kind IN ('result', 'called') AND t.body ? 'error' AND NOT starts_with(COALESCE(t.body->>'text', ''), '{"error":"said_meanwhile"'))::boolean AS failed
 FROM timeline t JOIN contexts c ON c.id = t.context_id
 LEFT JOIN deliveries d ON d.event_id = t.event_id AND d.member_id = c.member_id
 WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.seq > @behind AND t.seq <= @through

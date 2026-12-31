@@ -524,14 +524,16 @@ const fits = ({ name: key, value }: Argument) =>
   !!key && !!value?.text && value.text.length <= 80 && !value.text.includes("\n")
 
 function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: string }) {
-  const { name, failed } = call
+  const { name } = call
   const made = use(Programs).get(call) ?? []
   return (
     <Opens
       label={<code className="code">{plain(name)}</code>}
       shows={plain(given(call)).slice(0, 200)}
       end={
-        (made.length > 0 || failed || state) && <Became made={made} failed={failed} state={state} />
+        (made.length > 0 || call.failed || call.held || state) && (
+          <Became made={made} of={call} state={state} />
+        )
       }
     >
       <Did id={id} call={call} />
@@ -542,12 +544,12 @@ function Call({ id, call, state }: { id: bigint; call: TimelineCall; state?: str
 /** What became of a call, in a word or two. */
 export function Became({
   made,
-  failed,
+  of,
   state,
 }: {
   /** What a program that it ran called. */
   made: TimelineEntry[]
-  failed: boolean
+  of: TimelineCall
   state?: string
 }) {
   const lost = made.filter(({ body }) => body.case === "call" && body.value.failed).length
@@ -555,7 +557,13 @@ export function Became({
     <span className="flex gap-3 tabular-nums">
       {made.length > 0 && <span>{m.timeline_program_calls({ count: made.length })}</span>}
       {lost > 0 && <span className="text-fault">{m.timeline_program_failed({ count: lost })}</span>}
-      {failed ? <span className="text-fault">{m.timeline_call_failed()}</span> : state}
+      {of.failed ? (
+        <span className="text-fault">{m.timeline_call_failed()}</span>
+      ) : of.held ? (
+        <span>{m.timeline_call_held()}</span>
+      ) : (
+        state
+      )}
     </span>
   )
 }

@@ -1275,6 +1275,7 @@
   "timeline_queued": "Not started",
   "timeline_no_result": "No result",
   "timeline_call_failed": "Failed",
+  "timeline_call_held": "Read new messages first",
   "timeline_result": "Result",
   "timeline_program": "What the program called",
   "timeline_program_calls": [
