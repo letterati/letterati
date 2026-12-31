@@ -64,10 +64,14 @@ test("the next one answers when the key is refused, and one line says so", async
 
   await administer(page, "Ferney")
   await page.getByRole("link", { name: "Timeline" }).click()
-  const wake = page.getByRole("main").getByRole("region").first()
-  await expect(wake.getByText("The nest · birds/wren-2").first()).toBeVisible()
+  // Its line in the wake says that another took its place, and the step which one it was.
+  await page
+    .getByRole("region", { name: "Your message", exact: true })
+    .getByRole("button", { name: "instead of OpenRouter · birds/swift-1 (Access refused)" })
+    .first()
+    .click()
   await expect(
-    wake.getByText("instead of OpenRouter · birds/swift-1 (Access refused)").first(),
+    page.getByRole("region", { name: /^Step \d+$/ }).getByText("The nest · birds/wren-2"),
   ).toBeVisible()
 
   // The tests that follow know of one provider, and each connects it anew.
