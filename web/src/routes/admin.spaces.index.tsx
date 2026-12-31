@@ -19,10 +19,17 @@ import { type Place, PlaceForm } from "@/space-place"
 import { forget, Word } from "@/space-state"
 import { Button } from "@/ui/button"
 
-export const Route = createFileRoute("/admin/spaces/")({ component: Spaces })
+export const Route = createFileRoute("/admin/spaces/")({
+  component: Spaces,
+  // Whether the page is opened to change the key of Kibotos Cloud.
+  validateSearch: ({ change }: Record<string, unknown>): { change?: "kibotos" } =>
+    change === "kibotos" ? { change } : {},
+})
 
 function Spaces() {
   const { data, error, refetch } = useSpaces()
+  const { change } = Route.useSearch()
+  const navigate = Route.useNavigate()
   const left = useLocation({ select: (l) => l.state.left })
   const leftContainer = useLocation({ select: (l) => l.state.leftContainer })
   const [adding, setAdding] = useState<"machine" | "container" | "kibotos">()
@@ -89,7 +96,14 @@ function Spaces() {
               </Button>
             </Actions>
           ))}
-        {data && <KibotosPart spaces={data} />}
+        {data && (
+          <KibotosPart
+            spaces={data}
+            wanted={!!change}
+            // Loaded again, the page would open the form once more.
+            changed={() => void navigate({ search: {}, replace: true })}
+          />
+        )}
       </div>
     </Page>
   )

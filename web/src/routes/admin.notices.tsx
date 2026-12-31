@@ -6,13 +6,15 @@ import { type ReactNode, useState } from "react"
 
 import { useAgents } from "@/lib/agents"
 import { platformName } from "@/lib/im"
-import { explain, providerName } from "@/lib/models"
+import { explain, firstOf, providerName, troubleOf, useModels } from "@/lib/models"
 import { useNotices } from "@/lib/notices"
 import { when } from "@/lib/when"
+import { mending } from "@/mending"
 import { Card, Page } from "@/page"
 import { m } from "@/paraglide/messages"
 import { ReadFailed } from "@/read-failed"
 import { PlaceLink } from "@/place"
+import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   Defect_Kind,
   type Notice,
@@ -21,6 +23,7 @@ import {
   NoticeSending_State,
   UnsavedFile_Why,
 } from "@rpc/letterati/v1/notices_pb"
+import { buttonVariants } from "@/ui/button"
 
 export const Route = createFileRoute("/admin/notices")({ component: Notices })
 
@@ -71,6 +74,7 @@ function Entry({ of }: { of: Notice }) {
           )}
         </p>
       )}
+      <Todo of={of} agent={agent} />
       <p className="label flex flex-wrap items-baseline gap-x-3 gap-y-1 text-muted-foreground">
         {agent && (
           <Link to="/admin/agents/$agentId" params={{ agentId: agent.id }} className={link}>
@@ -91,6 +95,50 @@ function Entry({ of }: { of: Notice }) {
       <Details of={of} />
     </div>
   )
+}
+
+/** What there is to do about it, or where to look into it. */
+function Todo({ of: { about, lastAt }, agent }: { of: Notice; agent?: Agent }) {
+  const { data: models } = useModels()
+  if (about.case === "unanswered") {
+    const { provider, kind } = about.value
+    // It tells of what was. Only what still waits for the user has something to press.
+    if (!models || (provider && !troubleOf({ provider, model: "" }, models)?.stuck)) return null
+    if (!provider && firstOf(models)) return null
+    const { label, ...where } = provider
+      ? mending(provider, kind)
+      : ({ to: "/admin/models", search: { choose: true }, label: m.models_choose() } as const)
+    return (
+      <Link
+        {...where}
+        className={cn(
+          buttonVariants({ variant: "outline" }),
+          "my-1 justify-self-start max-md:h-11",
+        )}
+      >
+        {label}
+      </Link>
+    )
+  }
+  const there =
+    about.case === "defect" && agent ? (
+      <Link
+        to="/admin/agents/$agentId/timeline"
+        params={{ agentId: agent.id }}
+        // To the end of the minute, as a time that one chooses there.
+        search={{ until: Math.floor(timestampMs(lastAt!) / 60_000) * 60_000 + 59_999 }}
+        className={link}
+      >
+        {m.contexts_in_timeline()}
+      </Link>
+    ) : (
+      about.case === "passkeyChange" && (
+        <Link to="/settings" className={link}>
+          {m.nav_settings()}
+        </Link>
+      )
+    )
+  return there && <p className="ui">{there}</p>
 }
 
 function Place({ of, agentId }: { of: NoticePlace; agentId: string }) {

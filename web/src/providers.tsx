@@ -1,5 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect"
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ExternalLink } from "lucide-react"
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react"
@@ -50,7 +51,7 @@ const keyPages: Record<string, string> = {
 }
 
 /** Who has the models: how each is connected and billed, and what for. */
-export function Providers() {
+export function Providers({ change, changed }: { change?: string; changed(): void }) {
   const { data, error, refetch } = useModels(looking)
   return (
     <>
@@ -58,7 +59,13 @@ export function Providers() {
       {data && (
         <Card>
           {data.providers.map((p) => (
-            <ProviderRow key={p.id} provider={p} all={data} />
+            <ProviderRow
+              key={p.id}
+              provider={p}
+              all={data}
+              wanted={p.id === change}
+              changed={changed}
+            />
           ))}
           <NewCompatible />
         </Card>
@@ -67,8 +74,26 @@ export function Providers() {
   )
 }
 
-function ProviderRow({ provider, all }: { provider: Provider; all: GetModelsResponse }) {
-  const [open, setOpen] = useState<"connect" | "disconnect">()
+function ProviderRow({
+  provider,
+  all,
+  wanted,
+  changed,
+}: {
+  provider: Provider
+  all: GetModelsResponse
+  /** The page was opened to connect it anew. */
+  wanted: boolean
+  changed(): void
+}) {
+  const [open, setOpen] = useState<"connect" | "disconnect" | undefined>(
+    wanted ? "connect" : undefined,
+  )
+  const row = useRef<HTMLFieldSetElement>(null)
+  // Most forms take the focus and are seen with that, but not the one for ChatGPT.
+  useEffect(() => {
+    if (wanted) row.current?.scrollIntoView({ block: "nearest" })
+  }, [wanted])
   const agents = useAgents()
   const { id, connected, compatible } = provider
   const name = providerName(id)
@@ -78,9 +103,17 @@ function ProviderRow({ provider, all }: { provider: Provider; all: GetModelsResp
   // A login that is refused is given anew where it is, so that the lists keep its models.
   const refused = connected && chatgpt && troubleOf(whole(id), all)?.kind === ModelProblem_Kind.AUTH
   const changes = compatible || (connected && !chatgpt) || refused
-  const close = () => setOpen(undefined)
+  const idle = uses.length + speaking.length === 0
+  function close() {
+    setOpen(undefined)
+    if (wanted) changed()
+  }
   return (
-    <fieldset aria-label={name} className="min-w-0 border-t px-4.5 py-2 first-of-type:border-t-0">
+    <fieldset
+      ref={row}
+      aria-label={name}
+      className="min-w-0 border-t px-4.5 py-2 first-of-type:border-t-0"
+    >
       <div className="ui flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className={cn("min-w-0", changes && "max-md:basis-full")}>
           <div>{name}</div>
@@ -97,11 +130,17 @@ function ProviderRow({ provider, all }: { provider: Provider; all: GetModelsResp
             ) : (
               compatible && <p className="text-stuck">{m.compatible_lost()}</p>
             )}
-            {(connected || uses.length + speaking.length > 0) && (
-              <p>
-                {uses.length + speaking.length > 0
-                  ? m.provider_uses({ uses: inWords(uses, speaking) })
-                  : m.provider_unused()}
+            {(connected || !idle) && (
+              <p className="flex flex-wrap gap-x-3">
+                {idle ? m.provider_unused() : m.provider_uses({ uses: inWords(uses, speaking) })}
+                {idle && !provider.onlySpeaks && (
+                  <Link
+                    to="/admin/models"
+                    className="text-primary underline underline-offset-3 max-md:-my-2 max-md:py-2"
+                  >
+                    {m.models_choose()}
+                  </Link>
+                )}
               </p>
             )}
           </div>

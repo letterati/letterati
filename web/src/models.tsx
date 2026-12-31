@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, useEffect, useId, useState } from "react"
 
 import { setOwnModels } from "@/lib/agents"
 import {
@@ -64,7 +64,12 @@ import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 export const looking = { every: 10_000 }
 
 /** Which models are taken for each use, by all who have none of their own. */
-export function DefaultModels() {
+export function DefaultModels({
+  choose,
+}: {
+  /** The page was opened to choose one to talk with. */
+  choose?: boolean
+}) {
   const { data, error, refetch } = useModels(looking)
   if (error && !data) return <ReadFailed again={refetch} />
   if (!data) return null
@@ -82,7 +87,13 @@ export function DefaultModels() {
             <p className="remark text-pretty text-muted-foreground">{ruleOf(use, list)}</p>
             {(!none || list.length > 0) && (
               <Card>
-                <List use={use} all={data} list={list} save={(to) => setModels(use, to)} />
+                <List
+                  use={use}
+                  all={data}
+                  list={list}
+                  save={(to) => setModels(use, to)}
+                  wanted={choose && use === "chat"}
+                />
               </Card>
             )}
           </Part>
@@ -269,7 +280,11 @@ export function State({
           {waits && trouble.until ? m.list_until({ why, time: when(trouble.until) }) : why}
         </p>
         {!isConnected(of, all) && (
-          <Link to="/admin/providers" className="caption text-primary underline underline-offset-3">
+          <Link
+            to="/admin/providers"
+            search={{ change: of.provider }}
+            className="caption text-primary underline underline-offset-3"
+          >
             {m.provider_connect()}
           </Link>
         )}
@@ -289,11 +304,14 @@ function List({
   all,
   list,
   save,
+  wanted,
 }: {
   use: Use
   all: GetModelsResponse
   list: Target[]
   save(list: Target[]): Promise<unknown>
+  /** The page was opened to add one. */
+  wanted?: boolean
 }) {
   const named = useNamed({ use })
   const offers = useOffers(useConnected(use), use === "draw")
@@ -349,7 +367,7 @@ function List({
       }}
       renderAdd={
         hasModels(all)
-          ? (id, placed, add) => <Add id={id} use={use} list={placed} add={add} />
+          ? (id, placed, add) => <Add id={id} use={use} list={placed} add={add} wanted={wanted} />
           : undefined
       }
       renderWhy={(error) => <Why reason={reason(error) ?? { text: m.models_failed() }} />}
@@ -363,12 +381,17 @@ function Add({
   use,
   list,
   add,
+  wanted,
 }: {
   id: string
   use: Use
   list: Target[]
   add(to: Target): Promise<unknown>
+  wanted?: boolean
 }) {
+  useEffect(() => {
+    if (wanted) document.getElementById(id)?.focus()
+  }, [wanted, id])
   const providers = useConnected(use)
   const offers = useOffers(providers, use === "draw")
   const nobody =

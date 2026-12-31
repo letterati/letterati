@@ -114,6 +114,7 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
                   <>
                     <Link
                       to="/admin/spaces"
+                      search={{ change: "kibotos" }}
                       className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
                     >
                       {m.provider_change()}

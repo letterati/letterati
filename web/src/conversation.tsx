@@ -55,6 +55,7 @@ import { Article } from "@/markdown"
 import { useNamed, Why } from "@/models"
 import { Nudge } from "@/nudge"
 import { type Doable, held, MessageMenu } from "@/message-menu"
+import { mending } from "@/mending"
 import { m } from "@/paraglide/messages"
 import { type Place, PlaceLink } from "@/place"
 import { Quoted } from "@/quoted"
@@ -296,7 +297,7 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
     isAboutModel(problem) ? (agents?.filter((a) => a.id === id && a.chat) ?? []) : [],
   )
   // What is up with a provider, whatever the model, is seen to where it is connected.
-  const theirs = of.some(({ problem }) => problem.provider && !isAboutModel(problem))
+  const theirs = of.find(({ problem }) => problem.provider && !isAboutModel(problem))?.problem
   async function again() {
     setBusy(true)
     // Should the core not hear it, the agent tries again on its own.
@@ -327,7 +328,9 @@ export function Trouble({ of }: { of: { id: string; name?: string; problem: Mode
         ))}
         {own.length < of.length && (
           <Link
-            to={theirs ? "/admin/providers" : "/admin/models"}
+            {...(theirs
+              ? { to: "/admin/providers", search: mending(theirs.provider, theirs.kind).search }
+              : { to: "/admin/models" })}
             className={cn(buttonVariants({ variant: "ghost" }), "max-md:h-11")}
           >
             {theirs ? m.providers_title() : m.models_title()}
