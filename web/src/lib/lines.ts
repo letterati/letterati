@@ -104,9 +104,10 @@ export interface Line {
    * neither words nor a file. */
   lacks: string[]
   /** The one before it is by the same and for the same, which stands above it,
-   * went to the same place, and nobody spoke in between. */
+   * went to the same place, and nobody spoke in between. All of a run were said
+   * within a few minutes, since only its last one shows when. */
   follows: boolean
-  /** The next one is by somebody else, or there is none yet. */
+  /** None follows it, so it shows when it was said and where it went. */
   last: boolean
 }
 
@@ -180,6 +181,9 @@ function bare(event: Event): Bare | undefined {
   }
 }
 
+/** How long after its first message a run may go on. */
+const runFor = 5 * 60 * 1000
+
 export function lines(events: Event[], sent: Sent[]): Line[] {
   const all: Bare[] = [
     ...events.flatMap((event) => bare(event) ?? []),
@@ -200,9 +204,11 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       lacks: [],
     })),
   ]
+  // When the run began that is being gone through.
+  let began = 0
   const follows = all.map((line, i) => {
     const before = all[i - 1]
-    return (
+    const joins =
       !line.own &&
       before?.by === line.by &&
       line.text !== undefined &&
@@ -215,8 +221,10 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       line.whisper === before.whisper &&
       // Where it went stands beside the time, once for all that follow.
       viaOf(line) === viaOf(before) &&
-      topicOf(line) === topicOf(before)
-    )
+      topicOf(line) === topicOf(before) &&
+      line.at - began <= runFor
+    if (!joins) began = line.at
+    return joins
   })
   return all.map((line, i) => ({ ...line, follows: follows[i]!, last: !follows[i + 1] }))
 }

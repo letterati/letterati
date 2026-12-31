@@ -958,8 +958,10 @@ function Row({
     answers || plainly || (says && (says.all || says.to.length > 0)) ? [] : names(line, who, pair)
   const spoken = isSpoken(line.files)
   const origin = originOf(line)
-  // With a name over it, the time stands beside that.
-  const dated = line.last || (room && !follows)
+  const edited = isEdited(line)
+  // With a name over it, the time stands beside that. That it was edited belongs
+  // to one message, and stands there wherever that is in a run.
+  const dated = line.last || (room && !follows) || edited
   return (
     <div
       data-event={event?.id}
@@ -973,7 +975,11 @@ function Row({
           : { from: portraitOf(who(line.by)), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
         whisper={line.whisper || (own && (among === "external" || (among === "group" && !!sent)))}
-        date={dated ? when(line.at) : undefined}
+        date={
+          dated
+            ? [edited && m.message_edited(), when(line.at)].filter(Boolean).join(" · ")
+            : undefined
+        }
         // The page of a group says itself which platform it is on.
         via={among === "group" ? topicOf(line) : platformName(viaOf(line))}
         state={state}
@@ -1000,15 +1006,9 @@ function Row({
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
         ) : own || who(line.by).external ? (
           // What somebody typed is what one sees. Agents write Markdown.
-          (line.text || isEdited(line)) && (
+          line.text && (
             <p className="whitespace-pre-wrap">
-              {sent ? line.text : <Typed text={line.text ?? ""} emoji={line.emoji} />}
-              {isEdited(line) && (
-                <span className="caption text-muted-foreground select-none">
-                  {line.text && " "}
-                  {m.message_edited()}
-                </span>
-              )}
+              {sent ? line.text : <Typed text={line.text} emoji={line.emoji} />}
             </p>
           )
         ) : (
