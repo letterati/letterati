@@ -38,8 +38,10 @@ A name that ends in ? is left out where it has no value (internal/prompt/results
 {{define "say_nothing"}}{{json "ok" true "sent" false}}{{end}}
 {{/* The hint: told the facts alone, models answered only what was said last, and what they had
 been asked before was never answered; told only to say it again, they still did so in one of
-three cases. Some told the others that their message had failed. */}}
-{{define "say_held"}}{{json "error" "said_meanwhile" "sent" false "hint" "Nobody has read yours. What was said meanwhile stands below. Say yours again, as it was or changed, along with whatever you say to that, or just end."}}{{end}}
+three cases, and with a long answer unless they were told to say all of it. Some told the others
+that their message had failed. A way to send the words on as they were made models do so though
+they were out of date, such as names for a cat that had got one meanwhile. */}}
+{{define "say_held"}}{{json "error" "said_meanwhile" "sent" false "hint" "Nobody has read yours. What was said meanwhile stands below. Say all of yours again, as it was or changed, along with whatever you say to that, or just end."}}{{end}}
 {{define "say_empty"}}{{json "error" "empty" "field" "text"}}{{end}}
 {{define "say_long"}}{{json "error" "too_long" "field" "text" "max" maxSaid}}{{end}}
 {{define "say_unsent"}}{{json "error" "files_not_sent" "files" (list (.Gives .Space.Say))}}{{end}}
