@@ -15,6 +15,7 @@ import type { Person } from "@/lib/mention"
 import { when } from "@/lib/when"
 import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { MessageLink, placeName } from "@/place"
 import { Steps } from "@/timeline"
 import { Button } from "@/ui/button"
@@ -37,8 +38,10 @@ export function FavoritesPart({ agent: { id: agentId } }: { agent: Agent }) {
 
 /** All that the user keeps of an agent, to be read again. */
 export function Favorites({ agent }: { agent: Agent }) {
-  const { data, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useFavorites(agent.id)
-  if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
+  const { data, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } = useFavorites(
+    agent.id,
+  )
+  if (!data) return error && <ReadFailed again={refetch} />
   const all = data.pages.flatMap((page) => page.favorites)
   if (all.length === 0) return <p className="ui text-muted-foreground">{m.favorites_none()}</p>
   return (
@@ -128,7 +131,7 @@ function Exchange({
 /** How it came to what it said: read once one wants to see it. */
 function Process({ agent, id }: { agent: Agent; id: bigint }) {
   const [shown, setShown] = useState(false)
-  const { data, error } = useSteps(agent.id, id, shown)
+  const { data, error, refetch } = useSteps(agent.id, id, shown)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Button
@@ -141,7 +144,7 @@ function Process({ agent, id }: { agent: Agent; id: bigint }) {
         <ChevronRight className={cn(shown && "rotate-90")} />
         {m.favorite_steps()}
       </Button>
-      {shown && error && <p className="ui text-stuck">{m.read_failed()}</p>}
+      {shown && error && <ReadFailed again={refetch} />}
       {shown && data && <Steps agent={agent} read={data} />}
     </div>
   )

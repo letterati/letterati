@@ -19,6 +19,7 @@ import {
 import { Ordered } from "@/ordered"
 import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { GetModelsResponse } from "@rpc/letterati/v1/models_pb"
 import { Button } from "@/ui/button"
@@ -36,11 +37,11 @@ import {
 
 /** The voices with which an agent speaks aloud, in the order in which they are taken. */
 export function VoicesPart({ agent }: { agent: Agent }) {
-  const { data, error } = useModels(looking)
+  const { data, error, refetch } = useModels(looking)
   if (!data)
     return error ? (
       <Part title={m.voices_title()}>
-        <p className="ui text-stuck">{m.models_failed()}</p>
+        <ReadFailed again={refetch} />
       </Part>
     ) : null
   const from = speakers(data)

@@ -25,6 +25,7 @@ import { Missing } from "@/missing"
 import { Why } from "@/models"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { Return, since } from "@/pausing"
 import { Present } from "@/present"
 import { doingOf, here as asPerson } from "@/room"
@@ -34,8 +35,8 @@ import { Button, buttonVariants } from "@/ui/button"
  * it. */
 export function GroupPage({ agent, id }: { agent: Agent; id: string }) {
   const agents = useAgents()
-  const { group, people, failed } = useGroup(id)
-  if (failed) return <p className="ui p-6 text-stuck">{m.read_failed()}</p>
+  const { group, people, failed, again } = useGroup(id)
+  if (failed) return <ReadFailed className="p-6" again={again} />
   if (group === undefined || !agents) return null
   const here = group?.agents.find((a) => a.agentId === agent.id)
   if (!group || !here) return <Missing />

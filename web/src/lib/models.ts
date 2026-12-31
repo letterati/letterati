@@ -262,6 +262,11 @@ export async function chooseFirst(provider: string, choose: (model: Target) => u
   await queries.invalidateQueries({ queryKey: settings })
 }
 
+/** Whether a model can search the web. The core knows the same ones. */
+export const searches = ({ provider, model: id }: Target) =>
+  ["chatgpt", "openai", "openrouter"].includes(provider) ||
+  (provider === "gemini" && id.startsWith("gemini-"))
+
 /** Whether pictures can be drawn with a provider. The core knows the same ones. */
 export const canDraw = (provider: string) => ["openai", "gemini", "openrouter"].includes(provider)
 

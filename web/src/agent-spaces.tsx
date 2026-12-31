@@ -19,6 +19,7 @@ import {
 import { Actions, Why } from "@/models"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   GrantMode,
@@ -45,14 +46,14 @@ export function SpacesPart({
   /** One to give it now. An address says so, and may say anything. */
   give?: string
 }) {
-  const { data, error } = useSpaces()
+  const { data, error, refetch } = useSpaces()
   const has = data?.spaces.flatMap((space) => {
     const grant = space.grants.find((g) => g.agentId === agent.id)
     return grant ? [{ space, grant }] : []
   })
   return (
     <Part title={m.spaces_title()}>
-      {error && !data && <p className="ui text-stuck">{m.spaces_failed()}</p>}
+      {error && !data && <ReadFailed again={refetch} />}
       {!!has?.length && (
         <Card>
           {has.map(({ space, grant }) => (

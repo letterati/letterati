@@ -227,7 +227,13 @@ export function follow(agentId: string, { conversationId, kind, until, step }: F
     reading.set({ ...reading.get(), busy: undefined })
   }
 
-  return { reading, more }
+  /** Tries once more where nothing could be read. */
+  function again() {
+    reading.set({ ...reading.get(), failed: undefined })
+    refresh()
+  }
+
+  return { reading, more, again }
 }
 
 /** One entry with all of its texts, once somebody wants to read them. */

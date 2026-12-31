@@ -28,6 +28,7 @@ import { when } from "@/lib/when"
 import { Actions, looking, Outside, Why } from "@/models"
 import { Card } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   type GetModelsResponse,
@@ -50,10 +51,10 @@ const keyPages: Record<string, string> = {
 
 /** Who has the models: how each is connected and billed, and what for. */
 export function Providers() {
-  const { data, error } = useModels(looking)
+  const { data, error, refetch } = useModels(looking)
   return (
     <>
-      {error && !data && <p className="ui text-stuck">{m.models_failed()}</p>}
+      {error && !data && <ReadFailed again={refetch} />}
       {data && (
         <Card>
           {data.providers.map((p) => (

@@ -13,6 +13,7 @@ import { Missing } from "@/missing"
 import { Actions } from "@/models"
 import { Card, Line, lineOf, Page, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
 import { ConnectorsPart } from "@/space-connectors"
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/admin/spaces/$spaceId")({ component: One 
 function One() {
   const { spaceId } = Route.useParams()
   const agents = useAgents()
-  const { data, error, isFetching } = useSpaces()
+  const { data, error, refetch, isFetching } = useSpaces()
   // The core says that it is gone before it has answered the page that asked.
   const leaving = useIsMutating({ mutationKey: deleting(spaceId) }) > 0
   const space = data?.spaces.find((s) => s.id === spaceId)
@@ -38,7 +39,7 @@ function One() {
       back="/admin/spaces"
       below
     >
-      {error && !data && <p className="ui text-stuck">{m.spaces_failed()}</p>}
+      {error && !data && <ReadFailed again={refetch} />}
       {space && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
           <StatePart space={space} agents={agents} />

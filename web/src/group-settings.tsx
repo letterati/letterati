@@ -14,12 +14,13 @@ import { Missing } from "@/missing"
 import { Why } from "@/models"
 import { Card, Line, Page, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { Button } from "@/ui/button"
 
 /** What holds for one agent in a group, and what it keeps about it. */
 export function GroupSettings({ agent, id }: { agent: Agent; id: string }) {
-  const { group, failed } = useGroup(id)
-  if (failed) return <p className="ui p-6 text-stuck">{m.read_failed()}</p>
+  const { group, failed, again } = useGroup(id)
+  if (failed) return <ReadFailed className="p-6" again={again} />
   if (group === undefined) return null
   const here = group?.agents.find((a) => a.agentId === agent.id)
   if (!group || !here) return <Missing />

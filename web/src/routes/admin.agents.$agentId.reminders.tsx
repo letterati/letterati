@@ -7,6 +7,7 @@ import { useReminders } from "@/lib/reminders"
 import { clockIn, span, when } from "@/lib/when"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { PlaceLink } from "@/place"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { type Reminder, Repeat } from "@rpc/letterati/v1/reminders_pb"
@@ -25,8 +26,8 @@ function One() {
 /** What an agent wants to be woken for, to look at and not to change: another
  * hour is a matter between the two of them. */
 function Reminders({ agent }: { agent: Agent }) {
-  const { data, error } = useReminders(agent.id)
-  if (!data) return error && <p className="ui text-stuck">{m.reminders_failed()}</p>
+  const { data, error, refetch } = useReminders(agent.id)
+  if (!data) return error && <ReadFailed again={refetch} />
   return (
     <>
       <Part title={m.reminders_pending()}>

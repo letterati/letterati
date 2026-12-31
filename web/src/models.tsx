@@ -24,6 +24,7 @@ import {
   type Reason,
   reason,
   same,
+  searches,
   servesNow,
   setModels,
   type Target,
@@ -39,8 +40,10 @@ import { plain } from "@/lib/plain"
 import { when } from "@/lib/when"
 import { OneOf } from "@/one-of"
 import { Ordered } from "@/ordered"
+import { Asking } from "@/asking"
 import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { GetModelsResponse, ModelProblem_Kind } from "@rpc/letterati/v1/models_pb"
 import { Button } from "@/ui/button"
@@ -62,8 +65,8 @@ export const looking = { every: 10_000 }
 
 /** Which models are taken for each use, by all who have none of their own. */
 export function DefaultModels() {
-  const { data, error } = useModels(looking)
-  if (error && !data) return <p className="ui text-stuck">{m.models_failed()}</p>
+  const { data, error, refetch } = useModels(looking)
+  if (error && !data) return <ReadFailed again={refetch} />
   if (!data) return null
   const none = !hasModels(data)
   // What was chosen is kept, and is there to be seen.
@@ -91,8 +94,8 @@ export function DefaultModels() {
 
 /** Which models an agent has: the default ones, or its own. */
 export function AgentModels({ agent }: { agent: Agent }) {
-  const { data, error } = useModels(looking)
-  if (error && !data) return <p className="ui text-stuck">{m.models_failed()}</p>
+  const { data, error, refetch } = useModels(looking)
+  if (error && !data) return <ReadFailed again={refetch} />
   if (!data) return null
   const none = !hasModels(data)
   if (none && ownUses.every((use) => !agent[use] && listOf(data, use).length === 0))
@@ -127,6 +130,26 @@ function ruleOf(use: Use, list: Target[]) {
   return list.length > 0 ? m.rule_hearing() : m.rule_hearing_none()
 }
 
+/** Whether two lists have the same in the same order. */
+const alike = (a: Target[], b: Target[]) =>
+  a.length === b.length &&
+  a.every((of, i) => same(of, b[i]) && (of.effort ?? "") === (b[i]!.effort ?? ""))
+
+/** What is taken where there is no list for a use: what the agent talks with, where that
+ * will do. */
+function fallback(
+  use: Use,
+  chat: Target[],
+  all: GetModelsResponse,
+  names: (list: Target[]) => string,
+) {
+  if (use === "chat" || use === "draw" || chat.length === 0)
+    return use === "chat" ? m.status_no_model() : m.status_unused()
+  if (use !== "search") return m.status_as_chat({ model: names(chat) })
+  const first = chat.find((of) => isConnected(of, all)) ?? chat[0]!
+  return searches(first) ? m.status_as_chat({ model: names([first]) }) : m.status_unused()
+}
+
 function AgentList({
   agent,
   use,
@@ -145,10 +168,24 @@ function AgentList({
   const [begun, setBegun] = useState(false)
   const set = useChange((to?: Target[]) => setOwnModels(agent.id, use, to))
   const is = own || begun ? "own" : "same"
+  // Whether the user is being asked, since its own list goes away with the default one.
+  const [asked, setAsked] = useState(false)
+  const lost = own?.length && !alike(own, common)
+  const names = (list: Target[]) =>
+    list
+      .map((of) => {
+        const { label } = named(of)
+        return isConnected(of, all) ? label : m.list_unconnected({ model: label })
+      })
+      .join(m.list_separator())
 
   function choose(to?: string) {
     // Pressing the chosen one again would leave none.
     if (!to || to === is || set.isPending) return
+    if (to === "same" && lost) {
+      set.reset()
+      return setAsked(true)
+    }
     const nothing = use === "chat" && common.length === 0
     setBegun(to === "own" && nothing)
     if (to === "own" && !nothing) set.mutate(common)
@@ -177,13 +214,17 @@ function AgentList({
       </div>
       {is === "same" ? (
         <p className="remark px-4.5 pb-3 wrap-anywhere text-muted-foreground">
-          {common
-            .map((of) => {
-              const { label } = named(of)
-              return isConnected(of, all) ? label : m.list_unconnected({ model: label })
-            })
-            .join(m.list_separator()) || (use === "chat" ? m.agent_none() : ruleOf(use, common))}
+          {names(common) || fallback(use, agent.chat?.models ?? listOf(all, "chat"), all, names)}
         </p>
+      ) : asked && own ? (
+        <Asking
+          text={m.list_same_ask({ models: names(own) })}
+          yes={m.list_same_yes()}
+          no={m.provider_keep()}
+          busy={set.isPending}
+          act={() => set.mutate(undefined, { onSuccess: () => setAsked(false) })}
+          close={() => setAsked(false)}
+        />
       ) : (
         <div className="border-t">
           <List

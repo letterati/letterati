@@ -17,6 +17,7 @@ import { when } from "@/lib/when"
 import { OneOf } from "@/one-of"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { MessageLink } from "@/place"
 import { Sticker } from "@/sticker"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -52,10 +53,10 @@ export function Library({
   opened?: string
   open(id?: string): void
 }) {
-  const { data, error } = useQuery(libraryOf(agent.id))
+  const { data, error, refetch } = useQuery(libraryOf(agent.id))
   const [which, setWhich] = useState(everything)
   const [order, setOrder] = useState<"time" | "sent">("time")
-  if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
+  if (!data) return error && <ReadFailed again={refetch} />
   const { stickers: all } = data
   if (all.length === 0) return <p className="ui text-muted-foreground">{m.stickers_none()}</p>
   const found = all.filter(
@@ -314,10 +315,10 @@ function what({ kind, name, note }: StickerChange) {
 
 /** All that was done to it, the latest first, and by which step. */
 function History({ of, agentId }: { of: CollectedSticker; agentId: string }) {
-  const { data, error } = useQuery(changesOf(of.id))
+  const { data, error, refetch } = useQuery(changesOf(of.id))
   return (
     <Part title={m.sticker_history()}>
-      {!data && error && <p className="ui text-stuck">{m.read_failed()}</p>}
+      {!data && error && <ReadFailed again={refetch} />}
       {data && (
         <ol className="border-y">
           {data.changes.map((change, i) => (

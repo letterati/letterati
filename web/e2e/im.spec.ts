@@ -100,6 +100,7 @@ test("one conversation, here and in Telegram", async ({ page }) => {
 
   await messaging(page, "Ferney")
   await button(page, "Unpair").click()
+  await button(page, "Unpair").click()
   await expect(part(page).getByText("Pair your account")).toBeVisible()
   await button(page, "Disconnect").click()
   await button(page, "Disconnect Telegram").click()

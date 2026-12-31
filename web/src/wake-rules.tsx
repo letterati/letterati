@@ -10,13 +10,14 @@ import { span } from "@/lib/when"
 import { Why } from "@/models"
 import { Card, Line, lineOf, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { placeName } from "@/place"
 
 /** What an agent decided on what wakes it, to look at and not to change. So the user can
  * tell a rule from a fault when it does not answer. Which rooms it may see besides its
  * own is for the user alone to say. */
 export function WakeRulesPart({ agent }: { agent: Agent }) {
-  const { data, error } = useWakeRules(agent.id)
+  const { data, error, refetch } = useWakeRules(agent.id)
   if (!data && !error) return null
   return (
     <Part title={m.wake_rules_title()}>
@@ -40,7 +41,7 @@ export function WakeRulesPart({ agent }: { agent: Agent }) {
           </Line>
         </Card>
       ) : (
-        <p className="ui text-stuck">{m.read_failed()}</p>
+        <ReadFailed again={refetch} />
       )}
       <Card>
         <SeesRooms agent={agent} />

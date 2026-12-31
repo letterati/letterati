@@ -7,6 +7,7 @@ import { Telegram } from "@/messaging-telegram"
 import { Why } from "@/models"
 import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { ListIMPlatformsResponse } from "@rpc/letterati/v1/im_pb"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
@@ -26,12 +27,12 @@ export const PlatformPart = ({ agent, platform }: Of) => (
 
 /** On which platforms an agent is, each leading to where that is changed. */
 export function MessagingPart({ agent }: { agent: Agent }) {
-  const { data, error } = usePlatforms(agent.id)
+  const { data, error, refetch } = usePlatforms(agent.id)
   const on = data?.platforms.filter((p) => p.account)
   return (
     <>
       <Part title={m.im_title()}>
-        {error && !data && <p className="ui text-stuck">{m.reminders_failed()}</p>}
+        {error && !data && <ReadFailed again={refetch} />}
         {on && (
           <Card>
             {on.map(({ id, name, account }) => (

@@ -34,20 +34,26 @@ export function useGroup(id: string): {
   group?: Group | null
   people: GroupPerson[]
   failed: boolean
+  again(): unknown
 } {
-  const { data, error } = useQuery({
+  const {
+    data,
+    error,
+    refetch: again,
+  } = useQuery({
     queryKey: [...queryKey, id],
     queryFn: ({ signal }) => api.getGroup({ id }, { signal }),
   })
   const recipientId = useSwitched(id)
   const code = error && ConnectError.from(error).code
   if (code === Code.NotFound || code === Code.InvalidArgument)
-    return { group: null, people: [], failed: false }
+    return { group: null, people: [], failed: false, again }
   const group = data?.group
   return {
     group: group && recipientId ? { ...group, recipientId } : group,
     people: data?.people ?? [],
     failed: !!error && !data,
+    again,
   }
 }
 

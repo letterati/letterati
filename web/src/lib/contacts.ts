@@ -30,15 +30,23 @@ export const useContacts = (agentId: string, enabled = true) =>
   })
 
 /** One of them. Nothing until that is known, and null when there is none. */
-export function useContact(id: string): { contact?: Contact | null; failed: boolean } {
-  const { data, error } = useQuery({
+export function useContact(id: string): {
+  contact?: Contact | null
+  failed: boolean
+  again(): unknown
+} {
+  const {
+    data,
+    error,
+    refetch: again,
+  } = useQuery({
     queryKey: oneKey(id),
     queryFn: ({ signal }) => api.getContact({ id }, { signal }),
   })
   const code = error && ConnectError.from(error).code
   if (code === Code.NotFound || code === Code.InvalidArgument)
-    return { contact: null, failed: false }
-  return { contact: data?.contact, failed: !!error && !data }
+    return { contact: null, failed: false, again }
+  return { contact: data?.contact, failed: !!error && !data, again }
 }
 
 export const useAccess = (id: string) =>
