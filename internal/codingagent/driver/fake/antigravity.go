@@ -529,8 +529,10 @@ func (u *agyUse) env() []string {
 
 func (g *agy) background(a *agent, command string) {
 	u := g.use(a, "run_command", "execute", command, obj{"CommandLine": command, "IsDaemon": true, "WaitMsBeforeAsync": 500, "toolSummary": "Run " + command})
+	// Whoever ends it looks for its process, which is there before the turn goes on.
+	wait := begin(a.ctx, command, u.env()...)
 	go func() {
-		out, code := shell(a.ctx, command, u.env()...)
+		out, code := wait()
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		u.ran(a.ctx, out, code)

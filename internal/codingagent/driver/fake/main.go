@@ -115,6 +115,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -343,18 +344,26 @@ func split(s string) []string {
 
 // shell runs a command until it ends or ctx does, with more in its environment.
 func shell(ctx context.Context, command string, more ...string) (output string, code int) {
+	return begin(ctx, command, more...)()
+}
+
+// begin starts a command as shell does, and gives back what waits for its end.
+func begin(ctx context.Context, command string, more ...string) func() (output string, code int) {
+	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, "bash", "-c", command) //nolint:gosec // it is told to
 	cmd.Env = append(os.Environ(), more...)
+	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = 100 * time.Millisecond
-	out, err := cmd.CombinedOutput()
-	var exit *exec.ExitError
-	switch {
-	case errors.As(err, &exit):
-		return string(out), exit.ExitCode()
-	case err != nil && cmd.ProcessState == nil:
-		return err.Error(), 127
+	if err := cmd.Start(); err != nil {
+		return func() (string, int) { return err.Error(), 127 }
 	}
-	return string(out), 0
+	return func() (string, int) {
+		err := cmd.Wait()
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			return out.String(), exit.ExitCode()
+		}
+		return out.String(), 0
+	}
 }
 
 // uuid is a random one.
