@@ -25,6 +25,23 @@ export const dayOf = (at: number) =>
     day: "numeric",
   })
 
+/** The day as one speaks of it, for what stands under it: its weekday, and that it is today
+ * or next to it. */
+export function dayNamed(at: number, now = Date.now()) {
+  const then = new Date(at)
+  const day = then.toLocaleDateString(locale.get(), {
+    ...(then.getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }),
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  })
+  // By midday, since a day may have an hour more or less.
+  const away = Math.round((new Date(at).setHours(12) - new Date(now).setHours(12)) / 86_400_000)
+  if (Math.abs(away) > 1) return day
+  const near = new Intl.RelativeTimeFormat(locale.get(), { numeric: "auto" }).format(away, "day")
+  return `${near.charAt(0).toLocaleUpperCase(locale.get())}${near.slice(1)} · ${day}`
+}
+
 /** The clock in a zone, with its day where that may be another one than here.
  * Nothing when this browser does not know the zone, as the core may. */
 export function clockIn(at: number, timeZone: string, alone = false) {

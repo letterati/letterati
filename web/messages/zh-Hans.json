@@ -348,6 +348,7 @@
   "reminders_count": "{count}个待触发",
   "reminders_none": "暂无提醒。",
   "reminders_ended": "已结束",
+  "reminders_none_ended": "暂无已结束的提醒。",
   "reminder_overdue": "已逾期",
   "reminder_cancelled": "已取消",
   "reminder_daily": "每天",
