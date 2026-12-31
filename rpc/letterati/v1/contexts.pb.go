@@ -972,8 +972,9 @@ type ContextItem struct {
 	Reasoning bool `protobuf:"varint,7,opt,name=reasoning,proto3" json:"reasoning,omitempty"`
 	// What the pictures are called that the model was shown with it.
 	Pictures []string `protobuf:"bytes,8,rep,name=pictures,proto3" json:"pictures,omitempty"`
-	// An estimate.
-	Tokens        int64 `protobuf:"varint,9,opt,name=tokens,proto3" json:"tokens,omitempty"`
+	// How many calls a step made. They are the last lines of its text, one each, so that
+	// words that only look like a call are not taken for one.
+	Calls         int32 `protobuf:"varint,10,opt,name=calls,proto3" json:"calls,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1064,9 +1065,9 @@ func (x *ContextItem) GetPictures() []string {
 	return nil
 }
 
-func (x *ContextItem) GetTokens() int64 {
+func (x *ContextItem) GetCalls() int32 {
 	if x != nil {
-		return x.Tokens
+		return x.Calls
 	}
 	return 0
 }
@@ -1284,7 +1285,7 @@ const file_letterati_v1_contexts_proto_rawDesc = "" +
 	"\atelling\x18\x06 \x01(\x0e2\x15.letterati.v1.TellingR\atelling\"T\n" +
 	"\vContextPart\x12-\n" +
 	"\x04part\x18\x01 \x01(\x0e2\x19.letterati.v1.RequestPartR\x04part\x12\x16\n" +
-	"\x06tokens\x18\x02 \x01(\x03R\x06tokens\"\x91\x02\n" +
+	"\x06tokens\x18\x02 \x01(\x03R\x06tokens\"\x9d\x02\n" +
 	"\vContextItem\x12\x1a\n" +
 	"\bposition\x18\x01 \x01(\x05R\bposition\x12-\n" +
 	"\x04part\x18\x02 \x01(\x0e2\x19.letterati.v1.RequestPartR\x04part\x12\x0e\n" +
@@ -1293,8 +1294,10 @@ const file_letterati_v1_contexts_proto_rawDesc = "" +
 	"\x05short\x18\x05 \x01(\bR\x05short\x12\x14\n" +
 	"\x05empty\x18\x06 \x01(\bR\x05empty\x12\x1c\n" +
 	"\treasoning\x18\a \x01(\bR\treasoning\x12\x1a\n" +
-	"\bpictures\x18\b \x03(\tR\bpictures\x12\x16\n" +
-	"\x06tokens\x18\t \x01(\x03R\x06tokens\"\xbc\x01\n" +
+	"\bpictures\x18\b \x03(\tR\bpictures\x12\x14\n" +
+	"\x05calls\x18\n" +
+	" \x01(\x05R\x05callsJ\x04\b\t\x10\n" +
+	"R\x06tokens\"\xbc\x01\n" +
 	"\x15GetContextTextRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x1d\n" +
 	"\n" +

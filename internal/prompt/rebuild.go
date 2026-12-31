@@ -51,6 +51,8 @@ type Piece struct {
 	Thought bool
 	// Pictures are those that the model was shown with it.
 	Pictures []events.File
+	// Calls is how many calls stand at the end of Text, each in a line of its own.
+	Calls int
 	// Tokens estimates how long it is.
 	Tokens int
 }
@@ -93,7 +95,7 @@ func (v Voice) Pieces(t llm.Target, c timeline.Context, items []timeline.Entry, 
 		if err != nil {
 			return nil, err
 		}
-		p := Piece{Part: it.Kind, Seq: it.Seq, Text: readable(m), Empty: empty(m)}
+		p := Piece{Part: it.Kind, Seq: it.Seq, Text: readable(m), Empty: empty(m), Calls: len(m.ToolCalls)}
 		if v.Longest > 0 {
 			whole, err := full.message(it)
 			if err != nil {

@@ -7,11 +7,19 @@ import { m } from "@/paraglide/messages"
 
 export const Route = createFileRoute("/admin/agents/$agentId/contexts/$contextId")({
   component: One,
-  // The step whose request is shown, and what the list was narrowed to.
+  // The step whose request is shown, what is read of that, and what the list was
+  // narrowed to.
   validateSearch: ({
     step,
+    item,
     conversation,
-  }: Record<string, unknown>): { step?: number; conversation?: string } => ({
+  }: Record<string, unknown>): {
+    step?: number
+    item?: number | string
+    conversation?: string
+  } => ({
+    ...(((Number.isSafeInteger(item) && Number(item) > 0) ||
+      (typeof item === "string" && /^[a-z]+$/.test(item))) && { item: item as number | string }),
     ...(Number.isSafeInteger(step) && Number(step) > 0 && { step: Number(step) }),
     ...(typeof conversation === "string" && conversation && { conversation }),
   }),
@@ -19,7 +27,7 @@ export const Route = createFileRoute("/admin/agents/$agentId/contexts/$contextId
 
 function One() {
   const { agentId, contextId } = Route.useParams()
-  const { step, conversation } = Route.useSearch()
+  const { step, item, conversation } = Route.useSearch()
   const number = useContext(agentId, contextId).data?.context?.number
   return (
     <AgentPage
@@ -27,6 +35,7 @@ function One() {
       about={number ? `${m.context_title()} #${number}` : m.context_title()}
       back="/admin/agents/$agentId/contexts"
       search={{ conversation }}
+      columns
     >
       {(agent) => (
         <AgentContext
@@ -34,6 +43,7 @@ function One() {
           agent={agent}
           id={contextId}
           step={step}
+          item={item}
           conversation={conversation}
         />
       )}

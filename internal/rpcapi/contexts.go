@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -146,14 +147,14 @@ func (s *contextService) GetContextStep(ctx context.Context, req *connect.Reques
 		if !entryIn(p) {
 			if p.Part == prompt.PartNow {
 				res.Now = p.Text
-			} else if p.Text != "" {
-				res.Head = append(res.Head, requestParts[p.Part])
+			} else if part := requestParts[p.Part]; p.Text != "" && !slices.Contains(res.Head, part) {
+				res.Head = append(res.Head, part)
 			}
 			continue
 		}
 		it := &letterativ1.ContextItem{
 			Position: count(len(res.GetItems()) + 1), Part: requestParts[p.Part], Id: p.Seq, Text: r.passage(p.Text),
-			Short: p.Short, Empty: p.Empty, Reasoning: p.Thought, Tokens: int64(p.Tokens),
+			Short: p.Short, Empty: p.Empty, Reasoning: p.Thought, Calls: count(p.Calls),
 		}
 		for _, f := range p.Pictures {
 			it.Pictures = append(it.Pictures, f.Name)
@@ -168,10 +169,23 @@ func (s *contextService) GetContextText(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
+	if head := req.Msg.GetHead(); head != letterativ1.RequestPart_REQUEST_PART_UNSPECIFIED {
+		// The memories are two pieces of one part.
+		var texts []string
+		for _, p := range sent.Pieces {
+			if !entryIn(p) && requestParts[p.Part] == head {
+				texts = append(texts, p.Text)
+			}
+		}
+		if len(texts) == 0 {
+			return nil, noContext(contexts.ErrNone)
+		}
+		return connect.NewResponse(&letterativ1.GetContextTextResponse{Text: strings.Join(texts, "\n\n")}), nil
+	}
 	position := 0
 	i := slices.IndexFunc(sent.Pieces, func(p prompt.Piece) bool {
 		if !entryIn(p) {
-			return req.Msg.GetPosition() == 0 && requestParts[p.Part] == req.Msg.GetHead()
+			return false
 		}
 		position++
 		return position == int(req.Msg.GetPosition())

@@ -15,6 +15,7 @@ export function AgentPage({
   about,
   back = about ? "/admin/agents/$agentId" : "/admin",
   search,
+  columns,
   children,
 }: {
   id: string
@@ -24,6 +25,8 @@ export function AgentPage({
   back?: LinkProps["to"]
   /** What was chosen on the page it leads back to. */
   search?: Record<string, unknown>
+  /** As of `Page`. */
+  columns?: boolean
   children(agent: Agent): ReactNode
 }) {
   const agents = useAgents()
@@ -43,10 +46,15 @@ export function AgentPage({
       }
       back={back}
       search={search}
+      columns={columns}
       // The side leads to its pages, too.
       below={back !== "/admin" && back !== "/admin/agents/$agentId"}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8">{children(agent)}</div>
+      {columns ? (
+        children(agent)
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-8">{children(agent)}</div>
+      )}
     </Page>
   )
 }
