@@ -815,9 +815,9 @@ function StepLine({
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
           {plain(given(one)).slice(0, 300)}
         </span>
-        {(made.length > 0 || one.failed || state) && (
+        {(made.length > 0 || one.failed || one.held || state) && (
           <span className="label shrink-0 text-muted-foreground">
-            <Became made={made} failed={one.failed} state={state} />
+            <Became made={made} of={one} state={state} />
           </span>
         )}
       </span>
@@ -932,8 +932,8 @@ function Detail({ part: { id, entry, did }, entries }: { part: Part; entries: Op
           key={one.id}
           title={<code className="code text-foreground">{plain(one.name)}</code>}
           end={
-            (made.length > 0 || one.failed || state) && (
-              <Became made={made} failed={one.failed} state={state} />
+            (made.length > 0 || one.failed || one.held || state) && (
+              <Became made={made} of={one} state={state} />
             )
           }
         >

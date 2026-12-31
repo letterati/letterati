@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -87,6 +88,14 @@ type Result struct {
 	Error  bool   `json:"error,omitempty"`
 	// Pictures are those it shows.
 	Pictures []events.File `json:"pictures,omitempty"`
+}
+
+// Held says that it was to say something and was kept back once, since somebody had spoken
+// meanwhile. The agent is told of that as of an error, so that it does not take its words for
+// said, but nothing went wrong. The answer tells it by its first words, which the query
+// TimelineMarks looks for as well.
+func (r Result) Held() bool {
+	return r.Error && strings.HasPrefix(r.Text, `{"error":"said_meanwhile"`)
 }
 
 // Called is a call that a program of the agent's made, which the call at Place among those of

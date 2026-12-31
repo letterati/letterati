@@ -335,6 +335,9 @@ message TimelineCall {
   // The id of the call that ran the program which made this one; empty for those that the
   // agent made itself.
   string within = 7;
+  // What it was to say was kept back once, so that the agent sees first what somebody said
+  // meanwhile. It has not failed then.
+  bool held = 8;
 }
 
 message Argument {

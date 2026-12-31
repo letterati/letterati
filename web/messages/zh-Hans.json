@@ -1167,6 +1167,7 @@
   "timeline_queued": "未开始",
   "timeline_no_result": "没有结果",
   "timeline_call_failed": "失败",
+  "timeline_call_held": "先看了新消息",
   "timeline_result": "结果",
   "timeline_program": "程序里的调用",
   "timeline_program_calls": "{count}次调用",
