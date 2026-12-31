@@ -100,10 +100,13 @@ export const Side = () => (
 /** What stands beside the pages: the way to each of them. */
 export function SideOf({
   label,
+  title,
   footer,
   children,
 }: {
   label: string
+  /** Which part of Letterati this is, where that is not the front. */
+  title?: string
   /** The way elsewhere. */
   footer: ReactNode
   children: ReactNode
@@ -121,6 +124,7 @@ export function SideOf({
         >
           <Logo kind="lockup" height={26} dot={false} />
         </Link>
+        {title && <p className="label pt-1 text-muted-foreground">{title}</p>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5">{children}</div>
       {core.state === "lost" && (

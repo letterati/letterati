@@ -39,10 +39,11 @@ test("one is made with a name alone, stopped, rebuilt and deleted", async ({ pag
   run(container, "echo stays > ~/kept && sudo touch /opt/goes")
 
   const settings = part(page, "Settings")
+  const state = part(page, "State")
   await expect(settings.getByText("key pair")).toHaveCount(0)
-  await settings.getByRole("button", { name: "Stop", exact: true }).click()
-  await expect(part(page, "State").getByText("You stopped it. What is in it stays.")).toBeVisible()
-  await settings.getByRole("button", { name: "Start", exact: true }).click()
+  await state.getByRole("button", { name: "Stop", exact: true }).click()
+  await expect(state.getByText("You stopped it. What is in it stays.")).toBeVisible()
+  await state.getByRole("button", { name: "Start", exact: true }).click()
   await connectedThere(page)
   expect(run(container, "cat ~/kept; ls /opt/goes")).toBe("stays\n/opt/goes")
 

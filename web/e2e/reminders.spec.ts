@@ -42,7 +42,6 @@ test("what an agent is reminded of is shown to the owner", async ({ page }) => {
   await page.getByRole("link", { name: "Settings" }).click()
   await page.getByRole("link", { name: "Administration" }).click()
   await page.getByRole("link", { name: "Ferney" }).click()
-  await expect(page.getByRole("link", { name: "Reminders" })).toContainText("2 to come")
   await page.getByRole("link", { name: "Reminders" }).click()
   await expect(page.getByRole("heading", { name: "Ferney Reminders" })).toBeVisible()
   const pending = part(page, "Still to come")

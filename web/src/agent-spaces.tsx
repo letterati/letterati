@@ -28,6 +28,7 @@ import {
   type SpaceGrant,
   SpaceState,
 } from "@rpc/letterati/v1/spaces_pb"
+import { Connectors } from "@/space-connectors"
 import { Word } from "@/space-state"
 import { TerminalLink } from "@/space-terminal"
 import { Button, buttonVariants } from "@/ui/button"
@@ -166,6 +167,11 @@ function Held({ space, grant, agent }: { space: Space; grant: SpaceGrant; agent:
         <p className="ui wrap-anywhere whitespace-pre-wrap text-muted-foreground">{note}</p>
       )}
       {!open && space.state === SpaceState.CONNECTED && <Programs space={space} />}
+      {!open && (
+        <div className="-mx-4.5 border-t last:-mb-3">
+          <Connectors space={space} />
+        </div>
+      )}
       {!open && <Forwards spaceId={space.id} agent={agent} />}
       {open === "change" && (
         <GrantForm agent={agent} spaces={[space]} grant={grant} close={close} />

@@ -6,6 +6,7 @@ import { type ReactNode, useId } from "react"
 
 import { Fold } from "@/fold"
 import { useAgents } from "@/lib/agents"
+import { useCore } from "@/lib/core"
 import { called, platformName } from "@/lib/im"
 import { briefly, providerName, purpose, type Target, type Use, useModels } from "@/lib/models"
 import { plain } from "@/lib/plain"
@@ -68,7 +69,30 @@ export function Status() {
           </Card>
         </Part>
       )}
+      <About />
     </div>
+  )
+}
+
+function About() {
+  const core = useCore()
+  if (core.state !== "connected") return null
+  const said = [
+    [m.core_version(), core.version],
+    [m.core_migration(), core.migration],
+    [m.core_since(), when(core.startedAt)],
+  ] as const
+  return (
+    <Part title={m.core_title()}>
+      <dl className="remark flex flex-wrap gap-x-5 gap-y-1 text-muted-foreground">
+        {said.map(([label, value]) => (
+          <div key={label} className="flex gap-1.5">
+            <dt>{label}</dt>
+            <dd className="wrap-anywhere text-foreground">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Part>
   )
 }
 

@@ -13,13 +13,12 @@ import { type Place, PlaceForm } from "@/space-place"
 import { Button } from "@/ui/button"
 
 export function SettingsPart({ space }: { space: Space }) {
-  const { id: spaceId, enabled, publicKey, hostKeyFingerprint, state, container, kibotos } = space
+  const { id: spaceId, publicKey, hostKeyFingerprint, state, container, kibotos } = space
   const made = isMade(space)
   const [open, setOpen] = useState<"place" | "key" | "rebuild" | "delete">()
   const close = () => setOpen(undefined)
   const place = space.place!
   const move = useAct((to: Place) => api.updateSpace({ spaceId, place: to }).then(close))
-  const toggle = useAct(() => api.setSpaceEnabled({ spaceId, enabled: !enabled }))
   const keep = useAct((alwaysOn: boolean) => api.setSpaceAlwaysOn({ spaceId, alwaysOn }))
   return (
     <Part title={m.space_settings()}>
@@ -48,36 +47,6 @@ export function SettingsPart({ space }: { space: Space }) {
             </Button>
           </Setting>
         )}
-        <Setting
-          label={made ? m.space_state() : m.space_connection()}
-          text={
-            container
-              ? m.space_stop_text()
-              : kibotos
-                ? m.space_disable_text()
-                : m.space_connection_text()
-          }
-        >
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            disabled={toggle.isPending}
-            onClick={() => toggle.mutate()}
-          >
-            {container
-              ? enabled
-                ? m.space_stop()
-                : m.space_start()
-              : kibotos
-                ? enabled
-                  ? m.space_disable()
-                  : m.space_enable()
-                : enabled
-                  ? m.provider_disconnect()
-                  : m.provider_connect()}
-          </Button>
-          {toggle.error && <Why reason={refusal(toggle.error)} />}
-        </Setting>
         {kibotos && (
           <div className={lineOf}>
             <div className="grow">

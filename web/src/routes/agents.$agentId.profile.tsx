@@ -8,6 +8,8 @@ import { ContactsPart } from "@/contacts"
 import { FavoritesPart } from "@/favorites"
 import { useAddressed } from "@/lib/addressed"
 import { MessagingPart } from "@/messaging"
+import { Card, Onward } from "@/page"
+import { m } from "@/paraglide/messages"
 import { Leaving } from "@/pausing"
 import { PublicMemory } from "@/shared-memory"
 import { VoicesPart } from "@/voices"
@@ -39,6 +41,13 @@ function One() {
           <WakeRulesPart agent={agent} />
           <FavoritesPart agent={agent} />
           <Leaving agent={agent} />
+          <Card>
+            <Onward
+              to="/admin/agents/$agentId"
+              params={{ agentId: agent.id }}
+              label={m.nav_admin()}
+            />
+          </Card>
         </>
       )}
     </AgentPage>

@@ -251,7 +251,6 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   const people = page.getByRole("region", { name: "About other people" })
   await people.getByRole("button", { name: "Omar" }).click()
   await expect(people.getByText("Omar sails on Sundays.")).toBeVisible()
-  await page.getByRole("link", { name: "Back", exact: true }).click()
   await page.getByRole("link", { name: "Timeline" }).click()
   await expect(page.getByRole("link", { name: "Private chat with Omar" }).first()).toBeVisible()
 

@@ -15,7 +15,6 @@ import { Route as ForwardRouteImport } from './routes/forward'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminCallsRouteImport } from './routes/admin.calls'
-import { Route as AdminCoreRouteImport } from './routes/admin.core'
 import { Route as AdminModelsRouteImport } from './routes/admin.models'
 import { Route as AdminNoticesRouteImport } from './routes/admin.notices'
 import { Route as AdminProvidersRouteImport } from './routes/admin.providers'
@@ -71,11 +70,6 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminCallsRoute = AdminCallsRouteImport.update({
   id: '/calls',
   path: '/calls',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminCoreRoute = AdminCoreRouteImport.update({
-  id: '/core',
-  path: '/core',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminModelsRoute = AdminModelsRouteImport.update({
@@ -226,7 +220,6 @@ export interface FileRoutesByFullPath {
   '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
   '/admin/calls': typeof AdminCallsRoute
-  '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/admin/notices': typeof AdminNoticesRoute
   '/admin/providers': typeof AdminProvidersRoute
@@ -260,7 +253,6 @@ export interface FileRoutesByTo {
   '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
   '/admin/calls': typeof AdminCallsRoute
-  '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/admin/notices': typeof AdminNoticesRoute
   '/admin/providers': typeof AdminProvidersRoute
@@ -296,7 +288,6 @@ export interface FileRoutesById {
   '/forward': typeof ForwardRoute
   '/settings': typeof SettingsRoute
   '/admin/calls': typeof AdminCallsRoute
-  '/admin/core': typeof AdminCoreRoute
   '/admin/models': typeof AdminModelsRoute
   '/admin/notices': typeof AdminNoticesRoute
   '/admin/providers': typeof AdminProvidersRoute
@@ -333,7 +324,6 @@ export interface FileRouteTypes {
     | '/forward'
     | '/settings'
     | '/admin/calls'
-    | '/admin/core'
     | '/admin/models'
     | '/admin/notices'
     | '/admin/providers'
@@ -367,7 +357,6 @@ export interface FileRouteTypes {
     | '/forward'
     | '/settings'
     | '/admin/calls'
-    | '/admin/core'
     | '/admin/models'
     | '/admin/notices'
     | '/admin/providers'
@@ -402,7 +391,6 @@ export interface FileRouteTypes {
     | '/forward'
     | '/settings'
     | '/admin/calls'
-    | '/admin/core'
     | '/admin/models'
     | '/admin/notices'
     | '/admin/providers'
@@ -491,13 +479,6 @@ declare module '@tanstack/react-router' {
       path: '/calls'
       fullPath: '/admin/calls'
       preLoaderRoute: typeof AdminCallsRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/core': {
-      id: '/admin/core'
-      path: '/core'
-      fullPath: '/admin/core'
-      preLoaderRoute: typeof AdminCoreRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/models': {
@@ -687,7 +668,6 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteChildren {
   AdminCallsRoute: typeof AdminCallsRoute
-  AdminCoreRoute: typeof AdminCoreRoute
   AdminModelsRoute: typeof AdminModelsRoute
   AdminNoticesRoute: typeof AdminNoticesRoute
   AdminProvidersRoute: typeof AdminProvidersRoute
@@ -709,7 +689,6 @@ interface AdminRouteChildren {
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminCallsRoute: AdminCallsRoute,
-  AdminCoreRoute: AdminCoreRoute,
   AdminModelsRoute: AdminModelsRoute,
   AdminNoticesRoute: AdminNoticesRoute,
   AdminProvidersRoute: AdminProvidersRoute,

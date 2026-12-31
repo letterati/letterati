@@ -43,7 +43,8 @@ export function AgentPage({
       }
       back={back}
       search={search}
-      below={back !== "/admin"}
+      // The side leads to its pages, too.
+      below={back !== "/admin" && back !== "/admin/agents/$agentId"}
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8">{children(agent)}</div>
     </Page>

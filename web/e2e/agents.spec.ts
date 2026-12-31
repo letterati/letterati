@@ -256,11 +256,10 @@ test("one says goodbye with some words, and meets it again", async ({ page }) =>
 
   // It is found again on the admin side.
   await page.goto("/admin")
-  const there = page
-    .getByRole("navigation", { name: "Administration" })
-    .getByRole("link", { name: "Voltaire" })
-  await expect(there).toContainText("Parted")
-  await there.click()
+  const there = page.getByRole("navigation", { name: "Administration" })
+  await expect(there.getByRole("link", { name: "Voltaire" })).toHaveCount(0)
+  await there.getByRole("button", { name: "Parted" }).click()
+  await there.getByRole("link", { name: "Voltaire" }).click()
   await expect(page.getByText("You and Voltaire said goodbye, and have been")).toBeVisible()
   await page.getByRole("link", { name: "Read the conversation" }).click()
   await expect(log(page).getByText("Until then, Wren.")).toBeVisible()

@@ -91,7 +91,7 @@ test("a machine needs only a name, and goes on when it is told to", async ({ pag
   await page.reload()
   await expect(settings.getByRole("switch", { name: "Keep running" })).toBeChecked()
 
-  await settings.getByRole("button", { name: "Disable" }).click()
+  await state(page).getByRole("button", { name: "Disable" }).click()
   await expect(state(page).getByText("You disabled it")).toBeVisible()
   await state(page).getByRole("button", { name: "Enable" }).click()
   await connectedThere(page)
