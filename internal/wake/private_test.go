@@ -430,7 +430,8 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	}
 }
 
-// What the external person says while the agent is awake there is a wake of its own.
+// What the external person says while the agent is awake there is a wake of its own, and
+// before the agent when it speaks.
 func TestATurnWhileItIsAwake(t *testing.T) {
 	m := visited(t, "Ada")
 	m.rules("Ada", true, 2)
@@ -448,7 +449,7 @@ func TestATurnWhileItIsAwake(t *testing.T) {
 	if got := m.insight("Ada"); m.count("SELECT count(*) FROM private_wakes") != 2 || strings.Count(got, "this was the last") != 1 {
 		t.Errorf("she reads %s", got)
 	}
-	m.until("both are sent", func() bool { return sent(m.carrier.Sent("Ada")) == "Hello.|Which?" })
+	m.until("one answer is sent", func() bool { return sent(m.carrier.Sent("Ada")) == "Which?" })
 }
 
 // Whatever the agent calls in a private chat, it finds nothing there of what is

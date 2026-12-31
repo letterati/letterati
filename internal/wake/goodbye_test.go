@@ -323,7 +323,7 @@ func TestAGoodbyeEnds(t *testing.T) {
 }
 
 // What an agent does in a room ends there with the goodbye. What it does at home
-// goes on, and it answers when it is done with that.
+// goes on, and it hears of the goodbye before it says anything.
 func TestAGoodbyeWhileOneThinks(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	var thinks atomic.Int32
@@ -372,7 +372,7 @@ func TestAGoodbyeWhileOneThinks(t *testing.T) {
 	}
 	close(goOn)
 	h.parted("Ada")
-	if got := h.talk(home); got != "Kim: How are you?|Kim: Goodbye.|Ada: Well.|Ada: Farewell.|Kim parted" {
+	if got := h.talk(home); got != "Kim: How are you?|Kim: Goodbye.|Ada: Farewell.|Kim parted" {
 		t.Errorf("at home %s", got)
 	}
 	if got := h.talk(room); got != "Kim: Which colour?|Kim parted" {

@@ -72,6 +72,10 @@ type wake struct {
 	reminded bool
 	// told says that it was told once that what it only writes reaches nobody.
 	told bool
+	// spoke is the last step that was to say something, and held whether that was kept back
+	// (overtaken).
+	spoke int64
+	held  bool
 	// speech is the recording for the call that is at work now, once it was made (aloud.go).
 	speech *voices.Speech
 	// lastBut says that after the call that is at work now the agent may only say
@@ -289,18 +293,15 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
-		// What it is to wake for later, by a rule for intervals, keeps it awake no longer once it
-		// has spoken or is done. Agents that are awake at the same time would answer each other
-		// on and on otherwise, at no interval at all. While it is at work it sees that, too.
-		if (onlySaid(w.items) > 0 || !unanswered(w.items)) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && !d.Later }) {
-			inbox = slices.DeleteFunc(inbox, func(d dbq.InboxRow) bool { return d.Later })
+		if onlySaid(w.items) > 0 && !w.held || !unanswered(w.items) {
+			inbox = withoutLater(inbox)
 		}
 		// What the user has changed about it since this wake began counts from the
 		// next one, and is told then.
 		if inbox, err = w.known(inbox); err != nil {
 			return err
 		}
-		inbox, last, err := w.admit(tx, inbox)
+		inbox, last, err := w.admit(tx, inbox, true)
 		if err != nil {
 			return err
 		}
@@ -388,6 +389,48 @@ func (w *wake) look() error {
 		w.items, err = timeline.Items(w.ctx, tx, w.now.ID)
 		return err
 	})
+}
+
+// withoutLater leaves out what an agent is to wake for later, by a rule for intervals, unless
+// something else keeps it awake: that keeps it awake no longer once it has spoken or is done.
+// Agents that are awake at the same time would answer each other on and on otherwise, at no
+// interval at all. While it is at work it sees that, too.
+func withoutLater(inbox []dbq.InboxRow) []dbq.InboxRow {
+	if slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && !d.Later }) {
+		return inbox
+	}
+	return slices.DeleteFunc(inbox, func(d dbq.InboxRow) bool { return d.Later })
+}
+
+// overtaken reports whether what a step says is to be kept back, since somebody has said
+// something here that the agent had not seen when it thought of its words. It sees that next
+// and says what it has to say then: agents took back what others had just put right
+// otherwise, and answered what was no longer asked. Whoever has spoken counts the same.
+//
+// What comes after that goes out whatever was said again: to think anew takes several
+// seconds, and an agent among others that talk fast would never get to say anything. All that one
+// step says goes out or is kept back together. Whoever asks holds the installation, so
+// nothing is said between this and the words themselves.
+func (w *wake) overtaken(tx pgx.Tx, step int64) (bool, error) {
+	if w.spoke == step {
+		return w.held, nil
+	}
+	was := w.held
+	w.spoke, w.held = step, false
+	if was {
+		return false, nil
+	}
+	inbox, err := dbq.New(tx).Inbox(w.ctx, dbq.InboxParams{MemberID: w.agent.Member, Now: w.r.Clock.Now()})
+	if err != nil {
+		return false, err
+	}
+	// Only what it is shown next: it would look for the rest in vain.
+	if onlySaid(w.items) > 0 {
+		inbox = withoutLater(inbox)
+	}
+	inbox, _, err = w.admit(tx, inbox, false)
+	w.held = slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Event.Kind == events.KindMessage })
+	return w.held, err
 }
 
 // moves says whether times are told to the agent in another zone from now on, and in which
