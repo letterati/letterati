@@ -38,7 +38,16 @@ import { useKept } from "@/lib/favorites"
 import { groupName, standingIn, useGroups } from "@/lib/groups"
 import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
-import { forwarded, isEdited, type Line, lines, originOf, topicOf, turnOf, viaOf } from "@/lib/lines"
+import {
+  forwarded,
+  isEdited,
+  type Line,
+  lines,
+  originOf,
+  topicOf,
+  turnOf,
+  viaOf,
+} from "@/lib/lines"
 import { LiveKind, useLiveTurn } from "@/lib/live"
 import { named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
