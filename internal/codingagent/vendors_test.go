@@ -499,8 +499,9 @@ func TestInstallingAndSigningIn(t *testing.T) {
 		t.Fatalf("at first Codex is %+v and Claude Code %+v", codex, claude)
 	}
 
+	// The program takes the file away as soon as it is there, so it comes there whole.
 	enter := func(what string) {
-		d.Machine.Root("echo " + what + " > " + home + "/code-entered && chown " + d.Machine.User + " " + home + "/code-entered")
+		d.Machine.Root("cd " + home + " && echo " + what + " > entering && chown " + d.Machine.User + " entering && mv entering code-entered")
 	}
 	for range 2 {
 		c, err := d.host.BeginSignIn(ctx, d.ID, "codex")

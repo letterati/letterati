@@ -322,13 +322,13 @@ func (m *Manager) Asleep(id uuid.UUID) bool {
 	return mc != nil && (mc.live.state == StateStopped || mc.live.state == StateStarting)
 }
 
-// needed decides whether a machine goes on, or is started. When it is not, nobody
-// gets in to it any more from this moment on.
-func (m *Manager) needed(ctx context.Context, id uuid.UUID, mc *machine) (bool, error) {
+// needed decides whether a machine goes on, or is started where it is still. When it
+// is not, nobody gets in to it any more from this moment on.
+func (m *Manager) needed(ctx context.Context, id uuid.UUID, mc *machine, still bool) (bool, error) {
 	since := m.o.Clock.Now().Add(-unusedFor)
 	// Whatever gives a reason here has come of a use, so that one that is missed
 	// just now is seen below.
-	need, err := dbq.New(m.o.Pool).IsSpaceNeeded(ctx, dbq.IsSpaceNeededParams{ID: id, Since: since})
+	need, err := dbq.New(m.o.Pool).IsSpaceNeeded(ctx, dbq.IsSpaceNeededParams{ID: id, Since: since, Still: still})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, fmt.Errorf("whether Space %s is in use: %w", id, err)
 	}
@@ -522,7 +522,7 @@ func (m *Manager) bring(ctx context.Context, id uuid.UUID, mc *machine, c worksp
 		if !off && (runs || still) {
 			// One that never was there is wanted as soon as it can be had.
 			if need = !c.Ready; !need {
-				if need, err = m.needed(ctx, id, mc); err != nil {
+				if need, err = m.needed(ctx, id, mc, still); err != nil {
 					return nil, err
 				}
 			}
@@ -814,7 +814,7 @@ func (a *workspaceAccess) goesOn(ctx context.Context) bool {
 	err := a.m.noteUse(ctx, a.id, a.mc)
 	need := true
 	if err == nil {
-		need, err = a.m.needed(ctx, a.id, a.mc)
+		need, err = a.m.needed(ctx, a.id, a.mc, false)
 	}
 	if err != nil {
 		if ctx.Err() == nil {
