@@ -41,7 +41,8 @@ export const inline = (value: Value): string =>
           .join(", ")
       : String(value)
 
-/** How it begins, for a line that opens it: who or what, and then the words or facts. */
+/** How it begins, for a line that opens it: who or what, and then the facts or
+ * the words. */
 export function brief(text: string) {
   const { head, told, words } = headed(text)
   if (!head) return plain(text)
@@ -50,5 +51,5 @@ export function brief(text: string) {
   const who = [event, from === "guest" ? (name ?? from) : event && told ? by : (from ?? by)]
     .filter(Boolean)
     .map(String)
-  return plain(`${who.join(" · ")}: ${words.trim() || inline(told ?? head)}`)
+  return plain(`${who.join(" · ")}: ${told ? inline(told) : words.trim() || inline(head)}`)
 }
