@@ -292,9 +292,9 @@ func (c Call) List(ctx context.Context, tx pgx.Tx) (Result, error) {
 		return Result{}, err
 	}
 	if len(all) == 0 {
-		return Result{Say: "reminder_none"}, nil
+		return Result{}, nil
 	}
-	res := Result{Say: "reminder_listed", Now: c.Now, Zone: Place(c.Zone).String(), Listed: all}
+	res := Result{Now: c.Now, Zone: Place(c.Zone).String(), Listed: all}
 	most := max(maxListed/len(all)-lead, lead)
 	for i := range all {
 		if text := []rune(all[i].Text); len(all) > 1 && len(text) > most {

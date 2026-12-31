@@ -77,7 +77,7 @@ func TestAGroup(t *testing.T) {
 	m.settled()
 	m.until("both are sent", func() bool { return m.spoken("Ada") == "@Bea Bea knows." && m.spoken("Bea") == "@Ada Water them." })
 	first := m.inside("Ada")[0]
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake add_event_listener" {
 		t.Errorf("her tools: %s", got)
 	}
 	got := all(first)
@@ -336,6 +336,46 @@ func TestListeningToAGroup(t *testing.T) {
 	m.settled()
 	if got := m.sees("Ada", ""); !strings.Contains(got, "leeks") || m.count("SELECT count(*) FROM group_wakes") != 2 {
 		t.Errorf("what she sees when the user wakes her counts, or is not there: %s", got)
+	}
+}
+
+// It can listen there as well, and wakes there. People may talk it into that, so it hears of no
+// other conversation, and neither sees nor takes back what it listens for elsewhere.
+func TestListeningInAGroup(t *testing.T) {
+	m, _ := gardeners(t, "Ada")
+	if _, err := m.pool.Exec(t.Context(), "UPDATE agents SET group_limit = 2"); err != nil {
+		t.Fatal(err)
+	}
+	home := m.home("Ada").Conversation
+	m.mind("Ada", "home: Watch us.", call("add_event_listener", map[string]any{"event": "reaction", "place": "everywhere", "text": "harbour xyzzy"}))
+	m.tells(home, "Watch us.")
+	m.settled()
+	m.mind("Ada", "chat: Listen for your name.",
+		call("add_event_listener", map[string]any{"event": "message", "place": "main", "filter": `e => e.text.includes("Ada")`, "text": "Somebody speaks of me."}),
+		call("list_wakes", map[string]any{}), call("cancel_wake", map[string]any{"id": "listener_1"}))
+	m.talks(mira, "Listen for your name.", "Ada")
+	m.settled()
+	if got := m.insight("Ada"); !strings.Contains(got, `{"reminders":0,"listeners":1}`) || !strings.Contains(got, "listener_2: message in the group “Garden”") || !strings.Contains(got, `{"error":"not_found","id":"listener_1"}`) || strings.Contains(got, "xyzzy") {
+		t.Errorf("there she reads %s", got)
+	}
+	n := len(m.inside("Ada"))
+	m.tells(home, "Ada, are you there?")
+	m.talks(noor, "The beans are up.")
+	m.settled()
+	if got := len(m.inside("Ada")); got != n {
+		t.Errorf("she wakes there %d times for what she does not listen for", got-n)
+	}
+	m.mind("Ada", "chat: Ada would know.", call("say", map[string]any{"text": []string{"I do."}, "to": nil}))
+	m.talks(noor, "Ada would know.")
+	m.settled()
+	if got := m.insight("Ada"); !strings.Contains(got, "Somebody speaks of me.") || m.spoken("Ada") != "I do." {
+		t.Errorf("she says %q and reads %s", m.spoken("Ada"), got)
+	}
+	n = len(m.inside("Ada"))
+	m.talks(noor, "Ada knows it all.")
+	m.settled()
+	if got := len(m.inside("Ada")); got != n {
+		t.Errorf("they wake her more often than they may")
 	}
 }
 

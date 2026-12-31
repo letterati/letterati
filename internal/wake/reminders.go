@@ -12,6 +12,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -92,7 +93,7 @@ func (w *wake) reminders() reminders.Call {
 	return reminders.Call{Agent: w.agent.ID, Member: w.agent.Member, Now: w.r.Clock.Now(), Zone: w.zone, Here: w.outside()}
 }
 
-// remind sets one, and cancelReminder takes back the one with an id.
+// remind sets one.
 func (w *wake) remind(tx pgx.Tx, n reminders.New) (string, bool, error) {
 	res, err := w.reminders().Set(w.ctx, tx, n)
 	if err != nil {
@@ -101,8 +102,26 @@ func (w *wake) remind(tx pgx.Tx, n reminders.New) (string, bool, error) {
 	return w.voice.Reminder(res), !res.Refused, nil
 }
 
-func (w *wake) cancelReminder(tx pgx.Tx, id string) (string, bool, error) {
+// listWakes tells what is to wake the agent, and outside only what it set there.
+func (w *wake) listWakes(tx pgx.Tx, call rooms.Call) (string, bool, error) {
+	all, err := w.reminders().List(w.ctx, tx)
+	if err != nil {
+		return "", false, err
+	}
+	others, err := call.Wakes(w.ctx, tx)
+	return w.voice.Wakes(all, others), true, err
+}
+
+// cancelWake takes back the reminder or the listener with an id.
+func (w *wake) cancelWake(tx pgx.Tx, call rooms.Call, id string) (string, bool, error) {
 	kind, number, ok := notation.ReadWake(id)
+	if ok && kind == notation.Listener {
+		res, err := call.CancelListener(w.ctx, tx, number)
+		if err != nil {
+			return "", false, err
+		}
+		return w.voice.Room(res), !res.Refused, nil
+	}
 	if !ok || kind != notation.Reminder {
 		return w.voice.Say("cancel_no_id"), false, nil
 	}

@@ -24,7 +24,7 @@ func (w *wake) call(step int64, i int) rooms.Call {
 	}
 	return rooms.Call{
 		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation,
-		ID: id, Now: w.r.Clock.Now(), Code: w.in != nil,
+		ID: id, Now: w.r.Clock.Now(), Code: w.in != nil, Apart: w.outside(),
 		User: w.voice.Say("user"), Self: w.voice.Say("you"), Address: w.voice.Address, Coding: w.voice.Coders,
 		Rooms: w.voice.RoomsAt,
 	}

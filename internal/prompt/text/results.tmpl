@@ -210,13 +210,11 @@ A name that ends in ? is left out where it has no value (internal/prompt/results
 {{define "reminder_never"}}{{json "error" "until_before_first" "until" .Reminder.Given}}{{end}}
 {{define "reminder_full"}}{{json "error" "too_many" "pending" .Reminder.Others "max" maxPending}}{{end}}
 {{define "listener_full"}}{{json "error" "too_many" "max" .Room.Max}}{{end}}
-{{define "wakes_listed"}}{{json "reminders" (len .Reminder.Listed) "listeners" (len .Room.Listeners) (.Gives "rules_counted")}}{{if .Reminder.Listed}}
+{{define "wakes_listed"}}{{$here := or .Private .Group}}{{if $here}}{{json "reminders" (len .Reminder.Listed) "listeners" (len .Room.Listeners)}}{{else}}{{json "reminders" (len .Reminder.Listed) "listeners" (len .Room.Listeners) (.Gives "rules_counted")}}{{end}}{{if .Reminder.Listed}}
 
 Reminders, the next one first:{{template "reminder_rows" .}}{{end}}{{if .Room.Listeners}}
 
-Listeners:{{template "listener_rows" .}}{{end}}{{template "rules_listed" .}}{{end}}
-{{define "reminder_none"}}{{json "reminders" 0}}{{end}}
-{{define "reminder_listed"}}{{json "reminders" (len .Reminder.Listed)}}{{template "reminder_rows" .}}{{end}}
+Listeners:{{template "listener_rows" .}}{{end}}{{if not $here}}{{template "rules_listed" .}}{{end}}{{end}}
 {{define "rules_counted"}}{{$nap := ""}}{{if .Room.Rules.Nap}}{{$nap = length .Room.Rules.Rests}}{{end}}{{json "rules" (len .Room.Rules.Own) "nap_after" (maybe $nap)}}{{end}}
 {{define "rules_listed"}}{{if .Room.Rules.Own}}
 

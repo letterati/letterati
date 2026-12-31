@@ -207,12 +207,17 @@ func (c Call) Rule(ctx context.Context, tx pgx.Tx, r Ruling) (Result, error) {
 	return res, err
 }
 
-// Wakes tells which listeners and which rules the agent has.
+// Wakes tells which listeners and which rules the agent has; Apart, only the listeners that it
+// set there.
 func (c Call) Wakes(ctx context.Context, tx pgx.Tx) (Result, error) {
 	var res Result
 	var err error
 	if res.Listeners, err = c.listeners(ctx, tx); err != nil {
 		return Result{}, err
+	}
+	if c.Apart {
+		res.Listeners = slices.DeleteFunc(res.Listeners, func(l Listener) bool { return l.member != c.Member })
+		return res, nil
 	}
 	res.Rules, err = RulesOf(ctx, tx, c.Agent)
 	return res, err

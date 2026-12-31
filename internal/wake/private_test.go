@@ -179,7 +179,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
 	}
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake add_event_listener" {
 		t.Errorf("her tools: %s", got)
 	}
 	if got := unnumbered(all(first)); !strings.Contains(got, "[2026-12-23 Wed 17:00, Mira]\nHello, Ada.\n") || strings.Contains(got, "Is anybody there?") {
@@ -563,7 +563,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "view_picture", "find_stickers", "collect_sticker", "room_history"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "add_event_listener", "view_picture", "find_stickers", "collect_sticker", "room_history"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "unknown_tool") == own {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}

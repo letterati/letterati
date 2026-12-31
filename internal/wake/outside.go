@@ -44,7 +44,10 @@ func (w *wake) outsideTools() []llm.Tool {
 	}, w.pictureTools(), []llm.Tool{
 		w.tool(toolRoomHistory, param{"before", typeNumberOrNull}),
 		w.tool(toolPassOn, param{"text", typeText}),
-	}, w.reminderTools())
+	}, w.reminderTools(), []llm.Tool{ // it listens to nothing but this conversation, where no coding agent is
+		w.tool(toolListen, param{"event", `"string","enum":["` + events.OnMessage + `","` + events.OnReaction + `"]`}, param{"filter", typeTextOrNull},
+			param{"once", typeYesOrNull}, param{"text", typeText}),
+	})
 }
 
 // actOutside is act there. Whatever the model calls, also by what an earlier context
@@ -70,6 +73,9 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		Repeat string          `json:"repeat"`
 		Until  string          `json:"until"`
 		ID     string          `json:"id"`
+		Event  string          `json:"event"`
+		Filter string          `json:"filter"`
+		Once   bool            `json:"once"`
 		File   notation.Number `json:"file"`
 		// Of what it puts on a message.
 		Message json.RawMessage `json:"message"`
@@ -151,13 +157,11 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		case toolSetReminder:
 			return w.remind(tx, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until})
 		case toolListWakes:
-			res, err := w.reminders().List(w.ctx, tx)
-			if err != nil {
-				return "", false, err
-			}
-			return w.voice.Reminder(res), true, nil
+			return w.listWakes(tx, call)
 		case toolCancelWake:
-			return w.cancelReminder(tx, args.ID)
+			return w.cancelWake(tx, call, args.ID)
+		case toolListen:
+			return told(call.Listen(w.ctx, tx, rooms.Listening{On: args.Event, Filter: args.Filter, Text: text, Once: args.Once}))
 		case toolRoomHistory:
 			res, err := call.History(w.ctx, tx, "", args.Before)
 			if err != nil {

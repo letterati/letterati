@@ -69,7 +69,9 @@ WHERE (sqlc.narg(conversation_id)::uuid IS NULL OR e.conversation_id = sqlc.narg
 ORDER BY e.id DESC LIMIT @most;
 
 -- name: CancelListener :execrows
-UPDATE listeners SET state = 'cancelled' WHERE agent_id = @agent_id AND number = @number AND state = 'on';
+-- One of an agent's, or only if it set that as one member.
+UPDATE listeners SET state = 'cancelled'
+WHERE agent_id = @agent_id AND number = @number AND state = 'on' AND (sqlc.narg(member_id)::uuid IS NULL OR member_id = sqlc.narg(member_id));
 
 -- name: EndListenersIn :exec
 -- Of everybody, or of one agent, for what happens in a room.

@@ -270,6 +270,10 @@ type Call struct {
 	Via *events.Via
 	// Code says that a program of the agent's asks. It is given more at once.
 	Code bool
+	// Apart says that the call knows of no listeners but those that the agent set as this
+	// member, and sets none for anywhere else, as it is in a private chat or a group on a
+	// messaging platform.
+	Apart bool
 
 	whisper bool
 	topic   *events.Topic
