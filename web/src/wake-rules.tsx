@@ -67,13 +67,17 @@ function SeesRooms({ agent }: { agent: Agent }) {
   )
 }
 
-const How = ({ of: { waking, quietSeconds } }: { of: WakeRule }) => (
+const How = ({ of: { waking, quietSeconds, gapSeconds, maxGapSeconds } }: { of: WakeRule }) => (
   <span className="text-muted-foreground">
     {waking === Waking.NEVER
       ? m.wake_never()
       : waking === Waking.QUIET
         ? m.wake_quiet({ time: span(quietSeconds) })
-        : m.wake_now()}
+        : waking !== Waking.SLOW
+          ? m.wake_now()
+          : maxGapSeconds
+            ? m.wake_slower({ time: span(gapSeconds), most: span(maxGapSeconds) })
+            : m.wake_slow({ time: span(gapSeconds) })}
   </span>
 )
 
@@ -83,6 +87,7 @@ const names: Record<WakeEvent, () => string> = {
   [WakeEvent.OUTSIDE]: m.wake_on_outside,
   [WakeEvent.GROUP_MENTION]: m.wake_on_group_mention,
   [WakeEvent.GROUP_ALL]: m.wake_on_group_all,
+  [WakeEvent.AGENT]: m.wake_on_agent,
   [WakeEvent.CODING_AGENT]: m.wake_on_coding,
   [WakeEvent.NUDGE]: m.wake_on_nudge,
   [WakeEvent.REMINDER]: m.wake_on_reminder,

@@ -229,6 +229,8 @@ type Delivery struct {
 	DueAt        *time.Time
 	QuietSeconds *int32
 	LatestAt     *time.Time
+	SlowFor      *string
+	GapSeconds   *int32
 }
 
 type Event struct {
@@ -752,6 +754,8 @@ type WakeRule struct {
 	ConversationID *uuid.UUID
 	Wake           string
 	QuietSeconds   *int32
+	GapSeconds     *int32
+	MaxGapSeconds  *int32
 }
 
 type WebSession struct {

@@ -93,6 +93,10 @@ message WakeRule {
   Waking waking = 6;
   // How long nothing more may have come, when that is what it waits for.
   int32 quiet_seconds = 7;
+  // How long there is at least between two wakes, when it wakes at intervals, and up to how
+  // long that doubles; the second is 0 when it does not.
+  int32 gap_seconds = 9;
+  int32 max_gap_seconds = 10;
 }
 
 enum WakeEvent {
@@ -119,6 +123,8 @@ enum WakeEvent {
   WAKE_EVENT_GROUP_ALL = 13;
   // Something in a room waits for the user, who is at no page.
   WAKE_EVENT_AWAY = 14;
+  // Another agent says something to it.
+  WAKE_EVENT_AGENT = 15;
 }
 
 enum WakePlace {
@@ -135,4 +141,6 @@ enum Waking {
   // Once nothing more has come for a while.
   WAKING_QUIET = 2;
   WAKING_NEVER = 3;
+  // At intervals.
+  WAKING_SLOW = 4;
 }

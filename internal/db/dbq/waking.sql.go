@@ -291,7 +291,8 @@ func (q *Queries) ListListeners(ctx context.Context, agentID uuid.UUID) ([]ListL
 }
 
 const listWakeRules = `-- name: ListWakeRules :many
-SELECT r.event, r.place, r.conversation_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds, COALESCE(c.topic, '') AS topic,
+SELECT r.event, r.place, r.conversation_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds,
+    COALESCE(r.gap_seconds, 0)::integer AS gap_seconds, COALESCE(r.max_gap_seconds, 0)::integer AS max_gap_seconds, COALESCE(c.topic, '') AS topic,
     COALESCE(outside(c.id), '')::text AS outside
 FROM wake_rules r LEFT JOIN conversations c ON c.id = r.conversation_id
 WHERE r.agent_id = $1
@@ -304,6 +305,8 @@ type ListWakeRulesRow struct {
 	ConversationID *uuid.UUID
 	Wake           string
 	QuietSeconds   int32
+	GapSeconds     int32
+	MaxGapSeconds  int32
 	Topic          string
 	Outside        string
 }
@@ -325,6 +328,8 @@ func (q *Queries) ListWakeRules(ctx context.Context, agentID uuid.UUID) ([]ListW
 			&i.ConversationID,
 			&i.Wake,
 			&i.QuietSeconds,
+			&i.GapSeconds,
+			&i.MaxGapSeconds,
 			&i.Topic,
 			&i.Outside,
 		); err != nil {
@@ -383,9 +388,10 @@ func (q *Queries) ListenersFor(ctx context.Context, arg ListenersForParams) ([]L
 }
 
 const putWakeRule = `-- name: PutWakeRule :exec
-INSERT INTO wake_rules (agent_id, event, place, conversation_id, wake, quiet_seconds)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (agent_id, event, place, conversation_id) DO UPDATE SET wake = excluded.wake, quiet_seconds = excluded.quiet_seconds
+INSERT INTO wake_rules (agent_id, event, place, conversation_id, wake, quiet_seconds, gap_seconds, max_gap_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (agent_id, event, place, conversation_id) DO UPDATE
+SET wake = excluded.wake, quiet_seconds = excluded.quiet_seconds, gap_seconds = excluded.gap_seconds, max_gap_seconds = excluded.max_gap_seconds
 `
 
 type PutWakeRuleParams struct {
@@ -395,6 +401,8 @@ type PutWakeRuleParams struct {
 	ConversationID *uuid.UUID
 	Wake           string
 	QuietSeconds   *int32
+	GapSeconds     *int32
+	MaxGapSeconds  *int32
 }
 
 func (q *Queries) PutWakeRule(ctx context.Context, arg PutWakeRuleParams) error {
@@ -405,12 +413,15 @@ func (q *Queries) PutWakeRule(ctx context.Context, arg PutWakeRuleParams) error 
 		arg.ConversationID,
 		arg.Wake,
 		arg.QuietSeconds,
+		arg.GapSeconds,
+		arg.MaxGapSeconds,
 	)
 	return err
 }
 
 const rulesFor = `-- name: RulesFor :many
-SELECT DISTINCT ON (m.id) m.id AS member_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds
+SELECT DISTINCT ON (m.id) m.id AS member_id, r.event, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds,
+    COALESCE(r.gap_seconds, 0)::integer AS gap_seconds, COALESCE(r.max_gap_seconds, 0)::integer AS max_gap_seconds
 FROM wake_rules r JOIN members m ON m.person_id = r.agent_id
 WHERE m.conversation_id = $1 AND r.event IN ('', $2)
   AND (r.conversation_id = m.conversation_id OR r.conversation_id IS NULL AND r.place IN ('', $3))
@@ -424,9 +435,12 @@ type RulesForParams struct {
 }
 
 type RulesForRow struct {
-	MemberID     uuid.UUID
-	Wake         string
-	QuietSeconds int32
+	MemberID      uuid.UUID
+	Event         string
+	Wake          string
+	QuietSeconds  int32
+	GapSeconds    int32
+	MaxGapSeconds int32
 }
 
 // Which rule of its own counts for each agent in a conversation when something of a
@@ -440,7 +454,14 @@ func (q *Queries) RulesFor(ctx context.Context, arg RulesForParams) ([]RulesForR
 	var items []RulesForRow
 	for rows.Next() {
 		var i RulesForRow
-		if err := rows.Scan(&i.MemberID, &i.Wake, &i.QuietSeconds); err != nil {
+		if err := rows.Scan(
+			&i.MemberID,
+			&i.Event,
+			&i.Wake,
+			&i.QuietSeconds,
+			&i.GapSeconds,
+			&i.MaxGapSeconds,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

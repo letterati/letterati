@@ -186,59 +186,6 @@ func (q *Queries) ClearProblemsOf(ctx context.Context, conversationID uuid.UUID)
 	return err
 }
 
-const countAgentsWords = `-- name: CountAgentsWords :one
-SELECT count(*), EXISTS (SELECT 1 FROM members c WHERE c.conversation_id = $1 AND c.coding_agent_id IS NOT NULL AND c.left_at IS NULL) AS coding
-FROM events e
-WHERE e.conversation_id = $1 AND e.id <= $2
-  AND (e.kind IN ('message', 'turn') OR e.kind = 'pass' AND NOT e.payload ? 'to_main' AND NOT e.payload ? 'out')
-  AND NOT e.payload ? 'continues'
-  AND e.id > COALESCE((
-    SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE u.conversation_id = $1 AND u.kind IN ('message', 'nudge', 'removed') AND p.kind IN ('user', 'external')
-  ), 0)
-`
-
-type CountAgentsWordsParams struct {
-	ConversationID uuid.UUID
-	Upto           int64
-}
-
-type CountAgentsWordsRow struct {
-	Count  int64
-	Coding bool
-}
-
-// How much agents have said in a room since the user last did, nudged one of them or
-// took one out, or since somebody from outside last said something, up to an event:
-// messages, where several that one said at once are one, what an agent told
-// itself from its main conversation, and turns of a coding agent that ended
-// without a word. And whether one is there.
-func (q *Queries) CountAgentsWords(ctx context.Context, arg CountAgentsWordsParams) (CountAgentsWordsRow, error) {
-	row := q.db.QueryRow(ctx, countAgentsWords, arg.ConversationID, arg.Upto)
-	var i CountAgentsWordsRow
-	err := row.Scan(&i.Count, &i.Coding)
-	return i, err
-}
-
-const countOpened = `-- name: CountOpened :one
-SELECT count(*) FROM events e
-WHERE e.request_id LIKE 'open:' || $1::uuid || ':%'
-  AND e.id > COALESCE((
-    SELECT max(u.id) FROM events u JOIN members m ON m.id = u.author_id JOIN persons p ON p.id = m.person_id
-    WHERE p.kind = 'user' AND u.kind IN ('letter', 'message', 'nudge')
-  ), 0)
-`
-
-// How many rooms an agent has opened since the user last said anything to
-// anybody, or nudged one. A room's first message is recorded as "open:" and who opened it,
-// when there are other agents in it.
-func (q *Queries) CountOpened(ctx context.Context, agentID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countOpened, agentID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countPasses = `-- name: CountPasses :one
 SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id
 WHERE e.kind = 'pass' AND NOT e.payload ? 'out' AND m.person_id = $1::uuid AND e.occurred_at > $2

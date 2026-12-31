@@ -136,7 +136,7 @@ func (w *wake) definitions() []llm.Tool {
 	read := tool(toolReadMemory, reading...)
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	wakes := append(w.reminderTools(), tool(toolSetWakeRule, param{"event", typeTextOrNull}, param{"place", typeTextOrNull},
-		param{"wake", `"string","enum":["now","quiet","never","default"]`}, param{"quiet", typeTextOrNull}))
+		param{"wake", `"string","enum":["now","quiet","slow","never","default"]`}, param{"quiet", typeTextOrNull}, param{"gap", typeTextOrNull}, param{"max_gap", typeTextOrNull}))
 	listened := events.Listened
 	if !w.voice.KnowsCoding {
 		listened = slices.DeleteFunc(slices.Clone(listened), func(on string) bool { return on == events.OnCoding })
@@ -327,7 +327,10 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		Place notation.Text `json:"place"`
 		Wake  string        `json:"wake"`
 		Quiet string        `json:"quiet"`
-		Once  bool          `json:"once"`
+		// Of what wakes it at intervals.
+		Gap    string `json:"gap"`
+		MaxGap string `json:"max_gap"`
+		Once   bool   `json:"once"`
 		// Filter is JavaScript.
 		Filter string `json:"filter"`
 		// Of what it puts on a message.
@@ -459,7 +462,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolListen:
 		return told(call.Listen(w.ctx, tx, rooms.Listening{On: args.Event, Place: string(args.Place), Filter: args.Filter, Text: text, Once: args.Once}))
 	case toolSetWakeRule:
-		return told(call.Rule(w.ctx, tx, rooms.Ruling{On: args.Event, Place: string(args.Place), Wake: args.Wake, Quiet: args.Quiet}))
+		return told(call.Rule(w.ctx, tx, rooms.Ruling{On: args.Event, Place: string(args.Place), Wake: args.Wake, Quiet: args.Quiet, Gap: args.Gap, MaxGap: args.MaxGap}))
 	case toolListWakes:
 		return w.listWakes(tx, call)
 	case toolChangeSticker:

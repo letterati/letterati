@@ -112,8 +112,20 @@ ORDER BY e.id DESC
 LIMIT @most;
 
 -- name: Deliver :exec
-INSERT INTO deliveries (event_id, member_id, wakes, due_at, quiet_seconds, latest_at)
-VALUES (@event_id, @member_id, @wakes, sqlc.narg(due_at), sqlc.narg(quiet_seconds), sqlc.narg(latest_at));
+INSERT INTO deliveries (event_id, member_id, wakes, due_at, quiet_seconds, latest_at, slow_for, gap_seconds)
+VALUES (@event_id, @member_id, @wakes, sqlc.narg(due_at), sqlc.narg(quiet_seconds), sqlc.narg(latest_at), sqlc.narg(slow_for), sqlc.narg(gap_seconds));
+
+-- name: LastSlow :one
+-- The last thing that a member was to wake for at intervals, of what one rule is for: when
+-- it was to, how long after the one before, whether that is still to come, and whether a
+-- person has said something where the member is since.
+SELECT d.due_at::timestamptz AS due_at, d.gap_seconds::integer AS gap_seconds, (d.state = 'pending' AND d.wakes)::boolean AS waiting, EXISTS (
+    SELECT FROM events e JOIN members a ON a.id = e.author_id JOIN persons p ON p.id = a.person_id
+    WHERE e.conversation_id = (SELECT m.conversation_id FROM members m WHERE m.id = d.member_id) AND e.id > d.event_id
+      AND e.kind IN ('message', 'nudge', 'removed') AND p.kind IN ('user', 'external'))::boolean AS spoken
+FROM deliveries d
+WHERE d.member_id = @member_id AND d.slow_for = @slow_for::text
+ORDER BY d.event_id DESC LIMIT 1;
 
 -- name: Inbox :many
 -- counted_for is as in Reasons.
@@ -219,18 +231,9 @@ JOIN events e ON e.id = d.event_id
 WHERE d.member_id = @member_id AND d.state = 'pending' AND d.wakes
 ORDER BY e.id;
 
--- name: Behind :one
--- What is behind an event that is to wake a member: what it is told of that for, or else the
--- event itself. by_others means that another agent did it, or a coding agent; counted_for is
--- as in Reasons.
-SELECT o.id, o.conversation_id, COALESCE(b.coding_agent_id IS NOT NULL OR p.kind = 'agent' AND b.person_id <> me.person_id, false)::boolean AS by_others,
-    COALESCE(counted_for(e.id, me.id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
-FROM events e
-JOIN members me ON me.id = @member_id
-JOIN events o ON o.id = COALESCE(e.because_of, e.id)
-LEFT JOIN members b ON b.id = o.author_id
-LEFT JOIN persons p ON p.id = b.person_id
-WHERE e.id = @event_id;
+-- name: CountedFor :one
+-- The member whose wakes an event that is to wake a member counts among, as in Reasons.
+SELECT COALESCE(counted_for(@event_id::bigint, @member_id::uuid), '00000000-0000-0000-0000-000000000000')::uuid;
 
 -- name: DelayWake :exec
 UPDATE pending_wakes SET due_at = @due_at WHERE member_id = @member_id;

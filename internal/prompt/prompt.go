@@ -47,11 +47,7 @@ var functions = template.FuncMap{
 	"maxPrivate":     func() int { return memory.MaxPrivate },
 	"maxPublic":      func() int { return memory.MaxPublic },
 	"maxNote":        func() int { return memory.MaxNote },
-	"free":           func() int { return rooms.Free },
-	"freeCoding":     func() int { return rooms.FreeCoding },
-	"firstPause":     func() int { return int(rooms.FirstPause / time.Second) },
-	"lastPause":      func() int { return int(rooms.LastPause / time.Minute) },
-	"maxOpen":        func() int { return rooms.MaxOpen },
+	"among":          among,
 	"often":          func() time.Duration { return reminders.Often },
 	"mostOften":      func() int { return reminders.MostOften },
 	"shortest":       func() time.Duration { return reminders.Shortest },
@@ -497,6 +493,11 @@ func (w words) Late() time.Duration { return time.Duration(w.Due.LateMS) * time.
 // Still is for how long nobody else had said anything where the agent waited for that.
 func (w words) Still() time.Duration { return time.Duration(w.Await.QuietMS) * time.Millisecond }
 
+// among is how agents wake each other as long as no rule of theirs says otherwise.
+func among() events.Waking {
+	return events.Defaults[slices.IndexFunc(events.Defaults, func(d events.Default) bool { return d.On == events.OnAgent })].Waking
+}
+
 // At speaks of how one Space stands.
 func (w words) At(name string, state space.State) words {
 	w.Space = spacetools.Result{Space: name, State: state}
@@ -507,6 +508,7 @@ func (w words) At(name string, state space.State) words {
 // otherwise.
 func (w words) Defaults() []events.Default {
 	hears := map[string]bool{
+		events.OnAgent:   w.MeetsOthers,
 		events.OnOutside: w.Outside, events.OnGroupMention: w.Grouped, events.OnGroupAll: w.Grouped,
 		events.OnCoding: w.KnowsCoding, events.OnAway: w.KnowsCoding,
 		events.OnCommand: len(w.Spaces) > 0, events.OnProgram: len(w.Spaces) > 0,

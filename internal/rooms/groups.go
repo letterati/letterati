@@ -804,8 +804,12 @@ func (c Call) SayInGroup(ctx context.Context, tx pgx.Tx, all []Saying, to []uuid
 		return Result{}, err
 	}
 	c.whisper, c.topic = whisper, topic
+	woken, err := p.woken(ctx, tx, there, to)
+	if err != nil {
+		return Result{}, err
+	}
 	said, err := c.sayAll(ctx, tx, p, all, to, !whisper)
-	return Result{Say: "said", Name: p.Topic, Events: said, Woken: p.woken(there, to)}, err
+	return Result{Say: "said", Name: p.Topic, Events: said, Woken: woken}, err
 }
 
 // How an agent stands in a group that it is told of.

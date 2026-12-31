@@ -334,7 +334,7 @@ func TestWhatIsSaidAtOnceCountsOnce(t *testing.T) {
 	room := w.open("Hello.", "Ada", "Bea")
 	w.rest()
 	who := []string{"Ada", "Bea"}
-	for i, want := range []string{"0s", "0s", "0s", "0s", "0s", "0s", "30s"} {
+	for i, want := range []string{"0s", "0s", "1s", "1s", "2s", "2s", "4s"} {
 		w.calls++
 		res := w.as(who[i%2], room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
 			return c.Say(ctx, tx, []rooms.Saying{{Text: "One."}, {Text: "Two."}, {Text: "Three."}}, []string{who[1-i%2]})
@@ -352,15 +352,16 @@ func TestAgentsAloneGetSlower(t *testing.T) {
 	room := w.open("Hello.", "Ada", "Bea")
 	w.rest()
 	talk := func() (out []string) {
-		who := []string{"Ada", "Bea"}
 		for i := range 15 {
-			w.says(who[i%2], room, fmt.Sprint(i), who[1-i%2])
+			w.says("Ada", room, fmt.Sprint(i), "Bea")
 			out = append(out, strings.Fields(w.wakes(room))[1])
+			w.rest()
+			w.says("Bea", room, fmt.Sprint(i), "Ada")
 			w.rest()
 		}
 		return out
 	}
-	want := "0s 0s 0s 0s 0s 0s 30s 1m0s 2m0s 4m0s 8m0s 16m0s 32m0s 1h0m0s 1h0m0s"
+	want := "0s 1s 2s 4s 8s 16s 32s 1m4s 2m8s 4m16s 8m32s 17m4s 34m8s 1h0m0s 1h0m0s"
 	w.want("the pauses", strings.Join(talk(), " "), want)
 
 	// What was put off comes at once when the user speaks to it, and not when
@@ -373,6 +374,19 @@ func TestAgentsAloneGetSlower(t *testing.T) {
 	w.want("it is meant", w.wakes(room), "Ada 3s, Bea 3s")
 	w.rest()
 	w.want("the pauses begin anew", strings.Join(talk(), " "), want)
+
+	// So they do once they left each other alone for twice the longest, and not before.
+	for _, one := range []struct {
+		after       time.Duration
+		first, then string
+	}{{2 * time.Hour, "Bea 0s", "Bea 1h0m0s"}, {3*time.Hour + time.Second, "Bea 0s", "Bea 1s"}} {
+		w.clock.Advance(one.after)
+		for _, want := range []string{one.first, one.then} {
+			w.says("Ada", room, "Still there?", "Bea")
+			w.want(fmt.Sprint("after ", one.after), w.wakes(room), want)
+			w.rest()
+		}
+	}
 }
 
 // What was said to one that is awake counts from when it was said, and is
@@ -389,20 +403,19 @@ func TestAWakeEndsWithTheNextOne(t *testing.T) {
 		return w.wakes(room)
 	}
 	for i := range 7 {
-		w.says("Ada", room, fmt.Sprint(i))
-	}
-	w.must(w.user(room, "Hello, Bea.", "Bea"))
-	w.clock.Advance(3 * time.Second)
-	w.want("she wakes", w.wakes(room), "Bea 0s")
-	w.exec("UPDATE deliveries SET state = 'handled'")
-	for i := range 7 {
+		w.rest()
 		w.says("Ada", room, fmt.Sprint(i), "Bea")
 	}
+	w.clock.Advance(32 * time.Second)
+	w.want("she wakes", w.wakes(room), "Bea 0s")
+	w.exec("UPDATE deliveries SET state = 'seen'")
+	w.says("Ada", room, "And?", "Bea")
 	w.want("a core that is killed goes on at once", w.wakes(room), "Bea 0s")
+	w.must(w.user(room, "Hello, Bea.", "Bea"))
 	w.clock.Advance(10 * time.Second)
-	w.want("the first six were at once", end(), "Bea -9.9s")
-	w.exec("UPDATE deliveries SET state = 'handled' WHERE event_id < (SELECT max(id) FROM events)")
-	w.want("the seventh waits", end(), "Bea 20s")
+	w.want("the user does not wait", end(), "Bea -6.9s")
+	w.exec("UPDATE deliveries SET state = 'handled' WHERE event_id = (SELECT max(id) FROM events)")
+	w.want("Ada does", end(), "Bea 54s")
 	w.exec("UPDATE deliveries SET state = 'handled'")
 	w.want("nothing left", end(), "")
 }
@@ -658,7 +671,7 @@ func TestARoomIsOpenedOnceAndPutAway(t *testing.T) {
 	}
 }
 
-func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {
+func TestAgentsOpenRooms(t *testing.T) {
 	w := newWorld(t, "Ada", "Bea", "Rob")
 	w.exec("UPDATE persons SET name = 'Bea' WHERE name = 'Rob'") // from before names had to differ
 	res := w.opens("Ada", " The [garden] ", "Bea", "Kim", "bea (2)")
@@ -681,24 +694,8 @@ func TestAgentsOpenRoomsButNotWithoutEnd(t *testing.T) {
 			t.Errorf("%q with %v: %+v", topic, with, res)
 		}
 	}
-	w.clock.Advance(time.Second)
-	w.opens("Ada", "Two", "Bea")
-	w.clock.Advance(time.Second)
-	w.opens("Ada", "Three", "Bea")
-	if res := w.opens("Ada", "Four", "Bea"); !res.Refused || res.Say != "room_too_many" {
-		t.Errorf("the fourth: %+v", res)
-	}
-	w.want("rooms", listed(w, false), "Three|Two|The (garden)")
-	// Where it goes on alone it wakes nobody else, so there is nothing to bound.
 	if res := w.opens("Ada", "Alone", "Ada", "Kim"); res.Refused || res.Say != "room_opened_alone" {
 		t.Errorf("alone: %+v", res)
-	}
-	if res := w.opens("Bea", "Hers", "Ada"); res.Refused {
-		t.Errorf("another agent: %+v", res)
-	}
-	w.must(w.user(w.main("Bea"), "Hello.")) // anywhere
-	if res := w.opens("Ada", "Four", "Bea"); res.Refused {
-		t.Errorf("after the user spoke: %+v", res)
 	}
 }
 
@@ -1414,24 +1411,6 @@ func talk(r rooms.Result) string {
 	return strings.Join(out, "\n")
 }
 
-func TestBesideACodingAgentItGetsSlowerLater(t *testing.T) {
-	w := newWorld(t, "Ada")
-	room := w.coding("Fix the door.", "Ada")
-	for i := range 21 {
-		w.rest()
-		if i%2 == 0 {
-			w.says("Ada", room, fmt.Sprint(i), "Codex")
-			w.want("it hears at once", w.hears(), fmt.Sprint(i))
-			continue
-		}
-		w.codexSays(fmt.Sprint(i), "Ada")
-		w.want(fmt.Sprintf("word %d", i+1), w.wakes(room), "Ada 0s")
-	}
-	w.rest()
-	w.codexSays("22", "Ada")
-	w.want("word 22", w.wakes(room), "Ada 1m0s")
-}
-
 func TestStoppingARoomWithBoth(t *testing.T) {
 	w := newWorld(t, "Ada")
 	ctx, room := t.Context(), w.coding("Fix the door.", "Ada")
@@ -1630,21 +1609,15 @@ func TestANudgeCountsAsAWord(t *testing.T) {
 	w.rest()
 	for i := range 8 {
 		w.says("Ada", room, fmt.Sprint(i), "Bea")
+		w.rest()
 	}
-	w.rest()
 	w.says("Ada", room, "Slow?", "Bea")
-	w.want("before", w.wakes(room), "Bea 2m0s")
+	w.want("before", w.wakes(room), "Bea 2m8s")
 	w.must(w.nudge(room, "Bea"))
 	w.want("she does not wait", w.wakes(room), "Bea 0s")
 	w.rest()
 	w.says("Ada", room, "And now?", "Bea")
 	w.want("after", w.wakes(room), "Bea 0s")
-	for _, topic := range []string{"One", "Two", "Three"} {
-		w.opens("Ada", topic, "Bea")
-	}
-	w.want("one room more", w.opens("Ada", "Four", "Bea").Say, "room_too_many")
-	w.must(w.nudge(room, "Bea"))
-	w.want("after a nudge", w.opens("Ada", "Four", "Bea").Say, "room_opened")
 }
 
 func TestANudgeAfterAStop(t *testing.T) {

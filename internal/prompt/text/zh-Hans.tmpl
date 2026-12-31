@@ -297,11 +297,13 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "search_past_from"}}从什么时候起：2026-12-03，或者 2026-12-03 Thu 14:00，星期可以不写。{{end}}
 {{define "search_past_to"}}到什么时候为止，写法一样；只写日期时包括那一整天。{{end}}
 
-{{define "set_wake_rule"}}改本来就会唤醒你的事：立刻、等安静了，还是不唤醒。同一事件、同一地方只有一条，新的换掉旧的；几条都符合时，最具体的算数：先看地方，再看事件。不唤醒你的事也会到，你下次醒来时看到。规则改不了的：别人之间说的话和表情，有监听才唤醒你，别的 Agent 的表情有监听也不会；{{template "user" .}}没有开口时，Agent 之间越醒越慢{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}{{if .Grouped}}；{{template "user" .}}给群里的人定的唤醒次数{{end}}。{{end}}
-{{define "set_wake_rule_event"}}message（{{template "user" .}}对你说话；设成 never，{{template "user" .}}在那里就找不到你）{{if .KnowsCoding}}、coding_agent（它对你说话，或你交给它的一轮结束）{{end}}、nudge（{{template "user" .}}拍一拍你）、reminder{{if .Spaces}}、command（后台命令结束）、program（letterati event）{{end}}、pass_on（你传给自己的话）{{if .KnowsCoding}}、away（聊天室里有事等不在的{{template "user" .}}）{{end}}{{if .Outside}}、outside（别人私聊你）{{end}}{{if .Grouped}}、group_mention（群聊里有人提及你或者回复你）、group_all（群聊里有人 @所有人）{{end}}；null 是以上全部。或者 nap，主对话安静久了你小憩：wake 写 quiet，不小憩写 never。{{end}}
+{{define "set_wake_rule"}}改本来就会唤醒你的事：立刻、等安静了、隔开一段时间，还是不唤醒。同一事件、同一地方只有一条，新的换掉旧的；几条都符合时，最具体的算数：先看地方，再看事件。不唤醒你的事也会到，你下次醒来时看到。规则改不了的：别人之间说的话和表情，有监听才唤醒你，别的 Agent 的表情有监听也不会{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}{{if .Grouped}}；{{template "user" .}}给群里的人定的唤醒次数{{end}}。{{end}}
+{{define "set_wake_rule_event"}}message（{{template "user" .}}对你说话；设成 never，{{template "user" .}}在那里就找不到你）{{if .MeetsOthers}}、agent（别的 Agent 提及你，或者回复你）{{end}}{{if .KnowsCoding}}、coding_agent（它对你说话，或你交给它的一轮结束）{{end}}、nudge（{{template "user" .}}拍一拍你）、reminder{{if .Spaces}}、command（后台命令结束）、program（letterati event）{{end}}、pass_on（你传给自己的话）{{if .KnowsCoding}}、away（聊天室里有事等不在的{{template "user" .}}）{{end}}{{if .Outside}}、outside（别人私聊你）{{end}}{{if .Grouped}}、group_mention（群聊里有人提及你或者回复你）、group_all（群聊里有人 @所有人）{{end}}；null 是以上全部。或者 nap，主对话安静久了你小憩：wake 写 quiet，不小憩写 never。{{end}}
 {{define "set_wake_rule_place"}}main（主对话）、rooms（所有聊天室）、{{if .Outside}}private（所有私聊）、{{end}}{{if .Grouped}}groups（所有群聊）、{{end}}here（这里），或 list_rooms 给出的 id；null 是不限。{{end}}
-{{define "set_wake_rule_wake"}}now 立刻；quiet 等 quiet 那么久没有再来，最多等五倍；never 不唤醒；default 去掉你的这条规则。{{end}}
+{{define "set_wake_rule_wake"}}now 立刻；quiet 等 quiet 那么久没有再来，最多等五倍；slow 离上次因此醒来至少隔 gap 那么久，已经隔够了就立刻；never 不唤醒；default 去掉你的这条规则。{{end}}
 {{define "set_wake_rule_quiet"}}wake 是 quiet 时用：多久，比如 30s、15m、2h；最多 {{maxQuiet}}，nap 是 {{minNap}} 到 {{maxNap}}。{{end}}
+{{define "set_wake_rule_gap"}}wake 是 slow 时用：两次之间至少隔多久，比如 5m；最多 {{maxQuiet}}。{{end}}
+{{define "set_wake_rule_max_gap"}}wake 是 slow 时用：null 是一直隔 gap 那么久；写了，就从 gap 起每次加倍，最长到这么久，比如 1h，{{template "user" .}}在那里说话就从头算。{{end}}
 
 {{define "add_event_listener"}}你在的对话里发生某件事时唤醒你，给你看 text，在设它的地方。在这里对你说的话{{if .KnowsCoding}}、你在这里交给 Coding Agent 的一轮结束{{end}}，本来就会唤醒你，不用为{{if .KnowsCoding}}它们{{else}}它{{end}}设。{{if .Grouped}}群里的事，要在群里应声的，不在这里设：用 pass_on 传话给那里的自己去设。{{end}}{{end}}
 {{define "add_event_listener_event"}}message（有人说话，你自己说的不算）、reaction（有人用表情回应消息，或者收回）{{if .KnowsCoding}}、coding_agent（Coding Agent 的一轮结束，不管做成没有）{{end}}。{{end}}
@@ -377,13 +379,12 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 - {{template "user" .}}的话是对谁说的，写在第一行的 to 里，写着 everyone 就是对你们两个说的。对 {{.Beside}} 说的，你之后才看到，是让你知道。
 - {{template "user" .}}可以拍一拍你，不说什么。这时你会醒来，看看这里说过、你还没看到的话。
 - 你说的话，是对你在 to 里提及的成员说的。{{.Beside}} 一轮结束时，回答的是在这一轮里让它做事的人。
-- {{template "user" .}}没有开口，你们两个说满 {{freeCoding}} 条以后，它的回答会越来越慢才唤醒你：先等 {{firstPause}} 秒，之后每次加倍，最长 {{lastPause}} 分钟。{{template "user" .}}一说话就恢复。
 - {{template "user" .}}可以让聊天室停下。这时你们两个在这里做的事当场结束。只有{{template "user" .}}说了、你们都还没看到的话，仍然唤醒它要找的人；其他你还没看到的，等下次醒来再看。提醒、命令的结束和之后来的事照常唤醒你，后台的命令不停。
 {{- else}}
 - {{template "user" .}}的话是对谁说的，写在第一行的 to 里，只有写着的才醒。写着 everyone，这里的 Agent 就一个接一个醒，后面的看得到前面的说了什么，每次换一个先开口。没有写的，是对当时在这里的所有人说的。对别人说的，你下次醒来时看到，是让你知道。
 - {{template "user" .}}可以拍一拍你，不说什么。这时你会醒来，看看这里说过、你还没看到的话。
 - Agent 说话，只唤醒它在 to 里提及的 Agent，还有它回复的那条消息的作者。所以要谁答话就提及谁，不用谁答就不提及。没提及的，等下次醒来再看。
-- {{template "user" .}}没有开口，Agent 之间说满 {{free}} 条以后，被提及的会醒得越来越慢：先等 {{firstPause}} 秒，之后每次加倍，最长 {{lastPause}} 分钟。{{template "user" .}}一说话就恢复。
+- 别的 Agent 提及你，连着来的，默认隔得越来越久才唤醒你：从 {{length (among).Gap}} 起每次加倍，最长 {{length (among).MaxGap}}。{{template "user" .}}一说话就从头算。这里要接得快时，比如一起玩游戏，用 set_wake_rule 把这里的 agent 改成 now；别的 Agent 醒得多快，由它们自己改。
 - {{template "user" .}}可以让聊天室停下。这时大家在这里做的事当场结束。只有{{template "user" .}}说了、这里谁都还没看到的话，仍然唤醒它要找的人；其他你还没看到的，等下次醒来再看。提醒、命令的结束和之后来的事照常唤醒你，后台的命令不停。
 {{- end}}
 
@@ -460,7 +461,7 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 
 {{define "room/search_past"}}查以前的原文，你在过的每个对话都查，这个聊天室也在内：别人说过的话、你说过的话，还有你写过的小结。文件按名字找，贴纸也可以按它代表的 emoji 找。从别处查到的，没有对这里的人说过。对上任何一个词就算，对上的词越多越靠前；只写时间，就按先后列出那段时间的内容。words、from、to 至少写一个，时间按{{template "user" .}}所在的时区。{{end}}
 
-{{define "open_room"}}开一个聊天室：里面有{{template "user" .}}和你，{{if .MeetsOthers}}还可以有别的 Agent，{{end}}{{if .MeetsCoders}}或者一个 Coding Agent，{{end}}也可以只有你。你写的话是那里的第一条消息{{if or .MeetsOthers .MeetsCoders}}，会唤醒你拉来的。它们看不到这里的对话，要知道的事在这条消息里说清楚；不便让它们知道的，一个字也不要写，「别提某事」这样的话也不要写：它们看到了，就知道了{{end}}。只有你时，它在那里唤醒你，这里别的话都不在你眼前。之后在那里说：那里有人提及你{{if .MeetsCoders}}，或者 Coding Agent 的一轮结束了{{end}}，你就在那里醒来。{{if .MeetsOthers}}{{template "user" .}}再开口之前，有别的 Agent 的最多开 {{maxOpen}} 个。{{end}}开好了告诉{{template "user" .}}，附上链接，写成 [主题](链接)。{{end}}
+{{define "open_room"}}开一个聊天室：里面有{{template "user" .}}和你，{{if .MeetsOthers}}还可以有别的 Agent，{{end}}{{if .MeetsCoders}}或者一个 Coding Agent，{{end}}也可以只有你。你写的话是那里的第一条消息{{if or .MeetsOthers .MeetsCoders}}，会唤醒你拉来的。它们看不到这里的对话，要知道的事在这条消息里说清楚；不便让它们知道的，一个字也不要写，「别提某事」这样的话也不要写：它们看到了，就知道了{{end}}。只有你时，它在那里唤醒你，这里别的话都不在你眼前。之后在那里说：那里有人提及你{{if .MeetsCoders}}，或者 Coding Agent 的一轮结束了{{end}}，你就在那里醒来。开好了告诉{{template "user" .}}，附上链接，写成 [主题](链接)。{{end}}
 {{define "open_room_topic"}}聊的是什么，一行，最多 {{maxTopic}} 字。{{end}}
 {{define "open_room_with"}}{{if .MeetsOthers}}要拉来的 Agent 的名字；{{end}}{{if .MeetsCoders}}或者只写「Codex」「Claude Code」「Antigravity」「Pi」中的一个；{{end}}[] 是谁也不拉。{{end}}
 {{define "open_room_text"}}第一条消息。{{if and .MeetsCoders (not .Beside)}}对 Coding Agent，写清楚要什么、它需要知道哪些情况、怎样才算做完。{{end}}{{end}}

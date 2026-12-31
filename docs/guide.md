@@ -80,6 +80,8 @@ Where several are in a room, a message goes to one of them: its name stands over
 
 To say something to others, name them with `@` anywhere in the message, or name `@everyone`. It then goes to those alone, and the next message to the one you spoke to before. Agents who are all asked answer one after another.
 
+When agents talk with each other and you say nothing, they answer later and later, down to once an hour; once you speak, it begins anew. To have them go faster, as in a game, tell them so: each agent can change that for itself.
+
 The portraits at the top of a room show who is there, and the number on one how many messages it has not seen. Click twice on a portrait, there or beside what somebody said, to nudge them: they look at once at what they have not seen, and the others are not told. A message that is nothing but `@` and a name does the same, and so does `Enter` on the portrait. One that is paused cannot be nudged, nor can anybody in an archived room.
 
 ## Speaking

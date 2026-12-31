@@ -11,6 +11,7 @@ const (
 	// and to all who are there.
 	OnGroupMention = "group_mention"
 	OnGroupAll     = "group_all"
+	OnAgent        = "agent"        // what another agent says to it
 	OnCoding       = "coding_agent" // what a coding agent says to it, or that its turn ended
 	OnNudge        = "nudge"
 	OnReminder     = "reminder"
@@ -27,11 +28,12 @@ const OnReaction = "reaction"
 // coding agent ended a turn.
 var Listened = []string{OnMessage, OnReaction, OnCoding}
 
-// How something wakes an agent: at once, when nothing more has come for Quiet, or not
-// at all; then it sees it with the next thing that does.
+// How something wakes an agent: at once, when nothing more has come for Quiet, at intervals
+// of Gap, or not at all; then it sees it with the next thing that does.
 const (
 	WakeNow   = "now"
 	WakeQuiet = "quiet"
+	WakeSlow  = "slow"
 	WakeNever = "never"
 )
 
@@ -39,6 +41,13 @@ const (
 type Waking struct {
 	How   string
 	Quiet time.Duration
+	// Gap is how long there is at least between two wakes, so that the first comes at once.
+	// With MaxGap it doubles with each, up to that, and begins anew once a person has said
+	// something there, or when nothing of the kind has come for long.
+	Gap, MaxGap time.Duration
+	// For is what the rule is for that says so, one of those above, or empty for all of
+	// them. The intervals are between the wakes for that.
+	For string
 }
 
 // People rarely say all they have to say in one message. An agent wakes when they have
@@ -50,7 +59,7 @@ func WakingHeard(on string) Waking {
 	if on == OnCoding {
 		return Waking{How: WakeNow}
 	}
-	return Waking{WakeQuiet, quiet}
+	return Waking{How: WakeQuiet, Quiet: quiet}
 }
 
 // Default is how something wakes an agent that has no rule of its own for it.
@@ -61,10 +70,13 @@ type Default struct {
 
 // Defaults are these, in the order in which they are shown.
 var Defaults = []Default{
-	{OnMessage, Waking{WakeQuiet, quiet}},
-	{OnOutside, Waking{WakeQuiet, quiet}},
+	{OnMessage, Waking{How: WakeQuiet, Quiet: quiet}},
+	{OnOutside, Waking{How: WakeQuiet, Quiet: quiet}},
 	{OnGroupMention, Waking{How: WakeNow}},
 	{OnGroupAll, Waking{How: WakeNow}},
+	// They may well have something to settle, but would go on for ever, while nobody may be
+	// there to read it.
+	{OnAgent, Waking{How: WakeSlow, Gap: time.Second, MaxGap: time.Hour, For: OnAgent}},
 	{OnCoding, Waking{How: WakeNow}},
 	{OnNudge, Waking{How: WakeNow}},
 	{OnReminder, Waking{How: WakeNow}},

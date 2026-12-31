@@ -1220,6 +1220,10 @@ const (
 	// turn parts the wakes of those who take turns, so that they are due in
 	// order.
 	turn = time.Millisecond
+	// anew is how many times the longest interval nothing has to have come for intervals to
+	// begin with the shortest again. Once would not do: what goes on without end wakes a
+	// member just as often as that.
+	anew = 2
 )
 
 // Bring delivers an event and wakes the member in the way that it is to, but not
@@ -1235,10 +1239,45 @@ func Bring(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, w Waki
 			return fmt.Errorf("put a wake off: %w", err)
 		}
 		return deliver(ctx, tx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: true, DueAt: &due, QuietSeconds: &secs, LatestAt: &latest})
+	case w.How == WakeSlow:
+		return slowly(ctx, tx, event, member, w, now, earliest, after)
 	case earliest.Before(now):
 		earliest = now
 	}
 	return Wake(ctx, tx, event, member, earliest.Add(after))
+}
+
+// slowly does so at intervals. What comes while a wake for its like is still to come waits
+// for that one.
+func slowly(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, w Waking, now, earliest time.Time, after time.Duration) error {
+	last, err := dbq.New(tx).LastSlow(ctx, dbq.LastSlowParams{MemberID: member, SlowFor: w.For})
+	none := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !none {
+		return fmt.Errorf("when member %s was to wake last: %w", member, err)
+	}
+	due, gap := now, time.Duration(0)
+	switch was := time.Duration(last.GapSeconds) * time.Second; {
+	case none, w.MaxGap > 0 && (last.Spoken || now.Sub(last.DueAt) > anew*w.MaxGap):
+	case last.Waiting:
+		due, gap = last.DueAt, was
+	default:
+		if gap = w.Gap; w.MaxGap > 0 {
+			gap = min(max(gap, 2*was), w.MaxGap)
+		}
+		// It may have seen that one before it was to wake for it.
+		if due = last.DueAt; due.After(now) {
+			due = now
+		}
+		due = due.Add(gap)
+	}
+	for _, at := range []time.Time{now, earliest} {
+		if due.Before(at) {
+			due = at
+		}
+	}
+	due = due.Add(after)
+	secs := int32(gap / time.Second) //nolint:gosec // at most a day
+	return deliver(ctx, tx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: true, DueAt: &due, SlowFor: &w.For, GapSeconds: &secs})
 }
 
 // After lists the first events behind one, of all conversations, in order. Like

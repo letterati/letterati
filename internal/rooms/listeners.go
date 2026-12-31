@@ -197,6 +197,8 @@ type happening struct {
 	// by is the member who did it, and made the one who brought it about otherwise, if
 	// anybody did. No agent listens to itself.
 	by, made uuid.UUID
+	// byAgent says that this is an agent.
+	byAgent bool
 	// only are the members who may know of it, or nil when all may.
 	only []uuid.UUID
 	// what is what they are told of it, once it is known that somebody listens; nil when it
@@ -257,7 +259,7 @@ func (p place) heed(ctx context.Context, tx pgx.Tx, h happening, now time.Time) 
 			}
 			what.By, what.Vouched = by.Name, !by.Guest
 		}
-		if err := p.heard(ctx, tx, l, *what, h.event, now); err != nil {
+		if err := p.heard(ctx, tx, l, *what, h, now); err != nil {
 			return false, err
 		}
 		told = true
@@ -266,17 +268,29 @@ func (p place) heed(ctx context.Context, tx pgx.Tx, h happening, now time.Time) 
 }
 
 // heard tells an agent of an event that its listener is for: in the conversation it set that
-// in, or in its main one, as with a reminder.
-func (p place) heard(ctx context.Context, tx pgx.Tx, l dbq.Listener, e events.Listener, event int64, now time.Time) error {
+// in, or in its main one, as with a reminder. What another agent did wakes it at the
+// intervals that it has for what others say to it, if it has any.
+func (p place) heard(ctx context.Context, tx pgx.Tx, l dbq.Listener, e events.Listener, h happening, now time.Time) error {
 	e.Number, e.Text, e.SetAt, e.Once = l.Number, l.Text, l.SetAt, l.Once
 	e.ID, e.Topic, e.Main, e.Private, e.Group = Short(p.ID), p.Topic, p.main, p.private, p.group
-	how := func(place, uuid.UUID) (events.Waking, error) { return events.WakingHeard(l.Event), nil }
+	how := func(there place, member uuid.UUID) (events.Waking, error) {
+		if h.byAgent {
+			rule, err := there.waking(ctx, tx, events.OnAgent)
+			if err != nil {
+				return events.Waking{}, err
+			}
+			if w := rule(member); w.How == events.WakeSlow {
+				return w, nil
+			}
+		}
+		return events.WakingHeard(l.Event), nil
+	}
 	if err := aside(ctx, tx, l.MemberID, now, how, func(agent uuid.UUID, there place, room string) events.New {
 		e.Room, e.Here = room, there.ID == p.ID
 		if e.Here {
 			e.Said, e.Cut, e.Files, e.Sticker = "", false, nil, nil // it stands above, as it came
 		}
-		return events.New{RequestID: fmt.Sprintf("listener:%s:%d:%d", agent, l.Number, event), Kind: events.KindListener, Payload: e, At: now, BecauseOf: event}
+		return events.New{RequestID: fmt.Sprintf("listener:%s:%d:%d", agent, l.Number, h.event), Kind: events.KindListener, Payload: e, At: now, BecauseOf: h.event}
 	}); err != nil {
 		return err
 	}
