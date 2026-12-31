@@ -32,7 +32,7 @@ func (w *wake) fit() error {
 	}
 
 	ask := w.voice.Say("sum_up")
-	note, err := json.Marshal(timeline.Note{Text: ask})
+	note, err := json.Marshal(timeline.Note{Text: ask, About: timeline.AboutSumUp})
 	if err != nil {
 		return err
 	}
@@ -53,7 +53,7 @@ func (w *wake) fit() error {
 		if err := w.replace(tx, t, s, kept); err != nil {
 			return err
 		}
-		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("go_on"), Once: true}); err != nil {
+		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Say("go_on"), About: "go_on", Once: true}); err != nil {
 			return err
 		}
 		if w.outside() {

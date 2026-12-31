@@ -250,10 +250,12 @@ func (p place) heed(ctx context.Context, tx pgx.Tx, h happening, now time.Time) 
 			}
 			what.Failed = Plain(problem, maxProblem)
 		}
-		if what.By = ""; !byUser {
-			if what.By, err = ear.name(ctx, tx, p.ID, h.by); err != nil {
+		if what.By, what.Vouched = "", false; !byUser {
+			by, err := ear.name(ctx, tx, p.ID, h.by)
+			if err != nil {
 				return false, err
 			}
+			what.By, what.Vouched = by.Name, !by.Guest
 		}
 		if err := p.heard(ctx, tx, l, *what, h.event, now); err != nil {
 			return false, err

@@ -25,16 +25,14 @@ const (
 // an assistant message. Developer notes wait for such a slot and go out
 // together as one system message: before the conversation they join the
 // system prompt. With no slot left, the transcript ending with the model's own
-// message or holding no message at all, they go as a user message behind
-// the note lead.
+// message or holding no message at all, they go as a user message.
 //
 // To a compatible server they always go like that: few of them say what they make of a
 // system message there. They wait all the same, since nothing may come between a
 // call and its result.
 type claudeMessages struct {
-	// other is a compatible server, and noteLead goes before what it is told as the user.
-	other    bool
-	noteLead string
+	// other is a compatible server.
+	other bool
 
 	system  []object
 	msgs    []object
@@ -71,7 +69,6 @@ func (c *claudeMessages) flush() {
 		return
 	}
 	if c.other {
-		note["text"] = strings.TrimSpace(c.noteLead + "\n" + note["text"].(string))
 		c.add("user", note)
 		return
 	}
@@ -79,7 +76,7 @@ func (c *claudeMessages) flush() {
 }
 
 func messagesBody(t Target, req Request, turns []turn) object {
-	c := claudeMessages{other: IsCompatible(t.Provider), noteLead: req.NoteLead}
+	c := claudeMessages{other: IsCompatible(t.Provider)}
 	if req.System != "" {
 		// Breakpoint A: the stable prefix, kept an hour.
 		c.system = append(c.system, object{"type": "text", "text": req.System, "cache_control": object{"type": "ephemeral", "ttl": "1h"}})
@@ -132,7 +129,7 @@ func messagesBody(t Target, req Request, turns []turn) object {
 		}
 	}
 	if len(c.pending) > 0 && c.lastRole() != "user" {
-		c.add("user", object{"type": "text", "text": req.NoteLead + "\n" + strings.Join(c.pending, "\n\n")})
+		c.add("user", object{"type": "text", "text": strings.Join(c.pending, "\n\n")})
 	} else {
 		c.flush()
 	}

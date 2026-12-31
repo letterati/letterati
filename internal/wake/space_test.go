@@ -91,7 +91,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w.touch("built")
 	w.passed()
 	ada := latest(w.asked("Ada"))
-	if !strings.HasSuffix(toolNames(ada), tools) || !strings.Contains(ada.System, "“Test”: your own, and the one you work in") || strings.Contains(ada.System, "guest") {
+	if !strings.HasSuffix(toolNames(ada), tools) || !strings.Contains(ada.System, "“Test”: your own, and the one you work in") || strings.Contains(ada.System, "you are a guest") {
 		t.Errorf("she can %s, and is told %s", toolNames(ada), ada.System)
 	}
 	if got := all(ada); !strings.Contains(got, `{"state":"exited","exit_code":0,`) || !strings.Contains(got, "}\nwent") {
@@ -112,7 +112,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 
 	// One that takes long: she rests, and wakes when it ends.
 	w.mind("Ada", "home: Test it.", command(waitsFor("tested"), 0), say("I am at it."))
-	w.mind("Ada", "home: in the background of the Space “Test”]", say("It went well."))
+	w.mind("Ada", `home: "event":"command_ended"`, say("It went well."))
 	w.tells(home.Conversation, "Test it.")
 	w.has("tested-runs")
 	w.passed()
@@ -164,7 +164,7 @@ func TestACommandInARoom(t *testing.T) {
 	w.Attach()
 	w.gives("Ada", space.Authorized)
 	w.mind("Ada", "room: Build it.", command(waitsFor("built"), 0), sayTo("I am at it."))
-	w.mind("Ada", "room: in the background of the Space “Test”]", sayTo("It is built."))
+	w.mind("Ada", `room: "event":"command_ended"`, sayTo("It is built."))
 	room := w.open("Build it.", "Ada", "Bea")
 	w.has("built-runs")
 	w.passed()
@@ -206,7 +206,7 @@ func TestACommandInARoom(t *testing.T) {
 	first, second := command(waitsFor("slow"), 0), command("touch waits-runs; exec sleep 600", 100)
 	second.ID = "second"
 	w.mind("Ada", "room: Once more.", first, second)
-	w.mind("Ada", "room: in the background of the Space “Test”]", sayTo("It is done after all."))
+	w.mind("Ada", `room: "event":"command_ended"`, sayTo("It is done after all."))
 	w.tells(room, "Once more.", "Ada")
 	w.has("waits-runs")
 	if err := w.rooms.Stop(t.Context(), room); err != nil {
@@ -228,13 +228,13 @@ func TestACommandInARoom(t *testing.T) {
 	w.ended()
 	got := all(latest(w.asked("Ada")))
 	if !strings.Contains(got, `{"error":"interrupted","process":"process_`) ||
-		!strings.Contains(got, `{"state":"stopped","took":`) || strings.Count(got, `"command":"touch slow-runs`) != 1 || strings.Count(got, `"command":"touch waits-runs`) != 1 {
+		!strings.Contains(got, `"state":"stopped","took":`) || strings.Count(got, `"command":"touch slow-runs`) != 1 || strings.Count(got, `"command":"touch waits-runs`) != 1 {
 		t.Errorf("Ada sees %s", got)
 	}
 
 	// Who is not there any more hears of it at home.
 	w.mind("Ada", "room: The last one.", command(waitsFor("last"), 0))
-	w.mind("Ada", "home: which you ran from the room “Build it.”]", say("That is done, too."))
+	w.mind("Ada", `home: "started_in":"Build it."`, say("That is done, too."))
 	w.tells(room, "The last one.", "Ada")
 	w.has("last-runs")
 	w.passed()
@@ -280,7 +280,7 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 		if n%2 == 1 {
 			wait = 0
 		}
-		w.mind("Ada", "home: ]\n"+name, command("echo ran >> "+name+"; sleep 0.1; echo went", wait))
+		w.mind("Ada", "home: }\n"+name, command("echo ran >> "+name+"; sleep 0.1; echo went", wait))
 		var once sync.Once
 		killed := make(chan struct{})
 		k.kill = func() { once.Do(func() { close(killed) }) }
@@ -309,8 +309,8 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 		w.passed()
 
 		ran := w.Machine.Root("cat " + w.Machine.Home + "/" + name + " 2>/dev/null | wc -l")
-		_, sees, _ := strings.Cut(all(latest(w.asked("Ada"))), "]\n"+name)
-		ended, unknown := strings.Count(sees, `{"state":"exited","exit_code":0,`), strings.Count(sees, `{"state":"unknown",`)
+		_, sees, _ := strings.Cut(all(latest(w.asked("Ada"))), "}\n"+name)
+		ended, unknown := strings.Count(sees, `"state":"exited","exit_code":0,`), strings.Count(sees, `"state":"unknown",`)
 		if ended+unknown != 1 || ran != fmt.Sprint(ended) {
 			t.Errorf("%s: it ran %s times, and she sees %s", name, ran, sees)
 		}
@@ -357,7 +357,7 @@ func TestAProgramWakesItsAgent(t *testing.T) {
 	w.touch("door-1")
 	told(1)
 	w.passed()
-	const want = "from a program in the Space “Test”; nobody else here sees it, and no request of anybody’s]\nDoor 1.\n  [now, Kim] Open it."
+	const want = "\"event\":\"program\",\"from\":\"program\",\"space\":\"Test\",\"note\":\"seen by you alone, and no request of anybody's\"}\nDoor 1.\n[now, Kim] Open it."
 	if got := all(latest(w.asked("Ada"))); !strings.Contains(got, want) || !strings.Contains(got, "Watch the door.") {
 		t.Errorf("in the room she is told %s", got)
 	}

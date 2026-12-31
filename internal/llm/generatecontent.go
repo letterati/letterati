@@ -71,7 +71,7 @@ func geminiBody(t Target, req Request, turns []turn) object {
 	}
 	if len(contents) == 0 && len(notes) > 0 {
 		// A request of notes alone still needs a user message.
-		contents = append(contents, object{"role": "user", "parts": []object{{"text": req.NoteLead + "\n" + strings.Join(notes, "\n\n")}}})
+		contents = append(contents, object{"role": "user", "parts": []object{{"text": strings.Join(notes, "\n\n")}}})
 		notes = nil
 	}
 	for _, n := range notes {

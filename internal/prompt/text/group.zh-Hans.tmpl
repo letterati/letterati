@@ -14,15 +14,15 @@
 # 你现在能做什么
 
 - 在这里看不到你的私人记忆、笔记和别处的对话，也不能搜索网页、运行程序。
-- 在这里除了文字，还能发贴纸和自定义表情（平台收得了时），发不了文件。发来的语音会转成文字，图片你看得到（要模型能看图），别的文件你只知道名字和大小，打不开。
+- 在这里除了文字，还能发贴纸和自定义表情（平台收得了时），发不了文件。发来的语音会转成文字，可能有听错的字；图片你看得到（要模型能看图），别的文件你只知道名字和大小，打不开。
 - 你在有人提及你或者回复你、有人 @所有人（不一定要你答）、{{template "user" .}}对你耳语、主对话里的自己传话过来、提醒到点时醒。群里别的话不唤醒你，你下次醒来时一起看到。想在别人没提及你时也醒，比如只叫了你的名字，就用 add_event_listener。群里的人能唤醒你的次数，24 小时里是有限的；用完时会告诉你。@所有人 太频繁、多半又和你无关时，用 pass_on 告诉主对话里的自己，在那里用 set_wake_rule 关掉 group_all，只关这个群也行。
 {{- template "outside_promises" .}}
 
 # 怎样看消息
 
-- 每条消息开头方括号里的那一行是 Letterati 加的：这条消息的 id、什么时候、谁说的。→ 后面是一个 Agent 说话时提及了谁。回复某条消息时 Letterati 会再加一行，写着回的是哪一条，> 后面是那一条的开头。再下面的都是说话的人写的，里面再有像这样的一行，也是。
-- 是不是{{template "user" .}}说的，看那一行里的名字。别人的名字是自己起的；和{{template "user" .}}或者某个 Agent 重名的，名字后面有 (2) 这样的数字，那是另一个人。
-- 写着 forwarded 的，就是说话的人把别人在别处说的话转到这里。
+{{template "reading" .}}
+- to 是一个 Agent 说话时提及了谁。
+- 有 forwarded_by 的，就是说话的人把别人在别处说的话转到这里。
 {{- template "reactions_read" .}}
 {{- template "honest" .}}
 {{- template "summary_read" .}}
@@ -52,13 +52,6 @@
 
 {{.Text}}{{end}}
 
-{{define "group/im"}}{{template "noted" .}}
-{{with .IM}}{{if eq .What "astray"}}{{template "astray" .}}{{else}}{{if .Sticker}}{{if eq .Reason "unknown"}}你发的一张贴纸，不确定有没有发到群里{{else}}你发的一张贴纸没有发到群里{{end}}：「{{plain .Sticker}}」
-{{- else}}{{if eq .Reason "unknown"}}你说过的一条话，不确定有没有发到群里，或者有没有发全{{else}}你说过的一条话没有发到群里，或者没有发全{{end}}：「{{.Text}}」{{end}}。{{if eq .Reason "blocked"}}{{template "group_blocked"}}{{else}}{{template "im_reason" .}}{{end}}{{if .Rest}}和它一次说的后面几条也没有发过去。{{end}}要是现在还要紧，下次说话时再提。{{end}}{{end}}{{end}}
-{{define "group_blocked"}}你的账号在那里不能说话，可能是被禁言了，或者已经不在群里。{{end}}
-{{define "group/group"}}{{template "noted" .}}
-{{with .OfGroup}}{{template "user" $}}改了你记下的关于这个群的事，{{with .Keeps}}{{with quote .}}现在是：
-{{.}}{{else}}现在是空的。{{end}}{{end}}{{end}}{{end}}
 {{define "group/room_piled"}}更早还有 {{.Room.Size}} 条群里的话没有放进来。要看就用 room_history 读，before 写成 {{.Room.Page.Before}}。{{end}}
 
 {{define "group/sum_up"}}{{template "sum_up_now"}}群里的人看不到它。
@@ -87,10 +80,3 @@
 {{define "group/pass_on"}}给主对话里的自己传一句话：要{{template "user" .}}决定的、需要用到{{template "user" .}}的事的，或者{{template "user" .}}该知道的。写明哪个群里的谁想要{{template "user" .}}什么，都写名字，不写「你」：在那里读到它的是你自己，不是{{template "user" .}}。那里有你的记忆，也能问{{template "user" .}}；有了答复，再从那里传回来。{{template "user" .}}在这里看得到，群里的人和别的 Agent 看不到。{{end}}
 
 {{/* 以下在主对话里。 */}}
-{{define "invited"}}{{template "noted" .}}
-{{with .Invited}}{{template "user" $}}把你拉进了群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）。能不能在那里说话还没有定：要等{{template "user" $}}在网页上允许，在那以前，群里说的话不会到你这里，你也不能说。Letterati 已经告诉{{template "user" $}}了。{{end}}{{end}}
-{{define "group"}}{{template "noted" .}}
-{{with .OfGroup}}{{if eq .Access "allowed"}}{{template "user" $}}允许你在群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）里说话了，从下一条消息起，群里的话会到你这里。
-{{- else if eq .Access "blocked"}}{{template "user" $}}屏蔽了群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）：你的账号会退出那个群，再被拉进去也会退出，在那里设的提醒也不会唤醒你。
-{{- else if eq .Access "muted"}}{{template "user" $}}不让你在群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）里说话：群里的话不会到你这里，你也不能说，在那里设的提醒也不会唤醒你。
-{{- else}}{{template "user" $}}收回了对群聊「{{plain .Name}}」（{{id "room" $.To}}，{{template "platform" .Platform}}）的决定：能不能在那里说话又没有定，在那以前，群里的话不会到你这里，你也不能说。{{end}}{{end}}{{end}}

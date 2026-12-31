@@ -408,7 +408,7 @@ models often left out where it is, and "your page" they took for the user's. */}
 {{- else if .Size}}{{json "output" "unreadable" "size" (size .Size) "all_in" .Path}}
 {{- else}}{{json "output" false}}{{end}}{{end}}{{end}}
 {{define "command_printed"}}{{with .Command}}{{if and .Output (ne .State "unknown") (ne .State "gone")}}
-{{if $.When}}{{quote .Output}}{{else}}{{.Output}}{{end}}{{with $.Space.End}}
+{{.Output}}{{with $.Space.End}}
 … (left out here) …
 {{.}}{{end}}{{end}}{{end}}{{end}}
 {{define "command_background"}}{{with .Command}}{{if $.Space.State}}{{json "state" "running" "process" (id "process" .ID) "wakes_you" true "output" "unavailable" "space_state" ($.Told "space_state")}}
@@ -425,12 +425,6 @@ models often left out where it is, and "your page" they took for the user's. */}
 {{define "input_partly"}}{{json "error" "not_reading_input" "process" (id "process" .Command.ID) "written" "partly or not at all"}}{{end}}
 {{define "input_written"}}{{json "ok" true}}{{end}}
 {{define "input_ended"}}{{json "ok" true "input_ended" true}}{{end}}
-
-{{/* What an agent is told when a command in the background has ended: no answer to a call, but
-the same thing in the same words. It is a message then, which has a time, and no output in it
-may look like the line in brackets. */}}
-{{define "command"}}{{template "command_head" .}}
-{{json (.Gives "command_outcome") (.Gives "command_shown") "command?" .Command.Command}}{{template "command_printed" .}}{{end}}
 
 {{/* Files in a Space. */}}
 {{define "file_page"}}{{with .Space.File}}{{json "path" .Path "first" .First "last" .Last "next" (maybe .Next) "lines_cut?" .Cut}}

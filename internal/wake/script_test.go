@@ -174,7 +174,7 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 	for n := range rounds {
 		name := fmt.Sprintf("round-%d-", n)
 		// Two commands at the same time, and something before and after them.
-		w.mind("Ada", "home: ]\n"+name, program(keeps(name+"a")+
+		w.mind("Ada", "home: }\n"+name, program(keeps(name+"a")+
 			"await Promise.all([1, 2].map(() => run_command({ command: \"echo ran >> "+name+"; sleep 0.1; echo went\" })));\n"+keeps(name+"b")))
 		var once sync.Once
 		killed := make(chan struct{})
@@ -203,7 +203,7 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 		w.until("the end of "+name, over)
 		w.passed()
 
-		_, sees, _ := strings.Cut(all(latest(w.asked("Ada"))), "]\n"+name)
+		_, sees, _ := strings.Cut(all(latest(w.asked("Ada"))), "}\n"+name)
 		made, unsure, _ := strings.Cut(sees, "Begun, and nobody knows whether they were done:")
 		ran := w.Machine.Root("cat " + w.Machine.Home + "/" + name + " 2>/dev/null | wc -l")
 		kept := func(line string) bool {

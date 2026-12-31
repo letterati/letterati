@@ -314,7 +314,7 @@ func (w *wake) watch() (err error) {
 // one.
 func (w *wake) tellWatched(t *timeline.Writer) error {
 	w.heard = w.now.ID
-	_, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), Once: true})
+	_, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, timeline.Note{Text: w.voice.Watched(w.watched), About: "watched", Once: true})
 	return err
 }
 

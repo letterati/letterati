@@ -65,7 +65,7 @@ func TestAnAgentIsToldWhatWaitsForTheUser(t *testing.T) {
 	}
 	home := slices.DeleteFunc(w.asked("Ada"), inRoom)
 	if i := slices.IndexFunc(home, func(r llm.Request) bool { return strings.Contains(last(r), "rm -rf x") }); i < 0 ||
-		!strings.Contains(last(home[i]), "Claude Code waits for Kim to approve something.") || !strings.Contains(last(home[i]), "there is no link") {
+		!strings.Contains(last(home[i]), `"by":"Claude Code","for":"approval"`) || !strings.Contains(last(home[i]), "There is no link") {
 		t.Errorf("she reads %s", all(latest(home)))
 	}
 }

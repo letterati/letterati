@@ -323,7 +323,7 @@ func last(req llm.Request) string {
 	return unnumbered(m.Text)
 }
 
-var numbers = regexp.MustCompile(`(?m)^(\s*\[)message_\d+, |(?:It is|These are) message_\d+(?:, message_\d+)*\. `)
+var numbers = regexp.MustCompile(`(?m)^(\s*\[)message_\d+, |(?:It is|These are) message_\d+(?:, message_\d+)*\. |"message":"message_\d+",`)
 
 // unnumbered is a text without the numbers of the messages in it, which depend on all
 // that a test did before. TestAReplyOfAnAgent is about them.
@@ -341,7 +341,7 @@ func TestALetterWakesAnAgent(t *testing.T) {
 		t.Errorf("said %q", got)
 	}
 	first := w.asked[0]
-	if !strings.HasPrefix(first.System, "You are Ferney.") || !strings.Contains(first.Messages[0].Text, "2026-12-23 Wed 17:00, Kim wrote you this letter") ||
+	if !strings.HasPrefix(first.System, "You are Ferney.") || !strings.Contains(first.Messages[0].Text, `{"time":"2026-12-23 Wed 17:00","message":"message_1","from":"Kim","letter":true}`) ||
 		!strings.Contains(first.Messages[0].Text, "Hello there.") || !strings.Contains(last(first), "first time") {
 		t.Errorf("asked %+v", first.Messages)
 	}
@@ -508,7 +508,7 @@ func TestSayingSomething(t *testing.T) {
 		defer w.mu.Unlock()
 		return len(w.asked) == 3
 	})
-	if got := fmt.Sprintf("%+v", w.asked[2].Messages); strings.Count(got, "Kim]\nMorning.") != 1 {
+	if got := fmt.Sprintf("%+v", w.asked[2].Messages); strings.Count(got, "\"from\":\"Kim\"}\nMorning.") != 1 {
 		t.Errorf("asked %s", got)
 	}
 	for _, bad := range []agents.Said{{Conversation: said.Conversation, Text: " \x00 "}, {Conversation: said.Conversation, Text: strings.Repeat("x", 50_001)}} {
@@ -635,7 +635,7 @@ func TestALongConversationIsSummedUp(t *testing.T) {
 	}
 	third := text(6)
 	if strings.Contains(third, "The letter.") || strings.Contains(third, "First,") || !strings.Contains(third, "Second,") ||
-		!strings.Contains(third, "a summary you wrote") || !strings.Contains(third, "Kim likes rain.") || !strings.Contains(last(w.asked[6]), "The summary is written") {
+		!strings.Contains(third, `"event":"summary","from":"you"`) || !strings.Contains(third, "Kim likes rain.") || !strings.Contains(last(w.asked[6]), "The summary is written") {
 		t.Errorf("after the first summary: %s", third)
 	}
 	if strings.Contains(third, "write the summary directly") {

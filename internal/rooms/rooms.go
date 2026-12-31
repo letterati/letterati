@@ -905,9 +905,14 @@ const (
 // nobody else is called so, but for one of the same vendor that was there before.
 var CodingNames = map[string]string{"codex": "Codex", "claude": "Claude Code", "antigravity": "Antigravity", "pi": "Pi"}
 
+// NoNames are what stands where a name does at the head of a message, and says that somebody
+// or something else spoke. So nobody is called so there.
+var NoNames = []string{"guest", "program", "command", "Letterati", "you", "everyone"}
+
 // People are the user, whom the one that asks calls by a name of its own, and
 // every agent that is awake. An agent that is called like somebody before it, or
-// like a coding agent, has a number behind its name; it woke later, so that no
+// like a coding agent, has a number behind its name, and so has whoever is called like one
+// of NoNames; it woke later, so that no
 // name changes when another comes. self is the word for the one that asks, which
 // is nobody's name.
 func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error) {
@@ -916,7 +921,7 @@ func People(ctx context.Context, q dbq.DBTX, user, self string) ([]Person, error
 		return nil, fmt.Errorf("who there is: %w", err)
 	}
 	taken := slices.Collect(maps.Values(CodingNames))
-	taken = append(taken, self)
+	taken = append(append(taken, NoNames...), self)
 	var out []Person
 	for _, r := range rows {
 		p := Person{ID: r.ID, User: r.Kind == "user", Name: Plain(r.Name, maxShown), Handle: r.Handle, About: Plain(r.About, maxAbout), Dormant: r.Dormant, Parted: r.Parted}
@@ -964,10 +969,19 @@ func Find(people []Person, name string) *Person {
 	return nil
 }
 
+// Called is what somebody is called.
+type Called struct {
+	// Name is for a list, with the account behind it where there is one, as in Ada (@ada_bot).
+	Name string
+	// Guest says that they are from outside, so that they chose the name themselves and nobody
+	// vouches for it.
+	Guest bool
+}
+
 // Names are what everybody is called, by their id as a person or a coding agent
 // and as a member of a conversation. self is the word for the one that asks, and address
 // what that calls the user besides, if it does: nobody from outside is called so either.
-func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, self, address string) (map[uuid.UUID]string, error) {
+func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, self, address string) (map[uuid.UUID]Called, error) {
 	there, err := members(ctx, q, conversation)
 	if err != nil {
 		return nil, err
@@ -976,18 +990,22 @@ func Names(ctx context.Context, q dbq.DBTX, conversation, one uuid.UUID, user, s
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[uuid.UUID]string, 2*len(people))
+	out := make(map[uuid.UUID]Called, 2*len(people))
+	var taken []string
 	for _, p := range people {
-		out[p.ID] = p.Name
+		out[p.ID] = Called{Name: p.Name}
+		taken = append(taken, p.Name)
 	}
-	out[one] = self
+	out[one] = Called{Name: self}
 	for _, m := range there {
 		if _, known := out[m.Who]; !known && m.Kind == kindCoding {
-			out[m.Who] = CodingNames[m.Vendor] // it was taken out since
+			out[m.Who] = Called{Name: CodingNames[m.Vendor]} // it was taken out since
 		}
 		if m.Kind == kindExternal {
 			// They call themselves what they want, and may want to pass for the user.
-			out[m.Who] = unlike(outsider(m, people, address), slices.Collect(maps.Values(out)))
+			name := unlike(outsider(m, people, address), append(taken, self))
+			out[m.Who] = Called{Name: name, Guest: true}
+			taken = append(taken, name)
 		}
 		out[m.ID] = out[m.Who]
 	}
@@ -1039,10 +1057,13 @@ func Plain(s string, most int) string {
 	return s
 }
 
-// Quote makes a text fit to stand below a line of the core's: what ends a line
-// is a line break, and a line that begins as the core's do is set in.
+// Breaks makes everything that may read as the end of a line one.
+func Breaks(s string) string { return lineBreaks.Replace(s) }
+
+// Quote makes a text fit to stand in a list, or below a line in square brackets: what ends a
+// line is a line break, and a line that begins as one in brackets does is set in.
 func Quote(s string) string {
-	lines := strings.Split(lineBreaks.Replace(s), "\n")
+	lines := strings.Split(Breaks(s), "\n")
 	for i, l := range lines {
 		start := strings.TrimLeftFunc(l, func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) || unicode.IsControl(r) })
 		if strings.HasPrefix(start, "[") || strings.HasPrefix(start, "［") || strings.HasPrefix(start, "【") {

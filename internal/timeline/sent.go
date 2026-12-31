@@ -15,6 +15,8 @@ type Sent struct {
 	// Names are those of whoever the entries speak of, by their id as a person and as a
 	// member.
 	Names map[uuid.UUID]string `json:"names,omitempty"`
+	// Guests are those among them who are from outside.
+	Guests []uuid.UUID `json:"guests,omitempty"`
 	// Spaces says that it had any.
 	Spaces bool `json:"spaces,omitempty"`
 	// Blind says that the model took no pictures, and Hidden are those that it was not

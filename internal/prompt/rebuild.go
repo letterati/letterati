@@ -12,6 +12,7 @@ import (
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
 )
@@ -162,8 +163,19 @@ func (v Voice) Put(c timeline.Context, items []timeline.Entry, before int) (time
 	slices.SortFunc(s.Hidden, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	// A group may have hundreds of members, and most of them say nothing.
 	named := func(id uuid.UUID) {
-		if name, ok := v.Names[id]; ok {
-			s.Names[id] = name
+		who, ok := v.Names[id]
+		if _, known := s.Names[id]; !ok || known {
+			return
+		}
+		s.Names[id] = who.Name
+		if who.Guest {
+			s.Guests = append(s.Guests, id)
+		}
+	}
+	// Whom Letterati vouches for matters wherever somebody passes for one of them.
+	for id, who := range v.Names {
+		if !who.Guest {
+			named(id)
 		}
 	}
 	for _, it := range items {
@@ -186,8 +198,11 @@ func (v Voice) Put(c timeline.Context, items []timeline.Entry, before int) (time
 
 // As is the voice as it was when a request was made.
 func (v Voice) As(s timeline.Sent) Voice {
-	v.Language, v.Name, v.User, v.RoomsAt, v.Names, v.Blind, v.Longest = s.Language, s.Name, s.User, s.RoomsAt, s.Names, s.Blind, s.Longest
-	v.Spaces, v.Hidden = nil, map[uuid.UUID]bool{}
+	v.Language, v.Name, v.User, v.RoomsAt, v.Blind, v.Longest = s.Language, s.Name, s.User, s.RoomsAt, s.Blind, s.Longest
+	v.Spaces, v.Hidden, v.Names = nil, map[uuid.UUID]bool{}, make(map[uuid.UUID]rooms.Called, len(s.Names))
+	for id, name := range s.Names {
+		v.Names[id] = rooms.Called{Name: name, Guest: slices.Contains(s.Guests, id)}
+	}
 	if s.Spaces {
 		v.Spaces = make([]spacetools.Place, 1) // which ones they were, no entry says
 	}
@@ -206,7 +221,7 @@ func (v Voice) Digest(c timeline.Context, items []timeline.Entry) (string, error
 	}
 	h := sha256.New()
 	to := json.NewEncoder(h)
-	if err := to.Encode([]string{req.System, req.NoteLead, req.PicturesLead}); err != nil {
+	if err := to.Encode([]string{req.System, req.PicturesLead}); err != nil {
 		return "", err
 	}
 	for _, m := range req.Messages {

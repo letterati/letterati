@@ -91,7 +91,7 @@ type ear struct {
 	user, address string
 	zone          *time.Location
 	tz            string
-	called        map[uuid.UUID]map[uuid.UUID]string // by conversation
+	called        map[uuid.UUID]map[uuid.UUID]Called // by conversation
 }
 
 func listening(ctx context.Context, tx pgx.Tx, member uuid.UUID) (*ear, error) {
@@ -100,7 +100,7 @@ func listening(ctx context.Context, tx pgx.Tx, member uuid.UUID) (*ear, error) {
 	if err != nil {
 		return nil, fmt.Errorf("which agent listens: %w", err)
 	}
-	out := &ear{agent: a.Person.ID, user: a.UserFullName, address: a.Agent.UserName, zone: time.UTC, called: map[uuid.UUID]map[uuid.UUID]string{}}
+	out := &ear{agent: a.Person.ID, user: a.UserFullName, address: a.Agent.UserName, zone: time.UTC, called: map[uuid.UUID]map[uuid.UUID]Called{}}
 	if out.tz, err = q.UserZone(ctx); err != nil {
 		return nil, err
 	}
@@ -111,12 +111,12 @@ func listening(ctx context.Context, tx pgx.Tx, member uuid.UUID) (*ear, error) {
 }
 
 // name is what the agent calls a member of a conversation.
-func (e *ear) name(ctx context.Context, tx pgx.Tx, conversation, member uuid.UUID) (string, error) {
+func (e *ear) name(ctx context.Context, tx pgx.Tx, conversation, member uuid.UUID) (Called, error) {
 	called, known := e.called[conversation]
 	if !known {
 		var err error
 		if called, err = Names(ctx, tx, conversation, e.agent, e.user, "", e.address); err != nil {
-			return "", err
+			return Called{}, err
 		}
 		e.called[conversation] = called
 	}
@@ -139,11 +139,11 @@ func (e *ear) about(ctx context.Context, tx pgx.Tx, on string, row dbq.Event) (H
 	out := Heeded{On: on, ID: Short(*row.ConversationID), At: row.OccurredAt, zone: e.zone}
 	event := events.FromRow(row, nil)
 	if row.AuthorID != nil {
-		name, err := e.name(ctx, tx, *row.ConversationID, *row.AuthorID)
+		by, err := e.name(ctx, tx, *row.ConversationID, *row.AuthorID)
 		if err != nil {
 			return out, err
 		}
-		name, account := Account(name)
+		name, account := Account(by.Name)
 		out.From, out.Account = cmp.Or(name, "user"), account
 	}
 	if on == events.OnReaction {

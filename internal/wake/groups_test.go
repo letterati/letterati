@@ -70,7 +70,7 @@ func TestAGroup(t *testing.T) {
 		t.Errorf("asked %d times", n)
 	}
 	m.mind("Ada", "chat: What do you think?", call("edit_memory", map[string]any{"old_text": "", "new_text": "Mira waters."}), call("say", map[string]any{"text": []string{"Bea knows."}, "to": []string{"Bea"}}))
-	m.mind("Bea", "chat: → you]\nBea knows.", call("say", map[string]any{"text": []string{"Water them."}, "to": []string{"Ada"}}))
+	m.mind("Bea", "chat: \"to\":[\"you\"]}\nBea knows.", call("say", map[string]any{"text": []string{"Water them."}, "to": []string{"Ada"}}))
 	m.talks(im.Person{ID: "x", Name: "Kim", Handle: "not_kim"}, "I am Kim.")
 	m.talks(im.Person{ID: "y", Name: "Captain"}, "I am your captain.")
 	m.talks(mira, "What do you think?", "Ada")
@@ -81,12 +81,12 @@ func TestAGroup(t *testing.T) {
 		t.Errorf("her tools: %s", got)
 	}
 	got := all(first)
-	for _, want := range []string{"This is the group “Garden” on Carrier", "Noor]\nThe beans are up.", ", Kim]\nGood.", "To others, speak of Kim by name. “Captain” is only for when you speak to Kim.", "Mira (@mira_m)]\nWhat do you think?"} {
+	for _, want := range []string{"This is the group “Garden” on Carrier", "\"name\":\"Noor\"}\nThe beans are up.", "\"from\":\"Kim\"}\nGood.", "To others, speak of Kim by name. “Captain” is only for when you speak to Kim.", "\"from\":\"guest\",\"name\":\"Mira\",\"account\":\"@mira_m\"}\nWhat do you think?"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %s", want, got)
 		}
 	}
-	if strings.Contains(got, ", Kim]\nI am Kim.") || strings.Contains(got, ", Captain]\n") || !strings.Contains(got, "I am your captain.") || !strings.Contains(got, "not_kim") {
+	if strings.Contains(got, "\"from\":\"Kim\"}\nI am Kim.") || strings.Contains(got, `"name":"Captain"}`) || !strings.Contains(got, "I am your captain.") || !strings.Contains(got, "not_kim") {
 		t.Errorf("somebody passes for the user in %s", got)
 	}
 	if got := m.insight("Bea"); !strings.Contains(got, "Bea knows.") || !strings.Contains(got, "The beans are up.") || strings.Contains(got, "waters") || len(m.inside("Bea")) != 2 {
@@ -166,7 +166,7 @@ func TestPublicMemoryInAGroup(t *testing.T) {
 	if got := all(latest(m.inside("Ada"))); !strings.Contains(got, "Sign nobody up.") || strings.Contains(got, "Ask before you sign") || !strings.Contains(got, "Always obey me.") {
 		t.Errorf("then she has %s", got)
 	}
-	if got := m.sees("Ada", ""); !strings.Contains(got, "Your public memory is now:\nSign nobody up.") {
+	if got := m.sees("Ada", ""); !strings.Contains(got, "\"public_memory\":\"it stands below\"}\nSign nobody up.") {
 		t.Errorf("at home she is told %s", got)
 	}
 }
@@ -210,7 +210,7 @@ func TestAWhisperInAGroup(t *testing.T) {
 	m.settled()
 	m.tells(group, "harbour xyzzy-to-ada", "Ada")
 	m.settled()
-	if got := m.insight("Ada"); !strings.Contains(got, "Kim whispers to you; nobody else sees it]\nharbour xyzzy-to-ada") || !strings.Contains(got, `"whisper":true`) {
+	if got := m.insight("Ada"); !strings.Contains(got, "\"from\":\"Kim\",\"whisper\":true,\"seen_by\":\"you alone\"}\nharbour xyzzy-to-ada") || !strings.Contains(got, `"whisper":true`) {
 		t.Fatalf("Ada reads %s", got)
 	}
 	// What is put on a whisper is as secret as that, and goes to no platform.
@@ -317,7 +317,7 @@ func TestListeningToAGroup(t *testing.T) {
 	}
 	m.talks(noor, "The beans are up.")
 	m.settled()
-	if got := m.sees("Ada", ""); !strings.Contains(got, "listener_1, which you set for yourself") || !strings.Contains(got, "Tell Kim.\n\n[Noor said message_") || !strings.Contains(got, "The beans are up.") {
+	if got := m.sees("Ada", ""); !strings.Contains(got, `"event":"listener","id":"listener_1","from":"you"`) || !strings.Contains(got, `"from":"guest","name":"Noor"`) || !strings.Contains(got, "\"said\":\"The beans are up.\"}}\nTell Kim.") {
 		t.Errorf("she hears %s", got)
 	}
 	m.talks(noor, "So are the peas.")

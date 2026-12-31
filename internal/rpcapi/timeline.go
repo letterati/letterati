@@ -219,7 +219,7 @@ func (r *timelineReader) by(ctx context.Context, conversation uuid.UUID, e *even
 		return "", nil
 	}
 	v, err := r.voice(ctx, conversation)
-	return v.Names[e.Author], err
+	return v.Names[e.Author].Name, err
 }
 
 // reply is what a message is a reply to, with the name of whoever said that.
@@ -243,7 +243,7 @@ func (r *timelineReader) reply(ctx context.Context, conversation uuid.UUID, to *
 		if err != nil {
 			return nil, err
 		}
-		out.Name = v.Names[to.By]
+		out.Name = v.Names[to.By].Name
 	}
 	return out, nil
 }

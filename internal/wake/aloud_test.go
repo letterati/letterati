@@ -190,7 +190,7 @@ func TestAnAgentSpeaksAloud(t *testing.T) {
 		return m.count("SELECT count(*) FROM im_outgoing WHERE state = 'failed'") > 0
 	})
 	hears("Are you there?")
-	if got := all(latest(m.asked("Ada"))); !strings.Contains(got, "it was not sent in writing either. Voice messages from you are not taken there") {
+	if got := all(latest(m.asked("Ada"))); !strings.Contains(got, `"said_aloud":true,"sent_in_writing_instead":false,"reason":"voice_messages_not_taken_there"`) {
 		t.Errorf("told %q", got)
 	}
 	if got, sent := m.talk(home), m.carrier.Sent("Ada"); strings.Contains(got, "secret words") || strings.Contains(got, "|---|") || len(sent) != 1 {

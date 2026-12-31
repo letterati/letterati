@@ -122,12 +122,19 @@ func CallsWithin(ctx context.Context, q dbq.DBTX, agent uuid.UUID, step int64, p
 // Note is something the core tells the agent.
 type Note struct {
 	Text string `json:"text"`
+	// About is what it is about, in a word that stands before it as the name of an event;
+	// empty in the older ones.
+	About string `json:"about,omitempty"`
 	// Once means that it was of use only where it stood: the context after
 	// this one leaves it out.
 	Once bool `json:"once,omitempty"`
 	// Zone is the one that it says times are told in from here on; empty in all others.
 	Zone string `json:"zone,omitempty"`
 }
+
+// AboutSumUp is what a note is about that asks the agent for a Summary. It is in no timeline,
+// and is made anew where a request is told again.
+const AboutSumUp = "sum_up"
 
 // Summary is what the agent wrote down of a stretch of thinking before the
 // older part of it went out of its sight. It is written once and never summed
