@@ -1,9 +1,15 @@
 import { renderToStaticMarkup as html } from "react-dom/server"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 
 import { Sticker_Format as Format } from "@rpc/letterati/v1/conversations_pb"
 
-import { Article } from "./markdown"
+const mine = "b5c7db7d-10fe-4db8-a110-1ad9d1a60fe6"
+vi.mock("@/lib/rooms", () => ({
+  useFound: (ids: string[]) => new Map(ids.filter((id) => id === mine).map((id) => [id, { id }])),
+}))
+vi.mock("@/room-link", () => ({ RoomCard: () => <hr />, RoomName: () => <u /> }))
+vi.mock("@tanstack/react-router", () => ({ Link: () => <s /> }))
+const { Article } = await import("./markdown")
 
 const of = (text: string) => html(<Article>{text}</Article>)
 
@@ -130,4 +136,33 @@ test("a custom emoji brings no HTML with it", () => {
   )
   expect(all).not.toMatch(/<(?:emoji|b)\b| onerror="| onclick="/)
   expect(all.match(/<img/g)).toHaveLength(1)
+})
+
+const inside = (text: string) =>
+  html(<Article cards>{text}</Article>).replace(/^<div[^>]*>|<\/div>$/g, "")
+
+test("a room is shown by itself only where no sentence would lack it", () => {
+  const link = `[Garden](https://old.example.org/rooms/${mine})`
+  for (const [text, page] of [
+    [link, "<hr/>"],
+    [`https://old.example.org/rooms/${mine}`, "<hr/>"],
+    [`Done. ${link}`, "<p>Done. </p><hr/>"],
+    [`做完了：${link}。`, "<p>做完了：</p><hr/>"],
+    [`One\n${link}\ntwo`, "<p>One</p><hr/><p>two</p>"],
+    [`${link}\n${link}`, "<hr/><hr/>"],
+    [`见${link}`, "<p>见<u></u></p>"],
+    [`Done. ${link}\n\nMore.`, "<p>Done. <u></u></p><p>More.</p>"],
+    [`在${link}交付。`, "<p>在<u></u>交付。</p>"],
+  ])
+    expect(inside(text!), text).toBe(page)
+  expect(of(link)).toContain("<p><u></u></p>")
+})
+
+test("a room of another Letterati stays the link it is", () => {
+  const to = "https://example.org/rooms/00000000-10fe-4db8-a110-1ad9d1a60fe6"
+  const all = html(<Article cards>{`Done.\n[Theirs](${to})`}</Article>)
+  expect(all).toMatch(/<p>Done\.\n<a href="[^"]*"[^>]*>Theirs<\/a><\/p>/)
+  expect(all).toContain(`href="${to}"`)
+  // Only an address that is that of a room, and of nothing below or beside it.
+  expect(of(`[a](https://example.org/x/rooms/${mine})`)).toContain("<a ")
 })
