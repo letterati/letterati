@@ -33,9 +33,11 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// TimelineServiceListTimelineProcedure is the fully-qualified name of the TimelineService's
-	// ListTimeline RPC.
-	TimelineServiceListTimelineProcedure = "/letterati.v1.TimelineService/ListTimeline"
+	// TimelineServiceListWakesProcedure is the fully-qualified name of the TimelineService's ListWakes
+	// RPC.
+	TimelineServiceListWakesProcedure = "/letterati.v1.TimelineService/ListWakes"
+	// TimelineServiceGetWakeProcedure is the fully-qualified name of the TimelineService's GetWake RPC.
+	TimelineServiceGetWakeProcedure = "/letterati.v1.TimelineService/GetWake"
 	// TimelineServiceGetTimelineEntryProcedure is the fully-qualified name of the TimelineService's
 	// GetTimelineEntry RPC.
 	TimelineServiceGetTimelineEntryProcedure = "/letterati.v1.TimelineService/GetTimelineEntry"
@@ -43,9 +45,11 @@ const (
 
 // TimelineServiceClient is a client for the letterati.v1.TimelineService service.
 type TimelineServiceClient interface {
-	// ListTimeline returns a page of what an agent went through, and every wake
-	// that some of it belongs to, as that stands now. Texts are cut.
-	ListTimeline(context.Context, *connect.Request[v1.ListTimelineRequest]) (*connect.Response[v1.ListTimelineResponse], error)
+	// ListWakes returns a page of an agent's wakes, the latest first.
+	ListWakes(context.Context, *connect.Request[v1.ListWakesRequest]) (*connect.Response[v1.ListWakesResponse], error)
+	// GetWake returns the wake that an entry belongs to, and what the agent went through in
+	// it, the oldest first. Texts are cut. It fails with NotFound when there is no such entry.
+	GetWake(context.Context, *connect.Request[v1.GetWakeRequest]) (*connect.Response[v1.GetWakeResponse], error)
 	// GetTimelineEntry returns one entry with all of its texts. It fails with
 	// NotFound when there is none.
 	GetTimelineEntry(context.Context, *connect.Request[v1.GetTimelineEntryRequest]) (*connect.Response[v1.GetTimelineEntryResponse], error)
@@ -62,10 +66,16 @@ func NewTimelineServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 	baseURL = strings.TrimRight(baseURL, "/")
 	timelineServiceMethods := v1.File_letterati_v1_timeline_proto.Services().ByName("TimelineService").Methods()
 	return &timelineServiceClient{
-		listTimeline: connect.NewClient[v1.ListTimelineRequest, v1.ListTimelineResponse](
+		listWakes: connect.NewClient[v1.ListWakesRequest, v1.ListWakesResponse](
 			httpClient,
-			baseURL+TimelineServiceListTimelineProcedure,
-			connect.WithSchema(timelineServiceMethods.ByName("ListTimeline")),
+			baseURL+TimelineServiceListWakesProcedure,
+			connect.WithSchema(timelineServiceMethods.ByName("ListWakes")),
+			connect.WithClientOptions(opts...),
+		),
+		getWake: connect.NewClient[v1.GetWakeRequest, v1.GetWakeResponse](
+			httpClient,
+			baseURL+TimelineServiceGetWakeProcedure,
+			connect.WithSchema(timelineServiceMethods.ByName("GetWake")),
 			connect.WithClientOptions(opts...),
 		),
 		getTimelineEntry: connect.NewClient[v1.GetTimelineEntryRequest, v1.GetTimelineEntryResponse](
@@ -79,13 +89,19 @@ func NewTimelineServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // timelineServiceClient implements TimelineServiceClient.
 type timelineServiceClient struct {
-	listTimeline     *connect.Client[v1.ListTimelineRequest, v1.ListTimelineResponse]
+	listWakes        *connect.Client[v1.ListWakesRequest, v1.ListWakesResponse]
+	getWake          *connect.Client[v1.GetWakeRequest, v1.GetWakeResponse]
 	getTimelineEntry *connect.Client[v1.GetTimelineEntryRequest, v1.GetTimelineEntryResponse]
 }
 
-// ListTimeline calls letterati.v1.TimelineService.ListTimeline.
-func (c *timelineServiceClient) ListTimeline(ctx context.Context, req *connect.Request[v1.ListTimelineRequest]) (*connect.Response[v1.ListTimelineResponse], error) {
-	return c.listTimeline.CallUnary(ctx, req)
+// ListWakes calls letterati.v1.TimelineService.ListWakes.
+func (c *timelineServiceClient) ListWakes(ctx context.Context, req *connect.Request[v1.ListWakesRequest]) (*connect.Response[v1.ListWakesResponse], error) {
+	return c.listWakes.CallUnary(ctx, req)
+}
+
+// GetWake calls letterati.v1.TimelineService.GetWake.
+func (c *timelineServiceClient) GetWake(ctx context.Context, req *connect.Request[v1.GetWakeRequest]) (*connect.Response[v1.GetWakeResponse], error) {
+	return c.getWake.CallUnary(ctx, req)
 }
 
 // GetTimelineEntry calls letterati.v1.TimelineService.GetTimelineEntry.
@@ -95,9 +111,11 @@ func (c *timelineServiceClient) GetTimelineEntry(ctx context.Context, req *conne
 
 // TimelineServiceHandler is an implementation of the letterati.v1.TimelineService service.
 type TimelineServiceHandler interface {
-	// ListTimeline returns a page of what an agent went through, and every wake
-	// that some of it belongs to, as that stands now. Texts are cut.
-	ListTimeline(context.Context, *connect.Request[v1.ListTimelineRequest]) (*connect.Response[v1.ListTimelineResponse], error)
+	// ListWakes returns a page of an agent's wakes, the latest first.
+	ListWakes(context.Context, *connect.Request[v1.ListWakesRequest]) (*connect.Response[v1.ListWakesResponse], error)
+	// GetWake returns the wake that an entry belongs to, and what the agent went through in
+	// it, the oldest first. Texts are cut. It fails with NotFound when there is no such entry.
+	GetWake(context.Context, *connect.Request[v1.GetWakeRequest]) (*connect.Response[v1.GetWakeResponse], error)
 	// GetTimelineEntry returns one entry with all of its texts. It fails with
 	// NotFound when there is none.
 	GetTimelineEntry(context.Context, *connect.Request[v1.GetTimelineEntryRequest]) (*connect.Response[v1.GetTimelineEntryResponse], error)
@@ -110,10 +128,16 @@ type TimelineServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewTimelineServiceHandler(svc TimelineServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	timelineServiceMethods := v1.File_letterati_v1_timeline_proto.Services().ByName("TimelineService").Methods()
-	timelineServiceListTimelineHandler := connect.NewUnaryHandler(
-		TimelineServiceListTimelineProcedure,
-		svc.ListTimeline,
-		connect.WithSchema(timelineServiceMethods.ByName("ListTimeline")),
+	timelineServiceListWakesHandler := connect.NewUnaryHandler(
+		TimelineServiceListWakesProcedure,
+		svc.ListWakes,
+		connect.WithSchema(timelineServiceMethods.ByName("ListWakes")),
+		connect.WithHandlerOptions(opts...),
+	)
+	timelineServiceGetWakeHandler := connect.NewUnaryHandler(
+		TimelineServiceGetWakeProcedure,
+		svc.GetWake,
+		connect.WithSchema(timelineServiceMethods.ByName("GetWake")),
 		connect.WithHandlerOptions(opts...),
 	)
 	timelineServiceGetTimelineEntryHandler := connect.NewUnaryHandler(
@@ -124,8 +148,10 @@ func NewTimelineServiceHandler(svc TimelineServiceHandler, opts ...connect.Handl
 	)
 	return "/letterati.v1.TimelineService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case TimelineServiceListTimelineProcedure:
-			timelineServiceListTimelineHandler.ServeHTTP(w, r)
+		case TimelineServiceListWakesProcedure:
+			timelineServiceListWakesHandler.ServeHTTP(w, r)
+		case TimelineServiceGetWakeProcedure:
+			timelineServiceGetWakeHandler.ServeHTTP(w, r)
 		case TimelineServiceGetTimelineEntryProcedure:
 			timelineServiceGetTimelineEntryHandler.ServeHTTP(w, r)
 		default:
@@ -137,8 +163,12 @@ func NewTimelineServiceHandler(svc TimelineServiceHandler, opts ...connect.Handl
 // UnimplementedTimelineServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedTimelineServiceHandler struct{}
 
-func (UnimplementedTimelineServiceHandler) ListTimeline(context.Context, *connect.Request[v1.ListTimelineRequest]) (*connect.Response[v1.ListTimelineResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.TimelineService.ListTimeline is not implemented"))
+func (UnimplementedTimelineServiceHandler) ListWakes(context.Context, *connect.Request[v1.ListWakesRequest]) (*connect.Response[v1.ListWakesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.TimelineService.ListWakes is not implemented"))
+}
+
+func (UnimplementedTimelineServiceHandler) GetWake(context.Context, *connect.Request[v1.GetWakeRequest]) (*connect.Response[v1.GetWakeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.TimelineService.GetWake is not implemented"))
 }
 
 func (UnimplementedTimelineServiceHandler) GetTimelineEntry(context.Context, *connect.Request[v1.GetTimelineEntryRequest]) (*connect.Response[v1.GetTimelineEntryResponse], error) {

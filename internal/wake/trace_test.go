@@ -16,23 +16,36 @@ import (
 
 // What internal/timeline reads back is held here to what a runner really writes.
 
+func (w *world) wakes(o timeline.WakeQuery) timeline.WakePage {
+	w.t.Helper()
+	o.Now = w.clock.Now()
+	p, err := timeline.Wakes(w.t.Context(), w.pool, o)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return p
+}
+
+func (w *world) entries(agent uuid.UUID, of, after int64, most int) (timeline.ToldWake, []timeline.Trace, int64) {
+	w.t.Helper()
+	k, all, next, err := timeline.ReadWake(w.t.Context(), w.pool, agent, of, after, most, w.clock.Now())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return k, all, next
+}
+
 // trace is what an agent did in a conversation, the first wake first: what it woke
 // for, how that stands, and the kinds of its entries. A call without a result is
 // "open", and one that failed "failed".
 func (w *world) trace(agent, conversation uuid.UUID) string {
 	w.t.Helper()
-	p, err := timeline.Read(w.t.Context(), w.pool, timeline.Query{Agent: agent, Conversation: conversation, Most: 1000, Now: w.clock.Now()})
-	if err != nil {
-		w.t.Fatal(err)
-	}
 	var out []string
-	for _, k := range slices.Backward(p.Wakes) {
+	for _, k := range slices.Backward(w.wakes(timeline.WakeQuery{Agent: agent, Conversation: conversation, Most: 1000}).Wakes) {
 		var in []string
 		steps := 0
-		for _, one := range slices.Backward(p.Traces) {
-			if one.Wake != k.Seq {
-				continue
-			}
+		_, entries, _ := w.entries(agent, k.Seq, 0, 1000)
+		for _, one := range entries {
 			kind := one.Kind
 			if one.Kind == timeline.KindResult {
 				var r timeline.Result
@@ -360,62 +373,79 @@ func TestTheWakesInTwoPlaces(t *testing.T) {
 	h.traces("in the room", "Bea", bea, room, "message over: heard, heard, step")
 	h.traces("at Ada's", "Bea", bea, home, "")
 
-	// In pages of any size, from either end, each entry comes once and its wake is
-	// told of as a whole.
-	whole, err := timeline.Read(t.Context(), h.pool, timeline.Query{Agent: ada, Most: 1000, Now: h.clock.Now()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	known := map[int64]timeline.Wake{}
-	for _, k := range whole.Wakes {
-		known[k.Seq] = k
-	}
-	for most := 1; most <= len(whole.Traces)+1; most++ {
-		var down, up []int64
-		check := func(p timeline.Page) {
-			for _, k := range p.Wakes {
-				if o := known[k.Seq]; o.Steps != k.Steps || o.State != k.State || o.Why.ID != k.Why.ID || o.Conversation != k.Conversation {
-					t.Errorf("by %d, a wake is %+v and not %+v", most, k, o)
-				}
+	// In pages of any size, from either end, each wake comes once and is told of as a whole.
+	whole := h.wakes(timeline.WakeQuery{Agent: ada, Most: 1000})
+	ids := func(p timeline.WakePage) (out []int64) {
+		for _, k := range p.Wakes {
+			i := slices.IndexFunc(whole.Wakes, func(o timeline.ToldWake) bool { return o.Seq == k.Seq })
+			if i < 0 {
+				t.Fatalf("there is a wake %d", k.Seq)
 			}
+			if o := whole.Wakes[i]; o.Steps != k.Steps || o.State != k.State || o.Why.ID != k.Why.ID || o.Conversation != k.Conversation || o.Messages != k.Messages || !o.End.Equal(k.End) {
+				t.Errorf("a wake is %+v and not %+v", k, o)
+			}
+			out = append(out, k.Seq)
 		}
+		return out
+	}
+	all := ids(whole)
+	if len(all) != 3 || whole.Before != 0 || whole.After != 0 {
+		t.Fatalf("there are %v, and more before %d and after %d", all, whole.Before, whole.After)
+	}
+	for most := 1; most <= len(all)+1; most++ {
+		var down, up []int64
 		for before := int64(0); ; {
-			p, err := timeline.Read(t.Context(), h.pool, timeline.Query{Agent: ada, Most: most, Before: before, Now: h.clock.Now()})
-			if err != nil {
-				t.Fatal(err)
-			}
-			check(p)
-			for _, one := range p.Traces {
-				down = append(down, one.Seq)
-			}
-			if p.Newer != (before != 0) {
-				t.Errorf("by %d, before %d: newer %v", most, before, p.Newer)
-			}
-			if !p.Older {
+			p := h.wakes(timeline.WakeQuery{Agent: ada, Most: most, Before: before})
+			if down = append(down, ids(p)...); p.Before == 0 {
 				break
 			}
-			before = down[len(down)-1]
+			before = p.Before
 		}
 		for after := int64(0); ; {
-			p, err := timeline.Read(t.Context(), h.pool, timeline.Query{Agent: ada, Most: most, After: &after, Now: h.clock.Now()})
-			if err != nil {
-				t.Fatal(err)
-			}
-			check(p)
-			for _, one := range slices.Backward(p.Traces) {
-				up = append(up, one.Seq)
-			}
-			if p.Older != (after != 0) {
-				t.Errorf("by %d, after %d: older %v", most, after, p.Older)
-			}
-			if !p.Newer {
+			p := h.wakes(timeline.WakeQuery{Agent: ada, Most: most, After: &after})
+			if up = append(ids(p), up...); p.After == 0 {
 				break
 			}
-			after = up[len(up)-1]
+			after = p.After
 		}
-		slices.Reverse(up)
-		if len(down) != len(whole.Traces) || !slices.Equal(down, up) {
-			t.Errorf("by %d: %v and %v", most, down, up)
+		if !slices.Equal(down, all) || !slices.Equal(up, all) {
+			t.Errorf("by %d they are %v and %v and not %v", most, down, up, all)
 		}
+	}
+	// A page may be asked for that has the wake of an entry. It begins with that only when it
+	// is not among the latest, and says that there are later ones then.
+	for i, k := range all {
+		_, entries, _ := h.entries(ada, k, 0, 1000)
+		for _, one := range entries {
+			p := h.wakes(timeline.WakeQuery{Agent: ada, Most: 1000, Entry: one.Seq})
+			if !slices.Equal(ids(p), all) || p.After != 0 || p.Of != k {
+				t.Errorf("with entry %d they are %v, and more after %d", one.Seq, ids(p), p.After)
+			}
+			p = h.wakes(timeline.WakeQuery{Agent: ada, Most: 1, Entry: one.Seq})
+			if !slices.Equal(ids(p), all[i:i+1]) || (p.After != 0) != (i > 0) || p.Of != k {
+				t.Errorf("from entry %d on they are %v, and more after %d", one.Seq, ids(p), p.After)
+			}
+		}
+		// And so do the entries of a wake come in pages.
+		var parts []int64
+		for after := int64(0); ; {
+			_, some, next := h.entries(ada, k, after, 2)
+			for _, one := range some {
+				parts = append(parts, one.Seq)
+			}
+			if after = next; next == 0 {
+				break
+			}
+		}
+		if !slices.EqualFunc(parts, entries, func(seq int64, one timeline.Trace) bool { return seq == one.Seq }) {
+			t.Errorf("wake %d has %v", k, parts)
+		}
+	}
+	// In two of the three something was said, and nowhere did anything go wrong.
+	if p := h.wakes(timeline.WakeQuery{Agent: ada, Most: 1000, Only: timeline.WakesSaid}); !slices.Equal(ids(p), all[:2]) || p.Wakes[0].Said == nil {
+		t.Errorf("she said something in %v", ids(p))
+	}
+	if p := h.wakes(timeline.WakeQuery{Agent: ada, Most: 1000, Only: timeline.WakesTroubled}); len(p.Wakes) != 0 {
+		t.Errorf("something went wrong in %v", ids(p))
 	}
 }

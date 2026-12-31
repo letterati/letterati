@@ -22,64 +22,55 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type TimelineKind int32
+type WakesOnly int32
 
 const (
 	// All of them.
-	TimelineKind_TIMELINE_KIND_UNSPECIFIED TimelineKind = 0
-	TimelineKind_TIMELINE_KIND_HEARD       TimelineKind = 1
-	// Steps in which it wrote something down for itself, or reasoned.
-	TimelineKind_TIMELINE_KIND_THOUGHT TimelineKind = 2
-	TimelineKind_TIMELINE_KIND_CALL    TimelineKind = 3
-	TimelineKind_TIMELINE_KIND_SAID    TimelineKind = 4
-	// Notes from the core, and summaries.
-	TimelineKind_TIMELINE_KIND_CORE TimelineKind = 5
+	WakesOnly_WAKES_ONLY_UNSPECIFIED WakesOnly = 0
+	// Those in which the agent said something.
+	WakesOnly_WAKES_ONLY_SAID WakesOnly = 1
+	// Those in which a call failed or an answer was cut off.
+	WakesOnly_WAKES_ONLY_TROUBLED WakesOnly = 2
 )
 
-// Enum value maps for TimelineKind.
+// Enum value maps for WakesOnly.
 var (
-	TimelineKind_name = map[int32]string{
-		0: "TIMELINE_KIND_UNSPECIFIED",
-		1: "TIMELINE_KIND_HEARD",
-		2: "TIMELINE_KIND_THOUGHT",
-		3: "TIMELINE_KIND_CALL",
-		4: "TIMELINE_KIND_SAID",
-		5: "TIMELINE_KIND_CORE",
+	WakesOnly_name = map[int32]string{
+		0: "WAKES_ONLY_UNSPECIFIED",
+		1: "WAKES_ONLY_SAID",
+		2: "WAKES_ONLY_TROUBLED",
 	}
-	TimelineKind_value = map[string]int32{
-		"TIMELINE_KIND_UNSPECIFIED": 0,
-		"TIMELINE_KIND_HEARD":       1,
-		"TIMELINE_KIND_THOUGHT":     2,
-		"TIMELINE_KIND_CALL":        3,
-		"TIMELINE_KIND_SAID":        4,
-		"TIMELINE_KIND_CORE":        5,
+	WakesOnly_value = map[string]int32{
+		"WAKES_ONLY_UNSPECIFIED": 0,
+		"WAKES_ONLY_SAID":        1,
+		"WAKES_ONLY_TROUBLED":    2,
 	}
 )
 
-func (x TimelineKind) Enum() *TimelineKind {
-	p := new(TimelineKind)
+func (x WakesOnly) Enum() *WakesOnly {
+	p := new(WakesOnly)
 	*p = x
 	return p
 }
 
-func (x TimelineKind) String() string {
+func (x WakesOnly) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (TimelineKind) Descriptor() protoreflect.EnumDescriptor {
+func (WakesOnly) Descriptor() protoreflect.EnumDescriptor {
 	return file_letterati_v1_timeline_proto_enumTypes[0].Descriptor()
 }
 
-func (TimelineKind) Type() protoreflect.EnumType {
+func (WakesOnly) Type() protoreflect.EnumType {
 	return &file_letterati_v1_timeline_proto_enumTypes[0]
 }
 
-func (x TimelineKind) Number() protoreflect.EnumNumber {
+func (x WakesOnly) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use TimelineKind.Descriptor instead.
-func (TimelineKind) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use WakesOnly.Descriptor instead.
+func (WakesOnly) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{0}
 }
 
@@ -326,7 +317,7 @@ func (x CacheUse_State) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CacheUse_State.Descriptor instead.
 func (CacheUse_State) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{11, 0}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{14, 0}
 }
 
 type CacheUse_Why int32
@@ -399,45 +390,42 @@ func (x CacheUse_Why) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CacheUse_Why.Descriptor instead.
 func (CacheUse_Why) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{11, 1}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{14, 1}
 }
 
-type ListTimelineRequest struct {
+type ListWakesRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	AgentId string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	// Only what belongs to this conversation; empty for all of them.
-	ConversationId string `protobuf:"bytes,2,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
-	// Only entries of this kind.
-	Kind TimelineKind `protobuf:"varint,3,opt,name=kind,proto3,enum=letterati.v1.TimelineKind" json:"kind,omitempty"`
+	// Only those in this conversation; empty for all of them.
+	ConversationId string    `protobuf:"bytes,2,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	Only           WakesOnly `protobuf:"varint,3,opt,name=only,proto3,enum=letterati.v1.WakesOnly" json:"only,omitempty"`
 	// Where the page is; without any of them it is the latest.
 	//
 	// Types that are valid to be assigned to From:
 	//
-	//	*ListTimelineRequest_Before
-	//	*ListTimelineRequest_After
-	//	*ListTimelineRequest_At
-	From isListTimelineRequest_From `protobuf_oneof:"from"`
-	// Wakes to tell of as well, by their id: those that were not over when the
-	// page last heard of them.
-	Wakes         []int64 `protobuf:"varint,7,rep,packed,name=wakes,proto3" json:"wakes,omitempty"`
+	//	*ListWakesRequest_Before
+	//	*ListWakesRequest_After
+	//	*ListWakesRequest_At
+	//	*ListWakesRequest_Entry
+	From          isListWakesRequest_From `protobuf_oneof:"from"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListTimelineRequest) Reset() {
-	*x = ListTimelineRequest{}
+func (x *ListWakesRequest) Reset() {
+	*x = ListWakesRequest{}
 	mi := &file_letterati_v1_timeline_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListTimelineRequest) String() string {
+func (x *ListWakesRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListTimelineRequest) ProtoMessage() {}
+func (*ListWakesRequest) ProtoMessage() {}
 
-func (x *ListTimelineRequest) ProtoReflect() protoreflect.Message {
+func (x *ListWakesRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_letterati_v1_timeline_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -449,128 +437,137 @@ func (x *ListTimelineRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListTimelineRequest.ProtoReflect.Descriptor instead.
-func (*ListTimelineRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListWakesRequest.ProtoReflect.Descriptor instead.
+func (*ListWakesRequest) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *ListTimelineRequest) GetAgentId() string {
+func (x *ListWakesRequest) GetAgentId() string {
 	if x != nil {
 		return x.AgentId
 	}
 	return ""
 }
 
-func (x *ListTimelineRequest) GetConversationId() string {
+func (x *ListWakesRequest) GetConversationId() string {
 	if x != nil {
 		return x.ConversationId
 	}
 	return ""
 }
 
-func (x *ListTimelineRequest) GetKind() TimelineKind {
+func (x *ListWakesRequest) GetOnly() WakesOnly {
 	if x != nil {
-		return x.Kind
+		return x.Only
 	}
-	return TimelineKind_TIMELINE_KIND_UNSPECIFIED
+	return WakesOnly_WAKES_ONLY_UNSPECIFIED
 }
 
-func (x *ListTimelineRequest) GetFrom() isListTimelineRequest_From {
+func (x *ListWakesRequest) GetFrom() isListWakesRequest_From {
 	if x != nil {
 		return x.From
 	}
 	return nil
 }
 
-func (x *ListTimelineRequest) GetBefore() int64 {
+func (x *ListWakesRequest) GetBefore() int64 {
 	if x != nil {
-		if x, ok := x.From.(*ListTimelineRequest_Before); ok {
+		if x, ok := x.From.(*ListWakesRequest_Before); ok {
 			return x.Before
 		}
 	}
 	return 0
 }
 
-func (x *ListTimelineRequest) GetAfter() int64 {
+func (x *ListWakesRequest) GetAfter() int64 {
 	if x != nil {
-		if x, ok := x.From.(*ListTimelineRequest_After); ok {
+		if x, ok := x.From.(*ListWakesRequest_After); ok {
 			return x.After
 		}
 	}
 	return 0
 }
 
-func (x *ListTimelineRequest) GetAt() *timestamppb.Timestamp {
+func (x *ListWakesRequest) GetAt() *timestamppb.Timestamp {
 	if x != nil {
-		if x, ok := x.From.(*ListTimelineRequest_At); ok {
+		if x, ok := x.From.(*ListWakesRequest_At); ok {
 			return x.At
 		}
 	}
 	return nil
 }
 
-func (x *ListTimelineRequest) GetWakes() []int64 {
+func (x *ListWakesRequest) GetEntry() int64 {
 	if x != nil {
-		return x.Wakes
+		if x, ok := x.From.(*ListWakesRequest_Entry); ok {
+			return x.Entry
+		}
 	}
-	return nil
+	return 0
 }
 
-type isListTimelineRequest_From interface {
-	isListTimelineRequest_From()
+type isListWakesRequest_From interface {
+	isListWakesRequest_From()
 }
 
-type ListTimelineRequest_Before struct {
-	// Right before this entry.
+type ListWakesRequest_Before struct {
+	// As ListWakesResponse has them.
 	Before int64 `protobuf:"varint,4,opt,name=before,proto3,oneof"`
 }
 
-type ListTimelineRequest_After struct {
-	// Right after it.
+type ListWakesRequest_After struct {
 	After int64 `protobuf:"varint,5,opt,name=after,proto3,oneof"`
 }
 
-type ListTimelineRequest_At struct {
-	// The last the agent came to know at this time or before.
+type ListWakesRequest_At struct {
+	// It begins with the last that had begun by this time.
 	At *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=at,proto3,oneof"`
 }
 
-func (*ListTimelineRequest_Before) isListTimelineRequest_From() {}
+type ListWakesRequest_Entry struct {
+	// It is the latest if the wake that this entry belongs to is among them, and otherwise
+	// begins with that. It fails with NotFound when there is no such entry.
+	Entry int64 `protobuf:"varint,7,opt,name=entry,proto3,oneof"`
+}
 
-func (*ListTimelineRequest_After) isListTimelineRequest_From() {}
+func (*ListWakesRequest_Before) isListWakesRequest_From() {}
 
-func (*ListTimelineRequest_At) isListTimelineRequest_From() {}
+func (*ListWakesRequest_After) isListWakesRequest_From() {}
 
-type ListTimelineResponse struct {
+func (*ListWakesRequest_At) isListWakesRequest_From() {}
+
+func (*ListWakesRequest_Entry) isListWakesRequest_From() {}
+
+type ListWakesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The newest first.
-	Entries []*TimelineEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
-	// The newest first.
-	Wakes []*Wake `protobuf:"bytes,2,rep,name=wakes,proto3" json:"wakes,omitempty"`
-	// Whether there are more before the last of the entries, and after the first.
-	Older bool `protobuf:"varint,3,opt,name=older,proto3" json:"older,omitempty"`
-	Newer bool `protobuf:"varint,4,opt,name=newer,proto3" json:"newer,omitempty"`
+	Wakes []*ToldWake            `protobuf:"bytes,1,rep,name=wakes,proto3" json:"wakes,omitempty"`
+	// Where to go on from to those before and after these; 0 where there are none. A page may
+	// have none itself and yet be followed by more.
+	Before int64 `protobuf:"varint,2,opt,name=before,proto3" json:"before,omitempty"`
+	After  int64 `protobuf:"varint,3,opt,name=after,proto3" json:"after,omitempty"`
 	// The rooms the agent was ever awake in, the latest first, though it may not
 	// be there any more.
-	Rooms         []*TimelineRoom `protobuf:"bytes,5,rep,name=rooms,proto3" json:"rooms,omitempty"`
+	Rooms []*TimelineRoom `protobuf:"bytes,4,rep,name=rooms,proto3" json:"rooms,omitempty"`
+	// The wake that the entry belongs to which was asked for.
+	Of            int64 `protobuf:"varint,5,opt,name=of,proto3" json:"of,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListTimelineResponse) Reset() {
-	*x = ListTimelineResponse{}
+func (x *ListWakesResponse) Reset() {
+	*x = ListWakesResponse{}
 	mi := &file_letterati_v1_timeline_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListTimelineResponse) String() string {
+func (x *ListWakesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListTimelineResponse) ProtoMessage() {}
+func (*ListWakesResponse) ProtoMessage() {}
 
-func (x *ListTimelineResponse) ProtoReflect() protoreflect.Message {
+func (x *ListWakesResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_letterati_v1_timeline_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -582,44 +579,228 @@ func (x *ListTimelineResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListTimelineResponse.ProtoReflect.Descriptor instead.
-func (*ListTimelineResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListWakesResponse.ProtoReflect.Descriptor instead.
+func (*ListWakesResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *ListTimelineResponse) GetEntries() []*TimelineEntry {
-	if x != nil {
-		return x.Entries
-	}
-	return nil
-}
-
-func (x *ListTimelineResponse) GetWakes() []*Wake {
+func (x *ListWakesResponse) GetWakes() []*ToldWake {
 	if x != nil {
 		return x.Wakes
 	}
 	return nil
 }
 
-func (x *ListTimelineResponse) GetOlder() bool {
+func (x *ListWakesResponse) GetBefore() int64 {
 	if x != nil {
-		return x.Older
+		return x.Before
 	}
-	return false
+	return 0
 }
 
-func (x *ListTimelineResponse) GetNewer() bool {
+func (x *ListWakesResponse) GetAfter() int64 {
 	if x != nil {
-		return x.Newer
+		return x.After
 	}
-	return false
+	return 0
 }
 
-func (x *ListTimelineResponse) GetRooms() []*TimelineRoom {
+func (x *ListWakesResponse) GetRooms() []*TimelineRoom {
 	if x != nil {
 		return x.Rooms
 	}
 	return nil
+}
+
+func (x *ListWakesResponse) GetOf() int64 {
+	if x != nil {
+		return x.Of
+	}
+	return 0
+}
+
+// ToldWake is a wake with how it began and what came of it.
+type ToldWake struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Wake  *Wake                  `protobuf:"bytes,1,opt,name=wake,proto3" json:"wake,omitempty"`
+	// The beginning of what it woke for, as in TimelineHeard, and of the last it said.
+	Heard         string `protobuf:"bytes,2,opt,name=heard,proto3" json:"heard,omitempty"`
+	Said          string `protobuf:"bytes,3,opt,name=said,proto3" json:"said,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToldWake) Reset() {
+	*x = ToldWake{}
+	mi := &file_letterati_v1_timeline_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToldWake) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToldWake) ProtoMessage() {}
+
+func (x *ToldWake) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_timeline_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToldWake.ProtoReflect.Descriptor instead.
+func (*ToldWake) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ToldWake) GetWake() *Wake {
+	if x != nil {
+		return x.Wake
+	}
+	return nil
+}
+
+func (x *ToldWake) GetHeard() string {
+	if x != nil {
+		return x.Heard
+	}
+	return ""
+}
+
+func (x *ToldWake) GetSaid() string {
+	if x != nil {
+		return x.Said
+	}
+	return ""
+}
+
+type GetWakeRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	AgentId string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	Entry   int64                  `protobuf:"varint,2,opt,name=entry,proto3" json:"entry,omitempty"`
+	// Only what comes after this entry.
+	After         int64 `protobuf:"varint,3,opt,name=after,proto3" json:"after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWakeRequest) Reset() {
+	*x = GetWakeRequest{}
+	mi := &file_letterati_v1_timeline_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWakeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWakeRequest) ProtoMessage() {}
+
+func (x *GetWakeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_timeline_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWakeRequest.ProtoReflect.Descriptor instead.
+func (*GetWakeRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetWakeRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *GetWakeRequest) GetEntry() int64 {
+	if x != nil {
+		return x.Entry
+	}
+	return 0
+}
+
+func (x *GetWakeRequest) GetAfter() int64 {
+	if x != nil {
+		return x.After
+	}
+	return 0
+}
+
+type GetWakeResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Wake    *Wake                  `protobuf:"bytes,1,opt,name=wake,proto3" json:"wake,omitempty"`
+	Entries []*TimelineEntry       `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	// After which entry to go on; 0 when there are no more.
+	Next          int64 `protobuf:"varint,3,opt,name=next,proto3" json:"next,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWakeResponse) Reset() {
+	*x = GetWakeResponse{}
+	mi := &file_letterati_v1_timeline_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWakeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWakeResponse) ProtoMessage() {}
+
+func (x *GetWakeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_timeline_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWakeResponse.ProtoReflect.Descriptor instead.
+func (*GetWakeResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetWakeResponse) GetWake() *Wake {
+	if x != nil {
+		return x.Wake
+	}
+	return nil
+}
+
+func (x *GetWakeResponse) GetEntries() []*TimelineEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *GetWakeResponse) GetNext() int64 {
+	if x != nil {
+		return x.Next
+	}
+	return 0
 }
 
 type GetTimelineEntryRequest struct {
@@ -632,7 +813,7 @@ type GetTimelineEntryRequest struct {
 
 func (x *GetTimelineEntryRequest) Reset() {
 	*x = GetTimelineEntryRequest{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[2]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -644,7 +825,7 @@ func (x *GetTimelineEntryRequest) String() string {
 func (*GetTimelineEntryRequest) ProtoMessage() {}
 
 func (x *GetTimelineEntryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[2]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -657,7 +838,7 @@ func (x *GetTimelineEntryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTimelineEntryRequest.ProtoReflect.Descriptor instead.
 func (*GetTimelineEntryRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{2}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetTimelineEntryRequest) GetAgentId() string {
@@ -683,7 +864,7 @@ type GetTimelineEntryResponse struct {
 
 func (x *GetTimelineEntryResponse) Reset() {
 	*x = GetTimelineEntryResponse{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[3]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -695,7 +876,7 @@ func (x *GetTimelineEntryResponse) String() string {
 func (*GetTimelineEntryResponse) ProtoMessage() {}
 
 func (x *GetTimelineEntryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[3]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -708,7 +889,7 @@ func (x *GetTimelineEntryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTimelineEntryResponse.ProtoReflect.Descriptor instead.
 func (*GetTimelineEntryResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{3}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetTimelineEntryResponse) GetEntry() *TimelineEntry {
@@ -732,7 +913,7 @@ type TimelineRoom struct {
 
 func (x *TimelineRoom) Reset() {
 	*x = TimelineRoom{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[4]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -744,7 +925,7 @@ func (x *TimelineRoom) String() string {
 func (*TimelineRoom) ProtoMessage() {}
 
 func (x *TimelineRoom) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[4]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -757,7 +938,7 @@ func (x *TimelineRoom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineRoom.ProtoReflect.Descriptor instead.
 func (*TimelineRoom) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{4}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *TimelineRoom) GetId() string {
@@ -801,15 +982,21 @@ type Wake struct {
 	Why Occasion `protobuf:"varint,4,opt,name=why,proto3,enum=letterati.v1.Occasion" json:"why,omitempty"`
 	By  string   `protobuf:"bytes,5,opt,name=by,proto3" json:"by,omitempty"`
 	// How many there are, on whichever pages.
-	Steps         int32     `protobuf:"varint,6,opt,name=steps,proto3" json:"steps,omitempty"`
-	State         WakeState `protobuf:"varint,7,opt,name=state,proto3,enum=letterati.v1.WakeState" json:"state,omitempty"`
+	Steps int32     `protobuf:"varint,6,opt,name=steps,proto3" json:"steps,omitempty"`
+	State WakeState `protobuf:"varint,7,opt,name=state,proto3,enum=letterati.v1.WakeState" json:"state,omitempty"`
+	// When the last of its entries so far came.
+	End *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=end,proto3" json:"end,omitempty"`
+	// How many messages were said.
+	Messages int32 `protobuf:"varint,9,opt,name=messages,proto3" json:"messages,omitempty"`
+	// How many calls failed and answers were cut off.
+	Troubles      int32 `protobuf:"varint,10,opt,name=troubles,proto3" json:"troubles,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Wake) Reset() {
 	*x = Wake{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[5]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -821,7 +1008,7 @@ func (x *Wake) String() string {
 func (*Wake) ProtoMessage() {}
 
 func (x *Wake) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[5]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -834,7 +1021,7 @@ func (x *Wake) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Wake.ProtoReflect.Descriptor instead.
 func (*Wake) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{5}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Wake) GetId() int64 {
@@ -886,6 +1073,27 @@ func (x *Wake) GetState() WakeState {
 	return WakeState_WAKE_STATE_UNSPECIFIED
 }
 
+func (x *Wake) GetEnd() *timestamppb.Timestamp {
+	if x != nil {
+		return x.End
+	}
+	return nil
+}
+
+func (x *Wake) GetMessages() int32 {
+	if x != nil {
+		return x.Messages
+	}
+	return 0
+}
+
+func (x *Wake) GetTroubles() int32 {
+	if x != nil {
+		return x.Troubles
+	}
+	return 0
+}
+
 type TimelineEntry struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// An agent counts its own from 1, in the order it came to know them.
@@ -908,7 +1116,7 @@ type TimelineEntry struct {
 
 func (x *TimelineEntry) Reset() {
 	*x = TimelineEntry{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[6]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -920,7 +1128,7 @@ func (x *TimelineEntry) String() string {
 func (*TimelineEntry) ProtoMessage() {}
 
 func (x *TimelineEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[6]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -933,7 +1141,7 @@ func (x *TimelineEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEntry.ProtoReflect.Descriptor instead.
 func (*TimelineEntry) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{6}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TimelineEntry) GetId() int64 {
@@ -1072,7 +1280,7 @@ type Passage struct {
 
 func (x *Passage) Reset() {
 	*x = Passage{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[7]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1084,7 +1292,7 @@ func (x *Passage) String() string {
 func (*Passage) ProtoMessage() {}
 
 func (x *Passage) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[7]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1097,7 +1305,7 @@ func (x *Passage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Passage.ProtoReflect.Descriptor instead.
 func (*Passage) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{7}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Passage) GetText() string {
@@ -1143,7 +1351,7 @@ type TimelineHeard struct {
 
 func (x *TimelineHeard) Reset() {
 	*x = TimelineHeard{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[8]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1155,7 +1363,7 @@ func (x *TimelineHeard) String() string {
 func (*TimelineHeard) ProtoMessage() {}
 
 func (x *TimelineHeard) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[8]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1168,7 +1376,7 @@ func (x *TimelineHeard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineHeard.ProtoReflect.Descriptor instead.
 func (*TimelineHeard) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{8}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TimelineHeard) GetWhat() Occasion {
@@ -1281,7 +1489,7 @@ type ModelCall struct {
 
 func (x *ModelCall) Reset() {
 	*x = ModelCall{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[9]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1293,7 +1501,7 @@ func (x *ModelCall) String() string {
 func (*ModelCall) ProtoMessage() {}
 
 func (x *ModelCall) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[9]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1306,7 +1514,7 @@ func (x *ModelCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModelCall.ProtoReflect.Descriptor instead.
 func (*ModelCall) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{9}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ModelCall) GetProvider() string {
@@ -1401,7 +1609,7 @@ type ContextPlace struct {
 
 func (x *ContextPlace) Reset() {
 	*x = ContextPlace{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[10]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1413,7 +1621,7 @@ func (x *ContextPlace) String() string {
 func (*ContextPlace) ProtoMessage() {}
 
 func (x *ContextPlace) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[10]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1426,7 +1634,7 @@ func (x *ContextPlace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextPlace.ProtoReflect.Descriptor instead.
 func (*ContextPlace) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{10}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ContextPlace) GetId() string {
@@ -1470,7 +1678,7 @@ type CacheUse struct {
 
 func (x *CacheUse) Reset() {
 	*x = CacheUse{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[11]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1482,7 +1690,7 @@ func (x *CacheUse) String() string {
 func (*CacheUse) ProtoMessage() {}
 
 func (x *CacheUse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[11]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1495,7 +1703,7 @@ func (x *CacheUse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CacheUse.ProtoReflect.Descriptor instead.
 func (*CacheUse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{11}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CacheUse) GetState() CacheUse_State {
@@ -1553,7 +1761,7 @@ type AbsentModel struct {
 
 func (x *AbsentModel) Reset() {
 	*x = AbsentModel{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[12]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1565,7 +1773,7 @@ func (x *AbsentModel) String() string {
 func (*AbsentModel) ProtoMessage() {}
 
 func (x *AbsentModel) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[12]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1578,7 +1786,7 @@ func (x *AbsentModel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AbsentModel.ProtoReflect.Descriptor instead.
 func (*AbsentModel) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{12}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *AbsentModel) GetProvider() string {
@@ -1622,7 +1830,7 @@ type TimelineStep struct {
 
 func (x *TimelineStep) Reset() {
 	*x = TimelineStep{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[13]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1634,7 +1842,7 @@ func (x *TimelineStep) String() string {
 func (*TimelineStep) ProtoMessage() {}
 
 func (x *TimelineStep) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[13]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1647,7 +1855,7 @@ func (x *TimelineStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineStep.ProtoReflect.Descriptor instead.
 func (*TimelineStep) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{13}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *TimelineStep) GetModel() *ModelCall {
@@ -1712,7 +1920,7 @@ type TimelineCall struct {
 
 func (x *TimelineCall) Reset() {
 	*x = TimelineCall{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[14]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +1932,7 @@ func (x *TimelineCall) String() string {
 func (*TimelineCall) ProtoMessage() {}
 
 func (x *TimelineCall) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[14]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +1945,7 @@ func (x *TimelineCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineCall.ProtoReflect.Descriptor instead.
 func (*TimelineCall) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{14}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *TimelineCall) GetId() string {
@@ -1801,7 +2009,7 @@ type Argument struct {
 
 func (x *Argument) Reset() {
 	*x = Argument{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[15]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1813,7 +2021,7 @@ func (x *Argument) String() string {
 func (*Argument) ProtoMessage() {}
 
 func (x *Argument) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[15]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1826,7 +2034,7 @@ func (x *Argument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Argument.ProtoReflect.Descriptor instead.
 func (*Argument) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{15}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Argument) GetName() string {
@@ -1862,7 +2070,7 @@ type TimelineSaid struct {
 
 func (x *TimelineSaid) Reset() {
 	*x = TimelineSaid{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[16]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1874,7 +2082,7 @@ func (x *TimelineSaid) String() string {
 func (*TimelineSaid) ProtoMessage() {}
 
 func (x *TimelineSaid) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[16]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1887,7 +2095,7 @@ func (x *TimelineSaid) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineSaid.ProtoReflect.Descriptor instead.
 func (*TimelineSaid) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{16}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TimelineSaid) GetText() *Passage {
@@ -1944,7 +2152,7 @@ type TimelineSummary struct {
 
 func (x *TimelineSummary) Reset() {
 	*x = TimelineSummary{}
-	mi := &file_letterati_v1_timeline_proto_msgTypes[17]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1956,7 +2164,7 @@ func (x *TimelineSummary) String() string {
 func (*TimelineSummary) ProtoMessage() {}
 
 func (x *TimelineSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_timeline_proto_msgTypes[17]
+	mi := &file_letterati_v1_timeline_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1969,7 +2177,7 @@ func (x *TimelineSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineSummary.ProtoReflect.Descriptor instead.
 func (*TimelineSummary) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{17}
+	return file_letterati_v1_timeline_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TimelineSummary) GetText() *Passage {
@@ -1997,22 +2205,34 @@ var File_letterati_v1_timeline_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\n" +
-	"\x1bletterati/v1/timeline.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/conversations.proto\x1a\x19letterati/v1/models.proto\"\x87\x02\n" +
-	"\x13ListTimelineRequest\x12\x19\n" +
+	"\x1bletterati/v1/timeline.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/conversations.proto\x1a\x19letterati/v1/models.proto\"\x83\x02\n" +
+	"\x10ListWakesRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12'\n" +
-	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12.\n" +
-	"\x04kind\x18\x03 \x01(\x0e2\x1a.letterati.v1.TimelineKindR\x04kind\x12\x18\n" +
+	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12+\n" +
+	"\x04only\x18\x03 \x01(\x0e2\x17.letterati.v1.WakesOnlyR\x04only\x12\x18\n" +
 	"\x06before\x18\x04 \x01(\x03H\x00R\x06before\x12\x16\n" +
 	"\x05after\x18\x05 \x01(\x03H\x00R\x05after\x12,\n" +
-	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x02at\x12\x14\n" +
-	"\x05wakes\x18\a \x03(\x03R\x05wakesB\x06\n" +
-	"\x04from\"\xd5\x01\n" +
-	"\x14ListTimelineResponse\x125\n" +
-	"\aentries\x18\x01 \x03(\v2\x1b.letterati.v1.TimelineEntryR\aentries\x12(\n" +
-	"\x05wakes\x18\x02 \x03(\v2\x12.letterati.v1.WakeR\x05wakes\x12\x14\n" +
-	"\x05older\x18\x03 \x01(\bR\x05older\x12\x14\n" +
-	"\x05newer\x18\x04 \x01(\bR\x05newer\x120\n" +
-	"\x05rooms\x18\x05 \x03(\v2\x1a.letterati.v1.TimelineRoomR\x05rooms\"D\n" +
+	"\x02at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x02at\x12\x16\n" +
+	"\x05entry\x18\a \x01(\x03H\x00R\x05entryB\x06\n" +
+	"\x04from\"\xb1\x01\n" +
+	"\x11ListWakesResponse\x12,\n" +
+	"\x05wakes\x18\x01 \x03(\v2\x16.letterati.v1.ToldWakeR\x05wakes\x12\x16\n" +
+	"\x06before\x18\x02 \x01(\x03R\x06before\x12\x14\n" +
+	"\x05after\x18\x03 \x01(\x03R\x05after\x120\n" +
+	"\x05rooms\x18\x04 \x03(\v2\x1a.letterati.v1.TimelineRoomR\x05rooms\x12\x0e\n" +
+	"\x02of\x18\x05 \x01(\x03R\x02of\"\\\n" +
+	"\bToldWake\x12&\n" +
+	"\x04wake\x18\x01 \x01(\v2\x12.letterati.v1.WakeR\x04wake\x12\x14\n" +
+	"\x05heard\x18\x02 \x01(\tR\x05heard\x12\x12\n" +
+	"\x04said\x18\x03 \x01(\tR\x04said\"W\n" +
+	"\x0eGetWakeRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x14\n" +
+	"\x05entry\x18\x02 \x01(\x03R\x05entry\x12\x14\n" +
+	"\x05after\x18\x03 \x01(\x03R\x05after\"\x84\x01\n" +
+	"\x0fGetWakeResponse\x12&\n" +
+	"\x04wake\x18\x01 \x01(\v2\x12.letterati.v1.WakeR\x04wake\x125\n" +
+	"\aentries\x18\x02 \x03(\v2\x1b.letterati.v1.TimelineEntryR\aentries\x12\x12\n" +
+	"\x04next\x18\x03 \x01(\x03R\x04next\"D\n" +
 	"\x17GetTimelineEntryRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\x03R\x02id\"M\n" +
@@ -2022,7 +2242,7 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05topic\x18\x02 \x01(\tR\x05topic\x12\x18\n" +
 	"\aprivate\x18\x03 \x01(\bR\aprivate\x12\x14\n" +
-	"\x05group\x18\x04 \x01(\bR\x05group\"\xea\x01\n" +
+	"\x05group\x18\x04 \x01(\bR\x05group\"\xd0\x02\n" +
 	"\x04Wake\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12*\n" +
@@ -2030,7 +2250,11 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x03why\x18\x04 \x01(\x0e2\x16.letterati.v1.OccasionR\x03why\x12\x0e\n" +
 	"\x02by\x18\x05 \x01(\tR\x02by\x12\x14\n" +
 	"\x05steps\x18\x06 \x01(\x05R\x05steps\x12-\n" +
-	"\x05state\x18\a \x01(\x0e2\x17.letterati.v1.WakeStateR\x05state\"\x9a\x03\n" +
+	"\x05state\x18\a \x01(\x0e2\x17.letterati.v1.WakeStateR\x05state\x12,\n" +
+	"\x03end\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x03end\x12\x1a\n" +
+	"\bmessages\x18\t \x01(\x05R\bmessages\x12\x1a\n" +
+	"\btroubles\x18\n" +
+	" \x01(\x05R\btroubles\"\x9a\x03\n" +
 	"\rTimelineEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04wake\x18\x02 \x01(\x03R\x04wake\x12*\n" +
@@ -2137,14 +2361,11 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x0fTimelineSummary\x12)\n" +
 	"\x04text\x18\x01 \x01(\v2\x15.letterati.v1.PassageR\x04text\x12\x10\n" +
 	"\x03nap\x18\x02 \x01(\bR\x03nap\x12-\n" +
-	"\x05model\x18\x03 \x01(\v2\x17.letterati.v1.ModelCallR\x05model*\xa9\x01\n" +
-	"\fTimelineKind\x12\x1d\n" +
-	"\x19TIMELINE_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
-	"\x13TIMELINE_KIND_HEARD\x10\x01\x12\x19\n" +
-	"\x15TIMELINE_KIND_THOUGHT\x10\x02\x12\x16\n" +
-	"\x12TIMELINE_KIND_CALL\x10\x03\x12\x16\n" +
-	"\x12TIMELINE_KIND_SAID\x10\x04\x12\x16\n" +
-	"\x12TIMELINE_KIND_CORE\x10\x05*\x82\x01\n" +
+	"\x05model\x18\x03 \x01(\v2\x17.letterati.v1.ModelCallR\x05model*U\n" +
+	"\tWakesOnly\x12\x1a\n" +
+	"\x16WAKES_ONLY_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fWAKES_ONLY_SAID\x10\x01\x12\x17\n" +
+	"\x13WAKES_ONLY_TROUBLED\x10\x02*\x82\x01\n" +
 	"\tWakeState\x12\x1a\n" +
 	"\x16WAKE_STATE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10WAKE_STATE_GOING\x10\x01\x12\x16\n" +
@@ -2175,9 +2396,10 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x11OCCASION_REACTION\x10\x13\x12\x11\n" +
 	"\rOCCASION_AWAY\x10\x14\x12\x15\n" +
 	"\x11OCCASION_LISTENER\x10\x15\x12\x11\n" +
-	"\rOCCASION_EDIT\x10\x162\xcb\x01\n" +
-	"\x0fTimelineService\x12U\n" +
-	"\fListTimeline\x12!.letterati.v1.ListTimelineRequest\x1a\".letterati.v1.ListTimelineResponse\x12a\n" +
+	"\rOCCASION_EDIT\x10\x162\x8a\x02\n" +
+	"\x0fTimelineService\x12L\n" +
+	"\tListWakes\x12\x1e.letterati.v1.ListWakesRequest\x1a\x1f.letterati.v1.ListWakesResponse\x12F\n" +
+	"\aGetWake\x12\x1c.letterati.v1.GetWakeRequest\x1a\x1d.letterati.v1.GetWakeResponse\x12a\n" +
 	"\x10GetTimelineEntry\x12%.letterati.v1.GetTimelineEntryRequest\x1a&.letterati.v1.GetTimelineEntryResponseB\xaf\x01\n" +
 	"\x10com.letterati.v1B\rTimelineProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
@@ -2194,93 +2416,101 @@ func file_letterati_v1_timeline_proto_rawDescGZIP() []byte {
 }
 
 var file_letterati_v1_timeline_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_letterati_v1_timeline_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_letterati_v1_timeline_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_letterati_v1_timeline_proto_goTypes = []any{
-	(TimelineKind)(0),                // 0: letterati.v1.TimelineKind
+	(WakesOnly)(0),                   // 0: letterati.v1.WakesOnly
 	(WakeState)(0),                   // 1: letterati.v1.WakeState
 	(Occasion)(0),                    // 2: letterati.v1.Occasion
 	(CacheUse_State)(0),              // 3: letterati.v1.CacheUse.State
 	(CacheUse_Why)(0),                // 4: letterati.v1.CacheUse.Why
-	(*ListTimelineRequest)(nil),      // 5: letterati.v1.ListTimelineRequest
-	(*ListTimelineResponse)(nil),     // 6: letterati.v1.ListTimelineResponse
-	(*GetTimelineEntryRequest)(nil),  // 7: letterati.v1.GetTimelineEntryRequest
-	(*GetTimelineEntryResponse)(nil), // 8: letterati.v1.GetTimelineEntryResponse
-	(*TimelineRoom)(nil),             // 9: letterati.v1.TimelineRoom
-	(*Wake)(nil),                     // 10: letterati.v1.Wake
-	(*TimelineEntry)(nil),            // 11: letterati.v1.TimelineEntry
-	(*Passage)(nil),                  // 12: letterati.v1.Passage
-	(*TimelineHeard)(nil),            // 13: letterati.v1.TimelineHeard
-	(*ModelCall)(nil),                // 14: letterati.v1.ModelCall
-	(*ContextPlace)(nil),             // 15: letterati.v1.ContextPlace
-	(*CacheUse)(nil),                 // 16: letterati.v1.CacheUse
-	(*AbsentModel)(nil),              // 17: letterati.v1.AbsentModel
-	(*TimelineStep)(nil),             // 18: letterati.v1.TimelineStep
-	(*TimelineCall)(nil),             // 19: letterati.v1.TimelineCall
-	(*Argument)(nil),                 // 20: letterati.v1.Argument
-	(*TimelineSaid)(nil),             // 21: letterati.v1.TimelineSaid
-	(*TimelineSummary)(nil),          // 22: letterati.v1.TimelineSummary
-	(*timestamppb.Timestamp)(nil),    // 23: google.protobuf.Timestamp
-	(*File)(nil),                     // 24: letterati.v1.File
-	(*NamedFile)(nil),                // 25: letterati.v1.NamedFile
-	(*Quote)(nil),                    // 26: letterati.v1.Quote
-	(*Origin)(nil),                   // 27: letterati.v1.Origin
-	(*Reply)(nil),                    // 28: letterati.v1.Reply
-	(ModelProblem_Kind)(0),           // 29: letterati.v1.ModelProblem.Kind
+	(*ListWakesRequest)(nil),         // 5: letterati.v1.ListWakesRequest
+	(*ListWakesResponse)(nil),        // 6: letterati.v1.ListWakesResponse
+	(*ToldWake)(nil),                 // 7: letterati.v1.ToldWake
+	(*GetWakeRequest)(nil),           // 8: letterati.v1.GetWakeRequest
+	(*GetWakeResponse)(nil),          // 9: letterati.v1.GetWakeResponse
+	(*GetTimelineEntryRequest)(nil),  // 10: letterati.v1.GetTimelineEntryRequest
+	(*GetTimelineEntryResponse)(nil), // 11: letterati.v1.GetTimelineEntryResponse
+	(*TimelineRoom)(nil),             // 12: letterati.v1.TimelineRoom
+	(*Wake)(nil),                     // 13: letterati.v1.Wake
+	(*TimelineEntry)(nil),            // 14: letterati.v1.TimelineEntry
+	(*Passage)(nil),                  // 15: letterati.v1.Passage
+	(*TimelineHeard)(nil),            // 16: letterati.v1.TimelineHeard
+	(*ModelCall)(nil),                // 17: letterati.v1.ModelCall
+	(*ContextPlace)(nil),             // 18: letterati.v1.ContextPlace
+	(*CacheUse)(nil),                 // 19: letterati.v1.CacheUse
+	(*AbsentModel)(nil),              // 20: letterati.v1.AbsentModel
+	(*TimelineStep)(nil),             // 21: letterati.v1.TimelineStep
+	(*TimelineCall)(nil),             // 22: letterati.v1.TimelineCall
+	(*Argument)(nil),                 // 23: letterati.v1.Argument
+	(*TimelineSaid)(nil),             // 24: letterati.v1.TimelineSaid
+	(*TimelineSummary)(nil),          // 25: letterati.v1.TimelineSummary
+	(*timestamppb.Timestamp)(nil),    // 26: google.protobuf.Timestamp
+	(*File)(nil),                     // 27: letterati.v1.File
+	(*NamedFile)(nil),                // 28: letterati.v1.NamedFile
+	(*Quote)(nil),                    // 29: letterati.v1.Quote
+	(*Origin)(nil),                   // 30: letterati.v1.Origin
+	(*Reply)(nil),                    // 31: letterati.v1.Reply
+	(ModelProblem_Kind)(0),           // 32: letterati.v1.ModelProblem.Kind
 }
 var file_letterati_v1_timeline_proto_depIdxs = []int32{
-	0,  // 0: letterati.v1.ListTimelineRequest.kind:type_name -> letterati.v1.TimelineKind
-	23, // 1: letterati.v1.ListTimelineRequest.at:type_name -> google.protobuf.Timestamp
-	11, // 2: letterati.v1.ListTimelineResponse.entries:type_name -> letterati.v1.TimelineEntry
-	10, // 3: letterati.v1.ListTimelineResponse.wakes:type_name -> letterati.v1.Wake
-	9,  // 4: letterati.v1.ListTimelineResponse.rooms:type_name -> letterati.v1.TimelineRoom
-	11, // 5: letterati.v1.GetTimelineEntryResponse.entry:type_name -> letterati.v1.TimelineEntry
-	23, // 6: letterati.v1.Wake.at:type_name -> google.protobuf.Timestamp
-	2,  // 7: letterati.v1.Wake.why:type_name -> letterati.v1.Occasion
-	1,  // 8: letterati.v1.Wake.state:type_name -> letterati.v1.WakeState
-	23, // 9: letterati.v1.TimelineEntry.at:type_name -> google.protobuf.Timestamp
-	13, // 10: letterati.v1.TimelineEntry.heard:type_name -> letterati.v1.TimelineHeard
-	18, // 11: letterati.v1.TimelineEntry.step:type_name -> letterati.v1.TimelineStep
-	19, // 12: letterati.v1.TimelineEntry.call:type_name -> letterati.v1.TimelineCall
-	21, // 13: letterati.v1.TimelineEntry.said:type_name -> letterati.v1.TimelineSaid
-	12, // 14: letterati.v1.TimelineEntry.note:type_name -> letterati.v1.Passage
-	22, // 15: letterati.v1.TimelineEntry.summary:type_name -> letterati.v1.TimelineSummary
-	2,  // 16: letterati.v1.TimelineHeard.what:type_name -> letterati.v1.Occasion
-	12, // 17: letterati.v1.TimelineHeard.text:type_name -> letterati.v1.Passage
-	24, // 18: letterati.v1.TimelineHeard.files:type_name -> letterati.v1.File
-	25, // 19: letterati.v1.TimelineHeard.named:type_name -> letterati.v1.NamedFile
-	26, // 20: letterati.v1.TimelineHeard.quote:type_name -> letterati.v1.Quote
-	27, // 21: letterati.v1.TimelineHeard.forwarded_from:type_name -> letterati.v1.Origin
-	28, // 22: letterati.v1.TimelineHeard.reply_to:type_name -> letterati.v1.Reply
-	24, // 23: letterati.v1.TimelineHeard.emoji:type_name -> letterati.v1.File
-	17, // 24: letterati.v1.ModelCall.for:type_name -> letterati.v1.AbsentModel
-	15, // 25: letterati.v1.ModelCall.context:type_name -> letterati.v1.ContextPlace
-	16, // 26: letterati.v1.ModelCall.cache:type_name -> letterati.v1.CacheUse
-	3,  // 27: letterati.v1.CacheUse.state:type_name -> letterati.v1.CacheUse.State
-	4,  // 28: letterati.v1.CacheUse.why:type_name -> letterati.v1.CacheUse.Why
-	29, // 29: letterati.v1.AbsentModel.why:type_name -> letterati.v1.ModelProblem.Kind
-	14, // 30: letterati.v1.TimelineStep.model:type_name -> letterati.v1.ModelCall
-	12, // 31: letterati.v1.TimelineStep.text:type_name -> letterati.v1.Passage
-	12, // 32: letterati.v1.TimelineStep.reasoning:type_name -> letterati.v1.Passage
-	19, // 33: letterati.v1.TimelineStep.open:type_name -> letterati.v1.TimelineCall
-	20, // 34: letterati.v1.TimelineCall.arguments:type_name -> letterati.v1.Argument
-	12, // 35: letterati.v1.TimelineCall.result:type_name -> letterati.v1.Passage
-	24, // 36: letterati.v1.TimelineCall.pictures:type_name -> letterati.v1.File
-	12, // 37: letterati.v1.Argument.value:type_name -> letterati.v1.Passage
-	12, // 38: letterati.v1.TimelineSaid.text:type_name -> letterati.v1.Passage
-	24, // 39: letterati.v1.TimelineSaid.files:type_name -> letterati.v1.File
-	28, // 40: letterati.v1.TimelineSaid.reply_to:type_name -> letterati.v1.Reply
-	24, // 41: letterati.v1.TimelineSaid.emoji:type_name -> letterati.v1.File
-	12, // 42: letterati.v1.TimelineSummary.text:type_name -> letterati.v1.Passage
-	14, // 43: letterati.v1.TimelineSummary.model:type_name -> letterati.v1.ModelCall
-	5,  // 44: letterati.v1.TimelineService.ListTimeline:input_type -> letterati.v1.ListTimelineRequest
-	7,  // 45: letterati.v1.TimelineService.GetTimelineEntry:input_type -> letterati.v1.GetTimelineEntryRequest
-	6,  // 46: letterati.v1.TimelineService.ListTimeline:output_type -> letterati.v1.ListTimelineResponse
-	8,  // 47: letterati.v1.TimelineService.GetTimelineEntry:output_type -> letterati.v1.GetTimelineEntryResponse
-	46, // [46:48] is the sub-list for method output_type
-	44, // [44:46] is the sub-list for method input_type
-	44, // [44:44] is the sub-list for extension type_name
-	44, // [44:44] is the sub-list for extension extendee
-	0,  // [0:44] is the sub-list for field type_name
+	0,  // 0: letterati.v1.ListWakesRequest.only:type_name -> letterati.v1.WakesOnly
+	26, // 1: letterati.v1.ListWakesRequest.at:type_name -> google.protobuf.Timestamp
+	7,  // 2: letterati.v1.ListWakesResponse.wakes:type_name -> letterati.v1.ToldWake
+	12, // 3: letterati.v1.ListWakesResponse.rooms:type_name -> letterati.v1.TimelineRoom
+	13, // 4: letterati.v1.ToldWake.wake:type_name -> letterati.v1.Wake
+	13, // 5: letterati.v1.GetWakeResponse.wake:type_name -> letterati.v1.Wake
+	14, // 6: letterati.v1.GetWakeResponse.entries:type_name -> letterati.v1.TimelineEntry
+	14, // 7: letterati.v1.GetTimelineEntryResponse.entry:type_name -> letterati.v1.TimelineEntry
+	26, // 8: letterati.v1.Wake.at:type_name -> google.protobuf.Timestamp
+	2,  // 9: letterati.v1.Wake.why:type_name -> letterati.v1.Occasion
+	1,  // 10: letterati.v1.Wake.state:type_name -> letterati.v1.WakeState
+	26, // 11: letterati.v1.Wake.end:type_name -> google.protobuf.Timestamp
+	26, // 12: letterati.v1.TimelineEntry.at:type_name -> google.protobuf.Timestamp
+	16, // 13: letterati.v1.TimelineEntry.heard:type_name -> letterati.v1.TimelineHeard
+	21, // 14: letterati.v1.TimelineEntry.step:type_name -> letterati.v1.TimelineStep
+	22, // 15: letterati.v1.TimelineEntry.call:type_name -> letterati.v1.TimelineCall
+	24, // 16: letterati.v1.TimelineEntry.said:type_name -> letterati.v1.TimelineSaid
+	15, // 17: letterati.v1.TimelineEntry.note:type_name -> letterati.v1.Passage
+	25, // 18: letterati.v1.TimelineEntry.summary:type_name -> letterati.v1.TimelineSummary
+	2,  // 19: letterati.v1.TimelineHeard.what:type_name -> letterati.v1.Occasion
+	15, // 20: letterati.v1.TimelineHeard.text:type_name -> letterati.v1.Passage
+	27, // 21: letterati.v1.TimelineHeard.files:type_name -> letterati.v1.File
+	28, // 22: letterati.v1.TimelineHeard.named:type_name -> letterati.v1.NamedFile
+	29, // 23: letterati.v1.TimelineHeard.quote:type_name -> letterati.v1.Quote
+	30, // 24: letterati.v1.TimelineHeard.forwarded_from:type_name -> letterati.v1.Origin
+	31, // 25: letterati.v1.TimelineHeard.reply_to:type_name -> letterati.v1.Reply
+	27, // 26: letterati.v1.TimelineHeard.emoji:type_name -> letterati.v1.File
+	20, // 27: letterati.v1.ModelCall.for:type_name -> letterati.v1.AbsentModel
+	18, // 28: letterati.v1.ModelCall.context:type_name -> letterati.v1.ContextPlace
+	19, // 29: letterati.v1.ModelCall.cache:type_name -> letterati.v1.CacheUse
+	3,  // 30: letterati.v1.CacheUse.state:type_name -> letterati.v1.CacheUse.State
+	4,  // 31: letterati.v1.CacheUse.why:type_name -> letterati.v1.CacheUse.Why
+	32, // 32: letterati.v1.AbsentModel.why:type_name -> letterati.v1.ModelProblem.Kind
+	17, // 33: letterati.v1.TimelineStep.model:type_name -> letterati.v1.ModelCall
+	15, // 34: letterati.v1.TimelineStep.text:type_name -> letterati.v1.Passage
+	15, // 35: letterati.v1.TimelineStep.reasoning:type_name -> letterati.v1.Passage
+	22, // 36: letterati.v1.TimelineStep.open:type_name -> letterati.v1.TimelineCall
+	23, // 37: letterati.v1.TimelineCall.arguments:type_name -> letterati.v1.Argument
+	15, // 38: letterati.v1.TimelineCall.result:type_name -> letterati.v1.Passage
+	27, // 39: letterati.v1.TimelineCall.pictures:type_name -> letterati.v1.File
+	15, // 40: letterati.v1.Argument.value:type_name -> letterati.v1.Passage
+	15, // 41: letterati.v1.TimelineSaid.text:type_name -> letterati.v1.Passage
+	27, // 42: letterati.v1.TimelineSaid.files:type_name -> letterati.v1.File
+	31, // 43: letterati.v1.TimelineSaid.reply_to:type_name -> letterati.v1.Reply
+	27, // 44: letterati.v1.TimelineSaid.emoji:type_name -> letterati.v1.File
+	15, // 45: letterati.v1.TimelineSummary.text:type_name -> letterati.v1.Passage
+	17, // 46: letterati.v1.TimelineSummary.model:type_name -> letterati.v1.ModelCall
+	5,  // 47: letterati.v1.TimelineService.ListWakes:input_type -> letterati.v1.ListWakesRequest
+	8,  // 48: letterati.v1.TimelineService.GetWake:input_type -> letterati.v1.GetWakeRequest
+	10, // 49: letterati.v1.TimelineService.GetTimelineEntry:input_type -> letterati.v1.GetTimelineEntryRequest
+	6,  // 50: letterati.v1.TimelineService.ListWakes:output_type -> letterati.v1.ListWakesResponse
+	9,  // 51: letterati.v1.TimelineService.GetWake:output_type -> letterati.v1.GetWakeResponse
+	11, // 52: letterati.v1.TimelineService.GetTimelineEntry:output_type -> letterati.v1.GetTimelineEntryResponse
+	50, // [50:53] is the sub-list for method output_type
+	47, // [47:50] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_timeline_proto_init() }
@@ -2291,11 +2521,12 @@ func file_letterati_v1_timeline_proto_init() {
 	file_letterati_v1_conversations_proto_init()
 	file_letterati_v1_models_proto_init()
 	file_letterati_v1_timeline_proto_msgTypes[0].OneofWrappers = []any{
-		(*ListTimelineRequest_Before)(nil),
-		(*ListTimelineRequest_After)(nil),
-		(*ListTimelineRequest_At)(nil),
+		(*ListWakesRequest_Before)(nil),
+		(*ListWakesRequest_After)(nil),
+		(*ListWakesRequest_At)(nil),
+		(*ListWakesRequest_Entry)(nil),
 	}
-	file_letterati_v1_timeline_proto_msgTypes[6].OneofWrappers = []any{
+	file_letterati_v1_timeline_proto_msgTypes[9].OneofWrappers = []any{
 		(*TimelineEntry_Heard)(nil),
 		(*TimelineEntry_Step)(nil),
 		(*TimelineEntry_Call)(nil),
@@ -2303,14 +2534,14 @@ func file_letterati_v1_timeline_proto_init() {
 		(*TimelineEntry_Note)(nil),
 		(*TimelineEntry_Summary)(nil),
 	}
-	file_letterati_v1_timeline_proto_msgTypes[9].OneofWrappers = []any{}
+	file_letterati_v1_timeline_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_timeline_proto_rawDesc), len(file_letterati_v1_timeline_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   18,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

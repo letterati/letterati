@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"time"
 
@@ -48,9 +47,16 @@ type Wake struct {
 	Why   *events.Event
 	Steps int
 	State string
+	// End is when the last of its entries so far came, Messages how many of them were said,
+	// and Troubles how many calls failed and answers were cut off.
+	End      time.Time
+	Messages int
+	Troubles int
 	// reason is Why's id, and found whether that is one it had to wake for.
 	reason int64
 	found  bool
+	// said is the event of the last message.
+	said int64
 }
 
 // Trace is one entry as the user is shown it.
@@ -67,29 +73,10 @@ type Trace struct {
 	Within string
 }
 
-// Page is a part of a timeline, the newest first, with the wakes it is from.
+// Page is a part of a timeline, with the wakes it is from, the latest first.
 type Page struct {
 	Traces []Trace
 	Wakes  []Wake
-	// Older and Newer say that there is more on either side.
-	Older, Newer bool
-}
-
-// Query asks for a page. Of Before, After and At only one counts; without any,
-// the page is the latest.
-type Query struct {
-	Agent uuid.UUID
-	// Conversation is Nil for all, and Kind empty: KindNote stands for summaries
-	// too, and KindStep for those alone in which something was thought.
-	Conversation uuid.UUID
-	Kind         string
-	Before       int64
-	After        *int64
-	At           time.Time
-	// Wakes are more of them to tell of, by their first entry.
-	Wakes []int64
-	Most  int
-	Now   time.Time
 }
 
 // ErrNone means that the agent has no such entry.
@@ -98,68 +85,6 @@ var ErrNone = errors.New("the agent has no such entry")
 // look runs fn on the timeline as it is at one moment: an agent may be at work.
 func look(ctx context.Context, pool *pgxpool.Pool, fn func(q *dbq.Queries) error) error {
 	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error { return fn(dbq.New(tx)) })
-}
-
-// Read returns a page.
-func Read(ctx context.Context, pool *pgxpool.Pool, o Query) (Page, error) {
-	var p Page
-	err := look(ctx, pool, func(q *dbq.Queries) error {
-		before := int64(math.MaxInt64)
-		if o.Before > 0 {
-			before = o.Before
-		} else if !o.At.IsZero() {
-			last, err := q.TimelineAt(ctx, dbq.TimelineAtParams{AgentID: o.Agent, At: o.At})
-			if err != nil {
-				return err
-			}
-			before = last + 1
-		}
-		var in *uuid.UUID
-		if o.Conversation != uuid.Nil {
-			in = &o.Conversation
-		}
-		older := func(before int64, most int) ([]row, error) {
-			rows, err := q.TimelineBefore(ctx, dbq.TimelineBeforeParams{AgentID: o.Agent, Before: before, ConversationID: in, Show: o.Kind, Most: int32(most)}) //nolint:gosec // a page
-			return rowsOf(rows), err
-		}
-		newer := func(after int64, most int) ([]row, error) {
-			rows, err := q.TimelineAfter(ctx, dbq.TimelineAfterParams{AgentID: o.Agent, After: after, ConversationID: in, Show: o.Kind, Most: int32(most)}) //nolint:gosec // a page
-			return rowsOf(rows), err
-		}
-		var rows, beyond []row
-		var err error
-		if o.After != nil {
-			if rows, err = newer(*o.After, o.Most+1); err != nil {
-				return err
-			}
-			if p.Newer = len(rows) > o.Most; p.Newer {
-				rows = rows[:o.Most]
-			}
-			slices.Reverse(rows)
-			beyond, err = older(*o.After+1, 1)
-			p.Older = len(beyond) > 0
-		} else {
-			if rows, err = older(before, o.Most+1); err != nil {
-				return err
-			}
-			if p.Older = len(rows) > o.Most; p.Older {
-				rows = rows[:o.Most]
-			}
-			if before < math.MaxInt64 {
-				beyond, err = newer(before-1, 1)
-				p.Newer = len(beyond) > 0
-			}
-		}
-		if err != nil {
-			return err
-		}
-		p.Traces, p.Wakes, err = trace(ctx, q, o, rows)
-		return err
-	})
-	if err != nil {
-		return Page{}, fmt.Errorf("the timeline of %s: %w", o.Agent, err)
-	}
-	return p, nil
 }
 
 // One returns a single entry.
@@ -173,7 +98,7 @@ func One(ctx context.Context, pool *pgxpool.Pool, agent uuid.UUID, seq int64) (T
 		if len(found) == 0 {
 			return ErrNone
 		}
-		all, _, err := trace(ctx, q, Query{Agent: agent}, rowsOf(found))
+		all, _, err := trace(ctx, q, agent, time.Time{}, rowsOf(found))
 		if err == nil {
 			out = all[0]
 		}
@@ -182,10 +107,10 @@ func One(ctx context.Context, pool *pgxpool.Pool, agent uuid.UUID, seq int64) (T
 	return out, err
 }
 
-type row = dbq.TimelineBeforeRow
+type row = dbq.TimelineEntriesRow
 
 // rowsOf makes one type of those that sqlc gives to queries with the same columns.
-func rowsOf[R dbq.TimelineBeforeRow | dbq.TimelineAfterRow | dbq.TimelineEntriesRow](rows []R) []row {
+func rowsOf[R dbq.TimelineAfterRow | dbq.TimelineEntriesRow](rows []R) []row {
 	out := make([]row, len(rows))
 	for i, r := range rows {
 		out[i] = row(r)
@@ -193,40 +118,19 @@ func rowsOf[R dbq.TimelineBeforeRow | dbq.TimelineAfterRow | dbq.TimelineEntries
 	return out
 }
 
-// trace says of some entries what they belong to. The wakes are those of the
-// entries and those that o asks for besides.
-func trace(ctx context.Context, q *dbq.Queries, o Query, rows []row) ([]Trace, []Wake, error) {
-	more, err := q.TimelineEntries(ctx, dbq.TimelineEntriesParams{AgentID: o.Agent, Seqs: o.Wakes})
+// trace says of some entries what they belong to.
+func trace(ctx context.Context, q *dbq.Queries, agent uuid.UUID, now time.Time, rows []row) ([]Trace, []Wake, error) {
+	at := make([]dbq.TimelineDownRow, len(rows))
+	for i, r := range rows {
+		at[i] = dbq.TimelineDownRow{Seq: r.Timeline.Seq, MemberID: r.MemberID, ConversationID: r.ConversationID}
+	}
+	of, err := belong(ctx, q, agent, now, at)
 	if err != nil {
 		return nil, nil, err
 	}
-	type span struct {
-		conversation uuid.UUID
-		first, last  int64
-	}
-	spans := map[uuid.UUID]*span{}
-	for _, r := range slices.Concat(rows, rowsOf(more)) {
-		s := spans[r.MemberID]
-		if s == nil {
-			s = &span{r.ConversationID, r.Timeline.Seq, r.Timeline.Seq}
-			spans[r.MemberID] = s
-		}
-		s.first, s.last = min(s.first, r.Timeline.Seq), max(s.last, r.Timeline.Seq)
-	}
-	of := map[int64]place{}
-	for member, s := range spans {
-		in, err := places(ctx, q, o, member, s.first, s.last)
-		if err != nil {
-			return nil, nil, err
-		}
-		for seq, p := range in {
-			p.wake.Conversation = s.conversation
-			of[seq] = p
-		}
-	}
 
 	var wakes []*Wake
-	for _, r := range slices.Concat(rows, rowsOf(more)) {
+	for _, r := range rows {
 		if w := of[r.Timeline.Seq].wake; w != nil && !slices.Contains(wakes, w) {
 			wakes = append(wakes, w)
 		}
@@ -256,7 +160,7 @@ func trace(ctx context.Context, q *dbq.Queries, o Query, rows []row) ([]Trace, [
 		e.ByUser = r.ByUser
 		happened[e.ID] = &e
 	}
-	called, err := q.TimelineEntries(ctx, dbq.TimelineEntriesParams{AgentID: o.Agent, Seqs: steps})
+	called, err := q.TimelineEntries(ctx, dbq.TimelineEntriesParams{AgentID: agent, Seqs: steps})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -320,14 +224,43 @@ func entryOf(r dbq.Timeline) Entry {
 	return Entry{Seq: r.Seq, Kind: r.Kind, KnownAt: r.KnownAt, Context: r.ContextID, Body: json.RawMessage(r.Body)}
 }
 
+// belong says to which wakes some entries belong, and all around them of the same members.
+func belong(ctx context.Context, q *dbq.Queries, agent uuid.UUID, now time.Time, rows []dbq.TimelineDownRow) (map[int64]place, error) {
+	type span struct {
+		conversation uuid.UUID
+		first, last  int64
+	}
+	spans := map[uuid.UUID]*span{}
+	for _, r := range rows {
+		s := spans[r.MemberID]
+		if s == nil {
+			s = &span{r.ConversationID, r.Seq, r.Seq}
+			spans[r.MemberID] = s
+		}
+		s.first, s.last = min(s.first, r.Seq), max(s.last, r.Seq)
+	}
+	of := map[int64]place{}
+	for member, s := range spans {
+		in, err := places(ctx, q, agent, now, member, s.first, s.last)
+		if err != nil {
+			return nil, err
+		}
+		for seq, p := range in {
+			p.wake.Conversation = s.conversation
+			of[seq] = p
+		}
+	}
+	return of, nil
+}
+
 // places says to which wakes the entries of a member belong, for all from first to
 // last at least.
-func places(ctx context.Context, q *dbq.Queries, o Query, member uuid.UUID, first, last int64) (map[int64]place, error) {
-	span, err := q.TimelineSpan(ctx, dbq.TimelineSpanParams{AgentID: o.Agent, MemberID: member, First: first, Last: last})
+func places(ctx context.Context, q *dbq.Queries, agent uuid.UUID, now time.Time, member uuid.UUID, first, last int64) (map[int64]place, error) {
+	span, err := q.TimelineSpan(ctx, dbq.TimelineSpanParams{AgentID: agent, MemberID: member, First: first, Last: last})
 	if err != nil {
 		return nil, err
 	}
-	marks, err := q.TimelineMarks(ctx, dbq.TimelineMarksParams{AgentID: o.Agent, MemberID: member, Behind: span.Behind, Through: span.Through})
+	marks, err := q.TimelineMarks(ctx, dbq.TimelineMarksParams{AgentID: agent, MemberID: member, Behind: span.Behind, Through: span.Through})
 	if err != nil || len(marks) == 0 {
 		return nil, err
 	}
@@ -344,7 +277,7 @@ func places(ctx context.Context, q *dbq.Queries, o Query, member uuid.UUID, firs
 		open.State = WakeStopped
 		return of, nil
 	}
-	waits, err := q.WakeOf(ctx, dbq.WakeOfParams{MemberID: member, Now: o.Now})
+	waits, err := q.WakeOf(ctx, dbq.WakeOfParams{MemberID: member, Now: now})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		open.State = WakeOver // it was given up
@@ -390,7 +323,15 @@ func group(marks []dbq.TimelineMarksRow, halts []dbq.HaltsRow) (map[int64]place,
 		if now == nil {
 			continue
 		}
+		now.End = k.KnownAt
+		if k.Failed || k.Cut {
+			now.Troubles++
+		}
 		switch k.Kind {
+		case KindSaid:
+			if now.Messages++; k.EventID != nil {
+				now.said = *k.EventID
+			}
 		case KindHeard:
 			if k.EventID != nil && (now.reason == 0 || k.Wakes && !now.found) {
 				now.reason, now.found = *k.EventID, k.Wakes

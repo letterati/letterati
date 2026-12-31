@@ -6,6 +6,7 @@ import { FavoriteService, type ListFavoriteMarksResponse } from "@rpc/letterati/
 
 import { transport } from "./core"
 import { queries } from "./models"
+import { byWake } from "./timeline"
 
 const api = createClient(FavoriteService, transport)
 
@@ -117,13 +118,7 @@ export const useSteps = (agentId: string, id: bigint, wanted: boolean) =>
     queryKey: ["favorites", "steps", agentId, String(id)],
     queryFn: async ({ signal }) => {
       const { entries, wakes } = await api.getFavoriteSteps({ agentId, id }, { signal })
-      return {
-        entries,
-        wakes: new Map(wakes.map((w) => [w.id, w])),
-        older: false,
-        newer: false,
-        rooms: [],
-      }
+      return byWake(entries, wakes)
     },
     enabled: wanted,
     staleTime: Infinity,

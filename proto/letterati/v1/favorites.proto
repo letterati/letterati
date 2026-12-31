@@ -97,7 +97,7 @@ message GetFavoriteStepsRequest {
 }
 
 message GetFavoriteStepsResponse {
-  // As in ListTimelineResponse, all of them.
+  // All that the agent went through in it, the latest first, and the wakes it was in.
   repeated TimelineEntry entries = 1;
   repeated Wake wakes = 2;
 }

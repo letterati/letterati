@@ -625,7 +625,7 @@ func (x *GetFavoriteStepsRequest) GetId() int64 {
 
 type GetFavoriteStepsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// As in ListTimelineResponse, all of them.
+	// All that the agent went through in it, the latest first, and the wakes it was in.
 	Entries       []*TimelineEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
 	Wakes         []*Wake          `protobuf:"bytes,2,rep,name=wakes,proto3" json:"wakes,omitempty"`
 	unknownFields protoimpl.UnknownFields

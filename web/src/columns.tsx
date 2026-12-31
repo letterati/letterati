@@ -1,5 +1,23 @@
+import { useRouter } from "@tanstack/react-router"
 import { cn } from "cn"
-import { type KeyboardEvent, type ReactNode, useSyncExternalStore } from "react"
+import { ArrowLeft } from "lucide-react"
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react"
+
+import { Button } from "@/ui/button"
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The page before this one is the same without the text that lies over it. */
+    text?: boolean
+  }
+}
 
 /** Where a list and what is chosen in it fit beside each other, with the side. The same as
  * Tailwind's lg. */
@@ -70,6 +88,69 @@ export function Column({
     </section>
   )
 }
+
+/** Brings a line of a column into sight, and moves nothing but that column. */
+export function center(box: HTMLElement | null | undefined, one?: HTMLElement | null) {
+  if (!box || !one) return
+  const { top, height } = one.getBoundingClientRect()
+  const { top: from, height: room } = box.getBoundingClientRect()
+  box.scrollTop += top - from - Math.max((room - height) / 2, 0)
+}
+
+/** How to go to an address that differs only in what the third column has. Where that lies
+ * over the second it is a page to go back from. */
+export const stepTo = (columns: number, opens: boolean) => ({
+  replace: columns !== 2 || !opens,
+  state: { text: columns === 2 && opens },
+  resetScroll: false,
+})
+
+/** The third column where it lies over the second: how it is closed, and that whoever closes
+ * it goes on at the line that led to it. chosen is the `data-line` of that. */
+export function useOver(
+  chosen: string | number | undefined,
+  list: RefObject<HTMLElement | null>,
+  leave: () => void,
+) {
+  const router = useRouter()
+  const covered = useColumns() === 2 && chosen !== undefined
+  const from = useRef<string | number>(undefined)
+  useEffect(() => {
+    if (covered) from.current = chosen
+    else if (from.current !== undefined) {
+      if (document.activeElement === document.body)
+        list.current
+          ?.querySelector<HTMLElement>(`[data-line="${from.current}"]`)
+          ?.focus({ preventScroll: true })
+      from.current = undefined
+    }
+  }, [covered, chosen, list])
+  const close = () => (router.state.location.state.text ? router.history.back() : leave())
+  return { covered, close }
+}
+
+/** The way back from it. */
+export function Back({ label, close }: { label: string; close(): void }) {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => button.current?.focus({ preventScroll: true }), [])
+  return (
+    <Button
+      ref={button}
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      className="-ml-2 pointer-coarse:size-11"
+      onClick={() => close()}
+    >
+      <ArrowLeft />
+    </Button>
+  )
+}
+
+/** How a line of a list looks that can be chosen. */
+export const lit = (chosen: boolean) => (chosen ? "bg-sidebar-accent" : "hover:bg-muted")
+export const ringed =
+  "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 
 let held: ReturnType<typeof setTimeout> | undefined
 

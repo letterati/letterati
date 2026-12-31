@@ -2,84 +2,104 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf"
 import { expect, test, vi } from "vitest"
 
 import {
-  ListTimelineResponseSchema,
+  GetWakeResponseSchema,
+  ListWakesResponseSchema,
   type TimelineEntrySchema,
-  WakeState,
 } from "@rpc/letterati/v1/timeline_pb"
 
-import type { Read, Side } from "./timeline"
-
 vi.mock("./core", () => ({ listen: () => {}, transport: {} }))
-const { add, byProgram, byWake, given, onward } = await import("./timeline")
+const { add, byProgram, given, onward, partOf, partsOf } = await import("./timeline")
 
 type Body = MessageInitShape<typeof TimelineEntrySchema>["body"]
 const heard: Body = { case: "heard", value: {} }
+const said: Body = { case: "said", value: {} }
 const step = (...open: string[]): Body => ({
   case: "step",
   value: { open: open.map((id) => ({ id })) },
 })
-const call = (id: string): Body => ({ case: "call", value: { id, result: { text: "ok" } } })
-const made = (within: string, n: number): Body => ({
+const call = (id: string, failed = false): Body => ({
   case: "call",
-  value: { id: `${within}:${n}`, within },
+  value: { id, failed, result: { text: "ok" } },
+})
+const made = (within: string, n: number, failed = false): Body => ({
+  case: "call",
+  value: { id: `${within}:${n}`, within, failed },
 })
 
-/** An answer: entries by their id and the wake they are of, and how many steps
- * each of the wakes has. */
-const answer = (
-  entries: [id: number, wake: number, body: Body][],
-  wakes: [id: number, steps: number, state?: WakeState][],
-  more: { older?: boolean; newer?: boolean } = {},
-) =>
-  create(ListTimelineResponseSchema, {
-    entries: entries.map(([id, wake, body]) => ({ id: BigInt(id), wake: BigInt(wake), body })),
-    wakes: wakes.map(([id, steps, state = WakeState.OVER]) => ({ id: BigInt(id), steps, state })),
-    ...more,
+const wake = (...entries: [id: number, body: Body][]) =>
+  create(GetWakeResponseSchema, {
+    wake: {},
+    entries: entries.map(([id, body]) => ({ id: BigInt(id), body })),
+  }) as Parameters<typeof onward>[0]
+
+const page = (ids: number[], before = 0, after = 0) =>
+  create(ListWakesResponseSchema, {
+    wakes: ids.map((id) => ({ wake: { id: BigInt(id), steps: ids.length } })),
+    before: BigInt(before),
+    after: BigInt(after),
   })
 
-const read = (...answers: [ReturnType<typeof answer>, Side][]) =>
-  answers.reduce<Read | undefined>((had, [res, side]) => add(had, res, side), undefined)!
+test("the list of wakes has no gap and none twice", () => {
+  const shown = (read: ReturnType<typeof add>) => [
+    read.wakes.map((w) => Number(w.wake!.id)),
+    Number(read.before),
+    Number(read.after),
+  ]
+  const from = add(undefined, page([5, 4], 4, 5))
+  expect(shown(from)).toEqual([[5, 4], 4, 5])
+  const older = add(from, page([2, 1]), "older")
+  expect(shown(older)).toEqual([[5, 4, 2, 1], 0, 5])
+  const newer = add(older, page([8, 7]), "newer")
+  expect(shown(newer)).toEqual([[8, 7, 5, 4, 2, 1], 0, 0])
+  // The latest page tells of those anew that are in it.
+  const later = add(newer, page([9, 8, 7], 7))
+  expect(shown(later)).toEqual([[9, 8, 7, 5, 4, 2, 1], 0, 0])
+  expect(later.wakes[1]!.wake!.steps).toBe(3)
+  // More came meanwhile than it has.
+  expect(shown(add(later, page([30, 29], 29)))).toEqual([[30, 29], 29, 0])
+})
 
-const told = (of: Read, filtered = false) =>
-  byWake(of, filtered).map(({ wake, entries, before, after }) =>
-    [before ? "…" : "", `${wake.id}:`, ...entries.map((e) => String(e.id)), after ? "…" : ""]
-      .filter(Boolean)
-      .join(" "),
+test("a wake is taken apart into what was heard and the steps", () => {
+  const { entries } = wake(
+    [1, heard],
+    [2, step()],
+    [3, call("a", true)],
+    [4, heard],
+    [5, said],
+    [6, step("p")],
+    [7, made("p", 1, true)],
+    [8, step()],
   )
-
-test("wakes that went on side by side are told apart, the latest first", () => {
-  const all = read([
-    answer(
-      [
-        [6, 2, step()],
-        [5, 1, step()],
-        [4, 2, heard],
-        [3, 1, step("a")],
-        [2, 2, heard],
-        [1, 1, heard],
-      ],
-      [
-        [2, 1],
-        [1, 2],
-      ],
-    ),
-    "older",
+  const parts = partsOf(entries)
+  expect(parts.map((p) => [p.id, ...p.did.map((e) => e.id)].map(Number))).toEqual([
+    [1],
+    [2, 3, 5],
+    [4],
+    [6],
+    [8],
   ])
-  expect(told(all)).toEqual(["2: 2 4 6", "1: 1 3 5"])
+  expect(parts.filter((p) => p.troubled).map((p) => Number(p.id))).toEqual([2, 6])
+  // A link may name any entry.
+  expect([1n, 5n, 4n, 7n].map((id) => Number(partOf(parts, id)!.id))).toEqual([1, 2, 4, 6])
+})
+
+test("a step with calls that are not done is read again", () => {
+  expect(onward(wake([1, heard], [2, step("a", "b")], [3, call("a")]))).toBe(1n)
+  expect(onward(wake([1, heard], [2, step("a")], [3, call("a")]))).toBe(3n)
+  // Some providers count anew in each step.
+  expect(onward(wake([2, step("a")], [3, call("a")], [4, step("a")]))).toBe(3n)
+  expect(onward(wake())).toBe(0n)
 })
 
 test("what a program called is told with the call that ran it", () => {
-  const all = answer(
-    [
-      [1, 1, made("not read", 1)],
-      [2, 1, step("a")],
-      [3, 1, made("a", 1)],
-      [4, 1, made("a", 2)],
-      [5, 1, call("a")],
-      [6, 1, step("a")], // some providers count anew in each step
-      [7, 1, made("a", 1)],
-    ],
-    [[1, 2]],
+  const all = wake(
+    [1, made("not read", 1)],
+    [2, step("a")],
+    [3, made("a", 1)],
+    [4, made("a", 2)],
+    [5, call("a")],
+    [6, step("a")], // some providers count anew in each step
+    [7, made("a", 1)],
   ).entries
   expect(
     [...byProgram(all)].map(([ran, calls]) => [
@@ -94,84 +114,20 @@ test("what a program called is told with the call that ran it", () => {
   ])
 })
 
-test("a wake of which only a part was read says so", () => {
-  const middle = answer(
-    [
-      [12, 11, step("a")],
-      [11, 11, heard],
-      [10, 4, step()],
-    ],
-    [
-      [11, 3],
-      [4, 5],
-    ],
-    { older: true, newer: true },
-  )
-  expect(told(read([middle, "older"]))).toEqual(["11: 11 12 …", "… 4: 10"])
-  // With a filter there is always something that is not shown.
-  expect(told(read([middle, "older"]), true)).toEqual(["11: 11 12", "4: 10"])
-
-  const older = answer([[4, 4, heard]], [[4, 5]], { newer: true })
-  const newer = answer([[13, 11, call("a")]], [[11, 3]], { older: true })
-  const both = read([middle, "older"], [older, "older"], [newer, "newer"])
-  expect([both.older, both.newer]).toEqual([false, false])
-  expect(told(both)).toEqual(["11: 11 12 13", "4: 4 10"])
-})
-
-test("what was not over is asked about again", () => {
-  const over = read([answer([[1, 1, step("a")]], [[1, 1]]), "older"])
-  expect(onward(over)).toEqual({ after: 1n, wakes: [] })
-
-  const going = answer(
-    [
-      [9, 8, heard],
-      [8, 8, heard],
-      [7, 3, call("a")],
-      [6, 3, step("a", "b")],
-      [3, 3, heard],
-    ],
-    [
-      [8, 0, WakeState.WAITING],
-      [3, 1, WakeState.GOING],
-    ],
-  )
-  // The step is read once more, since one of its calls may be done now.
-  expect(onward(read([going, "older"]))).toEqual({ after: 5n, wakes: [8n, 3n] })
-  const done = answer(
-    [
-      [11, 3, step()],
-      [10, 3, call("b")],
-      [6, 3, step()],
-    ],
-    [[3, 2]],
-  )
-  expect(onward(read([going, "older"], [done, "newer"]))).toEqual({ after: 11n, wakes: [8n] })
-  expect(onward({ entries: [], wakes: new Map(), older: false, newer: false, rooms: [] })).toEqual({
-    after: 0n,
-    wakes: [],
-  })
-})
-
 test("what a call was given stands in one line", () => {
-  const res = answer(
-    [
-      [
-        1,
-        1,
-        {
-          case: "call",
-          value: {
-            arguments: [
-              { name: "a", value: { text: " one\n  two " } },
-              { name: "b", value: { text: "" } },
-              { name: "c", value: { text: "3" } },
-            ],
-          },
-        },
-      ],
-    ],
-    [[1, 1]],
-  )
-  const { body } = res.entries[0]!
+  const { entries } = wake([
+    1,
+    {
+      case: "call",
+      value: {
+        arguments: [
+          { name: "a", value: { text: " one\n  two " } },
+          { name: "b", value: { text: "" } },
+          { name: "c", value: { text: "3" } },
+        ],
+      },
+    },
+  ])
+  const { body } = entries[0]!
   expect(body.case === "call" && given(body.value)).toBe("one two · 3")
 })
