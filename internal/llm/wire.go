@@ -342,6 +342,10 @@ func classify(provider string, err error) error {
 		e.Kind = KindLimit
 	case strings.Contains(text, "usage_unavailable") || strings.Contains(text, "user_unavailable"):
 		e.Kind = KindUnavailable
+	case e.Status == http.StatusForbidden && namesNoModel(strings.ToLower(text)):
+		// Some gateways say with a permission_error that they do not have a model. The
+		// key is good, and so are their other models.
+		e.Kind = KindNoModel
 	case e.Status == http.StatusUnauthorized || is(authCodes) || geminiKeyRefused(text):
 		e.Kind = KindAuth
 	case e.Status == http.StatusTooManyRequests || is(rateCodes):
@@ -375,7 +379,7 @@ func refusal(provider string, status int, text string) ErrorKind {
 // such model. That it is not found is not enough: other things are not found too.
 func namesNoModel(text string) bool {
 	return strings.Contains(text, "no endpoints found") || strings.Contains(text, "model") &&
-		slices.ContainsFunc([]string{"not found", "not_found", "not exist", "no such model", "unknown model", "invalid model", "not a valid model", "supported api model names" /* DeepSeek's */},
+		slices.ContainsFunc([]string{"not found", "not_found", "not exist", "no such model", "unknown model", "invalid model", "not a valid model", "supported api model names" /* DeepSeek's */, "not support the requested model" /* TokenFlux's */},
 			func(s string) bool { return strings.Contains(text, s) })
 }
 
