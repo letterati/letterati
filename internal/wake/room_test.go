@@ -121,7 +121,7 @@ func isDone(req llm.Request, r llm.ToolResult) bool {
 	if !r.IsError || says(`"error":"unknown_tool"`, `"error":"invalid_arguments"`, `"process":"process_`) {
 		return true
 	}
-	if says(`"ran":false`) {
+	if says(`"ran":false`, `"error":"said_meanwhile"`) {
 		return false
 	}
 	return inPrivate(req) || slices.Contains([]string{"open_room", "pass_on", "invite", "room_history", "view_picture", "change_self", "edit_memory", "run_js"}, r.Name) ||
@@ -339,6 +339,32 @@ func TestEverybodyWakesAtOnce(t *testing.T) {
 	close(thought)
 	h.passed()
 	if got := h.talk(room); !strings.HasSuffix(got, "|Ada: Not red.|Bea: White, then.") {
+		t.Errorf("they said %s", got)
+	}
+}
+
+// What somebody says while an agent thinks of its words is before it when it speaks: they are
+// kept back once, whoever spoke, and then go out though somebody has spoken again.
+func TestAnAgentLooksBeforeItSpeaks(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	room := h.open("Hello.", "Ada", "Bea")
+	h.passed()
+	h.mind("Ada", "room: Which colour?", sayTo("Blue."))
+	h.mind("Ada", "room: Bea likes blue.", sayTo("Then I take red."), sayTo("Or pink."))
+	h.mind("Bea", "room: Which colour?", sayTo("Green."))
+	meanwhile := []string{"Bea likes blue.", "Go on, both."}
+	h.mu.Lock()
+	h.before = func(_ context.Context, name string, req llm.Request) error {
+		if name == "Ada" && len(meanwhile) > 0 && strings.Contains(all(req), "Which colour?") {
+			h.tells(room, meanwhile[0], "Bea")
+			meanwhile = meanwhile[1:]
+		}
+		return nil
+	}
+	h.mu.Unlock()
+	h.tells(room, "Which colour?", "Ada")
+	h.passed()
+	if got := h.talk(room); !strings.HasSuffix(got, "Kim: Which colour?|Kim: Bea likes blue.|Kim: Go on, both.|Ada: Then I take red.|Ada: Or pink.|Bea: Green.") {
 		t.Errorf("they said %s", got)
 	}
 }

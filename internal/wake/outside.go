@@ -119,6 +119,9 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			if saysNothing(c) {
 				return w.voice.Say("say_nothing"), true, nil
 			}
+			if held, err := w.overtaken(tx, step); err != nil || held {
+				return w.voice.Say("say_held"), false, err
+			}
 			all, refused, err := w.sayings(tx, args.Text, args.Voice, nil, args.Sticker)
 			if err != nil || refused != "" {
 				return refused, false, err
@@ -326,8 +329,12 @@ func (w *wake) tellWatched(t *timeline.Writer) error {
 // from here, and what is left waits until it may again. Where something else wakes it, it
 // sees what waits along with that, and it does not count; nor does what is said in a group
 // and does not wake it, or a reaction or an edit that does not. last says how it stands here when this
-// was the last time for now.
-func (w *wake) admit(tx pgx.Tx, inbox []dbq.InboxRow) (_ []dbq.InboxRow, last rooms.Wakes, _ error) {
+// was the last time for now. Unless it counts, that is only asked.
+func (w *wake) admit(tx pgx.Tx, inbox []dbq.InboxRow, counts bool) (_ []dbq.InboxRow, last rooms.Wakes, _ error) {
+	turn := rooms.MayWake
+	if counts {
+		turn = rooms.TakeWake
+	}
 	private := w.outside() && w.voice.Group == nil
 	if slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && d.CountedFor == uuid.Nil }) {
 		return inbox, last, nil
@@ -337,7 +344,7 @@ func (w *wake) admit(tx pgx.Tx, inbox []dbq.InboxRow) (_ []dbq.InboxRow, last ro
 		if _, known := may[d.CountedFor]; known || d.CountedFor == uuid.Nil || !d.Wakes && (!private || d.Event.Kind == events.KindReaction || d.Event.Kind == events.KindEdited) {
 			continue
 		}
-		ok, left, err := rooms.TakeWake(w.ctx, tx, d.CountedFor, w.r.Clock.Now())
+		ok, left, err := turn(w.ctx, tx, d.CountedFor, w.r.Clock.Now())
 		if err != nil {
 			return nil, last, err
 		}

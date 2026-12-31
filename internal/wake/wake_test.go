@@ -571,7 +571,7 @@ func TestSayingAgainAndAgain(t *testing.T) {
 		{"work alone", []reply{calls(work("4")), calls(work("5")), calls(work("6")), calls(work("7")), calls(say("a")), rests}, "a", 6},
 		{"an emoji between", []reply{calls(say("a")), calls(on(first, "👍")), calls(say("b")), calls(say("c"))}, "a|b", 3},
 		{"emoji alone", []reply{calls(on(first, "🎉"), on(first, "👍")), own, calls(say("a"))}, "", 2},
-		{"something new", []reply{calls(say("a")), late, calls(say("c")), calls(say("d")), calls(say("e")), calls(say("f"))}, "a|b|c|d|e", 5},
+		{"something new", []reply{calls(say("a")), late, calls(say("c")), calls(say("d")), calls(say("e")), calls(say("f"))}, "a|c|d|e", 5},
 	} {
 		w.mu.Lock()
 		w.script = one.script
@@ -751,7 +751,7 @@ func TestAConversationWithTheSmallestContext(t *testing.T) {
 	w.retold(w.agent(), w.asked)
 }
 
-// What is said while the agent is at work is heard before it rests.
+// What is said while the agent is at work is heard before it says anything.
 func TestAMessageDuringAWake(t *testing.T) {
 	var w *world
 	asked, answer := make(chan struct{}), make(chan struct{})
@@ -782,7 +782,7 @@ func TestAMessageDuringAWake(t *testing.T) {
 	})
 	w.message("One more thing")
 	close(answer)
-	w.until("both answered", func() bool { return w.said() == "Hello.|Yes?" })
+	w.until("it answered both", func() bool { return w.said() == "Yes?" })
 	w.until("rest", func() bool {
 		w.clock.Advance(time.Second)
 		rows, err := dbq.New(w.pool).ListWakes(context.Background())

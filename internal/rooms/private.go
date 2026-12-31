@@ -247,6 +247,12 @@ func wakesOf(ctx context.Context, q dbq.DBTX, a dbq.GetAgentOfMemberRow, now tim
 	return t, nil
 }
 
+// MayWake reports whether an agent may turn to what somebody said now, and how it stands.
+func MayWake(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time) (bool, Wakes, error) {
+	t, err := WakesOf(ctx, tx, member, now)
+	return err == nil && t.Next.IsZero(), t, err
+}
+
 // TakeWake has an agent turn to what somebody said, if it may now, and returns how
 // it stands after that. Whoever calls this holds the agent's timeline and marks what
 // was said as seen in the same transaction, so that it counts once.

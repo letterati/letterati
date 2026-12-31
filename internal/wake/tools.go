@@ -377,6 +377,9 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		if saysNothing(c) {
 			return w.voice.Say("say_nothing"), true, nil
 		}
+		if held, err := w.overtaken(tx, step); err != nil || held {
+			return w.voice.Say("say_held"), false, err
+		}
 		var to texts
 		if w.agent.Room && args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")
