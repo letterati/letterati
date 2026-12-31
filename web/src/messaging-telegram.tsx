@@ -1,4 +1,5 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
+import { useNavigate } from "@tanstack/react-router"
 import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
 import { Asking } from "@/asking"
@@ -30,9 +31,9 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/field"
 import { Input } from "@/ui/input"
 
 /** A bot of the user's, which they make themselves and pair with by a link. */
-export function Telegram({ agent, platform }: Of) {
+export function Telegram({ agent, platform, pair }: Of & { pair: boolean }) {
   if (platform.account)
-    return <Connected agent={agent} platform={platform} account={platform.account} />
+    return <Connected agent={agent} platform={platform} account={platform.account} pair={pair} />
   return (
     <ol>
       <Step n={1} title={m.telegram_make()}>
@@ -58,7 +59,7 @@ export const telegramTroubles: Troubles = {
   [Problem.IM_PROBLEM_AWAY]: { word: m.im_away, text: m.telegram_away_text },
 }
 
-function Connected({ agent, platform, account }: Of & { account: IMAccount }) {
+function Connected({ agent, platform, account, pair }: Of & { account: IMAccount; pair: boolean }) {
   const [open, setOpen] = useState<"token" | "disconnect">()
   const { pairedAt } = account
   const close = () => setOpen(undefined)
@@ -100,6 +101,7 @@ function Connected({ agent, platform, account }: Of & { account: IMAccount }) {
         agent={agent}
         platform={platform}
         account={account}
+        wanted={pair}
       />
     </>
   )
@@ -166,11 +168,22 @@ function Pairing({
   agent,
   platform: { id, name },
   account: { peer, pairedAt },
-}: Of & { account: IMAccount }) {
+  wanted,
+}: Of & { account: IMAccount; wanted: boolean }) {
   const at = { agentId: agent.id, platform: id }
   const link = useAct(() => api.createIMLink(at))
   const unpair = useAct(() => api.unpairIM(at))
   const [asked, setAsked] = useState(false)
+  // Whoever comes here to pair has asked for the link already. The address forgets it, or
+  // the page would make another one each time it is loaded.
+  const navigate = useNavigate()
+  const { mutate } = link
+  const makes = wanted && !peer
+  useEffect(() => {
+    if (!makes) return
+    mutate(undefined)
+    void navigate({ to: ".", search: {}, replace: true })
+  }, [makes, mutate, navigate])
   const make = (word: string, variant: "default" | "ghost") => (
     <Button
       variant={variant}

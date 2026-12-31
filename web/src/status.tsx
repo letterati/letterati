@@ -7,21 +7,14 @@ import { type ReactNode, useId } from "react"
 import { Fold } from "@/fold"
 import { useAgents } from "@/lib/agents"
 import { called, platformName } from "@/lib/im"
-import {
-  briefly,
-  isCompatible,
-  providerName,
-  purpose,
-  type Target,
-  type Use,
-  useModels,
-} from "@/lib/models"
+import { briefly, providerName, purpose, type Target, type Use, useModels } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { portraitOf } from "@/lib/portrait"
 import { skillsProblem } from "@/lib/skill"
 import { standing } from "@/lib/spaces"
 import { useStatus } from "@/lib/status"
 import { when } from "@/lib/when"
+import { mending } from "@/mending"
 import { larkTroubles } from "@/messaging-lark"
 import { State } from "@/messaging-parts"
 import { telegramTroubles } from "@/messaging-telegram"
@@ -96,7 +89,7 @@ function keyOf({ about, agentId }: Check) {
 interface Words {
   title: string
   state: ReactNode
-  to?: Pick<LinkProps, "to" | "params"> & { label: string }
+  to?: Pick<LinkProps, "to" | "params" | "search"> & { label: string }
 }
 
 const written = ({ provider, model }: Target) => `${providerName(provider)} · ${plain(model)}`
@@ -130,8 +123,8 @@ function words(
         ),
         to:
           !of && providers.some((p) => p.connected)
-            ? { to: "/admin/models", label: m.models_choose() }
-            : { to: "/admin/providers", label: m.status_connect() },
+            ? { to: "/admin/models", search: { choose: true }, label: m.models_choose() }
+            : mending(model?.provider ?? "", ModelProblem_Kind.NOT_CONNECTED),
       }
     }
     case "outage": {
@@ -146,17 +139,7 @@ function words(
           </span>
         ),
         to: !model
-          ? {
-              to: "/admin/providers",
-              label:
-                kind !== ModelProblem_Kind.AUTH
-                  ? m.timeline_show()
-                  : provider === "chatgpt"
-                    ? m.provider_login_again()
-                    : isCompatible(provider)
-                      ? m.compatible_change()
-                      : m.provider_change(),
-            }
+          ? mending(provider, kind)
           : agentId
             ? { to: "/admin/agents/$agentId", params: its, label: m.timeline_show() }
             : { to: "/admin/models", label: m.timeline_show() },
@@ -184,6 +167,7 @@ function words(
         to: {
           to: "/admin/agents/$agentId/im",
           params: its,
+          search: unpaired ? { pair: id } : {},
           label: unpaired ? m.im_pair() : m.timeline_show(),
         },
       }

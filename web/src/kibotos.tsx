@@ -25,12 +25,20 @@ const dashboard = "https://dash.kibo.to"
 /** The account with Kibotos Cloud, and whether a new agent gets a machine there. */
 export function KibotosPart({
   spaces: { spaces, containers, firstMachine },
+  wanted,
+  changed,
 }: {
   spaces: ListSpacesResponse
+  /** The page was opened to change the key. */
+  wanted: boolean
+  changed(): void
 }) {
   const { data } = useAccount()
-  const [open, setOpen] = useState<"key" | "disconnect">()
-  const close = () => setOpen(undefined)
+  const [open, setOpen] = useState<"key" | "disconnect" | undefined>(wanted ? "key" : undefined)
+  function close() {
+    setOpen(undefined)
+    if (wanted) changed()
+  }
   if (!data) return null
   const connected = !!data.connectedAt
   // Nobody asks about the key itself: a machine finds it out.

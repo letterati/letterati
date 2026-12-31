@@ -13,13 +13,20 @@ import type { ListIMPlatformsResponse } from "@rpc/letterati/v1/im_pb"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 /** What an agent has on a messaging platform, and what can be done about it. */
-export const PlatformPart = ({ agent, platform }: Of) => (
+export const PlatformPart = ({
+  agent,
+  platform,
+  pair,
+}: Of & {
+  /** The page was opened to pair the user's account there. */
+  pair: boolean
+}) => (
   <Part title={platform.name}>
     <Card>
       {platform.id === "lark" ? (
         <Lark agent={agent} platform={platform} />
       ) : (
-        <Telegram agent={agent} platform={platform} />
+        <Telegram agent={agent} platform={platform} pair={pair} />
       )}
     </Card>
   </Part>
