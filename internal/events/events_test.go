@@ -48,7 +48,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 				t.Errorf("%s: %v %v", id, isNew, err)
 				return err
 			}
-			return events.Bring(ctx, tx, event, a.Member, events.Waking{How: events.WakeQuiet, Quiet: 3 * time.Second}, now, now, 0)
+			return events.Bring(ctx, tx, event, a.Member, events.Waking{How: events.WakeQuiet, Quiet: 3 * time.Second}, now, now)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("wakes %+v %v", rows, err)
 		}
-		return rows[0].PendingWake.DueAt.Sub(start)
+		return rows[0].DueAt.Sub(start)
 	}
 	for _, tt := range []struct{ at, due time.Duration }{{0, 3}, {2, 5}, {4, 7}, {6, 9}, {8, 11}, {10, 13}, {12, 15}, {14, 15}} {
 		if got := send(tt.at.String(), tt.at*time.Second); got != tt.due*time.Second {
@@ -74,7 +74,7 @@ func TestAWakeWaitsForQuietButNotForEver(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return rooms.Rest(ctx, tx, a.Member, start.Add(15*time.Second)) }); err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := q.ListWakes(ctx); err != nil || len(rows) != 1 || !rows[0].PendingWake.DueAt.Equal(start.Add(18*time.Second)) {
+	if rows, err := q.ListWakes(ctx); err != nil || len(rows) != 1 || !rows[0].DueAt.Equal(start.Add(18*time.Second)) {
 		t.Errorf("after the wake: %+v %v", rows, err)
 	}
 }

@@ -1217,9 +1217,6 @@ const (
 	// longest is how many times as long as the quiet that something waits for it
 	// waits at most, or a place that is never quiet would never wake anybody.
 	longest = 5
-	// turn parts the wakes of those who take turns, so that they are due in
-	// order.
-	turn = time.Millisecond
 	// anew is how many times the longest interval nothing has to have come for intervals to
 	// begin with the shortest again. Once would not do: what goes on without end wakes a
 	// member just as often as that.
@@ -1227,29 +1224,28 @@ const (
 )
 
 // Bring delivers an event and wakes the member in the way that it is to, but not
-// before some time. Of several, each has a place in the order.
-func Bring(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, w Waking, now, earliest time.Time, place int) error {
-	after := time.Duration(place) * turn
+// before some time.
+func Bring(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, w Waking, now, earliest time.Time) error {
 	switch {
 	case w.How == WakeNever:
 		return Deliver(ctx, tx, event, member)
 	case w.How == WakeQuiet && earliest.Before(now.Add(w.Quiet)):
-		due, latest, secs := now.Add(w.Quiet+after), now.Add(longest*w.Quiet+after), int32(w.Quiet/time.Second) //nolint:gosec // at most a day
+		due, latest, secs := now.Add(w.Quiet), now.Add(longest*w.Quiet), int32(w.Quiet/time.Second) //nolint:gosec // at most a day
 		if err := dbq.New(tx).PutOff(ctx, dbq.PutOffParams{MemberID: member, QuietSeconds: secs, DueAt: &due, Now: &now}); err != nil {
 			return fmt.Errorf("put a wake off: %w", err)
 		}
 		return deliver(ctx, tx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: true, DueAt: &due, QuietSeconds: &secs, LatestAt: &latest})
 	case w.How == WakeSlow:
-		return slowly(ctx, tx, event, member, w, now, earliest, after)
+		return slowly(ctx, tx, event, member, w, now, earliest)
 	case earliest.Before(now):
 		earliest = now
 	}
-	return Wake(ctx, tx, event, member, earliest.Add(after))
+	return Wake(ctx, tx, event, member, earliest)
 }
 
 // slowly does so at intervals. What comes while a wake for its like is still to come waits
 // for that one.
-func slowly(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, w Waking, now, earliest time.Time, after time.Duration) error {
+func slowly(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, w Waking, now, earliest time.Time) error {
 	last, err := dbq.New(tx).LastSlow(ctx, dbq.LastSlowParams{MemberID: member, SlowFor: w.For})
 	none := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !none {
@@ -1275,7 +1271,6 @@ func slowly(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, w Wak
 			due = at
 		}
 	}
-	due = due.Add(after)
 	secs := int32(gap / time.Second) //nolint:gosec // at most a day
 	return deliver(ctx, tx, dbq.DeliverParams{EventID: event, MemberID: member, Wakes: true, DueAt: &due, SlowFor: &w.For, GapSeconds: &secs})
 }

@@ -551,7 +551,7 @@ func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) e
 		if err != nil {
 			return err
 		}
-		return wake(ctx, tx, event, one.ID, how(one.ID), now, 0)
+		return wake(ctx, tx, event, one.ID, how(one.ID), now)
 	})
 }
 

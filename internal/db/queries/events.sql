@@ -212,10 +212,8 @@ SELECT EXISTS (SELECT FROM pending_wakes WHERE member_id = @member_id);
 -- name: ListWakes :many
 -- Every wake begins here, whatever it is for. So this is the one place where
 -- those that are dormant are left out: theirs wait until they are back. One that is
--- saying goodbye wakes in its main conversation alone. Of those with the same line, one
--- wakes after another: that is so in a conversation, but in a group on a messaging platform
--- each agent is there by itself, as people are, and waits for no other.
-SELECT sqlc.embed(w), (CASE WHEN EXISTS (SELECT 1 FROM group_chats g WHERE g.conversation_id = m.conversation_id) THEN m.id ELSE m.conversation_id END)::uuid AS line
+-- saying goodbye wakes in its main conversation alone.
+SELECT w.*
 FROM pending_wakes w
 JOIN members m ON m.id = w.member_id
 JOIN agents a ON a.person_id = m.person_id

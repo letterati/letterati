@@ -174,7 +174,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		}
 		said := onlySaid(w.items)
 		for i, c := range s.Calls {
-			w.lastBut, w.did = saysOnly(s) && said+1 == mostSaid-1, false
+			w.lastBut, w.did = saysOnly(s) && !s.Silent && said+1 == mostSaid-1, false
 			if err := w.act(step, i, c); err != nil {
 				return w.toolFailed(c.Name, err)
 			}
@@ -608,9 +608,26 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 }
 
 // unanswered reports whether something came after the last step, which the
-// model has not seen. What came of the last of mostSaid is nothing to it.
+// model has not seen. What came of a call that ended the wake is nothing to it.
 func unanswered(items []timeline.Entry) bool {
-	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep && onlySaid(items) < mostSaid
+	return len(items) > 0 && items[len(items)-1].Kind != timeline.KindStep && !over(items)
+}
+
+// over reports whether the last call among these entries ended the wake: the last of
+// mostSaid, or one to say nothing. Some models mean to end with that. While it was refused,
+// they looked into what was said again and again instead, and never came to rest.
+func over(items []timeline.Entry) bool {
+	for _, it := range slices.Backward(items) {
+		if it.Kind == timeline.KindResult {
+			continue
+		}
+		var s timeline.Step
+		if it.Kind == timeline.KindStep && it.Decode(&s) == nil && s.Silent {
+			return true
+		}
+		break
+	}
+	return onlySaid(items) >= mostSaid
 }
 
 // unsaid reports whether the agent ends with words that nobody gets, although somebody
@@ -647,10 +664,9 @@ func (w *wake) unsaid(s timeline.Step) bool {
 }
 
 // mostSaid is how often in a row an agent may call say or react and do nothing else, with
-// nothing new having come. Some models say the same over and over in other words, or call
-// say without a word, or try one emoji after the other, though they are told to end. The
-// last call is carried out like any other, and the wake is over then. What an agent does
-// besides has no limit.
+// nothing new having come. Some models say the same over and over in other words, or try
+// one emoji after the other, though they are told to end. The last call is carried out like
+// any other, and the wake is over then. What an agent does besides has no limit.
 const mostSaid = 3
 
 // onlySaid is how often in a row that was. One call is one, however many messages it
@@ -698,7 +714,7 @@ func onlySaid(items []timeline.Entry) (n int) {
 }
 
 // thisWake are the entries of the wake that goes on: what follows the last step that called
-// no tool, or the last of mostSaid. One that the user stopped has no such end, and counts
+// no tool, or a call that ended it. One that the user stopped has no such end, and counts
 // as a part of the next.
 func thisWake(items []timeline.Entry) []timeline.Entry {
 	from := 0
@@ -711,7 +727,7 @@ func thisWake(items []timeline.Entry) []timeline.Entry {
 				from = i + 1
 			}
 		default:
-			if onlySaid(items[from:i]) >= mostSaid {
+			if over(items[from:i]) {
 				from = i
 			}
 		}
@@ -758,6 +774,15 @@ func onlySays(it timeline.Entry) bool {
 
 func saysOnly(s timeline.Step) bool {
 	return len(s.Calls) > 0 && !slices.ContainsFunc(s.Calls, func(c llm.ToolCall) bool { return c.Name != toolSay && c.Name != toolReact })
+}
+
+// saysNothing reports whether a call is one of say with nothing to say, which is told apart
+// from one that puts its words where nobody looks for them.
+func saysNothing(c llm.ToolCall) bool {
+	var args struct {
+		Text json.RawMessage `json:"text"`
+	}
+	return c.Name == toolSay && sayWords(c) == "" && json.Unmarshal(c.Args, &args) == nil && args.Text != nil
 }
 
 // sayWords is what a call of say was to say, with its files and its sticker; empty for nothing at all.
@@ -1000,6 +1025,7 @@ func (w *wake) think(cuts int) (int64, timeline.Step, error) {
 	if s.Now != "" {
 		s.Zone = w.zone
 	}
+	s.Silent = len(s.Calls) > 0 && !s.Cut && !slices.ContainsFunc(s.Calls, func(c llm.ToolCall) bool { return !saysNothing(c) })
 	if s.Cut {
 		// Reasoning that led to calls goes back only along with them.
 		s.Calls, s.Reasoning = nil, nil

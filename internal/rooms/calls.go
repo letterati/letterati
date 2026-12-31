@@ -831,7 +831,7 @@ func (c Call) pass(ctx context.Context, tx pgx.Tx, here, to place, text string) 
 		return false, err
 	}
 	self := to.of(c.Agent)
-	return how(self).How == events.WakeNever, wake(ctx, tx, event, self, how(self), c.Now, 0)
+	return how(self).How == events.WakeNever, wake(ctx, tx, event, self, how(self), c.Now)
 }
 
 // Invite brings another agent into the room the agent is in.

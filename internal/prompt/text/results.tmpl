@@ -35,6 +35,7 @@ A name that ends in ? is left out where it has no value (internal/prompt/results
 {{define "whispered"}}{{if .Present}}{{json "ok" true (.Gives "numbers") "whisper" true "user_present" true}}
 {{- else}}{{json "ok" true (.Gives "numbers") "whisper" true "user_present" false "user_notified" false "hint" "If it cannot wait, tell your main conversation with pass_on."}}{{end}}{{end}}
 {{define "say_again"}}{{json "error" "already_said"}}{{end}}
+{{define "say_nothing"}}{{json "ok" true "sent" false}}{{end}}
 {{define "say_empty"}}{{json "error" "empty" "field" "text"}}{{end}}
 {{define "say_long"}}{{json "error" "too_long" "field" "text" "max" maxSaid}}{{end}}
 {{define "say_unsent"}}{{json "error" "files_not_sent" "files" (list (.Gives .Space.Say))}}{{end}}

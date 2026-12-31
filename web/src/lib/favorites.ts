@@ -46,9 +46,9 @@ interface Click {
   on: boolean
 }
 
-/** What of a conversation the user keeps. `at` is who is at work there, if anybody: what
+/** What of a conversation the user keeps. `at` is whoever is at work there: what
  * they say still belongs to what is kept already, which is asked again once they are done. */
-export function useKept(conversationId: string, at?: string) {
+export function useKept(conversationId: string, at: string) {
   const { data, refetch } = useQuery({
     queryKey: marksKey(conversationId),
     queryFn: ({ signal }) => api.listFavoriteMarks({ conversationId }, { signal }),

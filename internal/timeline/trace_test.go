@@ -19,7 +19,7 @@ func TestALongWakeIsOne(t *testing.T) {
 	}
 	seq, steps := int64(5), 1_000
 	for range steps {
-		marks = append(marks, dbq.TimelineMarksRow{Seq: seq + 1, Kind: KindStep, KnownAt: at, Calls: true}, dbq.TimelineMarksRow{Seq: seq + 2, Kind: KindResult, KnownAt: at, CallID: "a"})
+		marks = append(marks, dbq.TimelineMarksRow{Seq: seq + 1, Kind: KindStep, KnownAt: at, GoesOn: true}, dbq.TimelineMarksRow{Seq: seq + 2, Kind: KindResult, KnownAt: at, CallID: "a"})
 		seq += 2
 	}
 	marks = append(marks, dbq.TimelineMarksRow{Seq: seq + 1, Kind: KindHeard, KnownAt: at.Add(time.Hour), EventID: &heard})

@@ -230,30 +230,27 @@ func (w *world) want(what, got, want string) {
 	}
 }
 
-func TestWhatIsForAllWakesThemInTurn(t *testing.T) {
+func TestWhatIsForAllWakesThemAll(t *testing.T) {
 	w := newWorld(t, "Ada", "Bea", "Cy")
 	room := w.open("Hello.", "Cy", "Bea", "Ada")
 	w.want("the first is for the one chosen first", w.wakes(room), "Cy 3s")
 	w.rest()
-	for i, want := range []string{"Ada 3s, Bea 3s, Cy 3s", "Bea 3s, Cy 3s, Ada 3s", "Cy 3s, Ada 3s, Bea 3s", "Ada 3s, Bea 3s, Cy 3s"} {
-		w.must(w.toAll(room, "And?"))
-		w.want(fmt.Sprint("round ", i), w.wakes(room), want)
-		w.rest()
-	}
+	w.must(w.toAll(room, "And?"))
+	w.want("all", w.wakes(room), "Ada 3s, Bea 3s, Cy 3s")
+	w.rest()
 	w.must(w.user(room, "You two?", "Cy", "Ada"))
 	w.want("the named", w.wakes(room), "Ada 3s, Cy 3s")
 	w.want("the others get it", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "3")
 	w.rest()
-	w.must(w.toAll(room, "All?")) // a message with a name is no turn
-	w.want("after one with names", w.wakes(room), "Bea 3s, Cy 3s, Ada 3s")
+	w.must(w.toAll(room, "All?"))
 	if err := w.user(room, " "); !errors.Is(err, rooms.ErrInvalid) {
 		t.Errorf("nothing said: %v", err)
 	}
 	// The wake waits for quiet, for all of them alike.
 	w.clock.Advance(2 * time.Second)
 	w.must(w.toAll(room, "All of you?"))
-	w.want("one more", w.wakes(room), "Cy 3s, Ada 3s, Bea 3s")
-	w.want("they read", strings.Join(w.lines("Ada", room)[4:7], "|"), "Kim → all: And?|Kim → Cy, you: You two?|Kim → all: All?")
+	w.want("one more", w.wakes(room), "Ada 3s, Bea 3s, Cy 3s")
+	w.want("they read", strings.Join(w.lines("Ada", room)[1:4], "|"), "Kim → all: And?|Kim → Cy, you: You two?|Kim → all: All?")
 	w.want("whom the user speaks to", w.recipient(room), "Cy")
 
 	// Alone with one, there is nobody else to mean.
@@ -413,7 +410,7 @@ func TestAWakeEndsWithTheNextOne(t *testing.T) {
 	w.want("a core that is killed goes on at once", w.wakes(room), "Bea 0s")
 	w.must(w.user(room, "Hello, Bea.", "Bea"))
 	w.clock.Advance(10 * time.Second)
-	w.want("the user does not wait", end(), "Bea -6.9s")
+	w.want("the user does not wait", end(), "Bea -7s")
 	w.exec("UPDATE deliveries SET state = 'handled' WHERE event_id = (SELECT max(id) FROM events)")
 	w.want("Ada does", end(), "Bea 54s")
 	w.exec("UPDATE deliveries SET state = 'handled'")

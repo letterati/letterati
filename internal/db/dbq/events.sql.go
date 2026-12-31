@@ -631,7 +631,7 @@ func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 }
 
 const listWakes = `-- name: ListWakes :many
-SELECT w.member_id, w.due_at, (CASE WHEN EXISTS (SELECT 1 FROM group_chats g WHERE g.conversation_id = m.conversation_id) THEN m.id ELSE m.conversation_id END)::uuid AS line
+SELECT w.member_id, w.due_at
 FROM pending_wakes w
 JOIN members m ON m.id = w.member_id
 JOIN agents a ON a.person_id = m.person_id
@@ -639,26 +639,19 @@ WHERE a.dormant_since IS NULL AND (a.goodbye_at IS NULL OR m.conversation_id = a
 ORDER BY w.due_at, w.member_id
 `
 
-type ListWakesRow struct {
-	PendingWake PendingWake
-	Line        uuid.UUID
-}
-
 // Every wake begins here, whatever it is for. So this is the one place where
 // those that are dormant are left out: theirs wait until they are back. One that is
-// saying goodbye wakes in its main conversation alone. Of those with the same line, one
-// wakes after another: that is so in a conversation, but in a group on a messaging platform
-// each agent is there by itself, as people are, and waits for no other.
-func (q *Queries) ListWakes(ctx context.Context) ([]ListWakesRow, error) {
+// saying goodbye wakes in its main conversation alone.
+func (q *Queries) ListWakes(ctx context.Context) ([]PendingWake, error) {
 	rows, err := q.db.Query(ctx, listWakes)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListWakesRow
+	var items []PendingWake
 	for rows.Next() {
-		var i ListWakesRow
-		if err := rows.Scan(&i.PendingWake.MemberID, &i.PendingWake.DueAt, &i.Line); err != nil {
+		var i PendingWake
+		if err := rows.Scan(&i.MemberID, &i.DueAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

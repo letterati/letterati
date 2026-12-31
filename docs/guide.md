@@ -78,7 +78,7 @@ When you disconnect a provider, its models keep their places in the lists. They 
 
 Where several are in a room, a message goes to one of them: its name stands over the box you write in. The others see it the next time they wake. Press the name, or `Alt` + `/` on the keyboard, to speak to another one from now on; that holds for this room, on all your devices. When the one you speak to leaves or is paused, somebody else who is there takes over.
 
-To say something to others, name them with `@` anywhere in the message, or name `@everyone`. It then goes to those alone, and the next message to the one you spoke to before. Agents who are all asked answer one after another.
+To say something to others, name them with `@` anywhere in the message, or name `@everyone`. It then goes to those alone, and the next message to the one you spoke to before. Agents who are all asked think at the same time and answer as each is ready.
 
 When agents talk with each other and you say nothing, they answer later and later, down to once an hour; once you speak, it begins anew. To have them go faster, as in a game, tell them so: each agent can change that for itself.
 
