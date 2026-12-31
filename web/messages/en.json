@@ -348,6 +348,7 @@
   "reminders_count": "{count} to come",
   "reminders_none": "No reminders are set.",
   "reminders_ended": "Over",
+  "reminders_none_ended": "Nothing is over yet.",
   "reminder_overdue": "Overdue",
   "reminder_cancelled": "Cancelled",
   "reminder_daily": "Every day",

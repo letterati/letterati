@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { Star, X } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
+import { Beside, Column, lit, ringed, useColumns } from "@/columns"
 import { Fold } from "@/fold"
 import { useContacts } from "@/lib/contacts"
 import { inColour } from "@/lib/emoji"
@@ -53,12 +54,21 @@ export function Library({
   opened?: string
   open(id?: string): void
 }) {
+  const columns = useColumns()
   const { data, error, refetch } = useQuery(libraryOf(agent.id))
   const [which, setWhich] = useState(everything)
   const [order, setOrder] = useState<"time" | "sent">("time")
-  if (!data) return error && <ReadFailed again={refetch} />
+  if (!data)
+    return (
+      error && (
+        <div className="lg:p-4.5">
+          <ReadFailed again={refetch} />
+        </div>
+      )
+    )
   const { stickers: all } = data
-  if (all.length === 0) return <p className="ui text-muted-foreground">{m.stickers_none()}</p>
+  if (all.length === 0)
+    return <p className="ui text-muted-foreground lg:px-4.5 lg:py-3">{m.stickers_none()}</p>
   const found = all.filter(
     ({ favorite, platform }) =>
       which === everything || (which === favourites ? favorite : (platform || spaces) === which),
@@ -71,54 +81,84 @@ export function Library({
     [m.stickers_group(), kept.filter((s) => !isEmoji(s))],
     [m.custom_emoji(), kept.filter(isEmoji)],
   ]
-  const one = all.find((s) => s.id === opened)
+  const asked = all.find((s) => s.id === opened)
+  // With room beside them there is always one to look at.
+  const one = asked ?? (columns > 1 ? (kept[0] ?? deleted[0]) : undefined)
   return (
-    <>
-      <div className="-mx-2 -mb-3 flex items-center gap-1">
-        <OneOf
-          label={m.stickers_which()}
-          value={which}
-          choices={[
-            [everything, m.stickers_all()],
-            [favourites, m.sticker_favorite()],
-            ...[...new Set(all.map((s) => s.platform))]
-              .toSorted((a, b) => Number(!a) - Number(!b))
-              .map((platform): [string, string] => [platform || spaces, from(platform)]),
-          ]}
-          choose={setWhich}
-        />
-        <OneOf
-          label={m.stickers_order()}
-          value={order}
-          choices={[
-            ["time", m.stickers_by_time()],
-            ["sent", m.stickers_by_sent()],
-          ]}
-          choose={(to) => setOrder(to === "sent" ? to : "time")}
-        />
-      </div>
-      {parts.map(
-        ([title, these]) =>
-          these.length > 0 && (
-            <Part key={title} title={title}>
-              <Grid of={these} open={open} />
-            </Part>
-          ),
+    <Beside>
+      <Column
+        place={1}
+        label={m.stickers_title()}
+        head={
+          <div className="flex min-h-13 items-center gap-1 max-lg:-mx-2 lg:px-2.5">
+            <OneOf
+              label={m.stickers_which()}
+              value={which}
+              choices={[
+                [everything, m.stickers_all()],
+                [favourites, m.sticker_favorite()],
+                ...[...new Set(all.map((s) => s.platform))]
+                  .toSorted((a, b) => Number(!a) - Number(!b))
+                  .map((platform): [string, string] => [platform || spaces, from(platform)]),
+              ]}
+              choose={setWhich}
+            />
+            <OneOf
+              label={m.stickers_order()}
+              value={order}
+              choices={[
+                ["time", m.stickers_by_time()],
+                ["sent", m.stickers_by_sent()],
+              ]}
+              choose={(to) => setOrder(to === "sent" ? to : "time")}
+            />
+          </div>
+        }
+      >
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:p-4.5">
+          {parts.map(
+            ([title, these]) =>
+              these.length > 0 && (
+                <Part key={title} title={title}>
+                  <Grid of={these} chosen={one} open={open} />
+                </Part>
+              ),
+          )}
+          {shown.length === 0 && <p className="ui text-muted-foreground">{m.timeline_nothing()}</p>}
+          {deleted.length > 0 && (
+            <Card>
+              <Fold label={m.stickers_deleted({ count: deleted.length })}>
+                <div className="p-4.5">
+                  <Grid of={deleted} chosen={one} open={open} />
+                </div>
+              </Fold>
+            </Card>
+          )}
+        </div>
+      </Column>
+      {columns > 1 ? (
+        one && (
+          <Column
+            // Each is looked at from its top.
+            key={one.id}
+            place={2}
+            label={one.name}
+            head={
+              <div className="flex min-h-13 items-center gap-2.5 px-4.5 py-1">
+                <h2 className="ui-strong min-w-0 flex-1 wrap-anywhere">{one.name}</h2>
+                <Marks of={one} />
+              </div>
+            }
+          >
+            <Closely of={one} agent={agent} />
+          </Column>
+        )
+      ) : (
+        <Dialog open={!!one} onOpenChange={(is) => !is && open()}>
+          {one && <Over of={one} agent={agent} />}
+        </Dialog>
       )}
-      {shown.length === 0 && <p className="ui text-muted-foreground">{m.timeline_nothing()}</p>}
-      {deleted.length > 0 && (
-        <Card>
-          <Fold label={m.stickers_deleted({ count: deleted.length })}>
-            <div className="p-4.5">
-              <Grid of={deleted} open={open} />
-            </div>
-          </Fold>
-        </Card>
-      )}
-      <Dialog open={!!one} onOpenChange={(is) => !is && open()}>
-        {one && <Closely of={one} agent={agent} />}
-      </Dialog>
-    </>
+    </Beside>
   )
 }
 
@@ -142,15 +182,28 @@ function Picture({ of, className }: { of: CollectedSticker; className: string })
   )
 }
 
-const Grid = ({ of, open }: { of: CollectedSticker[]; open(id: string): void }) => (
+const Grid = ({
+  of,
+  chosen,
+  open,
+}: {
+  of: CollectedSticker[]
+  chosen?: CollectedSticker
+  open(id: string): void
+}) => (
   <ul className="-mx-2 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-y-2">
     {of.map((s) => (
       <li key={s.id} className="min-w-0">
         <button
           type="button"
           title={s.name}
+          aria-current={s === chosen || undefined}
           onClick={() => open(s.id)}
-          className="grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-1.5 p-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "grid w-full grid-cols-[minmax(0,1fr)] justify-items-center gap-1.5 p-2",
+            ringed,
+            lit(s === chosen),
+          )}
         >
           <span className="grid h-24 place-items-center">
             <Picture
@@ -180,76 +233,87 @@ const formats: Record<Format, (() => string) | undefined> = {
   [Format.VIDEO]: m.sticker_video,
 }
 
+const Marks = ({ of: { favorite, deletedAt } }: { of: CollectedSticker }) => (
+  <>
+    {favorite && <span className="label shrink-0">{m.sticker_favorite()}</span>}
+    {deletedAt && (
+      <span className="label shrink-0 text-muted-foreground">{m.sticker_deleted()}</span>
+    )}
+  </>
+)
+
+/** One of them where there is no room beside the others. */
+const Over = ({ of, agent }: { of: CollectedSticker; agent: Agent }) => (
+  <DialogContent
+    showCloseButton={false}
+    className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 p-0 sm:max-w-lg"
+  >
+    <div className="flex min-h-13 items-center gap-2.5 border-b py-1 pr-1.5 pl-4.5">
+      <DialogTitle className="ui-strong min-w-0 flex-1 wrap-anywhere">{of.name}</DialogTitle>
+      <Marks of={of} />
+      <DialogClose
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={m.dialog_close()}
+            className="max-md:size-11 pointer-coarse:size-11"
+          />
+        }
+      >
+        <X />
+      </DialogClose>
+    </div>
+    <div className="overflow-y-auto">
+      <Closely of={of} agent={agent} />
+    </div>
+  </DialogContent>
+)
+
 function Closely({ of, agent }: { of: CollectedSticker; agent: Agent }) {
-  const { name, note, favorite, set, platform, collectedAt, deletedAt, sent, lastSentAt } = of
+  const { note, set, platform, collectedAt, deletedAt, sent, lastSentAt } = of
   const { emoji = "", format = Format.UNSPECIFIED } = of.file?.sticker ?? {}
   return (
-    <DialogContent
-      showCloseButton={false}
-      className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 p-0 sm:max-w-lg"
-    >
-      <div className="flex min-h-13 items-center gap-2.5 border-b py-1 pr-1.5 pl-4.5">
-        <DialogTitle className="ui-strong min-w-0 flex-1 wrap-anywhere">{name}</DialogTitle>
-        {favorite && <span className="label shrink-0">{m.sticker_favorite()}</span>}
-        {deletedAt && (
-          <span className="label shrink-0 text-muted-foreground">{m.sticker_deleted()}</span>
+    <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-6 px-4.5 py-4.5">
+      <Picture of={of} className={isEmoji(of) ? "size-20" : "size-48 max-w-full"} />
+      <dl className="ui grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2">
+        <Fact label={m.sticker_note()}>
+          {note ? (
+            <span className="whitespace-pre-wrap">{note}</span>
+          ) : (
+            <span className="text-muted-foreground">{m.sticker_no_note()}</span>
+          )}
+        </Fact>
+        <Fact label={m.sticker_kind()}>
+          {[isEmoji(of) ? m.custom_emoji() : m.sticker(), formats[format]?.()]
+            .filter(Boolean)
+            .join(" · ")}
+        </Fact>
+        {emoji && (
+          <Fact label={m.sticker_stands()}>
+            <span className="font-emoji">{inColour(plain(emoji))}</span>
+          </Fact>
         )}
-        <DialogClose
-          render={
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={m.dialog_close()}
-              className="max-md:size-11 pointer-coarse:size-11"
-            />
-          }
-        >
-          <X />
-        </DialogClose>
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-6 overflow-y-auto px-4.5 py-4.5">
-        <Picture of={of} className={isEmoji(of) ? "size-20" : "size-48 max-w-full"} />
-        <dl className="ui grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-5 gap-y-2">
-          <Fact label={m.sticker_note()}>
-            {note ? (
-              <span className="whitespace-pre-wrap">{note}</span>
-            ) : (
-              <span className="text-muted-foreground">{m.sticker_no_note()}</span>
-            )}
+        <Fact label={m.sticker_from()}>
+          {platform ? platformName(platform) : m.sticker_from_space()}
+        </Fact>
+        {set && <Fact label={m.sticker_set()}>{plain(set)}</Fact>}
+        {collectedAt && <Fact label={m.sticker_collected()}>{when(timestampMs(collectedAt))}</Fact>}
+        {deletedAt && <Fact label={m.sticker_gone_at()}>{when(timestampMs(deletedAt))}</Fact>}
+        <Fact label={m.sticker_sent()}>
+          {sent > 0 ? m.sticker_times({ count: sent }) : m.sticker_never()}
+        </Fact>
+        {lastSentAt && (
+          <Fact label={m.sticker_last()}>
+            <span className="flex flex-wrap items-baseline gap-x-3">
+              {when(timestampMs(lastSentAt))}
+              <LastSent of={of} agent={agent} />
+            </span>
           </Fact>
-          <Fact label={m.sticker_kind()}>
-            {[isEmoji(of) ? m.custom_emoji() : m.sticker(), formats[format]?.()]
-              .filter(Boolean)
-              .join(" · ")}
-          </Fact>
-          {emoji && (
-            <Fact label={m.sticker_stands()}>
-              <span className="font-emoji">{inColour(plain(emoji))}</span>
-            </Fact>
-          )}
-          <Fact label={m.sticker_from()}>
-            {platform ? platformName(platform) : m.sticker_from_space()}
-          </Fact>
-          {set && <Fact label={m.sticker_set()}>{plain(set)}</Fact>}
-          {collectedAt && (
-            <Fact label={m.sticker_collected()}>{when(timestampMs(collectedAt))}</Fact>
-          )}
-          {deletedAt && <Fact label={m.sticker_gone_at()}>{when(timestampMs(deletedAt))}</Fact>}
-          <Fact label={m.sticker_sent()}>
-            {sent > 0 ? m.sticker_times({ count: sent }) : m.sticker_never()}
-          </Fact>
-          {lastSentAt && (
-            <Fact label={m.sticker_last()}>
-              <span className="flex flex-wrap items-baseline gap-x-3">
-                {when(timestampMs(lastSentAt))}
-                <LastSent of={of} agent={agent} />
-              </span>
-            </Fact>
-          )}
-        </dl>
-        <History of={of} agentId={agent.id} />
-      </div>
-    </DialogContent>
+        )}
+      </dl>
+      <History of={of} agentId={agent.id} />
+    </div>
   )
 }
 

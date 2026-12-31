@@ -62,6 +62,16 @@ export const WithPast = ({ head, children }: { head?: ReactNode; children: React
   </Under>
 )
 
+/** A page to look over many things, which need the room, with what belongs beside them: one
+ * of them closely, or what of them is over. */
+export const Beside = ({ children }: { children: ReactNode }) => (
+  <Under>
+    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_clamp(20rem,30vw,36rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-0">
+      {children}
+    </div>
+  </Under>
+)
+
 const Under = ({ head, children }: { head?: ReactNode; children: ReactNode }) => (
   <div
     className={cn(
