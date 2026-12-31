@@ -89,6 +89,8 @@ type Past struct {
 	// Number is that of a message in the conversation the agent is in, by which it can
 	// reply to it; 0 for all else.
 	Number int64
+	// Edited says that this is what somebody changed message Number to at that time.
+	Edited bool
 	// Files are what came along with it, and Named those that were not fetched.
 	Files []events.File
 	Named []events.NamedFile
@@ -196,7 +198,7 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			continue
 		}
 		e := Past{
-			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByExternal: r.ByExternal, Whisper: r.Whisper, Called: r.Called,
+			Kind: r.Kind, At: r.Happened, Text: lineBreaks.Replace(strings.TrimSpace(r.Words)), Passed: r.Passed, ToMain: r.ToMain, ByExternal: r.ByExternal, Whisper: r.Whisper, Called: r.Called, Edited: r.Edited,
 			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
 		}
 		var emoji []events.File

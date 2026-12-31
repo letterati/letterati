@@ -2,7 +2,12 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect"
 
 import { m } from "@/paraglide/messages"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import { ConversationService, type Event, type Reaction } from "@rpc/letterati/v1/conversations_pb"
+import {
+  ConversationService,
+  type Event,
+  type Message,
+  type Reaction,
+} from "@rpc/letterati/v1/conversations_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 import { nameOf } from "./agents"
@@ -77,6 +82,18 @@ export function saidAt(conversationId: string, id: bigint): Heard | undefined {
   return { text: untagged(text, emoji) || files.map(fileWord).join(m.list_separator()), by }
 }
 
+/** What the stream told that messages say now, by their events. An answer that was on its way
+ * then may still have what they said before. */
+const edits = new Map<bigint, Message>()
+
+const asEdited = (events: Event[]) =>
+  events.map((e) => {
+    const value = edits.get(e.id)
+    return value && e.body.case === "message" && e.body.value !== value
+      ? { ...e, body: { case: "message" as const, value } }
+      : e
+  })
+
 /** What happened while the latest of a conversation was on its way. */
 const loading = new Map<string, Event[]>()
 
@@ -87,7 +104,7 @@ async function load(conversationId: string) {
   const since = told
   try {
     const { events, more } = await talk.listEvents({ conversationId })
-    talks.get(conversationId)?.set({ events: joined(events, meanwhile), more })
+    talks.get(conversationId)?.set({ events: asEdited(joined(events, meanwhile)), more })
     arrived(events)
     listed(events, since)
   } catch {
@@ -105,8 +122,11 @@ listen(({ events: all, agents, lastEvent }) => {
   told = lastEvent
   for (const { id, body } of all)
     if (body.case === "reacted") hear(body.value.eventId, body.value.reactions, id)
-  // It changes what is there and is nothing that anybody said.
-  const events = all.filter((e) => e.body.case !== "reacted")
+    else if (body.case === "edited" && body.value.message)
+      edits.set(body.value.eventId, body.value.message)
+  // These change what is there and are nothing that anybody said.
+  const events = all.filter((e) => e.body.case !== "reacted" && e.body.case !== "edited")
+  const changed = events.length < all.length
   const were = mains
   mains = new Set(agents.map((a) => a.mainConversationId))
   for (const [id, now] of talks) {
@@ -117,7 +137,8 @@ listen(({ events: all, agents, lastEvent }) => {
     const more = events.filter((e) => e.conversationId === id)
     const have = now.get()
     if (have) {
-      if (more.length > 0) now.set({ ...have, events: joined(have.events, more) })
+      if (more.length > 0 || changed)
+        now.set({ ...have, events: asEdited(joined(have.events, more)) })
     } else if (loading.has(id)) loading.get(id)!.push(...more)
     else void load(id)
   }
@@ -139,7 +160,8 @@ export async function older(conversationId: string) {
   const { events, more } = await talk.listEvents({ conversationId, before })
   listed(events, since)
   const have = now.get()
-  if (have?.events[0]?.id === before) now.set({ events: [...events, ...have.events], more })
+  if (have?.events[0]?.id === before)
+    now.set({ events: asEdited([...events, ...have.events]), more })
 }
 
 /** The last event the stream told of. What is asked for after that has it in it. */

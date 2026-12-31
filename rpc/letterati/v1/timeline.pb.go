@@ -184,6 +184,8 @@ const (
 	Occasion_OCCASION_AWAY Occasion = 20
 	// Something it listens for has happened.
 	Occasion_OCCASION_LISTENER Occasion = 21
+	// Somebody changed a message on a platform that it had read.
+	Occasion_OCCASION_EDIT Occasion = 22
 )
 
 // Enum value maps for Occasion.
@@ -211,6 +213,7 @@ var (
 		19: "OCCASION_REACTION",
 		20: "OCCASION_AWAY",
 		21: "OCCASION_LISTENER",
+		22: "OCCASION_EDIT",
 	}
 	Occasion_value = map[string]int32{
 		"OCCASION_UNSPECIFIED": 0,
@@ -235,6 +238,7 @@ var (
 		"OCCASION_REACTION":    19,
 		"OCCASION_AWAY":        20,
 		"OCCASION_LISTENER":    21,
+		"OCCASION_EDIT":        22,
 	}
 )
 
@@ -2146,7 +2150,7 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x10WAKE_STATE_GOING\x10\x01\x12\x16\n" +
 	"\x12WAKE_STATE_WAITING\x10\x02\x12\x16\n" +
 	"\x12WAKE_STATE_STOPPED\x10\x03\x12\x13\n" +
-	"\x0fWAKE_STATE_OVER\x10\x04*\xd6\x03\n" +
+	"\x0fWAKE_STATE_OVER\x10\x04*\xe9\x03\n" +
 	"\bOccasion\x12\x18\n" +
 	"\x14OCCASION_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fOCCASION_LETTER\x10\x01\x12\x14\n" +
@@ -2170,7 +2174,8 @@ const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\x0eOCCASION_AWAIT\x10\x12\x12\x15\n" +
 	"\x11OCCASION_REACTION\x10\x13\x12\x11\n" +
 	"\rOCCASION_AWAY\x10\x14\x12\x15\n" +
-	"\x11OCCASION_LISTENER\x10\x152\xcb\x01\n" +
+	"\x11OCCASION_LISTENER\x10\x15\x12\x11\n" +
+	"\rOCCASION_EDIT\x10\x162\xcb\x01\n" +
 	"\x0fTimelineService\x12U\n" +
 	"\fListTimeline\x12!.letterati.v1.ListTimelineRequest\x1a\".letterati.v1.ListTimelineResponse\x12a\n" +
 	"\x10GetTimelineEntry\x12%.letterati.v1.GetTimelineEntryRequest\x1a&.letterati.v1.GetTimelineEntryResponseB\xaf\x01\n" +

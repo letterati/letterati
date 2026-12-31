@@ -1173,7 +1173,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		w.There, w.Away = v.Time(w.Met.Since, e.TZ), e.At.Sub(w.Met.Since)
 		return llm.Message{Role: llm.RoleUser, Text: v.write(e.Kind, w)}, nil
 	}
-	if v.InRoom || e.Kind == events.KindPass || e.Kind == events.KindReaction {
+	if v.InRoom || e.Kind == events.KindPass || e.Kind == events.KindReaction || e.Kind == events.KindEdited {
 		line, err := rooms.LineOf(*e, v.Names)
 		if err != nil {
 			return llm.Message{}, err
@@ -1192,7 +1192,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			}
 		}
 		name := "happened"
-		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge || e.Kind == events.KindReaction {
+		if e.Kind == events.KindMessage || e.Kind == events.KindPass || e.Kind == events.KindTurn || e.Kind == events.KindNudge || e.Kind == events.KindReaction || e.Kind == events.KindEdited {
 			name = e.Kind
 		}
 		return llm.Message{Role: llm.RoleUser, Text: v.write(name, w), Pictures: v.pictures(w.Files)}, nil
@@ -1417,6 +1417,12 @@ func shown(it timeline.Entry) []events.File {
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindMessage:
 		var m events.Message
 		_ = it.Event.Decode(&m)
+		return m.Files
+	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindEdited:
+		var m events.Edited
+		if _ = it.Event.Decode(&m); m.SameFiles {
+			return nil // the agent saw them with the message
+		}
 		return m.Files
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindAvatar:
 		var a events.Avatar

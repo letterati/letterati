@@ -560,6 +560,8 @@ function why(what: Occasion, by: string) {
       return m.timeline_why_nudge()
     case Occasion.REACTION:
       return by ? m.timeline_why_reaction_of({ name: by }) : m.timeline_why_reaction()
+    case Occasion.EDIT:
+      return by ? m.timeline_why_edit_of({ name: by }) : m.timeline_why_edit()
     case Occasion.AWAIT:
       return m.timeline_why_await()
     case Occasion.LISTENER:

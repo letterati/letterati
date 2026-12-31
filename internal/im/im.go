@@ -185,6 +185,10 @@ type Incoming struct {
 	// Reacted says that this is no message either: From has put a reaction on one or taken it
 	// back. In may be nil also when that is in a group, where the platform does not tell it.
 	Reacted *Reacted
+	// Edited says that this is no new message either: From has changed the one that the
+	// platform knows by this id, as Incoming had it. Text and Files are all that it has now, At
+	// is when that was, and the rest is as it was before.
+	Edited string
 }
 
 // Reacted is what somebody did about the reactions on a message.

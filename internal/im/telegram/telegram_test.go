@@ -553,3 +553,22 @@ func TestReplies(t *testing.T) {
 		t.Errorf("%d were sent", n-before)
 	}
 }
+
+// An edit has all that the message has now, and is one of its own each time. Telegram also
+// tells of a shared location whenever that moves.
+func TestReceiveEdits(t *testing.T) {
+	s, tg, c := served(t)
+	message := telegramtest.Private(5, 7, map[string]any{"text": "At four.", "edit_date": 1_800_000_000})
+	s.Edit(token, message)
+	s.Edit(token, telegramtest.Private(6, 7, map[string]any{"location": map[string]any{"latitude": 1.5}, "edit_date": 1_800_000_000}))
+	s.Edit(token, message)
+	done := errors.New("enough")
+	if err := tg.Receive(t.Context(), c, func(_ context.Context, came []im.Incoming, _ string) error {
+		if len(came) != 2 || came[0].Edited != "7:5" || came[0].Text != "At four." || came[0].At.Unix() != 1_800_000_000 || came[0].From.ID != "7" || came[0].ID == came[1].ID {
+			t.Errorf("%+v", came)
+		}
+		return done
+	}); !errors.Is(err, done) {
+		t.Error(err)
+	}
+}

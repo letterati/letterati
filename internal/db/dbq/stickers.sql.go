@@ -253,9 +253,9 @@ func (q *Queries) MessageFor(ctx context.Context, arg MessageForParams) ([]byte,
 }
 
 const messageWithEmoji = `-- name: MessageWithEmoji :one
-SELECT COALESCE(payload #>> '{via,platform}', '')::text AS platform, COALESCE(CASE kind WHEN 'message' THEN payload->'emoji' ELSE payload->'pictures' END, '[]')::jsonb AS pictures
+SELECT COALESCE(payload #>> '{via,platform}', '')::text AS platform, COALESCE(CASE kind WHEN 'reaction' THEN payload->'pictures' ELSE payload->'emoji' END, '[]')::jsonb AS pictures
 FROM events WHERE conversation_id = $1::uuid
-    AND (kind = 'message' AND (strpos(payload->>'text', '<emoji id="' || $2::text || '">') > 0
+    AND (kind IN ('message', 'edited') AND (strpos(payload->>'text', '<emoji id="' || $2::text || '">') > 0
             OR payload->'emoji' @> jsonb_build_array(jsonb_build_object('sticker', jsonb_build_object('emoji_id', $2))))
         OR kind = 'reaction' AND EXISTS (SELECT FROM jsonb_array_elements_text(payload->'emoji') one WHERE strpos(one, '<emoji id="' || $2 || '">') = 1))
     AND may_find(conversation_id, author_id, payload, $3::uuid)

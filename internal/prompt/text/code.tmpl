@@ -33,6 +33,7 @@ and a size is in bytes. */}}
 {{- json "found" .Memory.Found.Total "zone" .Memory.Found.Zone "messages" $all}}{{end}}
 {{define "code/search_none"}}{{json "found" 0 "zone?" "" "messages" list}}{{end}}
 {{define "code/past"}}{{with index .Memory.Found.Entries 0}}{{$kind := "message"}}{{$by := "you"}}
+{{- if .Edited}}{{$kind = "edited"}}{{end}}
 {{- if .Passed}}{{$kind = "pass"}}{{else if .Called}}{{$by = .Called}}{{else if .ByExternal}}{{$by = .Room}}{{else if eq .Kind "heard"}}{{$by = $.Who .By}}{{else if eq .Kind "summary"}}{{$kind = "summary"}}{{end}}
 {{- json "message?" (known "message" .Number) "kind" $kind "at" ($.Time .At $.Memory.Found.Zone) (account $by) "text" .Text "files" ($.GivenFiles .Files .Named) "whisper" .Whisper "room?" (roomID .In) "topic?" .Room}}{{end}}{{end}}
 

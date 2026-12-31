@@ -38,7 +38,16 @@ import { useKept } from "@/lib/favorites"
 import { groupName, standingIn, useGroups } from "@/lib/groups"
 import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
-import { forwarded, type Line, lines, originOf, topicOf, turnOf, viaOf } from "@/lib/lines"
+import {
+  forwarded,
+  isEdited,
+  type Line,
+  lines,
+  originOf,
+  topicOf,
+  turnOf,
+  viaOf,
+} from "@/lib/lines"
 import { LiveKind, useLiveTurn } from "@/lib/live"
 import { named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
@@ -949,8 +958,10 @@ function Row({
     answers || plainly || (says && (says.all || says.to.length > 0)) ? [] : names(line, who, pair)
   const spoken = isSpoken(line.files)
   const origin = originOf(line)
-  // With a name over it, the time stands beside that.
-  const dated = line.last || (room && !follows)
+  const edited = isEdited(line)
+  // With a name over it, the time stands beside that. That it was edited belongs
+  // to one message, and stands there wherever that is in a run.
+  const dated = line.last || (room && !follows) || edited
   return (
     <div
       data-event={event?.id}
@@ -964,7 +975,11 @@ function Row({
           : { from: portraitOf(who(line.by)), follows, unnamed: !room, portraitRef: live })}
         to={to.length > 0 ? to : undefined}
         whisper={line.whisper || (own && (among === "external" || (among === "group" && !!sent)))}
-        date={dated ? when(line.at) : undefined}
+        date={
+          dated
+            ? [edited && m.message_edited(), when(line.at)].filter(Boolean).join(" · ")
+            : undefined
+        }
         // The page of a group says itself which platform it is on.
         via={among === "group" ? topicOf(line) : platformName(viaOf(line))}
         state={state}

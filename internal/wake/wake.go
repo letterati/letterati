@@ -637,7 +637,7 @@ func (w *wake) unsaid(s timeline.Step) bool {
 				return worked
 			}
 		case timeline.KindHeard:
-			if it.Event != nil {
+			if it.Event != nil && it.Event.Kind != events.KindEdited {
 				return it.Event.Kind == events.KindMessage
 			}
 		}

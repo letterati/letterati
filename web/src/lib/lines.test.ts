@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf"
+import { timestampFromMs } from "@bufbuild/protobuf/wkt"
 import { expect, test } from "vitest"
 
 import {
@@ -59,6 +60,19 @@ test("an agent’s words in a row belong together, and the user’s stand alone"
     ["And?", true, false, true],
   ])
   expect(all[2]!.key).toBe("sent-4")
+})
+
+test("only what was said within five minutes shares one time", () => {
+  const minutes = [0, 3, 5, 6, 240].map((minute, i) =>
+    create(EventSchema, { ...said(i + 1, "Well.", "f"), at: timestampFromMs(minute * 60_000) }),
+  )
+  expect(lines(minutes, []).map((l) => [l.follows, l.last])).toEqual([
+    [false, false],
+    [true, false],
+    [true, true],
+    [false, true],
+    [false, true],
+  ])
 })
 
 const by = (id: number, value: object) =>

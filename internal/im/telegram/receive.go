@@ -41,7 +41,7 @@ func (t *Telegram) Receive(ctx context.Context, c im.Connection, take im.Take) e
 		// Telegram does not give reactions unless they are named, and in groups only to an
 		// administrator.
 		err := t.call(ctx, token, "getUpdates", map[string]any{
-			"offset": next, "timeout": int(wait / time.Second), "allowed_updates": []string{"message", "my_chat_member", "message_reaction"},
+			"offset": next, "timeout": int(wait / time.Second), "allowed_updates": []string{"message", "edited_message", "my_chat_member", "message_reaction"},
 		}, &updates)
 		if r, ok := errors.AsType[*refusal](err); ok && r.Code == http.StatusConflict {
 			return t.conflict(ctx, token, r)
@@ -56,6 +56,7 @@ func (t *Telegram) Receive(ctx context.Context, c im.Connection, take im.Take) e
 				// These are read by themselves: one that is not as expected must not
 				// keep the others from coming.
 				Message json.RawMessage `json:"message"`
+				Edited  json.RawMessage `json:"edited_message"`
 				Member  json.RawMessage `json:"my_chat_member"`
 				Reacted json.RawMessage `json:"message_reaction"`
 			}
@@ -71,6 +72,12 @@ func (t *Telegram) Receive(ctx context.Context, c im.Connection, take im.Take) e
 			}
 			if u.Reacted != nil {
 				if m, ok := reacted(u.ID, u.Reacted); ok {
+					came = append(came, m)
+				}
+				continue
+			}
+			if u.Edited != nil {
+				if m, ok := t.edited(token, u.ID, u.Edited); ok {
 					came = append(came, m)
 				}
 				continue
@@ -108,6 +115,19 @@ func (t *Telegram) conflict(ctx context.Context, token string, r *refusal) error
 		return &im.Trouble{Problem: im.ProblemDiverted}
 	}
 	return &im.Trouble{Problem: im.ProblemElsewhere, Detail: r.Description}
+}
+
+// edited reads that somebody changed a message. Of what is neither words nor a file nothing
+// is known that could have changed: a location that somebody shares moves all the time.
+func (t *Telegram) edited(token string, update int64, raw json.RawMessage) (im.Incoming, bool) {
+	in, ok := t.incoming(token, user{}, raw)
+	var m struct {
+		Date int64 `json:"edit_date"`
+	}
+	if !ok || in.ID == "" || in.Other || in.Secret != "" || json.Unmarshal(raw, &m) != nil || m.Date == 0 {
+		return im.Incoming{}, false
+	}
+	return im.Incoming{ID: fmt.Sprintf("edit:%d", update), From: in.From, At: time.Unix(m.Date, 0), Text: in.Text, Files: in.Files, In: in.In, Edited: in.ID}, true
 }
 
 // contents are what a message may have in it besides text of the sender's own.

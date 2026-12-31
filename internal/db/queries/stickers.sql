@@ -92,9 +92,9 @@ SELECT payload FROM events WHERE id = @id AND conversation_id = @conversation_id
 -- The latest message or reaction of a conversation that has a custom emoji and that the agent
 -- may find: by its id in the text or the reaction, or, where an agent said it, among the
 -- pictures of that. The pictures are those of either.
-SELECT COALESCE(payload #>> '{via,platform}', '')::text AS platform, COALESCE(CASE kind WHEN 'message' THEN payload->'emoji' ELSE payload->'pictures' END, '[]')::jsonb AS pictures
+SELECT COALESCE(payload #>> '{via,platform}', '')::text AS platform, COALESCE(CASE kind WHEN 'reaction' THEN payload->'pictures' ELSE payload->'emoji' END, '[]')::jsonb AS pictures
 FROM events WHERE conversation_id = @conversation_id::uuid
-    AND (kind = 'message' AND (strpos(payload->>'text', '<emoji id="' || @emoji_id::text || '">') > 0
+    AND (kind IN ('message', 'edited') AND (strpos(payload->>'text', '<emoji id="' || @emoji_id::text || '">') > 0
             OR payload->'emoji' @> jsonb_build_array(jsonb_build_object('sticker', jsonb_build_object('emoji_id', @emoji_id))))
         OR kind = 'reaction' AND EXISTS (SELECT FROM jsonb_array_elements_text(payload->'emoji') one WHERE strpos(one, '<emoji id="' || @emoji_id || '">') = 1))
     AND may_find(conversation_id, author_id, payload, @agent_id::uuid)

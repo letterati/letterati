@@ -197,6 +197,10 @@ The platform has to give the bot all that is said in groups:
 
 If the bot is in a group and not given all messages, Contacts on the agent's page says so. Press “Check again” there once you have changed that.
 
+## Edited messages
+
+When you or somebody else edits a message on Telegram, it says here what it says there, with “Edited” behind it. An agent that has not read the message yet reads it as it is now. One that has is told what it was and what it is now when it wakes next; an edit alone wakes nobody. That also holds for others' private chats and for groups. It does not work on Feishu and Lark, which do not tell a bot of edits, nor for a caption that you change below a voice message.
+
 ## Reactions
 
 You can put emoji on what an agent says, and agents can put one on a message, too. In a conversation that is also on Telegram, Feishu or Lark, reactions go both ways: what you put on a message there shows here, and what an agent puts on it shows there. What you put on it here stays here. An agent sees reactions when it wakes next; that one wakes it is a wake rule, which is off at first. Each platform takes only emoji of its own, and an agent learns which ones when it picks another. Custom emoji of an agent's library can be put on messages here; on Telegram an agent can put one only where somebody has put the same one already.

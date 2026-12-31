@@ -233,8 +233,11 @@ type Line struct {
 	// last word; nil for everything else.
 	Turn *events.Turn
 	// Emoji are what somebody has on message Number from then on, which is ReplyTo by
-	// ReplyBy; none when they took all back.
+	// ReplyBy; none when they took all back. With KindEdited, ReplyTo is what that message
+	// was, and Text, Files and Named what it is now, without files that it had before.
 	Emoji []string
+	// Edited says that a message has not always said this.
+	Edited bool
 }
 
 // long is about how many characters a line has.
@@ -1290,12 +1293,21 @@ func lines(ctx context.Context, tx pgx.Tx, room, one uuid.UUID, called map[uuid.
 	if err != nil {
 		return nil, nil, fmt.Errorf("what happened in %s: %w", room, err)
 	}
-	lines, ids := make([]Line, len(rows)), make([]int64, len(rows))
+	found := make([]events.Event, len(rows))
 	for i, r := range rows {
-		ids[i] = r.Event.ID
-		if lines[i], err = LineOf(events.FromRow(r.Event, r.Author), called); err != nil {
+		found[i] = events.FromRow(r.Event, r.Author)
+	}
+	edited, err := events.Now(ctx, tx, found)
+	if err != nil {
+		return nil, nil, err
+	}
+	lines, ids := make([]Line, len(rows)), make([]int64, len(rows))
+	for i, e := range found {
+		ids[i] = e.ID
+		if lines[i], err = LineOf(e, called); err != nil {
 			return nil, nil, err
 		}
+		lines[i].Edited = edited[e.ID]
 	}
 	return lines, ids, nil
 }
@@ -1329,6 +1341,14 @@ func LineOf(e events.Event, called map[uuid.UUID]string) (Line, error) {
 			l.Emoji = append(l.Emoji, shown(one))
 		}
 		l.Pictures = r.Pictures
+	case events.KindEdited:
+		var m events.Edited
+		err = e.Decode(&m)
+		l.ReplyTo, l.ReplyBy, l.Number = &m.Of, called[m.Of.By], m.Of.Event
+		l.Text, l.Pictures = Quote(events.EmojiByID(m.Text, m.Emoji)), m.Emoji
+		if !m.SameFiles {
+			l.Files, l.Named = m.Files, m.Named
+		}
 	case events.KindPass:
 		var p events.Pass
 		err = e.Decode(&p)
