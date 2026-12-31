@@ -82,12 +82,19 @@ type Standing struct {
 type looks struct {
 	mu    sync.Mutex
 	found map[uuid.UUID]looked
+	// forgotten counts how often that was forgotten. Who looks just then may have seen how
+	// it was before, and that must not be remembered in its place.
+	forgotten map[uuid.UUID]int
 }
 
 // forget has the programs in a Space looked at anew.
 func (l *looks) forget(in uuid.UUID) {
 	l.mu.Lock()
 	delete(l.found, in)
+	if l.forgotten == nil {
+		l.forgotten = map[uuid.UUID]int{}
+	}
+	l.forgotten[in]++
 	l.mu.Unlock()
 }
 
@@ -160,6 +167,7 @@ func (h *Host) lookAround(ctx context.Context, as space.Agent, in uuid.UUID, aga
 	defer cancel()
 	h.looks.mu.Lock()
 	last, known := h.looks.found[in]
+	forgotten := h.looks.forgotten[in]
 	h.looks.mu.Unlock()
 	if _, err := as.Stat(ctx, in, "~"); known && !again && errors.Is(err, space.ErrNotConnected) && h.Spaces.Asleep(in) {
 		return last.standings, nil // it is still as it was
@@ -184,7 +192,9 @@ func (h *Host) lookAround(ctx context.Context, as space.Agent, in uuid.UUID, aga
 		if h.looks.found == nil {
 			h.looks.found = map[uuid.UUID]looked{}
 		}
-		h.looks.found[in] = looked{h.Clock.Now(), out}
+		if h.looks.forgotten[in] == forgotten {
+			h.looks.found[in] = looked{h.Clock.Now(), out}
+		}
 		h.looks.mu.Unlock()
 	}
 	h.finish(ctx, in, tasks, out)

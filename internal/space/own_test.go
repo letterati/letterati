@@ -1,16 +1,24 @@
 package space_test
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/letterati/letterati/internal/space"
 )
 
-// own starts a command of the user's own, which counts as marked.
+// own starts a command of the user's own, which counts as marked, and waits until it runs.
 func (f *fixture) own(id string) {
 	f.T.Helper()
 	if _, err := f.ForUser().Start(f.T.Context(), f.ID, space.Command{ID: id, Command: "echo ready; " + f.marked(id), KeepInput: true}); err != nil {
+		f.T.Fatal(err)
+	}
+	enough := errors.New("enough")
+	ctx, cancel := context.WithTimeout(f.T.Context(), 30*time.Second)
+	defer cancel()
+	if _, err := f.ForUser().Follow(ctx, f.ID, id, 0, func([]byte) error { return enough }); !errors.Is(err, enough) {
 		f.T.Fatal(err)
 	}
 }
