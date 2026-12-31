@@ -294,7 +294,7 @@ type words struct {
 	event  int64
 	by     uuid.UUID
 	byUser bool
-	// to are the members it is for, and all says that the user means everybody. whisper
+	// to are the members it is for, and all says that it is for everybody. whisper
 	// says that nobody else is to know of it, in a group.
 	to      []uuid.UUID
 	all     bool
@@ -304,7 +304,7 @@ type words struct {
 
 // tell brings what was said to everybody else who is there, in any
 // conversation, and says whom it is for: those it names. What the user says to
-// nobody in particular is for whoever they speak to there (Say), and what they say
+// nobody in particular is for whoever they speak to there (Say), and what anybody says
 // to everybody is for all. The others see it with the next thing that is for them, unless
 // they listen (heed).
 //
@@ -319,13 +319,16 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 		w.all, w.to = false, nil // it wakes nobody any more, and is there to be read
 	}
 	q := dbq.New(tx)
-	on := events.OnAgent
-	if c := p.coding(); w.byUser {
-		on = events.OnMessage
-	} else if c != nil && c.ID == w.by {
-		on = events.OnCoding
+	on, speaker := events.OnMessage, events.ByAgent
+	if w.all {
+		on = events.OnEveryone
 	}
-	how, err := p.waking(ctx, tx, on)
+	if c := p.coding(); w.byUser {
+		speaker = events.ByUser
+	} else if c != nil && c.ID == w.by {
+		on, speaker = events.OnCoding, ""
+	}
+	how, err := p.waking(ctx, tx, on, speaker)
 	if err != nil {
 		return err
 	}
@@ -356,7 +359,7 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 			return err
 		}
 	}
-	h := happening{on: events.OnMessage, event: w.event, by: w.by, byAgent: on == events.OnAgent, what: func() (*events.Listener, error) { return p.message(ctx, tx, w.event) }}
+	h := happening{on: events.OnMessage, event: w.event, by: w.by, byAgent: speaker == events.ByAgent, what: func() (*events.Listener, error) { return p.message(ctx, tx, w.event) }}
 	if w.whisper {
 		h.only = w.to
 	}
@@ -648,7 +651,7 @@ func alone(ctx context.Context, tx pgx.Tx, member uuid.UUID, on string, now time
 		if on == "" {
 			return events.Waking{How: events.WakeNever}, nil
 		}
-		how, err := p.waking(ctx, tx, on)
+		how, err := p.waking(ctx, tx, on, "")
 		if err != nil {
 			return events.Waking{}, err
 		}

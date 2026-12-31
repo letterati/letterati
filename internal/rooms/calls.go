@@ -305,7 +305,7 @@ func Quoted(all []Saying) []*events.Reply {
 
 // say records one message, which counts once for each request.
 func (c Call) say(ctx context.Context, tx pgx.Tx, p place, request string, m events.Message) (words, error) {
-	w := words{by: c.Member, to: m.To, at: c.Now}
+	w := words{by: c.Member, to: m.To, all: m.All, at: c.Now}
 	m.Via, m.Whisper, m.Topic = c.Via, c.whisper, c.topic
 	zone, err := dbq.New(tx).UserZone(ctx)
 	if err != nil {
@@ -317,16 +317,17 @@ func (c Call) say(ctx context.Context, tx pgx.Tx, p place, request string, m eve
 	return w, err
 }
 
-// sayAll records several messages said at once, in their order, and tells whoever is
-// there of each, unless nobody but the user is to hear them. It returns their events.
-func (c Call) sayAll(ctx context.Context, tx pgx.Tx, p place, all []Saying, to []uuid.UUID, tell bool) ([]int64, error) {
+// sayAll records several messages said at once, in their order, to those whom whom names, and
+// tells whoever is there of each, unless nobody but the user is to hear them. It returns
+// their events.
+func (c Call) sayAll(ctx context.Context, tx pgx.Tx, p place, all []Saying, whom events.Message, tell bool) ([]int64, error) {
 	var out []int64
 	for i, one := range all {
 		request := "say:" + c.ID
 		if i > 0 {
 			request += fmt.Sprintf(":%d", i)
 		}
-		w, err := c.say(ctx, tx, p, request, events.Message{Text: one.Text, To: to, Files: one.Files, Emoji: one.Emoji, ReplyTo: one.ReplyTo, Continues: i > 0})
+		w, err := c.say(ctx, tx, p, request, events.Message{Text: one.Text, To: whom.To, All: whom.All, Files: one.Files, Emoji: one.Emoji, ReplyTo: one.ReplyTo, Continues: i > 0})
 		if err == nil && tell {
 			err = p.tell(ctx, tx, w)
 		}
@@ -338,27 +339,42 @@ func (c Call) sayAll(ctx context.Context, tx pgx.Tx, p place, all []Saying, to [
 	return out, nil
 }
 
+// everyone is what an agent writes to speak to all who are in a room. Nobody is called that
+// (NoNames).
+const everyone = "everyone"
+
 // Say says something in the conversation the agent is in, one message after
-// another: to those it names, or to whoever is there.
+// another: to those it names, to everyone, or to nobody in particular.
 func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Result, error) {
 	p, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return Result{}, err
 	}
 	res := Result{Say: "said"}
-	var named []uuid.UUID
+	var whom events.Message
 	if !p.main {
 		there, err := c.others(ctx, tx, p, true)
 		if err != nil {
 			return Result{}, err
 		}
-		var bad *Result
-		if named, bad = p.named(there, to); bad != nil {
+		on := events.OnMessage
+		if whom.All = slices.ContainsFunc(to, func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), everyone) }); whom.All {
+			on, to = events.OnEveryone, nil
+		}
+		named, bad := p.named(there, to)
+		if bad != nil {
 			return *bad, nil
 		}
-		named = p.with(named, Quoted(all), c.Member)
+		if named = p.with(named, Quoted(all), c.Member); whom.All {
+			named = nil
+			for _, one := range there {
+				named = append(named, p.of(one.ID))
+			}
+		} else {
+			whom.To = named
+		}
 		res.Dormant, res.Parted = p.dormant(there, named)
-		if res.Woken, err = p.woken(ctx, tx, there, named); err != nil {
+		if res.Woken, err = p.woken(ctx, tx, there, named, on); err != nil {
 			return Result{}, err
 		}
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
@@ -375,7 +391,7 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 			if i := slices.IndexFunc(rows, func(r dbq.CodingAgentsInRow) bool { return r.Shut != "" }); i >= 0 {
 				return Result{Say: "room_coding_shut", Refused: true, Name: CodingNames[coding.Vendor], Problem: rows[i].Shut}, nil
 			}
-			how, err := p.waking(ctx, tx, events.OnCoding)
+			how, err := p.waking(ctx, tx, events.OnCoding, "")
 			if err != nil {
 				return Result{}, err
 			}
@@ -384,7 +400,7 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 			}
 		}
 	}
-	res.Events, err = c.sayAll(ctx, tx, p, all, named, true)
+	res.Events, err = c.sayAll(ctx, tx, p, all, whom, true)
 	return res, err
 }
 
@@ -415,13 +431,13 @@ func (p place) dormant(there []Person, named []uuid.UUID) (paused, parted []stri
 	return of(false), of(true)
 }
 
-// woken are those among some members, by name, who wake for what an agent says to them
-// (tell), be it later.
-func (p place) woken(ctx context.Context, tx pgx.Tx, there []Person, named []uuid.UUID) ([]string, error) {
+// woken are those among some members, by name, who wake for what an agent says to them, or to
+// everyone (tell), be it later.
+func (p place) woken(ctx context.Context, tx pgx.Tx, there []Person, named []uuid.UUID, on string) ([]string, error) {
 	if p.ArchivedAt != nil {
 		return nil, nil
 	}
-	how, err := p.waking(ctx, tx, events.OnAgent)
+	how, err := p.waking(ctx, tx, on, events.ByAgent)
 	return names(pick(there, func(one Person) bool {
 		member := p.of(one.ID)
 		return !one.User && !one.Coding && !one.Dormant && slices.Contains(named, member) && how(member).How != events.WakeNever
@@ -826,7 +842,7 @@ func (c Call) pass(ctx context.Context, tx pgx.Tx, here, to place, text string) 
 	if err != nil {
 		return false, err
 	}
-	how, err := to.waking(ctx, tx, events.OnPass)
+	how, err := to.waking(ctx, tx, events.OnPass, "")
 	if err != nil {
 		return false, err
 	}

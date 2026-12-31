@@ -275,7 +275,7 @@ func (p place) heard(ctx context.Context, tx pgx.Tx, l dbq.Listener, e events.Li
 	e.ID, e.Topic, e.Main, e.Private, e.Group = Short(p.ID), p.Topic, p.main, p.private, p.group
 	how := func(there place, member uuid.UUID) (events.Waking, error) {
 		if h.byAgent {
-			rule, err := there.waking(ctx, tx, events.OnAgent)
+			rule, err := there.waking(ctx, tx, events.OnMessage, events.ByAgent)
 			if err != nil {
 				return events.Waking{}, err
 			}

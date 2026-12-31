@@ -308,7 +308,7 @@ DELETE FROM group_memories WHERE conversation_id = @conversation_id;
 
 -- name: MoveWakeRules :exec
 UPDATE wake_rules r SET conversation_id = @kept::uuid
-WHERE r.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM wake_rules o WHERE o.conversation_id = @kept AND o.agent_id = r.agent_id AND o.event = r.event);
+WHERE r.conversation_id = @conversation_id::uuid AND NOT EXISTS (SELECT 1 FROM wake_rules o WHERE o.conversation_id = @kept AND o.agent_id = r.agent_id AND o.event = r.event AND o.speaker = r.speaker);
 
 -- name: MoveListeners :exec
 UPDATE listeners SET conversation_id = @kept::uuid WHERE conversation_id = @conversation_id::uuid;

@@ -992,7 +992,7 @@ func (q *Queries) MoveReminders(ctx context.Context, arg MoveRemindersParams) er
 
 const moveWakeRules = `-- name: MoveWakeRules :exec
 UPDATE wake_rules r SET conversation_id = $1::uuid
-WHERE r.conversation_id = $2::uuid AND NOT EXISTS (SELECT 1 FROM wake_rules o WHERE o.conversation_id = $1 AND o.agent_id = r.agent_id AND o.event = r.event)
+WHERE r.conversation_id = $2::uuid AND NOT EXISTS (SELECT 1 FROM wake_rules o WHERE o.conversation_id = $1 AND o.agent_id = r.agent_id AND o.event = r.event AND o.speaker = r.speaker)
 `
 
 type MoveWakeRulesParams struct {

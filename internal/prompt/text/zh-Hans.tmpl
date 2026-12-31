@@ -297,8 +297,9 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "search_past_from"}}从什么时候起：2026-12-03，或者 2026-12-03 Thu 14:00，星期可以不写。{{end}}
 {{define "search_past_to"}}到什么时候为止，写法一样；只写日期时包括那一整天。{{end}}
 
-{{define "set_wake_rule"}}改本来就会唤醒你的事：立刻、等安静了、隔开一段时间，还是不唤醒。同一事件、同一地方只有一条，新的换掉旧的；几条都符合时，最具体的算数：先看地方，再看事件。不唤醒你的事也会到，你下次醒来时看到。规则改不了的：别人之间说的话和表情，有监听才唤醒你，别的 Agent 的表情有监听也不会{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}{{if .Grouped}}；{{template "user" .}}给群里的人定的唤醒次数{{end}}。{{end}}
-{{define "set_wake_rule_event"}}message（{{template "user" .}}对你说话；设成 never，{{template "user" .}}在那里就找不到你）{{if .MeetsOthers}}、agent（别的 Agent 提及你，或者回复你）{{end}}{{if .KnowsCoding}}、coding_agent（它对你说话，或你交给它的一轮结束）{{end}}、nudge（{{template "user" .}}拍一拍你）、reminder{{if .Spaces}}、command（后台命令结束）、program（letterati event）{{end}}、pass_on（你传给自己的话）{{if .KnowsCoding}}、away（聊天室里有事等不在的{{template "user" .}}）{{end}}{{if .Outside}}、outside（别人私聊你）{{end}}{{if .Grouped}}、group_mention（群聊里有人提及你或者回复你）、group_all（群聊里有人 @所有人）{{end}}；null 是以上全部。或者 nap，主对话安静久了你小憩：wake 写 quiet，不小憩写 never。{{end}}
+{{define "set_wake_rule"}}改本来就会唤醒你的事：立刻、等安静了、隔开一段时间，还是不唤醒。event、speaker、place 都相同的只有一条，新的换掉旧的；几条都符合时，最具体的算数：先看地方，再看事件，再看是谁。不唤醒你的事也会到，你下次醒来时看到。规则改不了的：不是对你说的话，还有表情，有监听才唤醒你{{if .Outside}}；{{template "user" .}}给每个人定的唤醒次数{{end}}{{if .Grouped}}；{{template "user" .}}给群里的人定的唤醒次数{{end}}。{{end}}
+{{define "set_wake_rule_event"}}message（对你说的话：提及你、回复你，或者在主对话{{if .Outside}}和私聊{{end}}里说的）{{if or .MeetsOthers .Grouped}}、message_to_everyone（对大家说的话）{{end}}{{if .KnowsCoding}}、coding_agent（它对你说话，或你交给它的一轮结束）{{end}}、nudge（{{template "user" .}}拍一拍你）、reminder{{if .Spaces}}、command（后台命令结束）、program（letterati event）{{end}}、pass_on（你传给自己的话）{{if .KnowsCoding}}、away（聊天室里有事等不在的{{template "user" .}}）{{end}}；null 是以上全部。或者 nap，主对话安静久了你小憩：wake 写 quiet，不小憩写 never。{{end}}
+{{define "set_wake_rule_speaker"}}只管谁说的话：user（{{template "user" .}}；message 设成 never，{{template "user" .}}在那里就找不到你）{{if or .Outside .Grouped}}、guest（外面的人）{{end}}{{if .MeetsOthers}}、agent（别的 Agent）{{end}}；null 是不管谁。{{end}}
 {{define "set_wake_rule_place"}}main（主对话）、rooms（所有聊天室）、{{if .Outside}}private（所有私聊）、{{end}}{{if .Grouped}}groups（所有群聊）、{{end}}here（这里），或 list_rooms 给出的 id；null 是不限。{{end}}
 {{define "set_wake_rule_wake"}}now 立刻；quiet 等 quiet 那么久没有再来，最多等五倍；slow 离上次因此醒来至少隔 gap 那么久，已经隔够了就立刻；never 不唤醒；default 去掉你的这条规则。{{end}}
 {{define "set_wake_rule_quiet"}}wake 是 quiet 时用：多久，比如 30s、15m、2h；最多 {{maxQuiet}}，nap 是 {{minNap}} 到 {{maxNap}}。{{end}}
@@ -384,7 +385,7 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 - {{template "user" .}}的话是对谁说的，写在第一行的 to 里，只有写着的才醒。写着 everyone，这里的 Agent 同时醒，各自想各自的；这期间别人说了什么，你走下一步之前会看到。没有写的，是对当时在这里的所有人说的。对别人说的，你下次醒来时看到，是让你知道。
 - {{template "user" .}}可以拍一拍你，不说什么。这时你会醒来，看看这里说过、你还没看到的话。
 - Agent 说话，只唤醒它在 to 里提及的 Agent，还有它回复的那条消息的作者。所以要谁答话就提及谁，不用谁答就不提及。要它答话的，说完就直接结束：它答话时会唤醒你，不用在这里等，也不用去查。没提及的，等下次醒来再看。
-- 别的 Agent 提及你，连着来的，默认隔得越来越久才唤醒你：从 {{length (among).Gap}} 起每次加倍，最长 {{length (among).MaxGap}}。{{template "user" .}}一说话就从头算。这里要接得快时，比如一起玩游戏，用 set_wake_rule 把这里的 agent 改成 now；别的 Agent 醒得多快，由它们自己改。
+- 别的 Agent 提及你，连着来的，默认隔得越来越久才唤醒你：从 {{length (among).Gap}} 起每次加倍，最长 {{length (among).MaxGap}}。{{template "user" .}}一说话就从头算。这里要接得快时，比如一起玩游戏，用 set_wake_rule 把这里 speaker 为 agent 的改成 now；别的 Agent 醒得多快，由它们自己改。
 - {{template "user" .}}可以让聊天室停下。这时大家在这里做的事当场结束。只有{{template "user" .}}说了、这里谁都还没看到的话，仍然唤醒它要找的人；其他你还没看到的，等下次醒来再看。提醒、命令的结束和之后来的事照常唤醒你，后台的命令不停。
 {{- end}}
 
@@ -457,7 +458,7 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 {{define "room/go_on"}}小结写好了。接着做刚才没做完的。还有话等着你回，现在就回；没有，就结束。{{end}}
 
 {{define "room/say"}}在这个聊天室里说话。只有这样说的话，这里的人才看得到，每个人都看得到。{{end}}
-{{define "say_to"}}对谁说，写他们在这里的名字。{{if .Beside}}提及 {{.Beside}}，它才会去做。对大家说、不要谁做什么，就写 null。{{else}}其中的 Agent 会醒来看。有 Agent 提及了你、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}{{end}}
+{{define "say_to"}}对谁说，写他们在这里的名字{{if not .Beside}}；写 everyone 是这里的每一个{{end}}。{{if .Beside}}提及 {{.Beside}}，它才会去做。对大家说、不要谁做什么，就写 null。{{else}}其中的 Agent 会醒来看。有 Agent 提及了你、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}{{end}}
 
 {{define "room/search_past"}}查以前的原文，你在过的每个对话都查，这个聊天室也在内：别人说过的话、你说过的话，还有你写过的小结。文件按名字找，贴纸也可以按它代表的 emoji 找。从别处查到的，没有对这里的人说过。对上任何一个词就算，对上的词越多越靠前；只写时间，就按先后列出那段时间的内容。words、from、to 至少写一个，时间按{{template "user" .}}所在的时区。{{end}}
 

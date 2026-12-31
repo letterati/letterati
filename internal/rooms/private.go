@@ -136,7 +136,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 	if err != nil || p.shut {
 		return err
 	}
-	how, err := p.waking(ctx, tx, events.OnOutside)
+	how, err := p.waking(ctx, tx, events.OnMessage, events.ByGuest)
 	if err != nil {
 		return err
 	}
@@ -308,7 +308,7 @@ func (c Call) SayPrivate(ctx context.Context, tx pgx.Tx, all []Saying, whisper b
 		return Result{Say: "private_shut", Refused: true, Name: p.Topic}, nil
 	}
 	c.whisper = whisper
-	said, err := c.sayAll(ctx, tx, p, all, nil, false) // the agent is alone in hearing what is said there
+	said, err := c.sayAll(ctx, tx, p, all, events.Message{}, false) // the agent is alone in hearing what is said there
 	return Result{Say: "said", Name: p.Topic, Events: said}, err
 }
 

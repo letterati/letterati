@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/reminders.proto.
  */
 export const file_letterati_v1_reminders: GenFile = /*@__PURE__*/
-  fileDesc("ChxsZXR0ZXJhdGkvdjEvcmVtaW5kZXJzLnByb3RvEgxsZXR0ZXJhdGkudjEiKAoUTGlzdFJlbWluZGVyc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiZwoVTGlzdFJlbWluZGVyc1Jlc3BvbnNlEicKB3BlbmRpbmcYASADKAsyFi5sZXR0ZXJhdGkudjEuUmVtaW5kZXISJQoFZW5kZWQYAiADKAsyFi5sZXR0ZXJhdGkudjEuUmVtaW5kZXIi7QIKCFJlbWluZGVyEg4KBm51bWJlchgBIAEoBRIOCgZwcmVzZXQYAiABKAgSDAoEdGV4dBgDIAEoCRIqCgZkdWVfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiQKBnJlcGVhdBgFIAEoDjIULmxldHRlcmF0aS52MS5SZXBlYXQSDQoFdW50aWwYBiABKAkSEQoJdGltZV96b25lGAcgASgJEg8KB292ZXJkdWUYCCABKAgSDwoHcm9vbV9pZBgJIAEoCRISCgpyb29tX3RvcGljGAogASgJEiwKCGVuZGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgljYW5jZWxsZWQYDCABKAgSDwoHcHJpdmF0ZRgNIAEoCBINCgVncm91cBgOIAEoCBIoCgVldmVyeRgPIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiInChNHZXRXYWtlUnVsZXNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIlAKFEdldFdha2VSdWxlc1Jlc3BvbnNlEiMKA293bhgBIAMoCzIWLmxldHRlcmF0aS52MS5XYWtlUnVsZRITCgtuYXBfbWludXRlcxgCIAEoBSKNAgoIV2FrZVJ1bGUSJgoFZXZlbnQYASABKA4yFy5sZXR0ZXJhdGkudjEuV2FrZUV2ZW50EiYKBXBsYWNlGAIgASgOMhcubGV0dGVyYXRpLnYxLldha2VQbGFjZRIXCg9jb252ZXJzYXRpb25faWQYAyABKAkSDQoFdG9waWMYBCABKAkSDwoHcHJpdmF0ZRgFIAEoCBINCgVncm91cBgIIAEoCBIkCgZ3YWtpbmcYBiABKA4yFC5sZXR0ZXJhdGkudjEuV2FraW5nEhUKDXF1aWV0X3NlY29uZHMYByABKAUSEwoLZ2FwX3NlY29uZHMYCSABKAUSFwoPbWF4X2dhcF9zZWNvbmRzGAogASgFKm4KBlJlcGVhdBIWChJSRVBFQVRfVU5TUEVDSUZJRUQQABIQCgxSRVBFQVRfREFJTFkQARITCg9SRVBFQVRfV0VFS0RBWVMQAhIRCg1SRVBFQVRfV0VFS0xZEAMSEgoOUkVQRUFUX01PTlRITFkQBCqZAwoJV2FrZUV2ZW50EhoKFldBS0VfRVZFTlRfVU5TUEVDSUZJRUQQABIWChJXQUtFX0VWRU5UX01FU1NBR0UQARIWChJXQUtFX0VWRU5UX09VVFNJREUQAhIbChdXQUtFX0VWRU5UX0NPRElOR19BR0VOVBADEhQKEFdBS0VfRVZFTlRfTlVER0UQBBIXChNXQUtFX0VWRU5UX1JFTUlOREVSEAUSFgoSV0FLRV9FVkVOVF9DT01NQU5EEAYSFgoSV0FLRV9FVkVOVF9QQVNTX09OEAcSFgoSV0FLRV9FVkVOVF9QUk9HUkFNEAkSHAoYV0FLRV9FVkVOVF9HUk9VUF9NRU5USU9OEAoSGAoUV0FLRV9FVkVOVF9HUk9VUF9BTEwQDRITCg9XQUtFX0VWRU5UX0FXQVkQDhIUChBXQUtFX0VWRU5UX0FHRU5UEA8iBAgIEAgiBAgLEAsiBAgMEAwqEFdBS0VfRVZFTlRfQVdBSVQqEFdBS0VfRVZFTlRfR1JPVVAqE1dBS0VfRVZFTlRfUkVBQ1RJT04qgQEKCVdha2VQbGFjZRIaChZXQUtFX1BMQUNFX1VOU1BFQ0lGSUVEEAASEwoPV0FLRV9QTEFDRV9NQUlOEAESFAoQV0FLRV9QTEFDRV9ST09NUxACEhYKEldBS0VfUExBQ0VfUFJJVkFURRADEhUKEVdBS0VfUExBQ0VfR1JPVVBTEAQqZQoGV2FraW5nEhYKEldBS0lOR19VTlNQRUNJRklFRBAAEg4KCldBS0lOR19OT1cQARIQCgxXQUtJTkdfUVVJRVQQAhIQCgxXQUtJTkdfTkVWRVIQAxIPCgtXQUtJTkdfU0xPVxAEMsIBCg9SZW1pbmRlclNlcnZpY2USWAoNTGlzdFJlbWluZGVycxIiLmxldHRlcmF0aS52MS5MaXN0UmVtaW5kZXJzUmVxdWVzdBojLmxldHRlcmF0aS52MS5MaXN0UmVtaW5kZXJzUmVzcG9uc2USVQoMR2V0V2FrZVJ1bGVzEiEubGV0dGVyYXRpLnYxLkdldFdha2VSdWxlc1JlcXVlc3QaIi5sZXR0ZXJhdGkudjEuR2V0V2FrZVJ1bGVzUmVzcG9uc2VCsAEKEGNvbS5sZXR0ZXJhdGkudjFCDlJlbWluZGVyc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("ChxsZXR0ZXJhdGkvdjEvcmVtaW5kZXJzLnByb3RvEgxsZXR0ZXJhdGkudjEiKAoUTGlzdFJlbWluZGVyc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiZwoVTGlzdFJlbWluZGVyc1Jlc3BvbnNlEicKB3BlbmRpbmcYASADKAsyFi5sZXR0ZXJhdGkudjEuUmVtaW5kZXISJQoFZW5kZWQYAiADKAsyFi5sZXR0ZXJhdGkudjEuUmVtaW5kZXIi7QIKCFJlbWluZGVyEg4KBm51bWJlchgBIAEoBRIOCgZwcmVzZXQYAiABKAgSDAoEdGV4dBgDIAEoCRIqCgZkdWVfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiQKBnJlcGVhdBgFIAEoDjIULmxldHRlcmF0aS52MS5SZXBlYXQSDQoFdW50aWwYBiABKAkSEQoJdGltZV96b25lGAcgASgJEg8KB292ZXJkdWUYCCABKAgSDwoHcm9vbV9pZBgJIAEoCRISCgpyb29tX3RvcGljGAogASgJEiwKCGVuZGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgljYW5jZWxsZWQYDCABKAgSDwoHcHJpdmF0ZRgNIAEoCBINCgVncm91cBgOIAEoCBIoCgVldmVyeRgPIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiInChNHZXRXYWtlUnVsZXNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIlAKFEdldFdha2VSdWxlc1Jlc3BvbnNlEiMKA293bhgBIAMoCzIWLmxldHRlcmF0aS52MS5XYWtlUnVsZRITCgtuYXBfbWludXRlcxgCIAEoBSK5AgoIV2FrZVJ1bGUSJgoFZXZlbnQYASABKA4yFy5sZXR0ZXJhdGkudjEuV2FrZUV2ZW50EioKB3NwZWFrZXIYCyABKA4yGS5sZXR0ZXJhdGkudjEuV2FrZVNwZWFrZXISJgoFcGxhY2UYAiABKA4yFy5sZXR0ZXJhdGkudjEuV2FrZVBsYWNlEhcKD2NvbnZlcnNhdGlvbl9pZBgDIAEoCRINCgV0b3BpYxgEIAEoCRIPCgdwcml2YXRlGAUgASgIEg0KBWdyb3VwGAggASgIEiQKBndha2luZxgGIAEoDjIULmxldHRlcmF0aS52MS5XYWtpbmcSFQoNcXVpZXRfc2Vjb25kcxgHIAEoBRITCgtnYXBfc2Vjb25kcxgJIAEoBRIXCg9tYXhfZ2FwX3NlY29uZHMYCiABKAUqbgoGUmVwZWF0EhYKElJFUEVBVF9VTlNQRUNJRklFRBAAEhAKDFJFUEVBVF9EQUlMWRABEhMKD1JFUEVBVF9XRUVLREFZUxACEhEKDVJFUEVBVF9XRUVLTFkQAxISCg5SRVBFQVRfTU9OVEhMWRAEKsUDCglXYWtlRXZlbnQSGgoWV0FLRV9FVkVOVF9VTlNQRUNJRklFRBAAEhYKEldBS0VfRVZFTlRfTUVTU0FHRRABEiIKHldBS0VfRVZFTlRfTUVTU0FHRV9UT19FVkVSWU9ORRAQEhsKF1dBS0VfRVZFTlRfQ09ESU5HX0FHRU5UEAMSFAoQV0FLRV9FVkVOVF9OVURHRRAEEhcKE1dBS0VfRVZFTlRfUkVNSU5ERVIQBRIWChJXQUtFX0VWRU5UX0NPTU1BTkQQBhIWChJXQUtFX0VWRU5UX1BBU1NfT04QBxIWChJXQUtFX0VWRU5UX1BST0dSQU0QCRITCg9XQUtFX0VWRU5UX0FXQVkQDiIECAIQAiIECAgQCCIECAoQCiIECAsQCyIECAwQDCIECA0QDSIECA8QDyoQV0FLRV9FVkVOVF9BV0FJVCoQV0FLRV9FVkVOVF9HUk9VUCoTV0FLRV9FVkVOVF9SRUFDVElPTioSV0FLRV9FVkVOVF9PVVRTSURFKhhXQUtFX0VWRU5UX0dST1VQX01FTlRJT04qFFdBS0VfRVZFTlRfR1JPVVBfQUxMKhBXQUtFX0VWRU5UX0FHRU5UKnIKC1dha2VTcGVha2VyEhwKGFdBS0VfU1BFQUtFUl9VTlNQRUNJRklFRBAAEhUKEVdBS0VfU1BFQUtFUl9VU0VSEAESFgoSV0FLRV9TUEVBS0VSX0dVRVNUEAISFgoSV0FLRV9TUEVBS0VSX0FHRU5UEAMqgQEKCVdha2VQbGFjZRIaChZXQUtFX1BMQUNFX1VOU1BFQ0lGSUVEEAASEwoPV0FLRV9QTEFDRV9NQUlOEAESFAoQV0FLRV9QTEFDRV9ST09NUxACEhYKEldBS0VfUExBQ0VfUFJJVkFURRADEhUKEVdBS0VfUExBQ0VfR1JPVVBTEAQqZQoGV2FraW5nEhYKEldBS0lOR19VTlNQRUNJRklFRBAAEg4KCldBS0lOR19OT1cQARIQCgxXQUtJTkdfUVVJRVQQAhIQCgxXQUtJTkdfTkVWRVIQAxIPCgtXQUtJTkdfU0xPVxAEMsIBCg9SZW1pbmRlclNlcnZpY2USWAoNTGlzdFJlbWluZGVycxIiLmxldHRlcmF0aS52MS5MaXN0UmVtaW5kZXJzUmVxdWVzdBojLmxldHRlcmF0aS52MS5MaXN0UmVtaW5kZXJzUmVzcG9uc2USVQoMR2V0V2FrZVJ1bGVzEiEubGV0dGVyYXRpLnYxLkdldFdha2VSdWxlc1JlcXVlc3QaIi5sZXR0ZXJhdGkudjEuR2V0V2FrZVJ1bGVzUmVzcG9uc2VCsAEKEGNvbS5sZXR0ZXJhdGkudjFCDlJlbWluZGVyc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message letterati.v1.ListRemindersRequest
@@ -227,6 +227,13 @@ export type WakeRule = Message<"letterati.v1.WakeRule"> & {
   event: WakeEvent;
 
   /**
+   * Unspecified when it does not matter who says something.
+   *
+   * @generated from field: letterati.v1.WakeSpeaker speaker = 11;
+   */
+  speaker: WakeSpeaker;
+
+  /**
    * Unspecified when it is for everywhere or for one conversation.
    *
    * @generated from field: letterati.v1.WakePlace place = 2;
@@ -341,18 +348,18 @@ export enum WakeEvent {
   UNSPECIFIED = 0,
 
   /**
-   * The user says something to it.
+   * Somebody says something to it.
    *
    * @generated from enum value: WAKE_EVENT_MESSAGE = 1;
    */
   MESSAGE = 1,
 
   /**
-   * An external person says something to it in a private chat.
+   * Somebody says something to all who are there.
    *
-   * @generated from enum value: WAKE_EVENT_OUTSIDE = 2;
+   * @generated from enum value: WAKE_EVENT_MESSAGE_TO_EVERYONE = 16;
    */
-  OUTSIDE = 2,
+  MESSAGE_TO_EVERYONE = 16,
 
   /**
    * A coding agent says something to it, or ends a turn it gave it.
@@ -393,32 +400,11 @@ export enum WakeEvent {
   PROGRAM = 9,
 
   /**
-   * Somebody in a group names it or replies to it.
-   *
-   * @generated from enum value: WAKE_EVENT_GROUP_MENTION = 10;
-   */
-  GROUP_MENTION = 10,
-
-  /**
-   * Somebody in a group names everybody there.
-   *
-   * @generated from enum value: WAKE_EVENT_GROUP_ALL = 13;
-   */
-  GROUP_ALL = 13,
-
-  /**
    * Something in a room waits for the user, who is at no page.
    *
    * @generated from enum value: WAKE_EVENT_AWAY = 14;
    */
   AWAY = 14,
-
-  /**
-   * Another agent says something to it.
-   *
-   * @generated from enum value: WAKE_EVENT_AGENT = 15;
-   */
-  AGENT = 15,
 }
 
 /**
@@ -426,6 +412,41 @@ export enum WakeEvent {
  */
 export const WakeEventSchema: GenEnum<WakeEvent> = /*@__PURE__*/
   enumDesc(file_letterati_v1_reminders, 1);
+
+/**
+ * @generated from enum letterati.v1.WakeSpeaker
+ */
+export enum WakeSpeaker {
+  /**
+   * @generated from enum value: WAKE_SPEAKER_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: WAKE_SPEAKER_USER = 1;
+   */
+  USER = 1,
+
+  /**
+   * An external person.
+   *
+   * @generated from enum value: WAKE_SPEAKER_GUEST = 2;
+   */
+  GUEST = 2,
+
+  /**
+   * Another agent.
+   *
+   * @generated from enum value: WAKE_SPEAKER_AGENT = 3;
+   */
+  AGENT = 3,
+}
+
+/**
+ * Describes the enum letterati.v1.WakeSpeaker.
+ */
+export const WakeSpeakerSchema: GenEnum<WakeSpeaker> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_reminders, 2);
 
 /**
  * @generated from enum letterati.v1.WakePlace
@@ -461,7 +482,7 @@ export enum WakePlace {
  * Describes the enum letterati.v1.WakePlace.
  */
 export const WakePlaceSchema: GenEnum<WakePlace> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_reminders, 2);
+  enumDesc(file_letterati_v1_reminders, 3);
 
 /**
  * @generated from enum letterati.v1.Waking
@@ -501,7 +522,7 @@ export enum Waking {
  * Describes the enum letterati.v1.Waking.
  */
 export const WakingSchema: GenEnum<Waking> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_reminders, 3);
+  enumDesc(file_letterati_v1_reminders, 4);
 
 /**
  * ReminderService shows what the agents want to be woken for, and when. They

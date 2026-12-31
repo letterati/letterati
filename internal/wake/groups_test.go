@@ -186,7 +186,7 @@ func TestEverybodyInAGroup(t *testing.T) {
 	if a, b := len(m.inside("Ada")), len(m.inside("Bea")); a != 1 || b != 1 {
 		t.Errorf("they woke %d times, and %d", a, b)
 	}
-	m.mind("Ada", "home: Too often?", call("set_wake_rule", map[string]any{"event": "group_all", "place": "groups", "wake": "never", "quiet": nil}))
+	m.mind("Ada", "home: Too often?", call("set_wake_rule", map[string]any{"event": "message_to_everyone", "speaker": nil, "place": "groups", "wake": "never", "quiet": nil}))
 	m.tells(m.home("Ada").Conversation, "Too often?")
 	m.settled()
 	everybody("It has stopped.")

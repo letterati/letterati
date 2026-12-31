@@ -2,7 +2,13 @@ import { Switch } from "@letterati/react"
 import { useMutation } from "@tanstack/react-query"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import { WakeEvent, WakePlace, type WakeRule, Waking } from "@rpc/letterati/v1/reminders_pb"
+import {
+  WakeEvent,
+  WakePlace,
+  type WakeRule,
+  WakeSpeaker,
+  Waking,
+} from "@rpc/letterati/v1/reminders_pb"
 
 import { setSeesAgentlessRooms } from "@/lib/agents"
 import { useWakeRules } from "@/lib/reminders"
@@ -25,7 +31,7 @@ export function WakeRulesPart({ agent }: { agent: Agent }) {
         <Card>
           {data.own.map((r) => (
             <Line
-              key={`${r.event} ${r.place} ${r.conversationId}`}
+              key={`${r.event} ${r.speaker} ${r.place} ${r.conversationId}`}
               label={named(r)}
               note={where(r)}
             >
@@ -84,10 +90,7 @@ const How = ({ of: { waking, quietSeconds, gapSeconds, maxGapSeconds } }: { of: 
 const names: Record<WakeEvent, () => string> = {
   [WakeEvent.UNSPECIFIED]: m.wake_on_all,
   [WakeEvent.MESSAGE]: m.wake_on_message,
-  [WakeEvent.OUTSIDE]: m.wake_on_outside,
-  [WakeEvent.GROUP_MENTION]: m.wake_on_group_mention,
-  [WakeEvent.GROUP_ALL]: m.wake_on_group_all,
-  [WakeEvent.AGENT]: m.wake_on_agent,
+  [WakeEvent.MESSAGE_TO_EVERYONE]: m.wake_on_everyone,
   [WakeEvent.CODING_AGENT]: m.wake_on_coding,
   [WakeEvent.NUDGE]: m.wake_on_nudge,
   [WakeEvent.REMINDER]: m.wake_on_reminder,
@@ -97,7 +100,22 @@ const names: Record<WakeEvent, () => string> = {
   [WakeEvent.AWAY]: m.wake_on_away,
 }
 
-const named = ({ event }: WakeRule) => (names[event] ?? m.timeline_why_unknown)()
+const speakers: Record<WakeSpeaker, (() => string) | undefined> = {
+  [WakeSpeaker.UNSPECIFIED]: undefined,
+  [WakeSpeaker.USER]: m.wake_by_user,
+  [WakeSpeaker.GUEST]: m.wake_by_guest,
+  [WakeSpeaker.AGENT]: m.wake_by_agent,
+}
+
+function named({ event, speaker }: WakeRule) {
+  const who = speakers[speaker]?.()
+  if (!who) return (names[event] ?? m.timeline_why_unknown)()
+  return event === WakeEvent.MESSAGE
+    ? m.wake_said_to_it({ who })
+    : event === WakeEvent.MESSAGE_TO_EVERYONE
+      ? m.wake_said_to_everyone({ who })
+      : m.wake_said({ who })
+}
 
 const places: Record<WakePlace, () => string> = {
   [WakePlace.UNSPECIFIED]: m.wake_everywhere,

@@ -225,8 +225,10 @@ Where none of yours matches:{{template "default_rows" .}}{{end}}
 {{define "rule_set"}}{{json "ok" true (.Gives "rules_counted")}}{{template "rules_listed" .}}{{end}}
 {{define "rule_deleted"}}{{template "rule_set" .}}{{end}}
 {{define "rule_unknown"}}{{json "error" "rule_not_found"}}{{end}}
-{{define "rule_no_event"}}{{$all := list}}{{range .Defaults}}{{$all = push $all .On}}{{end}}{{$all = push $all "nap"}}{{$all = push $all nil}}
+{{define "rule_no_event"}}{{$all := list}}{{range .Ruled}}{{$all = push $all .}}{{end}}{{$all = push $all "nap"}}{{$all = push $all nil}}
 {{- json "error" "unknown_event" "given" .Room.Name "allowed" $all}}{{end}}
+{{define "rule_no_speaker"}}{{$all := list}}{{range .Speakers}}{{$all = push $all .}}{{end}}{{$all = push $all nil}}
+{{- json "error" "unknown_speaker" "given" .Room.Name "allowed" $all}}{{end}}
 {{define "listener_no_event"}}{{json "error" "unknown_event" "given" .Room.Name "allowed" listened}}{{end}}
 {{define "rule_no_place"}}{{$all := list "main" "rooms"}}{{if .Outside}}{{$all = push $all "private"}}{{end}}{{if .Grouped}}{{$all = push $all "groups"}}{{end}}{{$all = push $all "here"}}{{$all = push $all "room_…"}}{{$all = push $all nil}}
 {{- json "error" "place_not_found" "allowed" $all}}{{end}}
