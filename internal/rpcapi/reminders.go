@@ -57,9 +57,10 @@ func (s *reminderService) GetWakeRules(ctx context.Context, req *connect.Request
 }
 
 func wakeRule(r rooms.Rule) *letterativ1.WakeRule {
+	secs := func(d time.Duration) int32 { return int32(d / time.Second) } //nolint:gosec // rooms.MaxQuiet at the most
 	out := &letterativ1.WakeRule{
 		Event: wakeEvents[r.On], Place: wakePlaces[r.Place], Topic: r.Topic, Private: r.Private, Group: r.Group,
-		Waking: wakings[r.How], QuietSeconds: int32(r.Quiet / time.Second), //nolint:gosec // rooms.MaxQuiet at the most
+		Waking: wakings[r.How], QuietSeconds: secs(r.Quiet), GapSeconds: secs(r.Gap), MaxGapSeconds: secs(r.MaxGap),
 	}
 	if r.Conversation != uuid.Nil {
 		out.ConversationId = r.Conversation.String()
@@ -73,7 +74,7 @@ var wakeEvents = map[string]letterativ1.WakeEvent{
 	events.OnCoding: letterativ1.WakeEvent_WAKE_EVENT_CODING_AGENT, events.OnNudge: letterativ1.WakeEvent_WAKE_EVENT_NUDGE,
 	events.OnReminder: letterativ1.WakeEvent_WAKE_EVENT_REMINDER, events.OnCommand: letterativ1.WakeEvent_WAKE_EVENT_COMMAND,
 	events.OnProgram: letterativ1.WakeEvent_WAKE_EVENT_PROGRAM, events.OnPass: letterativ1.WakeEvent_WAKE_EVENT_PASS_ON,
-	events.OnAway: letterativ1.WakeEvent_WAKE_EVENT_AWAY,
+	events.OnAway: letterativ1.WakeEvent_WAKE_EVENT_AWAY, events.OnAgent: letterativ1.WakeEvent_WAKE_EVENT_AGENT,
 }
 
 var wakePlaces = map[string]letterativ1.WakePlace{
@@ -83,6 +84,7 @@ var wakePlaces = map[string]letterativ1.WakePlace{
 
 var wakings = map[string]letterativ1.Waking{
 	events.WakeNow: letterativ1.Waking_WAKING_NOW, events.WakeQuiet: letterativ1.Waking_WAKING_QUIET, events.WakeNever: letterativ1.Waking_WAKING_NEVER,
+	events.WakeSlow: letterativ1.Waking_WAKING_SLOW,
 }
 
 var repeats = map[string]letterativ1.Repeat{

@@ -20,10 +20,6 @@ import (
 )
 
 const (
-	// MaxOpen is how many rooms with other agents an agent may open after the user
-	// last said anything to anybody. Agents that open rooms for each other would
-	// otherwise never come to an end. Of others it may open as many as it likes.
-	MaxOpen = 3
 	// maxListed is how many rooms an agent is shown.
 	maxListed = 30
 	// latest is how many messages one that joins is shown, and page how many
@@ -362,7 +358,9 @@ func (c Call) Say(ctx context.Context, tx pgx.Tx, all []Saying, to []string) (Re
 		}
 		named = p.with(named, Quoted(all), c.Member)
 		res.Dormant, res.Parted = p.dormant(there, named)
-		res.Woken = p.woken(there, named)
+		if res.Woken, err = p.woken(ctx, tx, there, named); err != nil {
+			return Result{}, err
+		}
 		if coding := p.coding(); coding != nil && !slices.Contains(named, coding.ID) {
 			res.Name = CodingNames[coding.Vendor]
 			if res.Room.From, err = c.opened(ctx, tx, p.Conversation); err != nil {
@@ -418,14 +416,16 @@ func (p place) dormant(there []Person, named []uuid.UUID) (paused, parted []stri
 }
 
 // woken are those among some members, by name, who wake for what an agent says to them
-// (tell).
-func (p place) woken(there []Person, named []uuid.UUID) []string {
+// (tell), be it later.
+func (p place) woken(ctx context.Context, tx pgx.Tx, there []Person, named []uuid.UUID) ([]string, error) {
 	if p.ArchivedAt != nil {
-		return nil
+		return nil, nil
 	}
+	how, err := p.waking(ctx, tx, events.OnAgent)
 	return names(pick(there, func(one Person) bool {
-		return !one.User && !one.Coding && !one.Dormant && slices.Contains(named, p.of(one.ID))
-	}))
+		member := p.of(one.ID)
+		return !one.User && !one.Coding && !one.Dormant && slices.Contains(named, member) && how(member).How != events.WakeNever
+	})), err
 }
 
 // cannotCome is what an agent is told that wants to bring one who is dormant.
@@ -520,16 +520,6 @@ func (c Call) Open(ctx context.Context, tx pgx.Tx, topic string, with []string, 
 				there = append(there, *one)
 			}
 		}
-		if len(there) == 2 {
-			return there, nil, nil
-		}
-		opened, err := dbq.New(tx).CountOpened(ctx, c.Agent)
-		if err != nil {
-			return nil, nil, fmt.Errorf("count the rooms it opened: %w", err)
-		}
-		if opened >= MaxOpen {
-			return nil, &Result{Say: "room_too_many", Size: int(opened), Max: MaxOpen}, nil
-		}
 		return there, nil, nil
 	})
 	if err == nil && !res.Refused {
@@ -613,7 +603,7 @@ func (c Call) open(ctx context.Context, tx pgx.Tx, topic, text string, at Place,
 	// it wakes.
 	c.Member = p.of(c.Agent)
 	brought := slices.DeleteFunc(p.agents(), func(m uuid.UUID) bool { return m == c.Member })
-	request := "open:" + c.ID // which CountOpened counts
+	request := "open:" + c.ID
 	if coding := p.coding(); coding != nil {
 		brought, request = append(brought, coding.ID), "begin:"+c.ID
 	}

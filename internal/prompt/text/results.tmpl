@@ -46,7 +46,7 @@ A name that ends in ? is left out where it has no value (internal/prompt/results
 {{define "reply_elsewhere"}}{{json "error" "message_not_on_platform" "message" (id "message" .Number) "platform" (.On .Route.Platform)}}{{end}}
 {{define "reply_whispered"}}{{json "error" "message_is_whisper" "message" (id "message" .Room.Number)}}{{end}}
 {{/* The hint: that the same call goes through the second time, nobody could know. */}}
-{{define "room_waiting"}}{{json "error" "answer_expected" "by" .Room.Names "sent" false "hint" "Name them in 'to' to wake them, or send the same again to wake nobody."}}{{end}}
+{{define "room_waiting"}}{{json "error" "answer_expected" "by" .Room.Names "sent" false "hint" (printf "If this is for them, name them in 'to'. If it is for %s or for everyone, send the same again." .Whom)}}{{end}}
 {{define "room_not_here"}}{{json "error" "not_in_room" "name" .Room.Name "members" .Room.Names}}{{end}}
 {{define "group_not_here"}}{{json "error" "not_an_agent_here" "name" .Room.Name "agents" .Room.Names}}{{end}}
 {{define "room_coding_shut"}}{{json "error" "coding_agent_unavailable" "name" .Room.Name "reason" (.Told "problem") "needs" .Whom}}{{end}}
@@ -230,10 +230,12 @@ Where none of yours matches:{{template "default_rows" .}}{{end}}
 {{define "rule_no_place"}}{{$all := list "main" "rooms"}}{{if .Outside}}{{$all = push $all "private"}}{{end}}{{if .Grouped}}{{$all = push $all "groups"}}{{end}}{{$all = push $all "here"}}{{$all = push $all "room_…"}}{{$all = push $all nil}}
 {{- json "error" "place_not_found" "allowed" $all}}{{end}}
 {{define "listener_no_place"}}{{json "error" "place_not_found" "allowed" (list "here" "main" "room_…" "everywhere")}}{{end}}
-{{define "rule_no_wake"}}{{json "error" "invalid_wake" "allowed" (list "now" "quiet" "never" "default")}}{{end}}
+{{define "rule_no_wake"}}{{json "error" "invalid_wake" "allowed" (list "now" "quiet" "slow" "never" "default")}}{{end}}
 {{define "nap_no_wake"}}{{json "error" "invalid_wake" "allowed" (list "quiet" "never" "default")}}{{end}}
 {{define "nap_no_place"}}{{json "error" "nap_takes_no_place"}}{{end}}
 {{define "rule_no_quiet"}}{{json "error" "invalid_quiet" "min" "1s" "max" maxQuiet}}{{end}}
+{{define "rule_no_gap"}}{{json "error" "invalid_gap" "min" "1s" "max" maxQuiet}}{{end}}
+{{define "rule_no_max_gap"}}{{json "error" "invalid_max_gap" "min" "gap" "max" maxQuiet}}{{end}}
 {{define "nap_no_quiet"}}{{json "error" "invalid_quiet" "min" minNap "max" maxNap}}{{end}}
 {{define "listener_set"}}{{with index .Room.Listeners 0}}{{if .Filter}}{{json "ok" true "listener" (id "listener" .Number) "tried_on" $.Room.Tried.Of "matched" $.Room.Tried.Through}}{{template "tried_rows" $}}{{else}}{{json "ok" true "listener" (id "listener" .Number)}}{{end}}{{end}}{{end}}
 {{define "listener_never"}}{{json "error" "event_never_happens_there" "event" .Room.Name}}{{end}}
@@ -309,7 +311,6 @@ Printed:
 {{define "room_no_topic"}}{{json "error" "empty" "field" "topic"}}{{end}}
 {{define "room_topic_long"}}{{json "error" "too_long" "field" "topic" "characters" .Room.Size "max" .Room.Max}}{{end}}
 {{define "room_unknown"}}{{json "error" "agent_not_found" "name" .Room.Name "available" .Room.Names}}{{end}}
-{{define "room_too_many"}}{{json "error" "too_many_rooms" "opened" .Room.Size "max" .Room.Max "until" (printf "%s speaks again" .Whom)}}{{end}}
 {{define "room_empty"}}{{json "error" "empty_or_too_long" "field" "text" "max" maxSaid}}{{end}}
 {{define "rooms_none"}}{{json "rooms" 0}}{{end}}
 {{define "rooms_listed"}}{{with .Room}}{{json "rooms" .Size "shown" (len .Listed) "zone" .Page.Zone}}{{end}}{{template "room_rows" .}}{{template "agentless_listed" .}}{{template "private_listed" .}}{{template "groups_listed" .}}{{end}}

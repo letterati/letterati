@@ -12,44 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const behind = `-- name: Behind :one
-SELECT o.id, o.conversation_id, COALESCE(b.coding_agent_id IS NOT NULL OR p.kind = 'agent' AND b.person_id <> me.person_id, false)::boolean AS by_others,
-    COALESCE(counted_for(e.id, me.id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
-FROM events e
-JOIN members me ON me.id = $1
-JOIN events o ON o.id = COALESCE(e.because_of, e.id)
-LEFT JOIN members b ON b.id = o.author_id
-LEFT JOIN persons p ON p.id = b.person_id
-WHERE e.id = $2
-`
-
-type BehindParams struct {
-	MemberID uuid.UUID
-	EventID  int64
-}
-
-type BehindRow struct {
-	ID             int64
-	ConversationID *uuid.UUID
-	ByOthers       bool
-	CountedFor     uuid.UUID
-}
-
-// What is behind an event that is to wake a member: what it is told of that for, or else the
-// event itself. by_others means that another agent did it, or a coding agent; counted_for is
-// as in Reasons.
-func (q *Queries) Behind(ctx context.Context, arg BehindParams) (BehindRow, error) {
-	row := q.db.QueryRow(ctx, behind, arg.MemberID, arg.EventID)
-	var i BehindRow
-	err := row.Scan(
-		&i.ID,
-		&i.ConversationID,
-		&i.ByOthers,
-		&i.CountedFor,
-	)
-	return i, err
-}
-
 const bringWake = `-- name: BringWake :exec
 INSERT INTO pending_wakes (member_id, due_at) VALUES ($1, $2)
 ON CONFLICT (member_id) DO UPDATE SET due_at = LEAST(pending_wakes.due_at, excluded.due_at)
@@ -79,6 +41,23 @@ func (q *Queries) CountUnheardPrograms(ctx context.Context, personID uuid.UUID) 
 	return count, err
 }
 
+const countedFor = `-- name: CountedFor :one
+SELECT COALESCE(counted_for($1::bigint, $2::uuid), '00000000-0000-0000-0000-000000000000')::uuid
+`
+
+type CountedForParams struct {
+	EventID  int64
+	MemberID uuid.UUID
+}
+
+// The member whose wakes an event that is to wake a member counts among, as in Reasons.
+func (q *Queries) CountedFor(ctx context.Context, arg CountedForParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, countedFor, arg.EventID, arg.MemberID)
+	var column_1 uuid.UUID
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const delayWake = `-- name: DelayWake :exec
 UPDATE pending_wakes SET due_at = $1 WHERE member_id = $2
 `
@@ -94,8 +73,8 @@ func (q *Queries) DelayWake(ctx context.Context, arg DelayWakeParams) error {
 }
 
 const deliver = `-- name: Deliver :exec
-INSERT INTO deliveries (event_id, member_id, wakes, due_at, quiet_seconds, latest_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO deliveries (event_id, member_id, wakes, due_at, quiet_seconds, latest_at, slow_for, gap_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type DeliverParams struct {
@@ -105,6 +84,8 @@ type DeliverParams struct {
 	DueAt        *time.Time
 	QuietSeconds *int32
 	LatestAt     *time.Time
+	SlowFor      *string
+	GapSeconds   *int32
 }
 
 func (q *Queries) Deliver(ctx context.Context, arg DeliverParams) error {
@@ -115,6 +96,8 @@ func (q *Queries) Deliver(ctx context.Context, arg DeliverParams) error {
 		arg.DueAt,
 		arg.QuietSeconds,
 		arg.LatestAt,
+		arg.SlowFor,
+		arg.GapSeconds,
 	)
 	return err
 }
@@ -548,6 +531,43 @@ func (q *Queries) LastEvent(ctx context.Context) (int64, error) {
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const lastSlow = `-- name: LastSlow :one
+SELECT d.due_at::timestamptz AS due_at, d.gap_seconds::integer AS gap_seconds, (d.state = 'pending' AND d.wakes)::boolean AS waiting, EXISTS (
+    SELECT FROM events e JOIN members a ON a.id = e.author_id JOIN persons p ON p.id = a.person_id
+    WHERE e.conversation_id = (SELECT m.conversation_id FROM members m WHERE m.id = d.member_id) AND e.id > d.event_id
+      AND e.kind IN ('message', 'nudge', 'removed') AND p.kind IN ('user', 'external'))::boolean AS spoken
+FROM deliveries d
+WHERE d.member_id = $1 AND d.slow_for = $2::text
+ORDER BY d.event_id DESC LIMIT 1
+`
+
+type LastSlowParams struct {
+	MemberID uuid.UUID
+	SlowFor  string
+}
+
+type LastSlowRow struct {
+	DueAt      time.Time
+	GapSeconds int32
+	Waiting    bool
+	Spoken     bool
+}
+
+// The last thing that a member was to wake for at intervals, of what one rule is for: when
+// it was to, how long after the one before, whether that is still to come, and whether a
+// person has said something where the member is since.
+func (q *Queries) LastSlow(ctx context.Context, arg LastSlowParams) (LastSlowRow, error) {
+	row := q.db.QueryRow(ctx, lastSlow, arg.MemberID, arg.SlowFor)
+	var i LastSlowRow
+	err := row.Scan(
+		&i.DueAt,
+		&i.GapSeconds,
+		&i.Waiting,
+		&i.Spoken,
+	)
+	return i, err
 }
 
 const leaveUnheard = `-- name: LeaveUnheard :exec

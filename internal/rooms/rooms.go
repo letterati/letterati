@@ -54,31 +54,6 @@ const (
 	fromText = 40
 )
 
-// Agents that wake each other go on without a pause for as many messages, and
-// then more and more slowly, until the user says something. They may well have
-// something to settle; but nobody may be there to read it, and it costs.
-//
-// Beside a coding agent there is more to say before anything is done: each turn
-// of its work takes two messages at least.
-const (
-	Free       = 6
-	FreeCoding = 20
-	FirstPause = 30 * time.Second
-	LastPause  = time.Hour
-)
-
-// pause is how long whoever is named waits, when agents have said as much
-// since the user last did, and as many of that are free.
-func pause(words, free int) time.Duration {
-	wait := LastPause
-	if n := words - free - 1; n < 0 {
-		wait = 0
-	} else if n < 7 { // 30 s doubled seven times is more than an hour
-		wait = min(wait, FirstPause<<n)
-	}
-	return wait
-}
-
 // mayMeet says who may be in a room together: the user, with one agent or more,
 // all of them awake, or with one coding agent and at most one agent.
 func mayMeet(people []Person) bool {
@@ -333,8 +308,7 @@ type words struct {
 // to everybody is for all, one after another, and each time another one begins. The
 // others see it with the next thing that is for them, unless they listen (heed).
 //
-// An agent wakes for it by its own rules (waking), and the later, the more was said
-// without the user, whatever they say. A coding agent has no wakes: it is given what is for it as soon as it can take
+// An agent wakes for it by its own rules (waking). A coding agent has no wakes: it is given what is for it as soon as it can take
 // it, together with the rest (internal/codingagent).
 func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 	there := p.agents()
@@ -345,14 +319,13 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 		w.all, w.to = false, nil // it wakes nobody any more, and is there to be read
 	}
 	q := dbq.New(tx)
-	// What agents say to each other wakes them by no rule of theirs.
-	how := func(uuid.UUID) events.Waking { return events.Waking{How: events.WakeNow} }
-	var err error
+	on := events.OnAgent
 	if c := p.coding(); w.byUser {
-		how, err = p.waking(ctx, tx, events.OnMessage)
+		on = events.OnMessage
 	} else if c != nil && c.ID == w.by {
-		how, err = p.waking(ctx, tx, events.OnCoding)
+		on = events.OnCoding
 	}
+	how, err := p.waking(ctx, tx, on)
 	if err != nil {
 		return err
 	}
@@ -388,7 +361,7 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 			return err
 		}
 	}
-	h := happening{on: events.OnMessage, event: w.event, by: w.by, what: func() (*events.Listener, error) { return p.message(ctx, tx, w.event) }}
+	h := happening{on: events.OnMessage, event: w.event, by: w.by, byAgent: on == events.OnAgent, what: func() (*events.Listener, error) { return p.message(ctx, tx, w.event) }}
 	if w.whisper {
 		h.only = w.to
 	}
@@ -410,43 +383,22 @@ func (p place) turned(ctx context.Context, tx pgx.Tx, there []uuid.UUID, event i
 	return slices.Concat(there[first:], there[:first]), nil
 }
 
-// slowness is how long after an event whoever it names wakes. It is counted
-// from the events themselves.
-func slowness(ctx context.Context, tx pgx.Tx, room uuid.UUID, event int64) (time.Duration, error) {
-	n, err := dbq.New(tx).CountAgentsWords(ctx, dbq.CountAgentsWordsParams{ConversationID: room, Upto: event})
-	if err != nil {
-		return 0, fmt.Errorf("count what agents said: %w", err)
-	}
-	free := Free
-	if n.Coding {
-		free = FreeCoding
-	}
-	return pause(int(n.Count), free), nil
-}
-
 // wake brings an event to an agent and wakes it as how says, in its place among several, as
 // soon as it may. Whatever wakes an agent goes through here: what bounds that is decided by
 // who is behind the event, in this one place, whichever way the agent comes to know of it.
 func wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, how events.Waking, now time.Time, nth int) error {
 	earliest := now
 	if how.How != events.WakeNever {
-		b, err := dbq.New(tx).Behind(ctx, dbq.BehindParams{EventID: event, MemberID: member})
+		counted, err := dbq.New(tx).CountedFor(ctx, dbq.CountedForParams{EventID: event, MemberID: member})
 		if err != nil {
 			return fmt.Errorf("who is behind event %d: %w", event, err)
 		}
-		switch {
-		case b.CountedFor != uuid.Nil: // it counts once the agent turns to it (TakeWake)
-			free, err := WakesOf(ctx, tx, b.CountedFor, now)
+		if counted != uuid.Nil { // it counts once the agent turns to it (TakeWake)
+			free, err := WakesOf(ctx, tx, counted, now)
 			if err != nil {
 				return err
 			}
 			earliest = free.Next
-		case b.ByOthers && b.ConversationID != nil: // agents must not wake each other for ever
-			wait, err := slowness(ctx, tx, *b.ConversationID, b.ID)
-			if err != nil {
-				return err
-			}
-			earliest = now.Add(wait)
 		}
 	}
 	return events.Bring(ctx, tx, event, member, how, now, earliest, nth)

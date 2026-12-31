@@ -1,7 +1,8 @@
 -- name: ListWakeRules :many
 -- An agent's own rules, what counts first before the rest: the place, and then the
 -- event.
-SELECT r.event, r.place, r.conversation_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds, COALESCE(c.topic, '') AS topic,
+SELECT r.event, r.place, r.conversation_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds,
+    COALESCE(r.gap_seconds, 0)::integer AS gap_seconds, COALESCE(r.max_gap_seconds, 0)::integer AS max_gap_seconds, COALESCE(c.topic, '') AS topic,
     COALESCE(outside(c.id), '')::text AS outside
 FROM wake_rules r LEFT JOIN conversations c ON c.id = r.conversation_id
 WHERE r.agent_id = @agent_id
@@ -10,16 +11,18 @@ ORDER BY r.conversation_id IS NULL, r.place = '', r.event = '', c.topic, r.place
 -- name: RulesFor :many
 -- Which rule of its own counts for each agent in a conversation when something of a
 -- kind happens there: the one that is most about it. None for those without one.
-SELECT DISTINCT ON (m.id) m.id AS member_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds
+SELECT DISTINCT ON (m.id) m.id AS member_id, r.event, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds,
+    COALESCE(r.gap_seconds, 0)::integer AS gap_seconds, COALESCE(r.max_gap_seconds, 0)::integer AS max_gap_seconds
 FROM wake_rules r JOIN members m ON m.person_id = r.agent_id
 WHERE m.conversation_id = @conversation_id AND r.event IN ('', @event)
   AND (r.conversation_id = m.conversation_id OR r.conversation_id IS NULL AND r.place IN ('', @place))
 ORDER BY m.id, r.conversation_id IS NULL, r.place = '', r.event = '';
 
 -- name: PutWakeRule :exec
-INSERT INTO wake_rules (agent_id, event, place, conversation_id, wake, quiet_seconds)
-VALUES (@agent_id, @event, @place, sqlc.narg(conversation_id), @wake, sqlc.narg(quiet_seconds))
-ON CONFLICT (agent_id, event, place, conversation_id) DO UPDATE SET wake = excluded.wake, quiet_seconds = excluded.quiet_seconds;
+INSERT INTO wake_rules (agent_id, event, place, conversation_id, wake, quiet_seconds, gap_seconds, max_gap_seconds)
+VALUES (@agent_id, @event, @place, sqlc.narg(conversation_id), @wake, sqlc.narg(quiet_seconds), sqlc.narg(gap_seconds), sqlc.narg(max_gap_seconds))
+ON CONFLICT (agent_id, event, place, conversation_id) DO UPDATE
+SET wake = excluded.wake, quiet_seconds = excluded.quiet_seconds, gap_seconds = excluded.gap_seconds, max_gap_seconds = excluded.max_gap_seconds;
 
 -- name: DeleteWakeRule :execrows
 DELETE FROM wake_rules WHERE agent_id = @agent_id AND event = @event AND place = @place AND conversation_id IS NOT DISTINCT FROM sqlc.narg(conversation_id);

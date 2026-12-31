@@ -61,17 +61,40 @@ func TestAnAgentsOwnRules(t *testing.T) {
 	w.want("and gone", w.rules("Ada", room, rooms.Ruling{Place: "here", Wake: "default"}), "rule_unknown")
 	says(room, "Ada 1m0s")
 
-	set(events.OnMessage, "rooms", events.WakeNow, "")
+	slow := func(gap, most, want string) {
+		t.Helper()
+		w.want("at intervals", w.rules("Ada", home, rooms.Ruling{On: events.OnAgent, Wake: events.WakeSlow, Gap: gap, MaxGap: most}), want)
+	}
+	hears := func(want string) {
+		t.Helper()
+		var got []string
+		for i := range 5 {
+			w.rest()
+			if i == 0 {
+				w.must(w.user(room, "Go on.", "Bea"))
+				w.rest()
+			}
+			w.says("Bea", room, "Well?", "Ada")
+			got = append(got, strings.TrimPrefix(w.wakes(room), "Ada "))
+		}
+		w.want("what another agent says", strings.Join(got, " "), want)
+	}
+	for _, place := range []string{"", "rooms"} {
+		w.want("deleted", w.rules("Ada", home, rooms.Ruling{Place: place, Wake: "default"}), "rule_deleted")
+	}
+	hears("0s 1s 2s 4s 8s") // a rule for what people say is none for that
+	set(events.OnAgent, "", events.WakeNow, "")
+	hears("0s 0s 0s 0s 0s")
+	slow("2m", "5m", "rule_set")
+	hears("0s 2m0s 4m0s 5m0s 5m0s")
+	slow("", "5m", "rule_no_gap")
+	slow("2m", "1m", "rule_no_max_gap")
+	slow("2m", "", "rule_set")
 	w.rest()
-	for i := range 7 {
-		w.says("Bea", room, fmt.Sprint(i), "Ada")
-	}
-	w.exec("UPDATE deliveries SET state = 'handled' WHERE event_id < (SELECT max(id) FROM events)")
-	w.exec("DELETE FROM pending_wakes")
-	w.says("Bea", room, "Well?", "Ada")
-	if got := w.wakes(room); got == "Ada 0s" || got == "" {
-		t.Errorf("agents by themselves wake it as fast as it likes: %q", got)
-	}
+	w.clock.Advance(time.Hour)
+	hears("0s 2m0s 2m0s 2m0s 2m0s")
+	set(events.OnAgent, "", events.WakeNever, "")
+	hears("    ")
 	w.want("a room it is not in", w.rules("Ada", home, rooms.Ruling{Place: theirs.String(), Wake: events.WakeNever}), "rule_no_place")
 	nap := func(place, wake, quiet, want string) {
 		t.Helper()
@@ -153,13 +176,10 @@ func TestListening(t *testing.T) {
 	w.must(w.user(theirs, "Bea, doors.", "Bea"))
 	w.want("wherever she is, and nowhere else", told(), "Cy 1 Bea, doors.")
 	for i := range 7 {
+		w.rest()
 		w.says("Bea", talk, fmt.Sprint(i))
 	}
-	w.rest()
-	w.says("Bea", talk, "And?")
-	if got := w.wakes(home); got == "Ada 3s" || got == "" {
-		t.Errorf("agents by themselves wake her as fast as they like: %q", got)
-	}
+	w.want("agents by themselves are slower", w.wakes(home), "Ada 32s")
 	told()
 
 	w.want("cancelled", w.as("Ada", home, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {

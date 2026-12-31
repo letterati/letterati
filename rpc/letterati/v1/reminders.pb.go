@@ -104,6 +104,8 @@ const (
 	WakeEvent_WAKE_EVENT_GROUP_ALL WakeEvent = 13
 	// Something in a room waits for the user, who is at no page.
 	WakeEvent_WAKE_EVENT_AWAY WakeEvent = 14
+	// Another agent says something to it.
+	WakeEvent_WAKE_EVENT_AGENT WakeEvent = 15
 )
 
 // Enum value maps for WakeEvent.
@@ -121,6 +123,7 @@ var (
 		10: "WAKE_EVENT_GROUP_MENTION",
 		13: "WAKE_EVENT_GROUP_ALL",
 		14: "WAKE_EVENT_AWAY",
+		15: "WAKE_EVENT_AGENT",
 	}
 	WakeEvent_value = map[string]int32{
 		"WAKE_EVENT_UNSPECIFIED":   0,
@@ -135,6 +138,7 @@ var (
 		"WAKE_EVENT_GROUP_MENTION": 10,
 		"WAKE_EVENT_GROUP_ALL":     13,
 		"WAKE_EVENT_AWAY":          14,
+		"WAKE_EVENT_AGENT":         15,
 	}
 )
 
@@ -228,6 +232,8 @@ const (
 	// Once nothing more has come for a while.
 	Waking_WAKING_QUIET Waking = 2
 	Waking_WAKING_NEVER Waking = 3
+	// At intervals.
+	Waking_WAKING_SLOW Waking = 4
 )
 
 // Enum value maps for Waking.
@@ -237,12 +243,14 @@ var (
 		1: "WAKING_NOW",
 		2: "WAKING_QUIET",
 		3: "WAKING_NEVER",
+		4: "WAKING_SLOW",
 	}
 	Waking_value = map[string]int32{
 		"WAKING_UNSPECIFIED": 0,
 		"WAKING_NOW":         1,
 		"WAKING_QUIET":       2,
 		"WAKING_NEVER":       3,
+		"WAKING_SLOW":        4,
 	}
 )
 
@@ -656,7 +664,11 @@ type WakeRule struct {
 	Group  bool   `protobuf:"varint,8,opt,name=group,proto3" json:"group,omitempty"`
 	Waking Waking `protobuf:"varint,6,opt,name=waking,proto3,enum=letterati.v1.Waking" json:"waking,omitempty"`
 	// How long nothing more may have come, when that is what it waits for.
-	QuietSeconds  int32 `protobuf:"varint,7,opt,name=quiet_seconds,json=quietSeconds,proto3" json:"quiet_seconds,omitempty"`
+	QuietSeconds int32 `protobuf:"varint,7,opt,name=quiet_seconds,json=quietSeconds,proto3" json:"quiet_seconds,omitempty"`
+	// How long there is at least between two wakes, when it wakes at intervals, and up to how
+	// long that doubles; the second is 0 when it does not.
+	GapSeconds    int32 `protobuf:"varint,9,opt,name=gap_seconds,json=gapSeconds,proto3" json:"gap_seconds,omitempty"`
+	MaxGapSeconds int32 `protobuf:"varint,10,opt,name=max_gap_seconds,json=maxGapSeconds,proto3" json:"max_gap_seconds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -747,6 +759,20 @@ func (x *WakeRule) GetQuietSeconds() int32 {
 	return 0
 }
 
+func (x *WakeRule) GetGapSeconds() int32 {
+	if x != nil {
+		return x.GapSeconds
+	}
+	return 0
+}
+
+func (x *WakeRule) GetMaxGapSeconds() int32 {
+	if x != nil {
+		return x.MaxGapSeconds
+	}
+	return 0
+}
+
 var File_letterati_v1_reminders_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_reminders_proto_rawDesc = "" +
@@ -780,7 +806,7 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\x14GetWakeRulesResponse\x12(\n" +
 	"\x03own\x18\x01 \x03(\v2\x16.letterati.v1.WakeRuleR\x03own\x12\x1f\n" +
 	"\vnap_minutes\x18\x02 \x01(\x05R\n" +
-	"napMinutes\"\xaa\x02\n" +
+	"napMinutes\"\xf3\x02\n" +
 	"\bWakeRule\x12-\n" +
 	"\x05event\x18\x01 \x01(\x0e2\x17.letterati.v1.WakeEventR\x05event\x12-\n" +
 	"\x05place\x18\x02 \x01(\x0e2\x17.letterati.v1.WakePlaceR\x05place\x12'\n" +
@@ -789,13 +815,17 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\aprivate\x18\x05 \x01(\bR\aprivate\x12\x14\n" +
 	"\x05group\x18\b \x01(\bR\x05group\x12,\n" +
 	"\x06waking\x18\x06 \x01(\x0e2\x14.letterati.v1.WakingR\x06waking\x12#\n" +
-	"\rquiet_seconds\x18\a \x01(\x05R\fquietSeconds*n\n" +
+	"\rquiet_seconds\x18\a \x01(\x05R\fquietSeconds\x12\x1f\n" +
+	"\vgap_seconds\x18\t \x01(\x05R\n" +
+	"gapSeconds\x12&\n" +
+	"\x0fmax_gap_seconds\x18\n" +
+	" \x01(\x05R\rmaxGapSeconds*n\n" +
 	"\x06Repeat\x12\x16\n" +
 	"\x12REPEAT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +
 	"\x0fREPEAT_WEEKDAYS\x10\x02\x12\x11\n" +
 	"\rREPEAT_WEEKLY\x10\x03\x12\x12\n" +
-	"\x0eREPEAT_MONTHLY\x10\x04*\x83\x03\n" +
+	"\x0eREPEAT_MONTHLY\x10\x04*\x99\x03\n" +
 	"\tWakeEvent\x12\x1a\n" +
 	"\x16WAKE_EVENT_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\x16\n" +
@@ -809,19 +839,21 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\x18WAKE_EVENT_GROUP_MENTION\x10\n" +
 	"\x12\x18\n" +
 	"\x14WAKE_EVENT_GROUP_ALL\x10\r\x12\x13\n" +
-	"\x0fWAKE_EVENT_AWAY\x10\x0e\"\x04\b\b\x10\b\"\x04\b\v\x10\v\"\x04\b\f\x10\f*\x10WAKE_EVENT_AWAIT*\x10WAKE_EVENT_GROUP*\x13WAKE_EVENT_REACTION*\x81\x01\n" +
+	"\x0fWAKE_EVENT_AWAY\x10\x0e\x12\x14\n" +
+	"\x10WAKE_EVENT_AGENT\x10\x0f\"\x04\b\b\x10\b\"\x04\b\v\x10\v\"\x04\b\f\x10\f*\x10WAKE_EVENT_AWAIT*\x10WAKE_EVENT_GROUP*\x13WAKE_EVENT_REACTION*\x81\x01\n" +
 	"\tWakePlace\x12\x1a\n" +
 	"\x16WAKE_PLACE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fWAKE_PLACE_MAIN\x10\x01\x12\x14\n" +
 	"\x10WAKE_PLACE_ROOMS\x10\x02\x12\x16\n" +
 	"\x12WAKE_PLACE_PRIVATE\x10\x03\x12\x15\n" +
-	"\x11WAKE_PLACE_GROUPS\x10\x04*T\n" +
+	"\x11WAKE_PLACE_GROUPS\x10\x04*e\n" +
 	"\x06Waking\x12\x16\n" +
 	"\x12WAKING_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"WAKING_NOW\x10\x01\x12\x10\n" +
 	"\fWAKING_QUIET\x10\x02\x12\x10\n" +
-	"\fWAKING_NEVER\x10\x032\xc2\x01\n" +
+	"\fWAKING_NEVER\x10\x03\x12\x0f\n" +
+	"\vWAKING_SLOW\x10\x042\xc2\x01\n" +
 	"\x0fReminderService\x12X\n" +
 	"\rListReminders\x12\".letterati.v1.ListRemindersRequest\x1a#.letterati.v1.ListRemindersResponse\x12U\n" +
 	"\fGetWakeRules\x12!.letterati.v1.GetWakeRulesRequest\x1a\".letterati.v1.GetWakeRulesResponseB\xb0\x01\n" +

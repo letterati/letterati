@@ -25,7 +25,7 @@ const (
 )
 
 // The bounds of what an agent decides for itself: how long it has to be quiet before
-// something wakes it, and before it takes a nap.
+// something wakes it, or since that did last, and before it takes a nap.
 const (
 	MaxQuiet = 24 * time.Hour
 	MinNap   = 5 * time.Minute
@@ -63,7 +63,7 @@ func (p place) waking(ctx context.Context, tx pgx.Tx, on string) (func(member uu
 	}
 	own := map[uuid.UUID]events.Waking{}
 	for _, r := range rows {
-		own[r.MemberID] = events.Waking{How: r.Wake, Quiet: time.Duration(r.QuietSeconds) * time.Second}
+		own[r.MemberID] = ruled(r.Wake, r.Event, r.QuietSeconds, r.GapSeconds, r.MaxGapSeconds)
 	}
 	usual := events.Defaults[slices.IndexFunc(events.Defaults, func(d events.Default) bool { return d.On == on })].Waking
 	return func(member uuid.UUID) events.Waking {
@@ -72,6 +72,12 @@ func (p place) waking(ctx context.Context, tx pgx.Tx, on string) (func(member uu
 		}
 		return usual
 	}, nil
+}
+
+// ruled is how a rule for an event, or for all of them, has something wake an agent.
+func ruled(how, on string, quiet, gap, maxGap int32) events.Waking {
+	secs := func(n int32) time.Duration { return time.Duration(n) * time.Second }
+	return events.Waking{How: how, Quiet: secs(quiet), Gap: secs(gap), MaxGap: secs(maxGap), For: on}
 }
 
 // Rule is what an agent decided on what wakes it. On is empty when it is for
@@ -122,7 +128,7 @@ func RulesOf(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (Rules, error) {
 		out.Nap = int(*a.NapMinutes)
 	}
 	for _, r := range rows {
-		one := Rule{On: r.Event, Place: r.Place, Waking: events.Waking{How: r.Wake, Quiet: time.Duration(r.QuietSeconds) * time.Second}, Topic: Plain(r.Topic, MaxTopic), Private: r.Outside == events.OutsidePrivate, Group: r.Outside == events.OutsideGroup}
+		one := Rule{On: r.Event, Place: r.Place, Waking: ruled(r.Wake, r.Event, r.QuietSeconds, r.GapSeconds, r.MaxGapSeconds), Topic: Plain(r.Topic, MaxTopic), Private: r.Outside == events.OutsidePrivate, Group: r.Outside == events.OutsideGroup}
 		if r.ConversationID != nil {
 			one.Conversation = *r.ConversationID
 		}
@@ -131,9 +137,10 @@ func RulesOf(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (Rules, error) {
 	return out, nil
 }
 
-// Ruling is a rule that an agent wants to have, as it wrote it. Quiet is a length of time.
+// Ruling is a rule that an agent wants to have, as it wrote it. The last three are lengths of
+// time, and MaxGap may be empty with a Gap.
 type Ruling struct {
-	On, Place, Wake, Quiet string
+	On, Place, Wake, Quiet, Gap, MaxGap string
 }
 
 // Rule sets a rule of the agent's own, or takes one back. It is answered with those that
@@ -187,15 +194,35 @@ func (c Call) Rule(ctx context.Context, tx pgx.Tx, r Ruling) (Result, error) {
 			return no("rule_unknown")
 		}
 		res.Say = "rule_deleted"
-	case !slices.Contains([]string{events.WakeNow, events.WakeQuiet, events.WakeNever}, r.Wake):
+	case !slices.Contains([]string{events.WakeNow, events.WakeQuiet, events.WakeSlow, events.WakeNever}, r.Wake):
 		return no("rule_no_wake")
 	default:
-		if r.Wake == events.WakeQuiet {
+		secs := func(d time.Duration) *int32 {
+			n := int32(d / time.Second) //nolint:gosec // at most a day
+			return &n
+		}
+		switch r.Wake {
+		case events.WakeQuiet:
 			if !read || quiet < time.Second || quiet > MaxQuiet {
 				return no("rule_no_quiet")
 			}
-			secs := int32(quiet / time.Second) //nolint:gosec // at most a day
-			at.QuietSeconds = &secs
+			at.QuietSeconds = secs(quiet)
+		case events.WakeSlow:
+			gap, read := notation.ReadLength(r.Gap)
+			if !read || gap < time.Second || gap > MaxQuiet {
+				return no("rule_no_gap")
+			}
+			at.GapSeconds = secs(gap)
+			if strings.TrimSpace(r.MaxGap) == "" {
+				break
+			}
+			most, read := notation.ReadLength(r.MaxGap)
+			if !read || most < gap || most > MaxQuiet {
+				return no("rule_no_max_gap")
+			}
+			if most > gap { // or it stays as it is
+				at.MaxGapSeconds = secs(most)
+			}
 		}
 		if err := q.PutWakeRule(ctx, at); err != nil {
 			return Result{}, fmt.Errorf("set a rule: %w", err)
