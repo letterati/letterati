@@ -12,6 +12,7 @@ import { setPublicMemory, usePublicMemory } from "@/lib/public-memory"
 import { Actions, Why } from "@/models"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { Button } from "@/ui/button"
 import { Textarea } from "@/ui/textarea"
 import { Versions } from "@/versions"
@@ -50,9 +51,9 @@ interface Words {
 
 /** What an agent keeps for itself and the user can change as well. */
 function SharedMemory({
-  kept: { data, error },
+  kept: { data, error, refetch },
   ...words
-}: Words & { kept: { data?: All; error: unknown } }) {
+}: Words & { kept: { data?: All; error: unknown; refetch(): unknown } }) {
   return (
     <Part title={words.title}>
       {data ? (
@@ -60,7 +61,7 @@ function SharedMemory({
           <Kept {...words} all={data} />
         </Card>
       ) : (
-        !!error && <p className="ui text-stuck">{m.read_failed()}</p>
+        !!error && <ReadFailed again={refetch} />
       )}
     </Part>
   )

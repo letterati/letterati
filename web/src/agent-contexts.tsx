@@ -7,6 +7,7 @@ import { timeOf, when } from "@/lib/when"
 import { OneOf } from "@/one-of"
 import { Card } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { placeName } from "@/place"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { ContextSummary } from "@rpc/letterati/v1/contexts_pb"
@@ -17,8 +18,15 @@ const all = "all"
 
 /** All contexts an agent ever had, to find the one in which something went wrong. */
 export function AgentContexts({ agent, conversation }: { agent: Agent; conversation?: string }) {
-  const { data, error, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
-    useContexts(agent.id, conversation)
+  const {
+    data,
+    error,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = useContexts(agent.id, conversation)
   const navigate = useNavigate()
   const contexts = data?.pages.flatMap((p) => p.contexts) ?? []
   return (
@@ -42,7 +50,7 @@ export function AgentContexts({ agent, conversation }: { agent: Agent; conversat
           }
         />
       </div>
-      {error && !data && <p className="ui text-stuck">{m.read_failed()}</p>}
+      {error && !data && <ReadFailed again={refetch} />}
       {data && contexts.length === 0 && (
         <p className="ui text-muted-foreground">
           {conversation ? m.contexts_none_here() : m.contexts_none()}

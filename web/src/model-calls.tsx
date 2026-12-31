@@ -17,6 +17,7 @@ import { when } from "@/lib/when"
 import { OneOf } from "@/one-of"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { type Call, Call_State as State, type CallTotal } from "@rpc/letterati/v1/calls_pb"
 import { Button } from "@/ui/button"
 
@@ -34,11 +35,18 @@ export function ModelCalls({
   purpose?: Purpose
   choose(purpose?: Purpose): void
 }) {
-  const { data, error, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
-    useCalls(agentId, purpose)
+  const {
+    data,
+    error,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = useCalls(agentId, purpose)
   // The providers' names are read by those who write them.
   useModels()
-  if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
+  if (!data) return error && <ReadFailed again={refetch} />
   const { purposes = [], totals = [], totalDays = 0 } = data.pages[0] ?? {}
   const calls = data.pages.flatMap((p) => p.calls)
   const offered = [...new Set([...purposes, ...(purpose ? [purpose] : [])])]

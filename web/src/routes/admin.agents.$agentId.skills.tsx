@@ -15,6 +15,7 @@ import { when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { Card, lineOf, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import {
   type ListSkillsResponse,
   ListSkillsResponse_Problem as Problem,
@@ -41,11 +42,11 @@ function One() {
 /** The ways of doing things that an agent wrote down for itself, to look at and
  * not to change. */
 function Kept({ agentId }: { agentId: string }) {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["skills", agentId],
     queryFn: ({ signal }) => api.listSkills({ agentId }, { signal }),
   })
-  if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
+  if (!data) return error && <ReadFailed again={refetch} />
   return (
     <>
       <Synced of={data} />
@@ -157,12 +158,12 @@ function why({ reason, detail }: RefusedSkill, most: ListSkillsResponse) {
 
 /** What is in a version. It never changes, so it is read once. */
 function Content({ agentId, of: { name, version } }: { agentId: string; of: Skill }) {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["skills", agentId, name, version, "content"],
     queryFn: ({ signal }) => api.getSkillVersion({ agentId, name, version }, { signal }),
     staleTime: Infinity,
   })
-  if (!data) return error && <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
+  if (!data) return error && <ReadFailed className="px-4.5 py-3.5" again={refetch} />
   const text = body(data.text)
   return (
     <>
@@ -202,12 +203,12 @@ const Saved = ({ file: { path, size, fileId } }: { file: SkillFile }) => (
 )
 
 function AllVersions({ agentId, latest: { name, version } }: { agentId: string; latest: Skill }) {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     // There are others once there is a newer one.
     queryKey: ["skills", agentId, name, version],
     queryFn: ({ signal }) => api.listSkillVersions({ agentId, name }, { signal }),
   })
-  if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
+  if (error && !data) return <ReadFailed className="px-4.5 py-3.5" again={refetch} />
   return (
     <div className="pl-6">
       {data?.versions.map((v) => (

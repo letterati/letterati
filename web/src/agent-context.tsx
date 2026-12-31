@@ -27,6 +27,7 @@ import { when } from "@/lib/when"
 import { Options } from "@/options"
 import { Card, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { PlaceLink } from "@/place"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
@@ -59,8 +60,8 @@ export function AgentContext({ step: wanted, ...where }: Where & { step?: number
   const { agent, id } = where
   // The providers' names are read by those who write them.
   useModels()
-  const { data, error } = useContext(agent.id, id)
-  if (!data?.context) return error && <p className="ui text-stuck">{m.read_failed()}</p>
+  const { data, error, refetch } = useContext(agent.id, id)
+  if (!data?.context) return error && <ReadFailed again={refetch} />
   const { context, steps } = data
   const found = steps.find((s) => Number(s.id) === wanted)
   const step = found ?? steps.at(-1)
@@ -184,8 +185,8 @@ function Beside({ to, after, ...where }: Where & { to?: ContextLink; after?: boo
 /** The request of a step, read once for what it is made of and for what is in it. The
  * steps stand between the two. */
 function Request({ step, children, ...where }: Where & { step: ContextStep; children: ReactNode }) {
-  const { data, error } = useRequest(where.agent.id, where.id, step.id)
-  const failed = error && !data && <p className="ui text-stuck">{m.read_failed()}</p>
+  const { data, error, refetch } = useRequest(where.agent.id, where.id, step.id)
+  const failed = error && !data && <ReadFailed again={refetch} />
   const number = String(step.id)
   return (
     <>

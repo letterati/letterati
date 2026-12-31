@@ -45,6 +45,7 @@ import { when } from "@/lib/when"
 import { OneOf } from "@/one-of"
 import { Card, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { PlaceLink, placeName } from "@/place"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
@@ -73,8 +74,15 @@ import { Input } from "@/ui/input"
 
 /** What an agent went through, to look at: what woke it, and what it thought, did
  * and said then. All of it is the words of others, and shown as text alone. */
-export function Timeline({ agent, step }: { agent: Agent; step?: number }) {
-  const [filter, setFilter] = useState<Filter>({ step })
+export function Timeline({
+  agent,
+  filter,
+  change,
+}: {
+  agent: Agent
+  filter: Filter
+  change(filter: Filter): void
+}) {
   const [rooms, setRooms] = useState<TimelineRoom[]>([])
   // The providers' names are read by those who write them.
   useModels()
@@ -85,7 +93,7 @@ export function Timeline({ agent, step }: { agent: Agent; step?: number }) {
         rooms={rooms}
         filter={filter}
         // Whatever one chooses then is looked for from the latest on.
-        change={(to) => setFilter({ ...to, step: undefined })}
+        change={(to) => change({ ...to, step: undefined })}
       />
       <Wakes
         key={JSON.stringify(filter)}
@@ -276,7 +284,7 @@ function Wakes({
   known: TimelineRoom[]
   tell(rooms: TimelineRoom[]): void
 }) {
-  const [{ reading, more }] = useState(() => follow(agent.id, filter))
+  const [{ reading, more, again }] = useState(() => follow(agent.id, filter))
   const { read, failed, busy } = reading.use()
   const { ref, above, up } = useStill(read)
   const marked = useStep(filter.step, !!read)
@@ -285,7 +293,7 @@ function Wakes({
   useLayoutEffect(() => {
     if (!same) tell(topics)
   }, [same, topics, tell])
-  if (!read) return failed && <p className="ui text-stuck">{m.timeline_failed()}</p>
+  if (!read) return failed && <ReadFailed again={again} />
   const filtered = !!filter.kind
   const wakes = byWake(read, filtered)
   const trouble = (side: Side) =>

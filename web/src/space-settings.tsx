@@ -2,9 +2,10 @@ import { Switch } from "@letterati/react"
 import { useNavigate } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"
 
+import { Asking } from "@/asking"
 import { address } from "@/lib/place"
 import { api, isMade, isNew, refusal, useAct } from "@/lib/spaces"
-import { Actions, Why } from "@/models"
+import { Why } from "@/models"
 import { Card, lineOf, Part } from "@/page"
 import { m } from "@/paraglide/messages"
 import { type Space, SpaceState } from "@rpc/letterati/v1/spaces_pb"
@@ -178,23 +179,15 @@ export function Ask({
 }) {
   const { mutate, isPending, error } = useAct(act, actKey)
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t px-4.5 py-3.5">
-      <p className="ui text-pretty">{text}</p>
-      {error && <Why reason={refusal(error)} />}
-      <Actions>
-        <Button
-          variant="destructive"
-          className="max-w-full max-md:h-11"
-          disabled={isPending}
-          onClick={() => mutate()}
-        >
-          <span className="truncate">{isPending ? doing : yes}</span>
-        </Button>
-        <Button variant="ghost" className="max-md:h-11" disabled={isPending} onClick={close}>
-          {no}
-        </Button>
-      </Actions>
-    </div>
+    <Asking
+      text={text}
+      why={error && <Why reason={refusal(error)} />}
+      yes={isPending ? doing : yes}
+      no={no}
+      busy={isPending}
+      act={() => mutate()}
+      close={close}
+    />
   )
 }
 

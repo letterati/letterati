@@ -42,6 +42,8 @@ export function Ordered<T>({
   const set = useChange(save)
   const adding = useChange((to: T) => save([...list, to]))
   const [told, setTold] = useState("")
+  // The one that is about to be taken out, once the user says so.
+  const [asked, setAsked] = useState<string>()
   // The one that is being dragged, and the order it would leave behind.
   const [held, setHeld] = useState<{ of: T; order: T[] }>()
   const rows = useRef<HTMLOListElement>(null)
@@ -82,8 +84,16 @@ export function Ordered<T>({
     moved(order, to)
   }
 
+  /** The hand goes to what changes nothing, and back to where it came from. */
+  function ask(at: number, leave: boolean) {
+    if (busy || held) return
+    next.current = { list: keys(list), id: `${id}-${at}-${leave ? "keep" : "out"}` }
+    setAsked(leave ? keyOf(list[at]!) : undefined)
+  }
+
   function remove(at: number) {
     if (busy || held) return
+    setAsked(undefined)
     const rest = list.toSpliced(at, 1)
     const after = Math.min(at, rest.length - 1)
     // One that has to stay has nothing to press.
@@ -143,6 +153,37 @@ export function Ordered<T>({
               size: "icon" as const,
               className: "text-muted-foreground max-md:size-11",
             })
+            if (asked === keyOf(of) && placed.length > least)
+              return (
+                <li
+                  key={keyOf(of)}
+                  style={{ order: at }}
+                  className="flex min-h-12.25 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4.5 py-1.5"
+                >
+                  <p id={`${id}-asked`} className="ui min-w-0 py-1 wrap-anywhere">
+                    {m.list_out_ask({ name })}
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="destructive"
+                      className="max-md:h-11"
+                      aria-label={m.list_out({ name })}
+                      onClick={() => remove(i)}
+                    >
+                      {m.list_out_yes()}
+                    </Button>
+                    <Button
+                      id={`${id}-${i}-keep`}
+                      variant="ghost"
+                      className="max-md:h-11"
+                      aria-describedby={`${id}-asked`}
+                      onClick={() => ask(i, false)}
+                    >
+                      {m.provider_keep()}
+                    </Button>
+                  </div>
+                </li>
+              )
             return (
               <li
                 key={keyOf(of)}
@@ -197,7 +238,7 @@ export function Ordered<T>({
                     <Button
                       {...button("out")}
                       aria-label={m.list_out({ name })}
-                      onClick={() => remove(i)}
+                      onClick={() => ask(i, true)}
                     >
                       <X />
                     </Button>

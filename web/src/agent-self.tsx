@@ -12,6 +12,7 @@ import { begin, changed, follow, isPast, touched } from "@/lib/self"
 import { Actions, Why } from "@/models"
 import { Card } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { Button } from "@/ui/button"
 import { Field, FieldLabel } from "@/ui/field"
 import { Input } from "@/ui/input"
@@ -162,14 +163,14 @@ const by = ({ version, bySelf }: AgentVersion) =>
       : m.agent_version_you({ version })
 
 function Been({ agent: { id: agentId, version } }: { agent: Agent }) {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     // There are others once there is a newer one.
     queryKey: ["agent", agentId, version],
     queryFn: ({ signal }) => api.listVersions({ agentId }, { signal }),
     // Those one has open stay open.
     placeholderData: keepPreviousData,
   })
-  if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
+  if (error && !data) return <ReadFailed className="px-4.5 py-3.5" again={refetch} />
   const now = data?.versions[0]
   return (
     now && (
@@ -203,7 +204,7 @@ const Whole = ({ was }: { was: AgentVersion }) => (
 /** What has changed from one version until now. */
 function Since({ agentId, was, now }: { agentId: string; was: AgentVersion; now: AgentVersion }) {
   const other = was.about !== now.about
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["agent", agentId, now.version, "since", was.version],
     queryFn: ({ signal }) => api.compareVersion({ agentId, version: was.version }, { signal }),
     enabled: other,
@@ -222,11 +223,7 @@ function Since({ agentId, was, now }: { agentId: string; was: AgentVersion; now:
       )}
       {other && (data || error) && (
         <Was label={m.first_who()}>
-          {data ? (
-            <Compared pieces={data.about} />
-          ) : (
-            <p className="text-stuck">{m.read_failed()}</p>
-          )}
+          {data ? <Compared pieces={data.about} /> : <ReadFailed again={refetch} />}
         </Was>
       )}
     </dl>

@@ -14,6 +14,7 @@ import { when } from "@/lib/when"
 import { Actions } from "@/models"
 import { Card, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   type Space,
@@ -32,14 +33,21 @@ const all = "all"
  * the words of strangers, and are shown as text alone. */
 export function LogPart({ space, agents }: { space: Space; agents: Agent[] }) {
   const [whose, setWhose] = useState<string>()
-  const { data, error, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
-    useLog(space.id, whose)
+  const {
+    data,
+    error,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = useLog(space.id, whose)
   const did = data?.pages[0]?.agentIds ?? []
   const actors = agents.filter((a) => did.includes(a.id))
   const actions = data?.pages.flatMap((p) => p.actions) ?? []
   return (
     <Part title={m.space_log()}>
-      {error && !data && <p className="ui text-stuck">{m.space_log_failed()}</p>}
+      {error && !data && <ReadFailed again={refetch} />}
       {data && actions.length === 0 && (
         <p className="ui text-muted-foreground">{m.space_log_none()}</p>
       )}
@@ -139,9 +147,8 @@ const File = ({ kind, text: path }: SpaceAction) =>
 
 /** The rest of an entry, which is not read before it is opened. */
 function Details({ action: { id }, agent, connected }: Shown) {
-  const { data, error } = useEntry(id)
-  if (error && !data)
-    return <p className="ui border-t px-4.5 py-3.5 text-stuck">{m.space_log_failed()}</p>
+  const { data, error, refetch } = useEntry(id)
+  if (error && !data) return <ReadFailed className="border-t px-4.5 py-3.5" again={refetch} />
   if (!data?.action) return null
   const { action, textCut, directory, input, reason, roomId, roomTopic } = data
   const { kind, state, exitCode, startedAt, endedAt, text } = action

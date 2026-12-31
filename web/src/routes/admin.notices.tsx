@@ -11,6 +11,7 @@ import { useNotices } from "@/lib/notices"
 import { when } from "@/lib/when"
 import { Card, Page } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { PlaceLink } from "@/place"
 import {
   Defect_Kind,
@@ -24,10 +25,10 @@ import {
 export const Route = createFileRoute("/admin/notices")({ component: Notices })
 
 function Notices() {
-  const { data, error } = useNotices()
+  const { data, error, refetch } = useNotices()
   return (
     <Page title={m.notices_title()} back="/admin">
-      {error && !data && <p className="ui text-stuck">{m.notices_failed()}</p>}
+      {error && !data && <ReadFailed again={refetch} />}
       {data?.notices.length === 0 && <p className="ui text-muted-foreground">{m.notices_none()}</p>}
       {!!data?.notices.length && (
         <Card>

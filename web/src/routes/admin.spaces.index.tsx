@@ -13,6 +13,7 @@ import { api, refresh, standing, useAct, useSpaces, useSteady } from "@/lib/spac
 import { Actions } from "@/models"
 import { Card, lineOf, pressable, Page } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import type { Space } from "@rpc/letterati/v1/spaces_pb"
 import { type Place, PlaceForm } from "@/space-place"
 import { forget, Word } from "@/space-state"
@@ -21,7 +22,7 @@ import { Button } from "@/ui/button"
 export const Route = createFileRoute("/admin/spaces/")({ component: Spaces })
 
 function Spaces() {
-  const { data, error } = useSpaces()
+  const { data, error, refetch } = useSpaces()
   const left = useLocation({ select: (l) => l.state.left })
   const leftContainer = useLocation({ select: (l) => l.state.leftContainer })
   const [adding, setAdding] = useState<"machine" | "container" | "kibotos">()
@@ -37,7 +38,7 @@ function Spaces() {
             {!leftContainer && <Command>{forget}</Command>}
           </div>
         )}
-        {error && !data && <p className="ui text-stuck">{m.spaces_failed()}</p>}
+        {error && !data && <ReadFailed again={refetch} />}
         {!!data?.spaces.length && (
           <Card>
             {data.spaces.map((space) => (

@@ -14,6 +14,7 @@ import { when } from "@/lib/when"
 import { Actions, Why } from "@/models"
 import { Card, lineOf } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { Button } from "@/ui/button"
 
 const reasons: Partial<Record<Code, () => string>> = {
@@ -37,7 +38,7 @@ export const AgentAvatar = ({ agent }: { agent: Agent }) => (
 
 /** All of them, and the way back to each. */
 function Versions({ agent }: { agent: Agent }) {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     ...avatarsOf(agent.id),
     // There is another one once the agent has it.
     queryKey: [...avatarsOf(agent.id).queryKey, agent.avatarFileId],
@@ -45,7 +46,7 @@ function Versions({ agent }: { agent: Agent }) {
   const restore = useMutation({
     mutationFn: (version: number) => restoreAvatar(agent.id, version),
   })
-  if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
+  if (error && !data) return <ReadFailed className="px-4.5 py-3.5" again={refetch} />
   return (
     <>
       {restore.error && (

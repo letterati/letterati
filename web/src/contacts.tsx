@@ -35,6 +35,7 @@ import { Why } from "@/models"
 import { Note } from "@/note"
 import { Card, Onward, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { Return, since } from "@/pausing"
 import { doingOf } from "@/room"
 import { Button } from "@/ui/button"
@@ -96,10 +97,10 @@ export function ContactsPart({ agent: { id: agentId } }: { agent: Agent }) {
 /** The people who write to an agent, and who of them may, and the groups it is in. */
 export function Contacts({ agent }: { agent: Agent }) {
   const { id: agentId } = agent
-  const { data, error } = useContacts(agentId)
+  const { data, error, refetch } = useContacts(agentId)
   const groups = useGroups(agentId)
   const set = useRules(agentId)
-  if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
+  if (!data) return error && <ReadFailed again={refetch} />
   // They come at once, or what one has just come to would move.
   if (groups.isPending) return null
   const { open, wakes } = data.rules!
@@ -115,7 +116,7 @@ export function Contacts({ agent }: { agent: Agent }) {
           />
         </Card>
       </Part>
-      <Lists agent={agent} contacts={data} groups={groups.data} />
+      <Lists agent={agent} contacts={data} groups={groups.data} again={groups.refetch} />
     </>
   )
 }
@@ -179,10 +180,13 @@ function Lists({
   agent,
   contacts,
   groups,
+  again,
 }: {
   agent: Agent
   contacts: ListContactsResponse
   groups?: ListGroupsResponse
+  /** Reads the groups once more. */
+  again(): unknown
 }) {
   const { id: agentId } = agent
   const [was] = useState(() => (left?.agentId === agentId ? left : undefined))
@@ -203,7 +207,7 @@ function Lists({
         leave={leave}
       />
       {!groups ? (
-        <p className="ui text-stuck">{m.groups_failed()}</p>
+        <ReadFailed text={m.groups_failed()} again={again} />
       ) : (
         groups.groups.length > 0 && (
           <Groups
@@ -269,8 +273,8 @@ const Row = ({ contact, leave }: { contact: Contact; leave(): void }) => (
 
 /** The private chat of an agent with somebody. */
 export function ContactPage({ agent, id }: { agent: Agent; id: string }) {
-  const { contact, failed } = useContact(id)
-  if (failed) return <p className="ui p-6 text-stuck">{m.read_failed()}</p>
+  const { contact, failed, again } = useContact(id)
+  if (failed) return <ReadFailed className="p-6" again={again} />
   if (contact === undefined) return null
   if (!contact || contact.agentId !== agent.id) return <Missing />
   return <ContactTalk agent={agent} contact={contact} />

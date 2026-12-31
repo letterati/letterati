@@ -10,6 +10,7 @@ import { usePublicMemory } from "@/lib/public-memory"
 import { Article } from "@/markdown"
 import { Card, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { type Memory, MemoryService } from "@rpc/letterati/v1/memory_pb"
 
 export const Route = createFileRoute("/admin/agents/$agentId/memory")({ component: One })
@@ -27,11 +28,11 @@ function One() {
 
 /** What an agent keeps for itself, to look at and not to change. */
 function Kept({ agentId }: { agentId: string }) {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["memory", agentId],
     queryFn: ({ signal }) => api.listMemories({ agentId }, { signal }),
   })
-  if (!data) return error && <p className="ui text-stuck">{m.read_failed()}</p>
+  if (!data) return error && <ReadFailed again={refetch} />
   return (
     <>
       <Part title={m.memory_private()}>
@@ -77,8 +78,8 @@ function Kept({ agentId }: { agentId: string }) {
 
 /** What it keeps for all of its conversations. The user changes it on the agent's page. */
 function Public({ agentId }: { agentId: string }) {
-  const { data, error } = usePublicMemory(agentId)
-  if (error && !data) return <p className="ui text-stuck">{m.read_failed()}</p>
+  const { data, error, refetch } = usePublicMemory(agentId)
+  if (error && !data) return <ReadFailed again={refetch} />
   const latest = data?.versions[0]
   if (!latest) return null
   return (
@@ -95,11 +96,11 @@ function Public({ agentId }: { agentId: string }) {
 
 /** What it keeps about each person it has a private chat with. */
 function People({ agentId }: { agentId: string }) {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["memory", agentId, "people"],
     queryFn: ({ signal }) => api.listPersonMemories({ agentId }, { signal }),
   })
-  if (error && !data) return <p className="ui text-stuck">{m.read_failed()}</p>
+  if (error && !data) return <ReadFailed again={refetch} />
   if (!data?.people.length) return null
   return (
     <Part title={m.memory_people()}>
@@ -148,7 +149,7 @@ function AllVersions({
   /** Whom it is about, if it is about somebody. */
   personId?: string
 }) {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     // There are others once there is a newer one.
     queryKey: ["memory", agentId, personId ?? "", name, version],
     queryFn: async ({ signal }) => {
@@ -158,7 +159,7 @@ function AllVersions({
       return versions
     },
   })
-  if (error && !data) return <p className="ui px-4.5 py-3.5 text-stuck">{m.read_failed()}</p>
+  if (error && !data) return <ReadFailed className="px-4.5 py-3.5" again={refetch} />
   return <Each of={data ?? []} />
 }
 

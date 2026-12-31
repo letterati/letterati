@@ -1,6 +1,7 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { type ReactNode, type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
+import { Asking } from "@/asking"
 import { Command } from "@/command"
 import { span, useLeft } from "@/elapsed"
 import { api, called, refusal, useAct } from "@/lib/im"
@@ -169,7 +170,7 @@ function Pairing({
   const at = { agentId: agent.id, platform: id }
   const link = useAct(() => api.createIMLink(at))
   const unpair = useAct(() => api.unpairIM(at))
-  const error = link.error ?? unpair.error
+  const [asked, setAsked] = useState(false)
   const make = (word: string, variant: "default" | "ghost") => (
     <Button
       variant={variant}
@@ -180,6 +181,18 @@ function Pairing({
       {word}
     </Button>
   )
+  if (peer && asked)
+    return (
+      <Asking
+        text={m.im_unpair_ask({ name: agent.name, platform: name })}
+        why={unpair.error && <Why reason={{ text: refusal(unpair.error, name) }} />}
+        yes={m.im_unpair()}
+        no={m.provider_keep()}
+        busy={unpair.isPending}
+        act={() => unpair.mutate(undefined)}
+        close={() => setAsked(false)}
+      />
+    )
   return (
     <Entry
       title={peer ? called(peer) : m.im_pair()}
@@ -195,8 +208,10 @@ function Pairing({
             <Button
               variant="outline"
               className="max-md:h-11"
-              disabled={unpair.isPending}
-              onClick={() => unpair.mutate(undefined)}
+              onClick={() => {
+                unpair.reset()
+                setAsked(true)
+              }}
             >
               {m.im_unpair()}
             </Button>
@@ -206,7 +221,7 @@ function Pairing({
         )
       }
     >
-      {error && <Why reason={{ text: refusal(error, name) }} />}
+      {link.error && <Why reason={{ text: refusal(link.error, name) }} />}
       {link.data && (
         <Opening
           key={link.data.url}

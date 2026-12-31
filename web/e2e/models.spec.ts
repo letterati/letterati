@@ -82,6 +82,11 @@ test("an API key is checked, gives a model to choose from, and can be removed", 
   await page.getByRole("button", { name: "Use it anyway" }).click()
   await expect(rows).toHaveCount(2)
   await expect(adder).toHaveValue("")
+  // It is asked about first, in its own line.
+  await press("Remove swift-1").click()
+  await press("Keep it").click()
+  await expect(rows).toHaveCount(2)
+  await press("Remove swift-1").click()
   await press("Remove swift-1").click()
   await expect(rows).toHaveText([/swift-2OpenAI/])
   // Without any there would be nobody to talk with.

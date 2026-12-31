@@ -27,6 +27,7 @@ import { State } from "@/messaging-parts"
 import { telegramTroubles } from "@/messaging-telegram"
 import { Card, lineOf, Part } from "@/page"
 import { m } from "@/paraglide/messages"
+import { ReadFailed } from "@/read-failed"
 import { Word } from "@/space-state"
 import { buttonVariants } from "@/ui/button"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -36,12 +37,11 @@ import type { Check, ModelInUse } from "@rpc/letterati/v1/status_pb"
 /** What is to be done, each with the way there, what is in order in one line, and which
  * model each agent talks with. */
 export function Status() {
-  const { data, error } = useStatus()
+  const { data, error, refetch } = useStatus()
   // The names of compatible providers are known from there.
   const { data: models } = useModels()
   const agents = useAgents()
-  if (!data || !models || !agents)
-    return error && !data && <p className="ui text-stuck">{m.read_failed()}</p>
+  if (!data || !models || !agents) return error && !data && <ReadFailed again={refetch} />
   const open = data.checks.filter((c) => !c.ok)
   const fine = data.checks.filter((c) => c.ok)
   return (
@@ -261,11 +261,15 @@ function Running({ of, agent }: { of: ModelInUse; agent?: Agent }) {
           {model ? (
             <>
               <span className="wrap-anywhere">{written(model)}</span>
-              {place !== 1 && (
-                <span className="text-caution">
-                  {place > 0 ? m.status_place({ place }) : m.status_unlisted()}
-                </span>
-              )}
+              {/* Without another that is absent, the list was changed since. */}
+              {place !== 1 &&
+                (absent ? (
+                  <span className="text-caution">
+                    {place > 0 ? m.status_place({ place }) : m.status_unlisted()}
+                  </span>
+                ) : (
+                  <span>{place > 0 ? m.status_changed() : m.status_unlisted()}</span>
+                ))}
             </>
           ) : (
             m.status_no_step()
