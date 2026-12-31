@@ -310,6 +310,8 @@ func TestACodingAgentIsTakenOut(t *testing.T) {
 	}
 	d.Wire.Silence(false)
 	d.until("its process to end", func() bool { return d.count("SELECT count(*) FROM space_commands") == 0 })
+	// That is done before anybody can use the machine again.
+	d.Await(space.StateConnected)
 
 	d.clock.Advance(time.Minute)
 	second := uuid.New()
