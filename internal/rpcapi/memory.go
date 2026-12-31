@@ -16,16 +16,28 @@ import (
 type memoryService struct{ Options }
 
 func (s *memoryService) ListMemories(ctx context.Context, req *connect.Request[letterativ1.ListMemoriesRequest]) (*connect.Response[letterativ1.ListMemoriesResponse], error) {
-	agent, err := uuid.Parse(req.Msg.GetAgentId())
+	ids, err := parse(req.Msg.GetAgentId())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		return nil, err
 	}
-	all, err := memory.Current(ctx, s.Pool, agent)
+	own, err := memory.Current(ctx, s.Pool, ids[0])
+	if err != nil {
+		return nil, err
+	}
+	public, err := memory.PublicVersions(ctx, s.Pool, ids[0])
+	if err != nil {
+		return nil, err
+	}
+	people, err := memory.People(ctx, s.Pool, ids[0])
+	if err != nil {
+		return nil, err
+	}
+	groups, err := memory.Groups(ctx, s.Pool, ids[0])
 	if err != nil {
 		return nil, err
 	}
 	res := &letterativ1.ListMemoriesResponse{}
-	for _, v := range all {
+	for _, v := range own {
 		switch {
 		case v.Name == "":
 			res.Private = remembered(v)
@@ -35,55 +47,72 @@ func (s *memoryService) ListMemories(ctx context.Context, req *connect.Request[l
 			res.Notes = append(res.Notes, remembered(v))
 		}
 	}
+	if len(public) > 0 {
+		res.Public = shared(public[:1])[0]
+	}
+	for _, n := range people {
+		res.People = append(res.People, &letterativ1.PersonMemory{PersonId: n.Person.String(), Name: n.Name, Handle: n.Handle, Platform: n.Platform, Memory: aboutPerson(n)})
+	}
+	for _, g := range groups {
+		res.Groups = append(res.Groups, &letterativ1.GroupMemory{GroupId: g.Group.String(), Name: g.Name, Platform: g.Platform, Memory: shared([]memory.Shared{g.Shared})[0]})
+	}
 	return connect.NewResponse(res), nil
 }
 
 func (s *memoryService) ListMemoryVersions(ctx context.Context, req *connect.Request[letterativ1.ListMemoryVersionsRequest]) (*connect.Response[letterativ1.ListMemoryVersionsResponse], error) {
-	agent, err := uuid.Parse(req.Msg.GetAgentId())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
-	}
-	all, err := memory.Versions(ctx, s.Pool, agent, req.Msg.GetName())
-	if err != nil {
-		return nil, err
-	}
-	res := &letterativ1.ListMemoryVersionsResponse{}
-	for _, v := range all {
-		res.Versions = append(res.Versions, remembered(v))
-	}
-	return connect.NewResponse(res), nil
-}
-
-func (s *memoryService) ListPersonMemories(ctx context.Context, req *connect.Request[letterativ1.ListPersonMemoriesRequest]) (*connect.Response[letterativ1.ListPersonMemoriesResponse], error) {
 	ids, err := parse(req.Msg.GetAgentId())
 	if err != nil {
 		return nil, err
 	}
-	all, err := memory.People(ctx, s.Pool, ids[0])
+	all, err := s.memoryVersions(ctx, ids[0], req.Msg)
 	if err != nil {
 		return nil, err
 	}
-	res := &letterativ1.ListPersonMemoriesResponse{}
-	for _, n := range all {
-		res.People = append(res.People, &letterativ1.PersonMemory{PersonId: n.Person.String(), Name: n.Name, Handle: n.Handle, Platform: n.Platform, Memory: aboutPerson(n)})
+	res := &letterativ1.ListMemoryVersionsResponse{}
+	for i, v := range all {
+		was := ""
+		if i+1 < len(all) {
+			was = all[i+1].Text
+		}
+		res.Versions = append(res.Versions, &letterativ1.MemoryVersion{Memory: v, Changes: pieces(was, v.Text)})
+	}
+	for _, v := range all {
+		v.Text = ""
 	}
 	return connect.NewResponse(res), nil
 }
 
-func (s *memoryService) ListPersonMemoryVersions(ctx context.Context, req *connect.Request[letterativ1.ListPersonMemoryVersionsRequest]) (*connect.Response[letterativ1.ListPersonMemoryVersionsResponse], error) {
-	ids, err := parse(req.Msg.GetAgentId(), req.Msg.GetPersonId())
-	if err != nil {
-		return nil, err
+// memoryVersions are all there were of the one that is asked for, the newest first.
+func (s *memoryService) memoryVersions(ctx context.Context, agent uuid.UUID, req *letterativ1.ListMemoryVersionsRequest) ([]*letterativ1.Memory, error) {
+	switch of := req.GetOf().(type) {
+	case *letterativ1.ListMemoryVersionsRequest_Public:
+		all, err := memory.PublicVersions(ctx, s.Pool, agent)
+		return shared(all), err
+	case *letterativ1.ListMemoryVersionsRequest_GroupId:
+		ids, err := parse(of.GroupId)
+		if err != nil {
+			return nil, err
+		}
+		all, err := memory.GroupVersions(ctx, s.Pool, agent, ids[0])
+		return shared(all), err
+	case *letterativ1.ListMemoryVersionsRequest_PersonId:
+		ids, err := parse(of.PersonId)
+		if err != nil {
+			return nil, err
+		}
+		all, err := memory.PersonVersions(ctx, s.Pool, agent, ids[0])
+		return each(all, aboutPerson), err
 	}
-	all, err := memory.PersonVersions(ctx, s.Pool, ids[0], ids[1])
-	if err != nil {
-		return nil, err
+	all, err := memory.Versions(ctx, s.Pool, agent, req.GetName())
+	return each(all, remembered), err
+}
+
+func each[A, B any](all []A, as func(A) B) []B {
+	out := make([]B, len(all))
+	for i, one := range all {
+		out[i] = as(one)
 	}
-	res := &letterativ1.ListPersonMemoryVersionsResponse{}
-	for _, n := range all {
-		res.Versions = append(res.Versions, aboutPerson(n))
-	}
-	return connect.NewResponse(res), nil
+	return out
 }
 
 func (s *memoryService) GetPublicMemory(ctx context.Context, req *connect.Request[letterativ1.GetPublicMemoryRequest]) (*connect.Response[letterativ1.GetPublicMemoryResponse], error) {
@@ -127,16 +156,16 @@ func notSet(err error) error {
 func shared(all []memory.Shared) []*letterativ1.Memory {
 	out := make([]*letterativ1.Memory, len(all))
 	for i, v := range all {
-		out[i] = remembered(memory.Version{Version: v.Version, Text: v.Text, At: v.At})
+		out[i] = remembered(memory.Version{Version: v.Version, Text: v.Text, Step: v.Step, At: v.At})
 		out[i].ByUser = v.ByUser
 	}
 	return out
 }
 
 func aboutPerson(n memory.Person) *letterativ1.Memory {
-	return remembered(memory.Version{Version: n.Version, Text: n.Text, At: n.At})
+	return remembered(memory.Version{Version: n.Version, Text: n.Text, Step: n.Step, At: n.At})
 }
 
 func remembered(v memory.Version) *letterativ1.Memory {
-	return &letterativ1.Memory{Name: v.Name, Version: int32(v.Version), Text: v.Text, At: timestamppb.New(v.At)} //nolint:gosec // stored in 32 bits
+	return &letterativ1.Memory{Name: v.Name, Version: int32(v.Version), Text: v.Text, Step: v.Step, At: timestamppb.New(v.At)} //nolint:gosec // stored in 32 bits
 }

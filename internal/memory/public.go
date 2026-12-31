@@ -88,7 +88,7 @@ func PublicVersions(ctx context.Context, q dbq.DBTX, agent uuid.UUID) ([]Shared,
 	}
 	out := make([]Shared, len(rows))
 	for i, r := range rows {
-		out[i] = Shared{Version: int(r.Version), Text: r.Text, ByUser: r.Step == nil, At: r.CreatedAt}
+		out[i] = sharedOf(r.Version, r.Text, r.Step, r.CreatedAt)
 	}
 	return out, nil
 }

@@ -3,6 +3,7 @@ syntax = "proto3";
 package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
+import "letterati/v1/agents.proto";
 
 // SkillService shows the ways of doing things that the agents wrote down for
 // themselves. Only they change them, so there is no call that does.
@@ -109,7 +110,25 @@ message ListSkillVersionsRequest {
 }
 
 message ListSkillVersionsResponse {
-  repeated Skill versions = 1;
+  repeated SkillVersion versions = 1;
+}
+
+message SkillVersion {
+  Skill skill = 1;
+  // The files that are not as they were in the version before, by their path. Of one that
+  // was deleted there are none.
+  repeated SkillFileChange files = 2;
+}
+
+message SkillFileChange {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ADDED = 1;
+    KIND_CHANGED = 2;
+    KIND_REMOVED = 3;
+  }
+  string path = 1;
+  Kind kind = 2;
 }
 
 message GetSkillVersionRequest {
@@ -132,4 +151,6 @@ message GetSkillVersionResponse {
   bool truncated = 2;
   // All there are, SKILL.md among them.
   repeated SkillFile files = 3;
+  // What was changed in text since the version before.
+  repeated TextPiece changes = 4;
 }

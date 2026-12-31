@@ -122,7 +122,14 @@ const around = 80
 
 /** Two texts at once: what is only in the earlier one is struck out, and what is only in
  * the later one is marked. Of long parts that are the same only the ends are shown. */
-export const Compared = ({ pieces }: { pieces: Pick<TextPiece, "kind" | "text">[] }) => (
+export const Compared = ({
+  pieces,
+  lines = false,
+}: {
+  pieces: Pick<TextPiece, "kind" | "text">[]
+  /** They are lists more than prose: what took the place of a line stands below it. */
+  lines?: boolean
+}) => (
   <p className="whitespace-pre-wrap">
     {pieces.map(({ kind, text }, i) => {
       // oxlint-disable react/no-array-index-key -- they never change places
@@ -130,7 +137,11 @@ export const Compared = ({ pieces }: { pieces: Pick<TextPiece, "kind" | "text">[
         return (
           <del key={i} className="bg-removed/10 text-removed">
             {/* What took its place goes on where it stood, and not in a paragraph below. */}
-            {pieces[i + 1]?.kind === Kind.ADDED ? text.trimEnd() : text}
+            {pieces[i + 1]?.kind !== Kind.ADDED
+              ? text
+              : lines && (i === 0 || pieces[i - 1]!.text.endsWith("\n"))
+                ? `${text.trimEnd()}\n`
+                : text.trimEnd()}
           </del>
         )
       if (kind === Kind.ADDED)

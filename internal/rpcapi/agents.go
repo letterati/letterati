@@ -141,17 +141,21 @@ func (s *agentService) CompareVersion(ctx context.Context, req *connect.Request[
 	if i < 0 {
 		return nil, agentError(agents.ErrNoVersion)
 	}
-	res := &letterativ1.CompareVersionResponse{}
-	for _, p := range agents.Pieces(all[i].About, all[0].About) {
+	return connect.NewResponse(&letterativ1.CompareVersionResponse{About: pieces(all[i].About, all[0].About)}), nil
+}
+
+// pieces are two texts at once, as agents.Pieces compares them.
+func pieces(was, now string) (out []*letterativ1.TextPiece) {
+	for _, p := range agents.Pieces(was, now) {
 		one := &letterativ1.TextPiece{Text: p.Text}
 		if p.Gone {
 			one.Kind = letterativ1.TextPiece_KIND_REMOVED
 		} else if p.New {
 			one.Kind = letterativ1.TextPiece_KIND_ADDED
 		}
-		res.About = append(res.About, one)
+		out = append(out, one)
 	}
-	return connect.NewResponse(res), nil
+	return out
 }
 
 func (s *agentService) RestoreVersion(ctx context.Context, req *connect.Request[letterativ1.RestoreVersionRequest]) (*connect.Response[letterativ1.RestoreVersionResponse], error) {

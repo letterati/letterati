@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import { AgentPage } from "@/agent-page"
 import { Timeline } from "@/agent-timeline"
+import { counted } from "@/lib/counted"
 import { m } from "@/paraglide/messages"
 
 /** What was chosen stands in the address, so that it is still there when one comes back. */
@@ -14,9 +15,6 @@ interface Search {
   only?: number
   until?: number
 }
-
-const counted = (of: unknown) =>
-  Number.isSafeInteger(of) && Number(of) > 0 ? Number(of) : undefined
 
 export const Route = createFileRoute("/admin/agents/$agentId/timeline")({
   component: One,

@@ -225,6 +225,49 @@ func (q *Queries) SetSkillMachine(ctx context.Context, arg SetSkillMachineParams
 	return err
 }
 
+const skillVersionFiles = `-- name: SkillVersionFiles :many
+SELECT version, path, file_id, mode FROM skill_files
+WHERE agent_id = $1 AND name = $2 ORDER BY version, path COLLATE "C"
+`
+
+type SkillVersionFilesParams struct {
+	AgentID uuid.UUID
+	Name    string
+}
+
+type SkillVersionFilesRow struct {
+	Version int32
+	Path    string
+	FileID  uuid.UUID
+	Mode    int32
+}
+
+// What was in every version of one. A file that did not change is the same row of files.
+func (q *Queries) SkillVersionFiles(ctx context.Context, arg SkillVersionFilesParams) ([]SkillVersionFilesRow, error) {
+	rows, err := q.db.Query(ctx, skillVersionFiles, arg.AgentID, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SkillVersionFilesRow
+	for rows.Next() {
+		var i SkillVersionFilesRow
+		if err := rows.Scan(
+			&i.Version,
+			&i.Path,
+			&i.FileID,
+			&i.Mode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const skillVersions = `-- name: SkillVersions :many
 SELECT agent_id, name, version, description, deleted, created_at FROM skills WHERE agent_id = $1 AND name = $2 ORDER BY version DESC
 `

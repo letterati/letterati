@@ -144,6 +144,56 @@ func (q *Queries) CameIntoGroup(ctx context.Context, arg CameIntoGroupParams) er
 	return err
 }
 
+const currentGroupMemories = `-- name: CurrentGroupMemories :many
+SELECT n.agent_id, n.conversation_id, n.version, n.text, n.step, n.created_at, v.topic, g.platform_name FROM (
+    SELECT DISTINCT ON (l.conversation_id) l.agent_id, l.conversation_id, l.version, l.text, l.step, l.created_at FROM group_memories l WHERE l.agent_id = $1 ORDER BY l.conversation_id, l.version DESC
+) n
+JOIN group_chats g ON g.conversation_id = n.conversation_id
+JOIN conversations v ON v.id = n.conversation_id
+ORDER BY n.created_at DESC, n.conversation_id
+`
+
+type CurrentGroupMemoriesRow struct {
+	AgentID        uuid.UUID
+	ConversationID uuid.UUID
+	Version        int32
+	Text           string
+	Step           *int64
+	CreatedAt      time.Time
+	Topic          string
+	PlatformName   string
+}
+
+// What an agent keeps about each group, what was changed last first.
+func (q *Queries) CurrentGroupMemories(ctx context.Context, agentID uuid.UUID) ([]CurrentGroupMemoriesRow, error) {
+	rows, err := q.db.Query(ctx, currentGroupMemories, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CurrentGroupMemoriesRow
+	for rows.Next() {
+		var i CurrentGroupMemoriesRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.ConversationID,
+			&i.Version,
+			&i.Text,
+			&i.Step,
+			&i.CreatedAt,
+			&i.Topic,
+			&i.PlatformName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dropConversation = `-- name: DropConversation :exec
 DELETE FROM conversations WHERE id = $1
 `

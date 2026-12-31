@@ -39,12 +39,6 @@ const (
 	// MemoryServiceListMemoryVersionsProcedure is the fully-qualified name of the MemoryService's
 	// ListMemoryVersions RPC.
 	MemoryServiceListMemoryVersionsProcedure = "/letterati.v1.MemoryService/ListMemoryVersions"
-	// MemoryServiceListPersonMemoriesProcedure is the fully-qualified name of the MemoryService's
-	// ListPersonMemories RPC.
-	MemoryServiceListPersonMemoriesProcedure = "/letterati.v1.MemoryService/ListPersonMemories"
-	// MemoryServiceListPersonMemoryVersionsProcedure is the fully-qualified name of the MemoryService's
-	// ListPersonMemoryVersions RPC.
-	MemoryServiceListPersonMemoryVersionsProcedure = "/letterati.v1.MemoryService/ListPersonMemoryVersions"
 	// MemoryServiceGetPublicMemoryProcedure is the fully-qualified name of the MemoryService's
 	// GetPublicMemory RPC.
 	MemoryServiceGetPublicMemoryProcedure = "/letterati.v1.MemoryService/GetPublicMemory"
@@ -55,17 +49,11 @@ const (
 
 // MemoryServiceClient is a client for the letterati.v1.MemoryService service.
 type MemoryServiceClient interface {
-	// ListMemories returns an agent's memories and notes as they are now, but for those about
-	// people and groups.
+	// ListMemories returns all that an agent keeps, as it is now.
 	ListMemories(context.Context, *connect.Request[v1.ListMemoriesRequest]) (*connect.Response[v1.ListMemoriesResponse], error)
-	// ListMemoryVersions returns all there were of the private memory or of a note, the
-	// newest first, though the note is gone.
+	// ListMemoryVersions returns all there were of one of them, the newest first, though it
+	// is a note that is gone.
 	ListMemoryVersions(context.Context, *connect.Request[v1.ListMemoryVersionsRequest]) (*connect.Response[v1.ListMemoryVersionsResponse], error)
-	// ListPersonMemories returns what an agent keeps about each person it has a private chat
-	// with, what it changed last first.
-	ListPersonMemories(context.Context, *connect.Request[v1.ListPersonMemoriesRequest]) (*connect.Response[v1.ListPersonMemoriesResponse], error)
-	// ListPersonMemoryVersions returns all there were about one of them, the newest first.
-	ListPersonMemoryVersions(context.Context, *connect.Request[v1.ListPersonMemoryVersionsRequest]) (*connect.Response[v1.ListPersonMemoryVersionsResponse], error)
 	// GetPublicMemory returns what an agent keeps for all of its conversations.
 	GetPublicMemory(context.Context, *connect.Request[v1.GetPublicMemoryRequest]) (*connect.Response[v1.GetPublicMemoryResponse], error)
 	// SetPublicMemory writes another version of it, and the agent is told. It fails with
@@ -97,18 +85,6 @@ func NewMemoryServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(memoryServiceMethods.ByName("ListMemoryVersions")),
 			connect.WithClientOptions(opts...),
 		),
-		listPersonMemories: connect.NewClient[v1.ListPersonMemoriesRequest, v1.ListPersonMemoriesResponse](
-			httpClient,
-			baseURL+MemoryServiceListPersonMemoriesProcedure,
-			connect.WithSchema(memoryServiceMethods.ByName("ListPersonMemories")),
-			connect.WithClientOptions(opts...),
-		),
-		listPersonMemoryVersions: connect.NewClient[v1.ListPersonMemoryVersionsRequest, v1.ListPersonMemoryVersionsResponse](
-			httpClient,
-			baseURL+MemoryServiceListPersonMemoryVersionsProcedure,
-			connect.WithSchema(memoryServiceMethods.ByName("ListPersonMemoryVersions")),
-			connect.WithClientOptions(opts...),
-		),
 		getPublicMemory: connect.NewClient[v1.GetPublicMemoryRequest, v1.GetPublicMemoryResponse](
 			httpClient,
 			baseURL+MemoryServiceGetPublicMemoryProcedure,
@@ -126,12 +102,10 @@ func NewMemoryServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // memoryServiceClient implements MemoryServiceClient.
 type memoryServiceClient struct {
-	listMemories             *connect.Client[v1.ListMemoriesRequest, v1.ListMemoriesResponse]
-	listMemoryVersions       *connect.Client[v1.ListMemoryVersionsRequest, v1.ListMemoryVersionsResponse]
-	listPersonMemories       *connect.Client[v1.ListPersonMemoriesRequest, v1.ListPersonMemoriesResponse]
-	listPersonMemoryVersions *connect.Client[v1.ListPersonMemoryVersionsRequest, v1.ListPersonMemoryVersionsResponse]
-	getPublicMemory          *connect.Client[v1.GetPublicMemoryRequest, v1.GetPublicMemoryResponse]
-	setPublicMemory          *connect.Client[v1.SetPublicMemoryRequest, v1.SetPublicMemoryResponse]
+	listMemories       *connect.Client[v1.ListMemoriesRequest, v1.ListMemoriesResponse]
+	listMemoryVersions *connect.Client[v1.ListMemoryVersionsRequest, v1.ListMemoryVersionsResponse]
+	getPublicMemory    *connect.Client[v1.GetPublicMemoryRequest, v1.GetPublicMemoryResponse]
+	setPublicMemory    *connect.Client[v1.SetPublicMemoryRequest, v1.SetPublicMemoryResponse]
 }
 
 // ListMemories calls letterati.v1.MemoryService.ListMemories.
@@ -142,16 +116,6 @@ func (c *memoryServiceClient) ListMemories(ctx context.Context, req *connect.Req
 // ListMemoryVersions calls letterati.v1.MemoryService.ListMemoryVersions.
 func (c *memoryServiceClient) ListMemoryVersions(ctx context.Context, req *connect.Request[v1.ListMemoryVersionsRequest]) (*connect.Response[v1.ListMemoryVersionsResponse], error) {
 	return c.listMemoryVersions.CallUnary(ctx, req)
-}
-
-// ListPersonMemories calls letterati.v1.MemoryService.ListPersonMemories.
-func (c *memoryServiceClient) ListPersonMemories(ctx context.Context, req *connect.Request[v1.ListPersonMemoriesRequest]) (*connect.Response[v1.ListPersonMemoriesResponse], error) {
-	return c.listPersonMemories.CallUnary(ctx, req)
-}
-
-// ListPersonMemoryVersions calls letterati.v1.MemoryService.ListPersonMemoryVersions.
-func (c *memoryServiceClient) ListPersonMemoryVersions(ctx context.Context, req *connect.Request[v1.ListPersonMemoryVersionsRequest]) (*connect.Response[v1.ListPersonMemoryVersionsResponse], error) {
-	return c.listPersonMemoryVersions.CallUnary(ctx, req)
 }
 
 // GetPublicMemory calls letterati.v1.MemoryService.GetPublicMemory.
@@ -166,17 +130,11 @@ func (c *memoryServiceClient) SetPublicMemory(ctx context.Context, req *connect.
 
 // MemoryServiceHandler is an implementation of the letterati.v1.MemoryService service.
 type MemoryServiceHandler interface {
-	// ListMemories returns an agent's memories and notes as they are now, but for those about
-	// people and groups.
+	// ListMemories returns all that an agent keeps, as it is now.
 	ListMemories(context.Context, *connect.Request[v1.ListMemoriesRequest]) (*connect.Response[v1.ListMemoriesResponse], error)
-	// ListMemoryVersions returns all there were of the private memory or of a note, the
-	// newest first, though the note is gone.
+	// ListMemoryVersions returns all there were of one of them, the newest first, though it
+	// is a note that is gone.
 	ListMemoryVersions(context.Context, *connect.Request[v1.ListMemoryVersionsRequest]) (*connect.Response[v1.ListMemoryVersionsResponse], error)
-	// ListPersonMemories returns what an agent keeps about each person it has a private chat
-	// with, what it changed last first.
-	ListPersonMemories(context.Context, *connect.Request[v1.ListPersonMemoriesRequest]) (*connect.Response[v1.ListPersonMemoriesResponse], error)
-	// ListPersonMemoryVersions returns all there were about one of them, the newest first.
-	ListPersonMemoryVersions(context.Context, *connect.Request[v1.ListPersonMemoryVersionsRequest]) (*connect.Response[v1.ListPersonMemoryVersionsResponse], error)
 	// GetPublicMemory returns what an agent keeps for all of its conversations.
 	GetPublicMemory(context.Context, *connect.Request[v1.GetPublicMemoryRequest]) (*connect.Response[v1.GetPublicMemoryResponse], error)
 	// SetPublicMemory writes another version of it, and the agent is told. It fails with
@@ -204,18 +162,6 @@ func NewMemoryServiceHandler(svc MemoryServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(memoryServiceMethods.ByName("ListMemoryVersions")),
 		connect.WithHandlerOptions(opts...),
 	)
-	memoryServiceListPersonMemoriesHandler := connect.NewUnaryHandler(
-		MemoryServiceListPersonMemoriesProcedure,
-		svc.ListPersonMemories,
-		connect.WithSchema(memoryServiceMethods.ByName("ListPersonMemories")),
-		connect.WithHandlerOptions(opts...),
-	)
-	memoryServiceListPersonMemoryVersionsHandler := connect.NewUnaryHandler(
-		MemoryServiceListPersonMemoryVersionsProcedure,
-		svc.ListPersonMemoryVersions,
-		connect.WithSchema(memoryServiceMethods.ByName("ListPersonMemoryVersions")),
-		connect.WithHandlerOptions(opts...),
-	)
 	memoryServiceGetPublicMemoryHandler := connect.NewUnaryHandler(
 		MemoryServiceGetPublicMemoryProcedure,
 		svc.GetPublicMemory,
@@ -234,10 +180,6 @@ func NewMemoryServiceHandler(svc MemoryServiceHandler, opts ...connect.HandlerOp
 			memoryServiceListMemoriesHandler.ServeHTTP(w, r)
 		case MemoryServiceListMemoryVersionsProcedure:
 			memoryServiceListMemoryVersionsHandler.ServeHTTP(w, r)
-		case MemoryServiceListPersonMemoriesProcedure:
-			memoryServiceListPersonMemoriesHandler.ServeHTTP(w, r)
-		case MemoryServiceListPersonMemoryVersionsProcedure:
-			memoryServiceListPersonMemoryVersionsHandler.ServeHTTP(w, r)
 		case MemoryServiceGetPublicMemoryProcedure:
 			memoryServiceGetPublicMemoryHandler.ServeHTTP(w, r)
 		case MemoryServiceSetPublicMemoryProcedure:
@@ -257,14 +199,6 @@ func (UnimplementedMemoryServiceHandler) ListMemories(context.Context, *connect.
 
 func (UnimplementedMemoryServiceHandler) ListMemoryVersions(context.Context, *connect.Request[v1.ListMemoryVersionsRequest]) (*connect.Response[v1.ListMemoryVersionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.MemoryService.ListMemoryVersions is not implemented"))
-}
-
-func (UnimplementedMemoryServiceHandler) ListPersonMemories(context.Context, *connect.Request[v1.ListPersonMemoriesRequest]) (*connect.Response[v1.ListPersonMemoriesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.MemoryService.ListPersonMemories is not implemented"))
-}
-
-func (UnimplementedMemoryServiceHandler) ListPersonMemoryVersions(context.Context, *connect.Request[v1.ListPersonMemoryVersionsRequest]) (*connect.Response[v1.ListPersonMemoryVersionsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.MemoryService.ListPersonMemoryVersions is not implemented"))
 }
 
 func (UnimplementedMemoryServiceHandler) GetPublicMemory(context.Context, *connect.Request[v1.GetPublicMemoryRequest]) (*connect.Response[v1.GetPublicMemoryResponse], error) {

@@ -90,23 +90,31 @@ test("what an agent wrote down is shown to the owner, with what was not taken", 
   await expect(refused.getByText("There is no SKILL.md in the directory.")).toBeVisible()
   await expect(refused.getByText(/^Since /)).toBeVisible()
 
-  await kept.getByRole("button", { name: "bake-bread" }).click()
-  await expect(kept.getByText("Knead for twelve minutes.")).toBeVisible()
+  await kept.getByRole("link", { name: "bake-bread" }).click()
+  const bread = part(page, "bake-bread")
+  await expect(bread.getByText("Knead for twelve minutes.")).toBeVisible()
   const saved = page.waitForEvent("download")
-  await kept.getByRole("link", { name: "Download scripts/knead.sh" }).click()
+  await bread.getByRole("link", { name: "Download scripts/knead.sh" }).click()
   const file = await saved
   expect(file.suggestedFilename()).toBe("knead.sh")
   expect(await readFile(await file.path(), "utf8")).toBe("knead\n")
-  await kept.getByRole("button", { name: "All versions" }).click()
-  await kept.getByRole("button", { name: "Version 1" }).click()
-  await expect(kept.getByText("Knead for ten minutes.")).toBeVisible()
+  // The script is as it was, so the second version is told as one of SKILL.md alone.
+  const past = part(page, "All versions")
+  await expect(past.getByRole("link")).toHaveText([
+    /^Version 2Latest.*SKILL\.md$/,
+    /^Version 1.*SKILL\.md, scripts\/knead\.sh$/,
+  ])
+  await past.getByRole("link", { name: "Version 2" }).click()
+  await expect(bread.getByRole("deletion")).toContainText(["How to bake bread.", "ten minutes"])
+  await expect(bread.getByRole("insertion")).toContainText(["any bread.", "twelve minutes"])
+  await past.getByRole("link", { name: "Version 1" }).click()
+  await expect(bread.getByText("Knead for ten minutes.")).toBeVisible()
 
-  const gone = part(page, "Deleted Skills")
-  await gone.getByRole("button", { name: "mend-socks" }).click()
-  await gone.getByRole("button", { name: "Version 2" }).click()
-  await expect(gone.getByText("This version records the deletion.")).toBeVisible()
-  await gone.getByRole("button", { name: "Version 1" }).click()
-  await expect(gone.getByText("Take wool.")).toBeVisible()
+  await part(page, "Deleted Skills").getByRole("link", { name: "mend-socks" }).click()
+  const socks = part(page, "mend-socks")
+  await expect(socks.getByText("Take wool.")).toBeVisible()
+  await past.getByRole("link", { name: "Version 2" }).click()
+  await expect(socks.getByText("This version records the deletion.")).toBeVisible()
   await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0)
   provider.close()
 })

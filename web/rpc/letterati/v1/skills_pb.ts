@@ -7,13 +7,15 @@ import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobu
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { TextPiece } from "./agents_pb";
+import { file_letterati_v1_agents } from "./agents_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file letterati/v1/skills.proto.
  */
 export const file_letterati_v1_skills: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvc2tpbGxzLnByb3RvEgxsZXR0ZXJhdGkudjEidAoFU2tpbGwSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEhMKC2Rlc2NyaXB0aW9uGAMgASgJEg8KB2RlbGV0ZWQYBCABKAgSJgoCYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpsDCgxSZWZ1c2VkU2tpbGwSDAoEbmFtZRgBIAEoCRIxCgZyZWFzb24YAiABKA4yIS5sZXR0ZXJhdGkudjEuUmVmdXNlZFNraWxsLlJlYXNvbhIOCgZkZXRhaWwYAyABKAkSKQoFc2luY2UYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIo4CCgZSZWFzb24SFgoSUkVBU09OX1VOU1BFQ0lGSUVEEAASDwoLUkVBU09OX05BTUUQARIPCgtSRUFTT05fTElOSxACEhYKElJFQVNPTl9OT19NQU5JRkVTVBADEhAKDFJFQVNPTl9GUk9OVBAEEhUKEVJFQVNPTl9PVEhFUl9OQU1FEAUSFgoSUkVBU09OX1VOREVTQ1JJQkVEEAYSDwoLUkVBU09OX0xPTkcQBxIPCgtSRUFTT05fTUFOWRAIEg4KClJFQVNPTl9CSUcQCRIVChFSRUFTT05fVU5SRUFEQUJMRRAKEg8KC1JFQVNPTl9GVUxMEAsSFwoTUkVBU09OX05PVF9QVVRfQkFDSxAMIiUKEUxpc3RTa2lsbHNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIo0EChJMaXN0U2tpbGxzUmVzcG9uc2USIwoGc2tpbGxzGAEgAygLMhMubGV0dGVyYXRpLnYxLlNraWxsEiEKBGdvbmUYAiADKAsyEy5sZXR0ZXJhdGkudjEuU2tpbGwSKwoHcmVmdXNlZBgDIAMoCzIaLmxldHRlcmF0aS52MS5SZWZ1c2VkU2tpbGwSOQoHcHJvYmxlbRgEIAEoDjIoLmxldHRlcmF0aS52MS5MaXN0U2tpbGxzUmVzcG9uc2UuUHJvYmxlbRIsCgh0cmllZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHZG9uZV9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIaGFzX2hvbWUYByABKAgSFwoPbWF4X2Rlc2NyaXB0aW9uGAggASgFEhEKCW1heF9ieXRlcxgJIAEoAxITCgttYXhfZW50cmllcxgKIAEoBRISCgptYXhfc2tpbGxzGAsgASgFIoQBCgdQcm9ibGVtEhcKE1BST0JMRU1fVU5TUEVDSUZJRUQQABIQCgxQUk9CTEVNX0FXQVkQARIQCgxQUk9CTEVNX0xBVEUQAhITCg9QUk9CTEVNX1NUT1JBR0UQAxITCg9QUk9CTEVNX01BQ0hJTkUQBBISCg5QUk9CTEVNX0ZBSUxFRBAFIjoKGExpc3RTa2lsbFZlcnNpb25zUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIkIKGUxpc3RTa2lsbFZlcnNpb25zUmVzcG9uc2USJQoIdmVyc2lvbnMYASADKAsyEy5sZXR0ZXJhdGkudjEuU2tpbGwiSQoWR2V0U2tpbGxWZXJzaW9uUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg8KB3ZlcnNpb24YAyABKAUiOAoJU2tpbGxGaWxlEgwKBHBhdGgYASABKAkSDAoEc2l6ZRgCIAEoAxIPCgdmaWxlX2lkGAMgASgJImIKF0dldFNraWxsVmVyc2lvblJlc3BvbnNlEgwKBHRleHQYASABKAkSEQoJdHJ1bmNhdGVkGAIgASgIEiYKBWZpbGVzGAMgAygLMhcubGV0dGVyYXRpLnYxLlNraWxsRmlsZTKlAgoMU2tpbGxTZXJ2aWNlEk8KCkxpc3RTa2lsbHMSHy5sZXR0ZXJhdGkudjEuTGlzdFNraWxsc1JlcXVlc3QaIC5sZXR0ZXJhdGkudjEuTGlzdFNraWxsc1Jlc3BvbnNlEmQKEUxpc3RTa2lsbFZlcnNpb25zEiYubGV0dGVyYXRpLnYxLkxpc3RTa2lsbFZlcnNpb25zUmVxdWVzdBonLmxldHRlcmF0aS52MS5MaXN0U2tpbGxWZXJzaW9uc1Jlc3BvbnNlEl4KD0dldFNraWxsVmVyc2lvbhIkLmxldHRlcmF0aS52MS5HZXRTa2lsbFZlcnNpb25SZXF1ZXN0GiUubGV0dGVyYXRpLnYxLkdldFNraWxsVmVyc2lvblJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtTa2lsbHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvc2tpbGxzLnByb3RvEgxsZXR0ZXJhdGkudjEidAoFU2tpbGwSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEhMKC2Rlc2NyaXB0aW9uGAMgASgJEg8KB2RlbGV0ZWQYBCABKAgSJgoCYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpsDCgxSZWZ1c2VkU2tpbGwSDAoEbmFtZRgBIAEoCRIxCgZyZWFzb24YAiABKA4yIS5sZXR0ZXJhdGkudjEuUmVmdXNlZFNraWxsLlJlYXNvbhIOCgZkZXRhaWwYAyABKAkSKQoFc2luY2UYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIo4CCgZSZWFzb24SFgoSUkVBU09OX1VOU1BFQ0lGSUVEEAASDwoLUkVBU09OX05BTUUQARIPCgtSRUFTT05fTElOSxACEhYKElJFQVNPTl9OT19NQU5JRkVTVBADEhAKDFJFQVNPTl9GUk9OVBAEEhUKEVJFQVNPTl9PVEhFUl9OQU1FEAUSFgoSUkVBU09OX1VOREVTQ1JJQkVEEAYSDwoLUkVBU09OX0xPTkcQBxIPCgtSRUFTT05fTUFOWRAIEg4KClJFQVNPTl9CSUcQCRIVChFSRUFTT05fVU5SRUFEQUJMRRAKEg8KC1JFQVNPTl9GVUxMEAsSFwoTUkVBU09OX05PVF9QVVRfQkFDSxAMIiUKEUxpc3RTa2lsbHNSZXF1ZXN0EhAKCGFnZW50X2lkGAEgASgJIo0EChJMaXN0U2tpbGxzUmVzcG9uc2USIwoGc2tpbGxzGAEgAygLMhMubGV0dGVyYXRpLnYxLlNraWxsEiEKBGdvbmUYAiADKAsyEy5sZXR0ZXJhdGkudjEuU2tpbGwSKwoHcmVmdXNlZBgDIAMoCzIaLmxldHRlcmF0aS52MS5SZWZ1c2VkU2tpbGwSOQoHcHJvYmxlbRgEIAEoDjIoLmxldHRlcmF0aS52MS5MaXN0U2tpbGxzUmVzcG9uc2UuUHJvYmxlbRIsCgh0cmllZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKwoHZG9uZV9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIaGFzX2hvbWUYByABKAgSFwoPbWF4X2Rlc2NyaXB0aW9uGAggASgFEhEKCW1heF9ieXRlcxgJIAEoAxITCgttYXhfZW50cmllcxgKIAEoBRISCgptYXhfc2tpbGxzGAsgASgFIoQBCgdQcm9ibGVtEhcKE1BST0JMRU1fVU5TUEVDSUZJRUQQABIQCgxQUk9CTEVNX0FXQVkQARIQCgxQUk9CTEVNX0xBVEUQAhITCg9QUk9CTEVNX1NUT1JBR0UQAxITCg9QUk9CTEVNX01BQ0hJTkUQBBISCg5QUk9CTEVNX0ZBSUxFRBAFIjoKGExpc3RTa2lsbFZlcnNpb25zUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIkkKGUxpc3RTa2lsbFZlcnNpb25zUmVzcG9uc2USLAoIdmVyc2lvbnMYASADKAsyGi5sZXR0ZXJhdGkudjEuU2tpbGxWZXJzaW9uImAKDFNraWxsVmVyc2lvbhIiCgVza2lsbBgBIAEoCzITLmxldHRlcmF0aS52MS5Ta2lsbBIsCgVmaWxlcxgCIAMoCzIdLmxldHRlcmF0aS52MS5Ta2lsbEZpbGVDaGFuZ2UiowEKD1NraWxsRmlsZUNoYW5nZRIMCgRwYXRoGAEgASgJEjAKBGtpbmQYAiABKA4yIi5sZXR0ZXJhdGkudjEuU2tpbGxGaWxlQ2hhbmdlLktpbmQiUAoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASDgoKS0lORF9BRERFRBABEhAKDEtJTkRfQ0hBTkdFRBACEhAKDEtJTkRfUkVNT1ZFRBADIkkKFkdldFNraWxsVmVyc2lvblJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIPCgd2ZXJzaW9uGAMgASgFIjgKCVNraWxsRmlsZRIMCgRwYXRoGAEgASgJEgwKBHNpemUYAiABKAMSDwoHZmlsZV9pZBgDIAEoCSKMAQoXR2V0U2tpbGxWZXJzaW9uUmVzcG9uc2USDAoEdGV4dBgBIAEoCRIRCgl0cnVuY2F0ZWQYAiABKAgSJgoFZmlsZXMYAyADKAsyFy5sZXR0ZXJhdGkudjEuU2tpbGxGaWxlEigKB2NoYW5nZXMYBCADKAsyFy5sZXR0ZXJhdGkudjEuVGV4dFBpZWNlMqUCCgxTa2lsbFNlcnZpY2USTwoKTGlzdFNraWxscxIfLmxldHRlcmF0aS52MS5MaXN0U2tpbGxzUmVxdWVzdBogLmxldHRlcmF0aS52MS5MaXN0U2tpbGxzUmVzcG9uc2USZAoRTGlzdFNraWxsVmVyc2lvbnMSJi5sZXR0ZXJhdGkudjEuTGlzdFNraWxsVmVyc2lvbnNSZXF1ZXN0GicubGV0dGVyYXRpLnYxLkxpc3RTa2lsbFZlcnNpb25zUmVzcG9uc2USXgoPR2V0U2tpbGxWZXJzaW9uEiQubGV0dGVyYXRpLnYxLkdldFNraWxsVmVyc2lvblJlcXVlc3QaJS5sZXR0ZXJhdGkudjEuR2V0U2tpbGxWZXJzaW9uUmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC1NraWxsc1Byb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
 
 /**
  * @generated from message letterati.v1.Skill
@@ -368,9 +370,9 @@ export const ListSkillVersionsRequestSchema: GenMessage<ListSkillVersionsRequest
  */
 export type ListSkillVersionsResponse = Message<"letterati.v1.ListSkillVersionsResponse"> & {
   /**
-   * @generated from field: repeated letterati.v1.Skill versions = 1;
+   * @generated from field: repeated letterati.v1.SkillVersion versions = 1;
    */
-  versions: Skill[];
+  versions: SkillVersion[];
 };
 
 /**
@@ -379,6 +381,84 @@ export type ListSkillVersionsResponse = Message<"letterati.v1.ListSkillVersionsR
  */
 export const ListSkillVersionsResponseSchema: GenMessage<ListSkillVersionsResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_skills, 5);
+
+/**
+ * @generated from message letterati.v1.SkillVersion
+ */
+export type SkillVersion = Message<"letterati.v1.SkillVersion"> & {
+  /**
+   * @generated from field: letterati.v1.Skill skill = 1;
+   */
+  skill?: Skill | undefined;
+
+  /**
+   * The files that are not as they were in the version before, by their path. Of one that
+   * was deleted there are none.
+   *
+   * @generated from field: repeated letterati.v1.SkillFileChange files = 2;
+   */
+  files: SkillFileChange[];
+};
+
+/**
+ * Describes the message letterati.v1.SkillVersion.
+ * Use `create(SkillVersionSchema)` to create a new message.
+ */
+export const SkillVersionSchema: GenMessage<SkillVersion> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_skills, 6);
+
+/**
+ * @generated from message letterati.v1.SkillFileChange
+ */
+export type SkillFileChange = Message<"letterati.v1.SkillFileChange"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: letterati.v1.SkillFileChange.Kind kind = 2;
+   */
+  kind: SkillFileChange_Kind;
+};
+
+/**
+ * Describes the message letterati.v1.SkillFileChange.
+ * Use `create(SkillFileChangeSchema)` to create a new message.
+ */
+export const SkillFileChangeSchema: GenMessage<SkillFileChange> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_skills, 7);
+
+/**
+ * @generated from enum letterati.v1.SkillFileChange.Kind
+ */
+export enum SkillFileChange_Kind {
+  /**
+   * @generated from enum value: KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: KIND_ADDED = 1;
+   */
+  ADDED = 1,
+
+  /**
+   * @generated from enum value: KIND_CHANGED = 2;
+   */
+  CHANGED = 2,
+
+  /**
+   * @generated from enum value: KIND_REMOVED = 3;
+   */
+  REMOVED = 3,
+}
+
+/**
+ * Describes the enum letterati.v1.SkillFileChange.Kind.
+ */
+export const SkillFileChange_KindSchema: GenEnum<SkillFileChange_Kind> = /*@__PURE__*/
+  enumDesc(file_letterati_v1_skills, 7, 0);
 
 /**
  * @generated from message letterati.v1.GetSkillVersionRequest
@@ -405,7 +485,7 @@ export type GetSkillVersionRequest = Message<"letterati.v1.GetSkillVersionReques
  * Use `create(GetSkillVersionRequestSchema)` to create a new message.
  */
 export const GetSkillVersionRequestSchema: GenMessage<GetSkillVersionRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_skills, 6);
+  messageDesc(file_letterati_v1_skills, 8);
 
 /**
  * @generated from message letterati.v1.SkillFile
@@ -436,7 +516,7 @@ export type SkillFile = Message<"letterati.v1.SkillFile"> & {
  * Use `create(SkillFileSchema)` to create a new message.
  */
 export const SkillFileSchema: GenMessage<SkillFile> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_skills, 7);
+  messageDesc(file_letterati_v1_skills, 9);
 
 /**
  * @generated from message letterati.v1.GetSkillVersionResponse
@@ -460,6 +540,13 @@ export type GetSkillVersionResponse = Message<"letterati.v1.GetSkillVersionRespo
    * @generated from field: repeated letterati.v1.SkillFile files = 3;
    */
   files: SkillFile[];
+
+  /**
+   * What was changed in text since the version before.
+   *
+   * @generated from field: repeated letterati.v1.TextPiece changes = 4;
+   */
+  changes: TextPiece[];
 };
 
 /**
@@ -467,7 +554,7 @@ export type GetSkillVersionResponse = Message<"letterati.v1.GetSkillVersionRespo
  * Use `create(GetSkillVersionResponseSchema)` to create a new message.
  */
 export const GetSkillVersionResponseSchema: GenMessage<GetSkillVersionResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_skills, 8);
+  messageDesc(file_letterati_v1_skills, 10);
 
 /**
  * SkillService shows the ways of doing things that the agents wrote down for

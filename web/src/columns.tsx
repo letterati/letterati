@@ -44,13 +44,44 @@ export const useColumns = () =>
  * lies over the second. With less they are one below the other, and there is no third:
  * what is in something stands where it was chosen. */
 export const Columns = ({ head, children }: { head: ReactNode; children: ReactNode }) => (
-  <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:h-full lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-0">
-    {head}
+  <Under head={head}>
     <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[clamp(16rem,17vw,20rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-0 min-[88rem]:grid-cols-[clamp(16rem,17vw,20rem)_minmax(0,6fr)_minmax(0,7fr)]">
       {children}
     </div>
+  </Under>
+)
+
+/** A page to read something that has been other things before: what there is, one of them,
+ * and what that has been. The last is a list, too, so it is narrow and stands beside the
+ * text sooner than a third column does; with less room it is below the text. */
+export const WithPast = ({ head, children }: { head?: ReactNode; children: ReactNode }) => (
+  <Under head={head}>
+    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[clamp(16rem,17vw,20rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-0 min-[80rem]:grid-cols-[clamp(16rem,17vw,20rem)_minmax(0,1fr)_clamp(14rem,16vw,20rem)] min-[80rem]:grid-rows-[minmax(0,1fr)]">
+      {children}
+    </div>
+  </Under>
+)
+
+const Under = ({ head, children }: { head?: ReactNode; children: ReactNode }) => (
+  <div
+    className={cn(
+      "grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:h-full lg:gap-0",
+      head ? "lg:grid-rows-[auto_minmax(0,1fr)]" : "lg:grid-rows-[minmax(0,1fr)]",
+    )}
+  >
+    {head}
+    {children}
   </div>
 )
+
+const places = {
+  1: "lg:col-start-1 lg:row-start-1",
+  2: "lg:col-start-2 lg:row-start-1 lg:border-l",
+  3: "z-10 bg-background lg:col-start-2 lg:row-start-1 lg:border-l min-[88rem]:col-start-3",
+  /** The list and what one of it has been, of `WithPast`. */
+  kept: "lg:col-start-1 lg:row-span-2 lg:row-start-1 min-[80rem]:row-span-1",
+  past: "lg:col-start-2 lg:row-start-2 lg:border-t lg:border-l min-[80rem]:col-start-3 min-[80rem]:row-start-1 min-[80rem]:border-t-0",
+}
 
 /** One of them. What it is headed by stays while the rest scrolls. */
 export function Column({
@@ -63,7 +94,7 @@ export function Column({
 }: {
   label: string
   head?: ReactNode
-  place: 1 | 2 | 3
+  place: keyof typeof places
   /** Another lies over it. */
   inert?: boolean
   "aria-busy"?: boolean
@@ -75,12 +106,7 @@ export function Column({
   return (
     <section
       aria-label={label}
-      className={cn(
-        "flex min-h-0 min-w-0 flex-col lg:row-start-1",
-        place === 1 && "lg:col-start-1",
-        place === 2 && "lg:col-start-2 lg:border-l",
-        place === 3 && "z-10 bg-background lg:col-start-2 lg:border-l min-[88rem]:col-start-3",
-      )}
+      className={cn("flex min-h-0 min-w-0 flex-col", places[place])}
       {...rest}
     >
       {head && <div className="shrink-0 lg:border-b">{head}</div>}
@@ -167,9 +193,11 @@ export function walk(event: KeyboardEvent, choose: boolean) {
   if (to === undefined) return
   event.preventDefault()
   const next = lines[to]
-  next?.focus()
+  // At the end the last one is still to be chosen, though the key is held on.
+  if (!next) return
+  next.focus()
   clearTimeout(held)
   if (!choose) return
-  if (event.repeat) held = setTimeout(() => next?.click(), 150)
-  else next?.click()
+  if (event.repeat) held = setTimeout(() => next.click(), 150)
+  else next.click()
 }

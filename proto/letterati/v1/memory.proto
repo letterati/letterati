@@ -3,21 +3,16 @@ syntax = "proto3";
 package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
+import "letterati/v1/agents.proto";
 
 // MemoryService shows what the agents keep for themselves. Only they change it, but for
 // the public memory, which the user changes too.
 service MemoryService {
-  // ListMemories returns an agent's memories and notes as they are now, but for those about
-  // people and groups.
+  // ListMemories returns all that an agent keeps, as it is now.
   rpc ListMemories(ListMemoriesRequest) returns (ListMemoriesResponse);
-  // ListMemoryVersions returns all there were of the private memory or of a note, the
-  // newest first, though the note is gone.
+  // ListMemoryVersions returns all there were of one of them, the newest first, though it
+  // is a note that is gone.
   rpc ListMemoryVersions(ListMemoryVersionsRequest) returns (ListMemoryVersionsResponse);
-  // ListPersonMemories returns what an agent keeps about each person it has a private chat
-  // with, what it changed last first.
-  rpc ListPersonMemories(ListPersonMemoriesRequest) returns (ListPersonMemoriesResponse);
-  // ListPersonMemoryVersions returns all there were about one of them, the newest first.
-  rpc ListPersonMemoryVersions(ListPersonMemoryVersionsRequest) returns (ListPersonMemoryVersionsResponse);
   // GetPublicMemory returns what an agent keeps for all of its conversations.
   rpc GetPublicMemory(GetPublicMemoryRequest) returns (GetPublicMemoryResponse);
   // SetPublicMemory writes another version of it, and the agent is told. It fails with
@@ -47,7 +42,7 @@ message SetPublicMemoryRequest {
 message SetPublicMemoryResponse {}
 
 message PersonMemory {
-  // Whom they are about: the person, what they are called there, and the platform by
+  // Whom it is about: the person, what they are called there, and the platform by
   // its name.
   string person_id = 1;
   string name = 2;
@@ -57,21 +52,14 @@ message PersonMemory {
   Memory memory = 5;
 }
 
-message ListPersonMemoriesRequest {
-  string agent_id = 1;
-}
-
-message ListPersonMemoriesResponse {
-  repeated PersonMemory people = 1;
-}
-
-message ListPersonMemoryVersionsRequest {
-  string agent_id = 1;
-  string person_id = 2;
-}
-
-message ListPersonMemoryVersionsResponse {
-  repeated Memory versions = 1;
+message GroupMemory {
+  // Which group it is about, what that is called, if it has a name, and the platform by its
+  // name.
+  string group_id = 1;
+  string name = 2;
+  string platform = 3;
+  // As in PersonMemory.
+  Memory memory = 4;
 }
 
 message Memory {
@@ -83,6 +71,8 @@ message Memory {
   google.protobuf.Timestamp at = 4;
   // The user wrote it, and not the agent.
   bool by_user = 5;
+  // The step in which the agent wrote it, as in TimelineEntry; 0 when the user did.
+  int64 step = 6;
 }
 
 message ListMemoriesRequest {
@@ -90,20 +80,40 @@ message ListMemoriesRequest {
 }
 
 message ListMemoriesResponse {
-  // None when the agent has never written any.
+  // The private memory; none when the agent has never written any.
   Memory private = 1;
-  // By name.
+  // The notes, by name.
   repeated Memory notes = 2;
   // The notes that were deleted, without a text.
   repeated Memory gone = 3;
+  // The public memory; none when nobody has ever written any.
+  Memory public = 4;
+  // About each person it has a private chat with, and about each group, what was changed
+  // last first.
+  repeated PersonMemory people = 5;
+  repeated GroupMemory groups = 6;
 }
 
 message ListMemoryVersionsRequest {
   string agent_id = 1;
-  // That of a note; empty for the private memory.
-  string name = 2;
+  // Without any of them it is the private memory.
+  oneof of {
+    // That of a note.
+    string name = 2;
+    bool public = 3;
+    string person_id = 4;
+    string group_id = 5;
+  }
 }
 
 message ListMemoryVersionsResponse {
-  repeated Memory versions = 1;
+  repeated MemoryVersion versions = 1;
+}
+
+message MemoryVersion {
+  // Without its text.
+  Memory memory = 1;
+  // What was changed since the version before. Put together without what was removed, it is
+  // the text.
+  repeated TextPiece changes = 2;
 }
