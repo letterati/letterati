@@ -305,8 +305,8 @@ type words struct {
 // tell brings what was said to everybody else who is there, in any
 // conversation, and says whom it is for: those it names. What the user says to
 // nobody in particular is for whoever they speak to there (Say), and what anybody says
-// to everybody is for all, one after another, and each time another one begins. The
-// others see it with the next thing that is for them, unless they listen (heed).
+// to everybody is for all. The others see it with the next thing that is for them, unless
+// they listen (heed).
 //
 // An agent wakes for it by its own rules (waking). A coding agent has no wakes: it is given what is for it as soon as it can take
 // it, together with the rest (internal/codingagent).
@@ -332,11 +332,6 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 	if err != nil {
 		return err
 	}
-	if w.all {
-		if there, err = p.turned(ctx, tx, there, w.event); err != nil {
-			return err
-		}
-	}
 	if c := p.coding(); c != nil && c.Awake && c.ID != w.by {
 		if !w.all && !slices.Contains(w.to, c.ID) {
 			err = events.Deliver(ctx, tx, w.event, c.ID)
@@ -350,13 +345,13 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 			return err
 		}
 	}
-	for i, member := range there {
+	for _, member := range there {
 		meant := w.all || slices.Contains(w.to, member)
 		switch {
 		case member == w.by:
 			continue
 		case meant:
-			err = wake(ctx, tx, w.event, member, how(member), w.at, i)
+			err = wake(ctx, tx, w.event, member, how(member), w.at)
 		default:
 			err = events.Deliver(ctx, tx, w.event, member)
 		}
@@ -372,24 +367,10 @@ func (p place) tell(ctx context.Context, tx pgx.Tx, w words) error {
 	return err
 }
 
-// turned is whose turn it is, one after another: the order in which they came,
-// begun one further with every message that is for everybody.
-func (p place) turned(ctx context.Context, tx pgx.Tx, there []uuid.UUID, event int64) ([]uuid.UUID, error) {
-	if len(there) < 2 {
-		return there, nil
-	}
-	n, err := dbq.New(tx).CountUnnamed(ctx, dbq.CountUnnamedParams{ConversationID: &p.ID, Before: event})
-	if err != nil {
-		return nil, fmt.Errorf("whose turn it is: %w", err)
-	}
-	first := int(n % int64(len(there)))
-	return slices.Concat(there[first:], there[:first]), nil
-}
-
-// wake brings an event to an agent and wakes it as how says, in its place among several, as
-// soon as it may. Whatever wakes an agent goes through here: what bounds that is decided by
-// who is behind the event, in this one place, whichever way the agent comes to know of it.
-func wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, how events.Waking, now time.Time, nth int) error {
+// wake brings an event to an agent and wakes it as how says, as soon as it may. Whatever
+// wakes an agent goes through here: what bounds that is decided by who is behind the event,
+// in this one place, whichever way the agent comes to know of it.
+func wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, how events.Waking, now time.Time) error {
 	earliest := now
 	if how.How != events.WakeNever {
 		counted, err := dbq.New(tx).CountedFor(ctx, dbq.CountedForParams{EventID: event, MemberID: member})
@@ -404,7 +385,7 @@ func wake(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, how eve
 			earliest = free.Next
 		}
 	}
-	return events.Bring(ctx, tx, event, member, how, now, earliest, nth)
+	return events.Bring(ctx, tx, event, member, how, now, earliest)
 }
 
 // spread records what happened in a conversation and tells the agents there, but
@@ -570,7 +551,7 @@ func (p place) announce(ctx context.Context, tx pgx.Tx, kind string, payload any
 	if p.ArchivedAt != nil {
 		return events.Deliver(ctx, tx, id, brought)
 	}
-	return wake(ctx, tx, id, brought, events.Waking{How: events.WakeNow}, now, 0)
+	return wake(ctx, tx, id, brought, events.Waking{How: events.WakeNow}, now)
 }
 
 // Ended tells an agent how a command ended that it started as a member: there, or
@@ -726,7 +707,7 @@ func aside(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.Time, how 
 	if err != nil {
 		return err
 	}
-	return wake(ctx, tx, id, member, waking, now, 0)
+	return wake(ctx, tx, id, member, waking, now)
 }
 
 // bring makes somebody a member, or one again.

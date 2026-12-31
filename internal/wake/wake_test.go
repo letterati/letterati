@@ -563,7 +563,8 @@ func TestSayingAgainAndAgain(t *testing.T) {
 	}{
 		{"in other words", []reply{calls(say("a")), calls(say("b")), calls(say("c")), calls(say("d"))}, "a|b|c", 3},
 		{"several messages at once are one", []reply{calls(several("a", "b", "c")), calls(several("d", "e")), rests}, "a|b|c|d|e", 3},
-		{"without a word", []reply{calls(say("a")), calls(say("")), calls(say(" ")), calls(say("b"))}, "a", 3},
+		{"without a word", []reply{calls(say("a")), calls(say(" ")), calls(say("b"))}, "a", 2},
+		{"its words in the wrong place", []reply{calls(call("say", map[string]any{"words": "a"})), calls(say("a")), rests}, "a", 3},
 		{"the same words", []reply{calls(say("a")), calls(say("a")), calls(say("a")), calls(say("b"))}, "a", 3},
 		{"work between", []reply{calls(say("a")), calls(say("b")), calls(work("one")), calls(say("c")), calls(say("d")), calls(work("two")), calls(say("e")), rests}, "a|b|c|d|e", 8},
 		{"work beside", []reply{calls(say("a")), calls(say("b")), calls(say("c"), work("three")), calls(say("d")), rests}, "a|b|c|d", 5},
@@ -817,7 +818,7 @@ func TestStrangeAnswersStopNobody(t *testing.T) {
 		return llm.Result{Text: "and so on", Truncated: true, ToolCalls: []llm.ToolCall{say("half")}}, nil
 	}
 	w := newWorld(t,
-		calls(say("  "), llm.ToolCall{ID: "x", Name: "fly", Args: json.RawMessage(`{}`)}, llm.ToolCall{Name: "say", Raw: "{"}, color(`"blue"`), color("400"),
+		calls(llm.ToolCall{ID: "x", Name: "fly", Args: json.RawMessage(`{}`)}, llm.ToolCall{Name: "say", Raw: "{"}, color(`"blue"`), color("400"),
 			call("edit_memory", map[string]any{"name": 3, "old_text": "", "new_text": "x"}), call("edit_memory", nil), call("search_past", nil)),
 		calls(say("nul \x00 and half a pair \xed\xa0\x80")),
 		cut, cut, cut)

@@ -57,6 +57,9 @@ type Step struct {
 	// Cut means that it hit the length limit. Its calls are void and not
 	// kept.
 	Cut bool `json:"cut,omitempty"`
+	// Silent means that all it did was to call say with nothing to say, which ends a wake
+	// as no call at all does.
+	Silent bool `json:"silent,omitempty"`
 	// Now is the note its request ended with. With the entries before it,
 	// that is the whole request.
 	Now string `json:"now,omitempty"`

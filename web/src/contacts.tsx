@@ -310,7 +310,7 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
       name={name}
       unread={contact.unread}
       who={who}
-      present={agent}
+      present={[agent]}
       since={workingSince}
       room
       told

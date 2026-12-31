@@ -374,6 +374,9 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	wordless := text == "" || utf8.RuneCountInString(text) > maxSay
 	switch c.Name {
 	case toolSay:
+		if saysNothing(c) {
+			return w.voice.Say("say_nothing"), true, nil
+		}
 		var to texts
 		if w.agent.Room && args.To != nil && json.Unmarshal(args.To, &to) != nil {
 			return no("bad_arguments")

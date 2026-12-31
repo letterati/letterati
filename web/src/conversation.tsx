@@ -113,6 +113,8 @@ export interface Between {
  * nothing there that they see. */
 type Among = "external" | "group"
 
+const nobody: readonly Person[] = []
+
 const still = matchMedia("(prefers-reduced-motion: reduce)")
 
 /** What is said somewhere, and below it the place to say something: with one
@@ -123,7 +125,7 @@ export function Conversation({
   unread,
   draft,
   who,
-  present,
+  present = nobody,
   since,
   place,
   searching = false,
@@ -150,8 +152,8 @@ export function Conversation({
   draft?: string
   /** Everybody who has ever spoken there. */
   who(id: string): Person
-  /** The agent whose light it is: whoever is at work, or was last. */
-  present?: Person
+  /** The agents whose light it is: whoever is at work, or was last. */
+  present?: readonly Person[]
   /** Since when they are. */
   since?: Timestamp
   /** The Space they are at work in just now, if they are in one. */
@@ -185,9 +187,15 @@ export function Conversation({
   /** Where one writes. */
   children: ReactNode
 }) {
-  const live = useRef<HTMLSpanElement>(null)
+  const [portraits] = useState(() => new Map<string, RefObject<HTMLSpanElement | null>>())
   const working = useRef<HTMLSpanElement>(null)
   const foot = useRef<HTMLElement>(null)
+  /** Where the portrait of an agent stands whose light it is. */
+  function live(one: string) {
+    const found = portraits.get(one) ?? { current: null }
+    portraits.set(one, found)
+    return found
+  }
   /** Has the next words be a reply to something that was said. */
   function answer({ event, by, own, text = "", files }: Line) {
     const sticker = files.find((f) => f.sticker)
@@ -204,12 +212,14 @@ export function Conversation({
     // A phone shows its keyboard only for what is touched itself, so not later.
     foot.current?.querySelector("textarea")?.focus({ preventScroll: true })
   }
-  // An agent and a coding agent can be at work at once, each in its own light.
-  // Once nobody is, it goes out where it was.
-  const agent = (since || !work?.busy) && present
+  // Several can be at work at once, each in its own light. Once nobody is, it goes out
+  // where it was.
+  const lit = since || !work?.busy ? present : nobody
   const lights = [
-    ...(agent ? [{ source: live, hue: agent.hue }] : []),
-    ...(work?.present && (work.busy || !agent) ? [{ source: working, hue: work.present.hue }] : []),
+    ...lit.map(({ id: one, hue }) => ({ source: live(one), hue })),
+    ...(work?.present && (work.busy || lit.length === 0)
+      ? [{ source: working, hue: work.present.hue }]
+      : []),
   ]
   // Asked to be still, the light is drawn only when the page is: it has to
   // follow the portrait as that scrolls or is moved by what grows.
@@ -222,7 +232,7 @@ export function Conversation({
       <Light
         kind="near"
         source={lights}
-        name={(agent || work?.present)?.name}
+        name={(lit[0] ?? work?.present)?.name}
         working={!!since || !!work?.busy}
       />
       <header className="flex h-14 min-w-0 items-center gap-2.5 border-b bg-background px-5 max-md:px-3.5">
@@ -244,13 +254,13 @@ export function Conversation({
         name={name}
         unread={unread}
         who={who}
-        working={since && present}
+        working={since ? present : nobody}
         room={room}
         pair={pair}
         nudge={nudge}
         between={between}
         group={group}
-        agent={(between?.agent ?? present)?.name}
+        agent={(between?.agent ?? present[0])?.name}
         work={work}
         live={live}
         turning={working}
@@ -266,19 +276,19 @@ export function Conversation({
             <output className="label min-w-0 flex-1 truncate text-foreground">
               {farewell ? (
                 <span className="block py-1.5">{m.agent_leaving()}</span>
-              ) : since && present && !told ? (
+              ) : since && present[0] && !told ? (
                 place ? (
-                  m.chat_working_in({ name: present.name, space: place })
+                  m.chat_working_in({ name: present[0].name, space: place })
                 ) : searching ? (
-                  m.chat_searching({ name: present.name })
+                  m.chat_searching({ name: present[0].name })
                 ) : (
-                  m.chat_writing({ name: present.name })
+                  m.chat_writing({ name: present[0].name })
                 )
               ) : (
                 <span className="block py-1.5 text-muted-foreground empty:hidden">{status}</span>
               )}
             </output>
-            {since && present && !told && (
+            {since && present[0] && !told && (
               <span className="label py-1.5">
                 <Elapsed from={timestampMs(since)} />
               </span>
@@ -380,7 +390,8 @@ function Said({
   name: string
   unread: number
   who(id: string): Person
-  working?: Person
+  /** The agents that are at work. */
+  working: readonly Person[]
   room: boolean
   pair: boolean
   nudge?: Nudges
@@ -390,7 +401,7 @@ function Said({
    * forward its words to it. */
   agent?: string
   work?: Work
-  live: RefObject<HTMLSpanElement | null>
+  live(id: string): RefObject<HTMLSpanElement | null>
   /** The portrait beside the turn that runs. */
   turning: RefObject<HTMLSpanElement | null>
   moved(): void
@@ -399,7 +410,7 @@ function Said({
   const talk = useTalk(id)
   const sent = useOutbox(id)
   const reactions = useReactions()
-  const kept = useKept(id, working?.id)
+  const kept = useKept(id, working.map((one) => one.id).join())
   const known = lines(talk?.events ?? [], sent)
   // The words wait for the work that led to them, or they would move when it
   // comes.
@@ -430,14 +441,13 @@ function Said({
   const over = rows[below - 1]?.turn
   const cut = over && turnOf(rows[below]!.line!) === over.id ? below - 1 : below
 
-  // The light stands beside the words they said last, or where the next ones
-  // will come.
+  // The light of each stands beside the words they said, if those are the last, or where
+  // the next ones will come.
   const words = useWords()
   const last = all.at(-1)
-  const lit =
-    working && last?.by === working.id && last.text !== undefined
-      ? all.findLastIndex((l) => !l.follows)
-      : -1
+  const spoke = last?.text !== undefined && working.some((one) => one.id === last.by)
+  const lit = spoke ? all.findLastIndex((l) => !l.follows) : -1
+  const silent = working.filter((one) => !spoke || one.id !== last.by)
 
   /** The last portrait of each, which the Tab key stops at. */
   const reached = new Map<string, string>()
@@ -606,7 +616,7 @@ function Said({
         among={between ? "external" : group && "group"}
         several={group?.several}
         agent={agent}
-        live={i === lit ? live : undefined}
+        live={i === lit ? live(line.by) : undefined}
         {...parts}
         className={markOf(at)}
         seek={(event) => sought.set({ conversation: id, event })}
@@ -647,12 +657,12 @@ function Said({
           {rows.flatMap((row, i) =>
             i === cut ? [<FromHere key="new" />, drawn(row, i)] : [drawn(row, i)],
           )}
-          {working && lit < 0 && (
-            <Message from={portraitOf(working)} unnamed={!room} portraitRef={live}>
+          {silent.map((one) => (
+            <Message key={one.id} from={portraitOf(one)} unnamed={!room} portraitRef={live(one.id)}>
               {/* Its line, so that the page does not move when the words come. */}
               <p aria-hidden>{"\u00a0"}</p>
             </Message>
-          )}
+          ))}
         </MessageMenu>
       </div>
       {far && (

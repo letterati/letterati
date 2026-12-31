@@ -61,7 +61,10 @@ export function CodingRoom({
   // Where others are or were, it is said whose it is.
   const named = several || !coding || former.length > 0
   const { who: agent, ...rest } = useMembers(room, agents, archived)
-  const { present, working, rests, stuck, status } = rest
+  const { rests, stuck, status } = rest
+  // There is one at most beside a coding agent.
+  const [working] = rest.working
+  const [present] = rest.present
   const programs = [...(coding ? [coding] : []), ...former]
   const program = (of: string) => programs.find((p) => p.id === of) ?? programs[0]!
   const anybody = (of: string) =>
@@ -173,10 +176,8 @@ export function CodingRoom({
           unread={room.unread}
           draft={writes ? `rooms/${id}` : undefined}
           who={anybody}
-          present={present}
+          present={rest.present}
           since={working?.workingSince}
-          place={working?.workingIn}
-          searching={working?.searching}
           room={named}
           told
           nudge={nudging}

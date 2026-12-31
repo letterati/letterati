@@ -141,7 +141,7 @@ func Hear(ctx context.Context, tx pgx.Tx, m Heard, now time.Time) error {
 		return err
 	}
 	for _, member := range p.agents() {
-		if err := wake(ctx, tx, event, member, how(member), now, 0); err != nil {
+		if err := wake(ctx, tx, event, member, how(member), now); err != nil {
 			return err
 		}
 	}

@@ -182,7 +182,7 @@ func TestSeveralMessagesAtOnce(t *testing.T) {
 			results = append(results, one.Result.Text)
 		}
 	}
-	for i, want := range []string{`{"ok":true,`, `{"error":"already_said"}`, `{"ok":true,`, `{"ok":true,`, `{"error":"empty","field":"text"}`} {
+	for i, want := range []string{`{"ok":true,`, `{"error":"already_said"}`, `{"ok":true,`, `{"ok":true,`, `{"ok":true,"sent":false}`} {
 		if i >= len(results) || !strings.HasPrefix(results[i], want) {
 			t.Fatalf("told %q", results)
 		}
