@@ -73,11 +73,12 @@ return [messages.map((m) => m.from + ": " + m.text), before, past.found, past.me
 	}
 	// The pages show its calls with the program, and as no part of a request.
 	h.retold(home, h.asked("Ada"))
-	page, err := timeline.Read(t.Context(), h.pool, timeline.Query{Agent: home.ID, Kind: timeline.KindResult, Most: 1000, Now: h.clock.Now()})
-	if err != nil {
-		t.Fatal(err)
+	n := 0
+	for _, k := range h.wakes(timeline.WakeQuery{Agent: home.ID, Most: 1000}).Wakes {
+		_, entries, _ := h.entries(home.ID, k.Seq, 0, 1000)
+		n += len(slices.DeleteFunc(entries, func(one timeline.Trace) bool { return one.Within != "run_js" }))
 	}
-	if n := len(slices.DeleteFunc(page.Traces, func(one timeline.Trace) bool { return one.Within != "run_js" })); n != 9 {
+	if n != 9 {
 		t.Errorf("the page has %d of its calls", n)
 	}
 }

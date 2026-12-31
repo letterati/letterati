@@ -4,15 +4,16 @@ import { createClient } from "@connectrpc/connect"
 import { useQuery } from "@tanstack/react-query"
 
 import {
-  type ListTimelineRequestSchema,
-  type ListTimelineResponse,
+  type ListWakesRequestSchema,
+  type ListWakesResponse,
   type TimelineCall,
   type TimelineEntry,
   TimelineEntrySchema,
-  type TimelineKind,
   type TimelineRoom,
   TimelineService,
+  type ToldWake,
   type Wake,
+  WakesOnly,
   WakeState,
 } from "@rpc/letterati/v1/timeline_pb"
 
@@ -21,101 +22,137 @@ import { store } from "./store"
 
 const api = createClient(TimelineService, transport)
 
-/** Which part of a timeline one looks at. */
+/** Which of an agent's wakes one looks at. */
 export interface Filter {
-  /** One conversation; all of them without it. */
+  /** Those in one conversation; in all of them without it. */
   conversationId?: string
-  kind?: TimelineKind
-  /** Nothing the agent came to know after this, in milliseconds. */
+  only?: WakesOnly
+  /** None that began after this, in milliseconds. */
   until?: number
-  /** The entry it is read from, and on from there. */
-  step?: number
 }
 
-/** What was read of a timeline so far: one piece of it, without gaps. */
-export interface Read {
-  /** The newest first. */
-  entries: TimelineEntry[]
-  wakes: Map<bigint, Wake>
-  /** Whether there is more on either side. */
-  older: boolean
-  newer: boolean
+/** What was read of the list of wakes so far: one piece of it, without gaps. */
+export interface Listed {
+  /** The latest first. */
+  wakes: ToldWake[]
+  /** Where to go on from on either side; 0 where there is no more. */
+  before: bigint
+  after: bigint
   rooms: TimelineRoom[]
+  /** The wake that the entry belongs to which it was read for; 0 without one. */
+  of: bigint
 }
 
 /** On which side of what was read already an answer belongs. */
 export type Side = "older" | "newer"
 
-/** Adds an answer to what was read. An entry that is in both is taken from the
- * answer: a step may have had calls that were not done yet. */
-export function add(read: Read | undefined, res: ListTimelineResponse, side: Side): Read {
-  const entries = new Map(read?.entries.map((e) => [e.id, e]))
-  for (const e of res.entries) entries.set(e.id, e)
-  const wakes = new Map(read?.wakes)
-  for (const w of res.wakes) wakes.set(w.id, w)
-  return {
-    entries: [...entries.values()].toSorted((a, b) => (a.id < b.id ? 1 : -1)),
-    wakes,
-    older: read && side === "newer" ? read.older : res.older,
-    newer: read && side === "older" ? read.newer : res.newer,
-    rooms: res.rooms,
-  }
-}
-
+const idOf = (told: ToldWake) => told.wake!.id
 const unfinished = ({ state }: Wake) => state === WakeState.GOING || state === WakeState.WAITING
 
-/** As many as the core tells of in one answer. */
-const most = 60
-
-/** Where to go on reading from, and which wakes to ask about again. A step with
- * calls that were not done is read again, for what became of them. */
-export function onward({ entries, wakes }: Read) {
-  const again = entries.findLast(
-    ({ wake, body }) =>
-      body.case === "step" && body.value.open.length > 0 && unfinished(wakes.get(wake)!),
-  )
+/** Adds an answer to what was read. A wake that is in both is taken from the answer: it may
+ * have gone on. Without a side the answer is the latest page, and when that does not reach
+ * down to what was read, it takes the place of that. */
+export function add(read: Listed | undefined, res: ListWakesResponse, side?: Side): Listed {
+  const { wakes, before, after, rooms } = res
+  const of = read?.of ?? res.of
+  const newest = read?.wakes[0]
+  if (!read || (!side && newest && before > 0n && !wakes.some((w) => idOf(w) <= idOf(newest))))
+    return { wakes, before, after, rooms, of }
+  const all = new Map(read.wakes.map((w) => [idOf(w), w]))
+  for (const w of wakes) all.set(idOf(w), w)
   return {
-    after: again ? again.id - 1n : (entries[0]?.id ?? 0n),
-    wakes: [...wakes.values()]
-      .filter(unfinished)
-      .map((w) => w.id)
-      .toSorted((a, b) => (a < b ? 1 : -1))
-      .slice(0, most),
+    wakes: [...all.values()].toSorted((a, b) => (idOf(a) < idOf(b) ? 1 : -1)),
+    before: side === "older" ? before : read.before,
+    after: side === "older" ? read.after : after,
+    rooms,
+    of,
   }
 }
+
+/** One wake with what was read of it, the oldest first. */
+export interface Opened {
+  wake: Wake
+  entries: TimelineEntry[]
+}
+
+/** After which entry to read on in a wake that is not over. A step with calls that were not
+ * done is read again, for what became of them. */
+export function onward({ entries }: Opened) {
+  const again = entries.find(({ id, body }) => {
+    if (body.case !== "step") return false
+    const done = answered(entries, id)
+    return body.value.open.some((c) => !done.has(c.id))
+  })
+  return again ? again.id - 1n : (entries.at(-1)?.id ?? 0n)
+}
+
+/** The calls of a step that something came back of. That is there before the step is read
+ * again. Some providers count them anew in each step. */
+export function answered(entries: TimelineEntry[], step: bigint) {
+  const from = entries.findIndex((e) => e.id === step) + 1
+  const next = entries.findIndex((e, i) => i >= from && e.body.case === "step")
+  return new Set(
+    entries
+      .slice(from, next < 0 ? undefined : next)
+      .flatMap(({ body }) => (body.case === "call" && !body.value.within ? [body.value.id] : [])),
+  )
+}
+
+/** One thing in a wake: something the agent heard or was told, or a step with all that it
+ * did in that. */
+export interface Part {
+  id: bigint
+  entry: TimelineEntry
+  /** What came of a step: its calls, what was said, and the summary that ends a nap. */
+  did: TimelineEntry[]
+  /** A call failed, or the answer was cut off. */
+  troubled: boolean
+}
+
+/** Takes a wake apart. What a program called is not here, but with the call that ran it. */
+export function partsOf(entries: TimelineEntry[]): Part[] {
+  const all: Part[] = []
+  let step: Part | undefined
+  for (const entry of entries) {
+    const { body } = entry
+    const failed = body.case === "call" && body.value.failed
+    if (failed && step) step.troubled = true
+    if (body.case === "call" && body.value.within && step) continue
+    const follows =
+      body.case === "call" || body.case === "said" || (body.case === "summary" && body.value.nap)
+    if (follows && step) {
+      step.did.push(entry)
+      continue
+    }
+    const part = {
+      id: entry.id,
+      entry,
+      did: [],
+      troubled: failed || (body.case === "step" && body.value.cut),
+    }
+    if (body.case === "step") step = part
+    all.push(part)
+  }
+  return all
+}
+
+/** The one that an entry belongs to. */
+export const partOf = (parts: Part[], id: bigint) =>
+  parts.find((p) => p.id === id || p.did.some((e) => e.id === id)) ??
+  parts.findLast((p) => p.id < id)
 
 /** A wake with what was read of it, the oldest first. */
 export interface Told {
   wake: Wake
   entries: TimelineEntry[]
-  /** What it began or went on with was not read. */
-  before: boolean
-  after: boolean
 }
 
-/** The wakes that were read, the latest first. Those of several conversations
- * may have gone on side by side. */
-export function byWake({ entries, wakes, newer }: Read, filtered: boolean): Told[] {
-  const all = new Map<bigint, TimelineEntry[]>()
-  for (const e of entries.toReversed()) {
-    const had = all.get(e.wake)
-    if (had) had.push(e)
-    else all.set(e.wake, [e])
-  }
-  return [...all]
-    .toSorted(([a], [b]) => (a < b ? 1 : -1))
-    .map(([id, own]) => {
-      const wake = wakes.get(id)!
-      const steps = own.filter((e) => e.body.case === "step").length
-      const before = !filtered && own[0]!.id !== id
-      return {
-        wake,
-        entries: own,
-        before,
-        // Without the beginning nobody can tell which of the steps are missing.
-        after: !filtered && newer && !before && steps < wake.steps,
-      }
-    })
+/** The wakes that some entries are of, the first one first. */
+export function byWake(entries: TimelineEntry[], wakes: Wake[]): Told[] {
+  const sorted = entries.toSorted((a, b) => (a.id < b.id ? -1 : 1))
+  return wakes
+    .toSorted((a, b) => (a.id < b.id ? -1 : 1))
+    .map((wake) => ({ wake, entries: sorted.filter((e) => e.wake === wake.id) }))
 }
 
 /** The calls that programs made, by the call which ran each. That one is told of in a step
@@ -150,39 +187,18 @@ listen(() => {
 /** The core tells of every change there is in it, sometimes many in a second. */
 const pause = 1000
 
-/** Reads a timeline, and follows it as long as anybody looks: what is new comes
- * by itself, unless one looks at an earlier time. */
-export function follow(agentId: string, { conversationId, kind, until, step }: Filter) {
-  type From = MessageInitShape<typeof ListTimelineRequestSchema>["from"]
-  const ask = (from: From, wakes: bigint[] = []) =>
-    api.listTimeline({ agentId, conversationId, kind, from, wakes })
-  const reading = store<{ read?: Read; failed?: Side; busy?: Side }>({}, () => {
+/** Something that is read once anybody looks at it, and again whenever the core tells of a
+ * change, one after another. */
+function kept<T extends { failed?: unknown }>(
+  value: T,
+  read: (looks: () => boolean) => Promise<void>,
+  failed: () => void,
+) {
+  const reading = store<T>(value, () => {
     following.add(refresh)
     refresh()
     return () => following.delete(refresh)
   })
-  const got = (res: ListTimelineResponse, side: Side) =>
-    reading.set({ ...reading.get(), read: add(reading.get().read, res, side), failed: undefined })
-
-  async function catchUp() {
-    const { read } = reading.get()
-    if (!read) {
-      const at: Timestamp | undefined = until === undefined ? undefined : timestampFromMs(until)
-      if (step) return got(await ask({ case: "after", value: BigInt(step) - 1n }), "older")
-      return got(await ask(at ? { case: "at", value: at } : { case: undefined }), "older")
-    }
-    if (read.newer) return undefined
-    for (let rest = true; rest && following.has(refresh);) {
-      const { after, wakes } = onward(reading.get().read!)
-      // oxlint-disable-next-line no-await-in-loop -- each begins where the last one ended
-      const res = await ask({ case: "after", value: after }, wakes)
-      const known = reading.get().read!.entries[0]?.id
-      got(res, "newer")
-      rest = res.newer && reading.get().read!.entries[0]?.id !== known
-    }
-    return undefined
-  }
-
   let due = false
   let running = false
   function refresh() {
@@ -195,16 +211,54 @@ export function follow(agentId: string, { conversationId, kind, until, step }: F
       due = false
       try {
         // oxlint-disable-next-line no-await-in-loop -- one after another is the point
-        await catchUp()
+        await read(() => following.has(refresh))
       } catch {
         // The next thing the core tells is another try.
-        if (!reading.get().read) reading.set({ ...reading.get(), failed: "newer" })
+        failed()
       }
       // oxlint-disable-next-line no-await-in-loop -- as above
       await new Promise((done) => setTimeout(done, pause))
     }
     running = false
   }
+  /** Tries once more where nothing could be read. */
+  function again() {
+    reading.set({ ...reading.get(), failed: undefined })
+    refresh()
+  }
+  return { reading, again }
+}
+
+/** Reads the list of an agent's wakes, and follows it as long as anybody looks: what is new
+ * comes by itself, unless one looks at an earlier time. entry is one whose wake is to be
+ * among them. */
+export function followWakes(
+  agentId: string,
+  { conversationId, only, until }: Filter,
+  entry?: number,
+) {
+  type From = MessageInitShape<typeof ListWakesRequestSchema>["from"]
+  const ask = (from: From) => api.listWakes({ agentId, conversationId, only, from })
+  const { reading, again } = kept<{ read?: Listed; failed?: Side; busy?: Side }>(
+    {},
+    async () => {
+      const { read } = reading.get()
+      if (read?.after) return
+      const at: Timestamp | undefined = until === undefined ? undefined : timestampFromMs(until)
+      const from: From = read
+        ? { case: undefined }
+        : entry
+          ? { case: "entry", value: BigInt(entry) }
+          : at
+            ? { case: "at", value: at }
+            : { case: undefined }
+      const res = await ask(from)
+      reading.set({ ...reading.get(), read: add(reading.get().read, res), failed: undefined })
+    },
+    () => {
+      if (!reading.get().read) reading.set({ ...reading.get(), failed: "newer" })
+    },
+  )
 
   /** Reads on, on one side of what is there. */
   async function more(side: Side) {
@@ -212,28 +266,47 @@ export function follow(agentId: string, { conversationId, kind, until, step }: F
     if (!read || busy) return
     reading.set({ ...reading.get(), busy: side, failed: undefined })
     try {
-      const older = side === "older"
-      got(
-        await ask(
-          older
-            ? { case: "before", value: read.entries.at(-1)!.id }
-            : { case: "after", value: read.entries[0]!.id },
-        ),
-        side,
+      const res = await ask(
+        side === "older"
+          ? { case: "before", value: read.before }
+          : { case: "after", value: read.after },
       )
+      reading.set({ ...reading.get(), read: add(reading.get().read, res, side) })
     } catch {
       reading.set({ ...reading.get(), failed: side })
     }
     reading.set({ ...reading.get(), busy: undefined })
   }
 
-  /** Tries once more where nothing could be read. */
-  function again() {
-    reading.set({ ...reading.get(), failed: undefined })
-    refresh()
-  }
-
   return { reading, more, again }
+}
+
+/** Reads one wake to its end, and follows it until it is over. */
+export function followWake(agentId: string, entry: bigint) {
+  const { reading, again } = kept<{ read?: Opened; whole?: boolean; failed?: boolean }>(
+    {},
+    async (looks) => {
+      const { read, whole } = reading.get()
+      if (read && whole && !unfinished(read.wake)) return
+      let after = read ? onward(read) : 0n
+      do {
+        // oxlint-disable-next-line no-await-in-loop -- each begins where the last one ended
+        const res = await api.getWake({ agentId, entry, after })
+        const all = new Map(reading.get().read?.entries.map((e) => [e.id, e]))
+        for (const e of res.entries) all.set(e.id, e)
+        after = res.next
+        reading.set({
+          read: {
+            wake: res.wake!,
+            entries: [...all.values()].toSorted((a, b) => (a.id < b.id ? -1 : 1)),
+          },
+          whole: after === 0n,
+        })
+      } while (after > 0n && looks())
+    },
+    () => reading.set({ ...reading.get(), failed: true }),
+  )
+  return { reading, again }
 }
 
 /** One entry with all of its texts, once somebody wants to read them. */

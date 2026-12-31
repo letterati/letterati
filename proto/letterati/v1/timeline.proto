@@ -9,45 +9,76 @@ import "letterati/v1/models.proto";
 // TimelineService shows what an agent went through: what it heard, thought, did
 // and said. Nobody changes that, and the agent is not told that somebody looks.
 service TimelineService {
-  // ListTimeline returns a page of what an agent went through, and every wake
-  // that some of it belongs to, as that stands now. Texts are cut.
-  rpc ListTimeline(ListTimelineRequest) returns (ListTimelineResponse);
+  // ListWakes returns a page of an agent's wakes, the latest first.
+  rpc ListWakes(ListWakesRequest) returns (ListWakesResponse);
+  // GetWake returns the wake that an entry belongs to, and what the agent went through in
+  // it, the oldest first. Texts are cut. It fails with NotFound when there is no such entry.
+  rpc GetWake(GetWakeRequest) returns (GetWakeResponse);
   // GetTimelineEntry returns one entry with all of its texts. It fails with
   // NotFound when there is none.
   rpc GetTimelineEntry(GetTimelineEntryRequest) returns (GetTimelineEntryResponse);
 }
 
-message ListTimelineRequest {
+message ListWakesRequest {
   string agent_id = 1;
-  // Only what belongs to this conversation; empty for all of them.
+  // Only those in this conversation; empty for all of them.
   string conversation_id = 2;
-  // Only entries of this kind.
-  TimelineKind kind = 3;
+  WakesOnly only = 3;
   // Where the page is; without any of them it is the latest.
   oneof from {
-    // Right before this entry.
+    // As ListWakesResponse has them.
     int64 before = 4;
-    // Right after it.
     int64 after = 5;
-    // The last the agent came to know at this time or before.
+    // It begins with the last that had begun by this time.
     google.protobuf.Timestamp at = 6;
+    // It is the latest if the wake that this entry belongs to is among them, and otherwise
+    // begins with that. It fails with NotFound when there is no such entry.
+    int64 entry = 7;
   }
-  // Wakes to tell of as well, by their id: those that were not over when the
-  // page last heard of them.
-  repeated int64 wakes = 7;
 }
 
-message ListTimelineResponse {
-  // The newest first.
-  repeated TimelineEntry entries = 1;
-  // The newest first.
-  repeated Wake wakes = 2;
-  // Whether there are more before the last of the entries, and after the first.
-  bool older = 3;
-  bool newer = 4;
+enum WakesOnly {
+  // All of them.
+  WAKES_ONLY_UNSPECIFIED = 0;
+  // Those in which the agent said something.
+  WAKES_ONLY_SAID = 1;
+  // Those in which a call failed or an answer was cut off.
+  WAKES_ONLY_TROUBLED = 2;
+}
+
+message ListWakesResponse {
+  repeated ToldWake wakes = 1;
+  // Where to go on from to those before and after these; 0 where there are none. A page may
+  // have none itself and yet be followed by more.
+  int64 before = 2;
+  int64 after = 3;
   // The rooms the agent was ever awake in, the latest first, though it may not
   // be there any more.
-  repeated TimelineRoom rooms = 5;
+  repeated TimelineRoom rooms = 4;
+  // The wake that the entry belongs to which was asked for.
+  int64 of = 5;
+}
+
+// ToldWake is a wake with how it began and what came of it.
+message ToldWake {
+  Wake wake = 1;
+  // The beginning of what it woke for, as in TimelineHeard, and of the last it said.
+  string heard = 2;
+  string said = 3;
+}
+
+message GetWakeRequest {
+  string agent_id = 1;
+  int64 entry = 2;
+  // Only what comes after this entry.
+  int64 after = 3;
+}
+
+message GetWakeResponse {
+  Wake wake = 1;
+  repeated TimelineEntry entries = 2;
+  // After which entry to go on; 0 when there are no more.
+  int64 next = 3;
 }
 
 message GetTimelineEntryRequest {
@@ -57,18 +88,6 @@ message GetTimelineEntryRequest {
 
 message GetTimelineEntryResponse {
   TimelineEntry entry = 1;
-}
-
-enum TimelineKind {
-  // All of them.
-  TIMELINE_KIND_UNSPECIFIED = 0;
-  TIMELINE_KIND_HEARD = 1;
-  // Steps in which it wrote something down for itself, or reasoned.
-  TIMELINE_KIND_THOUGHT = 2;
-  TIMELINE_KIND_CALL = 3;
-  TIMELINE_KIND_SAID = 4;
-  // Notes from the core, and summaries.
-  TIMELINE_KIND_CORE = 5;
 }
 
 message TimelineRoom {
@@ -94,6 +113,12 @@ message Wake {
   // How many there are, on whichever pages.
   int32 steps = 6;
   WakeState state = 7;
+  // When the last of its entries so far came.
+  google.protobuf.Timestamp end = 8;
+  // How many messages were said.
+  int32 messages = 9;
+  // How many calls failed and answers were cut off.
+  int32 troubles = 10;
 }
 
 enum WakeState {

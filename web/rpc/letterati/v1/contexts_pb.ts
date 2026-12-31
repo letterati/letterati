@@ -65,7 +65,7 @@ export type ListContextsResponse = Message<"letterati.v1.ListContextsResponse"> 
   older: boolean;
 
   /**
-   * As in ListTimelineResponse.
+   * As in ListWakesResponse.
    *
    * @generated from field: repeated letterati.v1.TimelineRoom rooms = 3;
    */

@@ -1,15 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router"
 
 import { AgentPage } from "@/agent-page"
+import { Timeline } from "@/agent-timeline"
 import { m } from "@/paraglide/messages"
-import { Timeline } from "@/timeline"
 
 /** What was chosen stands in the address, so that it is still there when one comes back. */
 interface Search {
-  /** The step from which on it is to be read. */
+  /** The wake that is open, by the first of its entries. */
+  wake?: number
+  /** What is read of it. A link may name any entry, and no wake. */
   step?: number
   conversation?: string
-  kind?: number
+  only?: number
   until?: number
 }
 
@@ -18,28 +20,27 @@ const counted = (of: unknown) =>
 
 export const Route = createFileRoute("/admin/agents/$agentId/timeline")({
   component: One,
-  validateSearch: ({ step, conversation, kind, until }: Record<string, unknown>): Search => ({
+  validateSearch: ({ wake, step, conversation, only, until }: Record<string, unknown>): Search => ({
+    wake: counted(wake),
     step: counted(step),
     conversation: typeof conversation === "string" && conversation ? conversation : undefined,
-    kind: counted(kind),
+    only: counted(only),
     until: counted(until),
   }),
 })
 
 function One() {
   const { agentId } = Route.useParams()
-  const { conversation: conversationId, ...rest } = Route.useSearch()
-  const navigate = Route.useNavigate()
+  const { conversation: conversationId, only, until, wake, step } = Route.useSearch()
   return (
-    <AgentPage id={agentId} about={m.timeline_title()}>
+    <AgentPage id={agentId} about={m.timeline_title()} columns>
       {(agent) => (
         <Timeline
           key={agentId}
           agent={agent}
-          filter={{ conversationId, ...rest }}
-          change={({ conversationId: conversation, ...to }) =>
-            void navigate({ search: { conversation, ...to }, replace: true })
-          }
+          wake={wake}
+          step={step}
+          filter={{ conversationId, only, until }}
         />
       )}
     </AgentPage>

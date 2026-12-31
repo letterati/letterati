@@ -289,7 +289,7 @@ type ListContextsResponse struct {
 	Contexts []*ContextSummary      `protobuf:"bytes,1,rep,name=contexts,proto3" json:"contexts,omitempty"`
 	// Whether there are more.
 	Older bool `protobuf:"varint,2,opt,name=older,proto3" json:"older,omitempty"`
-	// As in ListTimelineResponse.
+	// As in ListWakesResponse.
 	Rooms         []*TimelineRoom `protobuf:"bytes,3,rep,name=rooms,proto3" json:"rooms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

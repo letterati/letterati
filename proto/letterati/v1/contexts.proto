@@ -33,7 +33,7 @@ message ListContextsResponse {
   repeated ContextSummary contexts = 1;
   // Whether there are more.
   bool older = 2;
-  // As in ListTimelineResponse.
+  // As in ListWakesResponse.
   repeated TimelineRoom rooms = 3;
 }
 

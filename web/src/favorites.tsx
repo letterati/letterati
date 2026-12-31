@@ -145,7 +145,7 @@ function Process({ agent, id }: { agent: Agent; id: bigint }) {
         {m.favorite_steps()}
       </Button>
       {shown && error && <ReadFailed again={refetch} />}
-      {shown && data && <Steps agent={agent} read={data} />}
+      {shown && data && <Steps agent={agent} wakes={data} />}
     </div>
   )
 }

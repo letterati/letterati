@@ -463,22 +463,17 @@ func (q *Queries) StandInSince(ctx context.Context, contextID uuid.UUID) (StandI
 const timelineAfter = `-- name: TimelineAfter :many
 SELECT t.agent_id, t.seq, t.kind, t.known_at, t.context_id, t.event_id, t.body, m.id AS member_id, m.conversation_id
 FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
-WHERE t.agent_id = $1 AND t.seq > $2
-  AND ($3::uuid IS NULL OR m.conversation_id = $3)
+WHERE t.agent_id = $1 AND t.seq > $2 AND m.conversation_id = $3
   AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
   AND NOT (t.kind = 'called' AND t.body ? 'open')
-  AND ($4::text = '' OR $4 = CASE t.kind
-    WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
-    WHEN 'summary' THEN 'note' WHEN 'called' THEN 'result' ELSE t.kind END)
 ORDER BY t.seq
-LIMIT $5
+LIMIT $4
 `
 
 type TimelineAfterParams struct {
 	AgentID        uuid.UUID
 	After          int64
-	ConversationID *uuid.UUID
-	Show           string
+	ConversationID uuid.UUID
 	Most           int32
 }
 
@@ -488,13 +483,14 @@ type TimelineAfterRow struct {
 	ConversationID uuid.UUID
 }
 
-// The same behind one of them, the oldest first.
+// The entries that an agent has of a conversation behind one of them, the oldest first, for
+// the user to look at. Two are never among them. The result of a call that said something:
+// what was said is. And that a call in a program has begun: what came of it is.
 func (q *Queries) TimelineAfter(ctx context.Context, arg TimelineAfterParams) ([]TimelineAfterRow, error) {
 	rows, err := q.db.Query(ctx, timelineAfter,
 		arg.AgentID,
 		arg.After,
 		arg.ConversationID,
-		arg.Show,
 		arg.Most,
 	)
 	if err != nil {
@@ -542,65 +538,44 @@ func (q *Queries) TimelineAt(ctx context.Context, arg TimelineAtParams) (int64, 
 	return column_1, err
 }
 
-const timelineBefore = `-- name: TimelineBefore :many
-SELECT t.agent_id, t.seq, t.kind, t.known_at, t.context_id, t.event_id, t.body, m.id AS member_id, m.conversation_id
+const timelineDown = `-- name: TimelineDown :many
+SELECT t.seq, m.id AS member_id, m.conversation_id
 FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
 WHERE t.agent_id = $1 AND t.seq < $2
   AND ($3::uuid IS NULL OR m.conversation_id = $3)
-  AND NOT (t.kind = 'result' AND t.body->>'name' = 'say' AND NOT t.body ? 'error')
-  AND NOT (t.kind = 'called' AND t.body ? 'open')
-  AND ($4::text = '' OR $4 = CASE t.kind
-    WHEN 'step' THEN CASE WHEN t.body ? 'reasoning' OR btrim(t.body->>'text', E' \n\t') <> '' THEN 'step' END
-    WHEN 'summary' THEN 'note' WHEN 'called' THEN 'result' ELSE t.kind END)
 ORDER BY t.seq DESC
-LIMIT $5
+LIMIT $4
 `
 
-type TimelineBeforeParams struct {
+type TimelineDownParams struct {
 	AgentID        uuid.UUID
 	Before         int64
 	ConversationID *uuid.UUID
-	Show           string
 	Most           int32
 }
 
-type TimelineBeforeRow struct {
-	Timeline       Timeline
+type TimelineDownRow struct {
+	Seq            int64
 	MemberID       uuid.UUID
 	ConversationID uuid.UUID
 }
 
-// The entries of an agent before one of them, the newest first, for the user to
-// look at. show leaves only one kind: summaries count as notes, and of the steps
-// only those count in which something was thought. The result of a call that said
-// something is never among them: what was said is. Nor is it that a call in a program has
-// begun; what came of it is, and counts as a result.
-func (q *Queries) TimelineBefore(ctx context.Context, arg TimelineBeforeParams) ([]TimelineBeforeRow, error) {
-	rows, err := q.db.Query(ctx, timelineBefore,
+// Where the entries of an agent before one of them are from, the newest first.
+func (q *Queries) TimelineDown(ctx context.Context, arg TimelineDownParams) ([]TimelineDownRow, error) {
+	rows, err := q.db.Query(ctx, timelineDown,
 		arg.AgentID,
 		arg.Before,
 		arg.ConversationID,
-		arg.Show,
 		arg.Most,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TimelineBeforeRow
+	var items []TimelineDownRow
 	for rows.Next() {
-		var i TimelineBeforeRow
-		if err := rows.Scan(
-			&i.Timeline.AgentID,
-			&i.Timeline.Seq,
-			&i.Timeline.Kind,
-			&i.Timeline.KnownAt,
-			&i.Timeline.ContextID,
-			&i.Timeline.EventID,
-			&i.Timeline.Body,
-			&i.MemberID,
-			&i.ConversationID,
-		); err != nil {
+		var i TimelineDownRow
+		if err := rows.Scan(&i.Seq, &i.MemberID, &i.ConversationID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -662,7 +637,8 @@ func (q *Queries) TimelineEntries(ctx context.Context, arg TimelineEntriesParams
 
 const timelineMarks = `-- name: TimelineMarks :many
 SELECT t.seq, t.kind, t.known_at, t.event_id, COALESCE(d.wakes, false)::boolean AS wakes,
-    (t.body ? 'calls' AND NOT t.body ? 'silent')::boolean AS goes_on, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id
+    (t.body ? 'calls' AND NOT t.body ? 'silent')::boolean AS goes_on, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id,
+    (t.kind IN ('result', 'called') AND t.body ? 'error')::boolean AS failed
 FROM timeline t JOIN contexts c ON c.id = t.context_id
 LEFT JOIN deliveries d ON d.event_id = t.event_id AND d.member_id = c.member_id
 WHERE t.agent_id = $1 AND c.member_id = $2 AND t.seq > $3 AND t.seq <= $4
@@ -685,10 +661,11 @@ type TimelineMarksRow struct {
 	GoesOn  bool
 	Cut     bool
 	CallID  string
+	Failed  bool
 }
 
 // What tells where the wakes of a member begin and end. wakes says that an event
-// was a reason to wake.
+// was a reason to wake, and failed that a call was.
 func (q *Queries) TimelineMarks(ctx context.Context, arg TimelineMarksParams) ([]TimelineMarksRow, error) {
 	rows, err := q.db.Query(ctx, timelineMarks,
 		arg.AgentID,
@@ -712,6 +689,7 @@ func (q *Queries) TimelineMarks(ctx context.Context, arg TimelineMarksParams) ([
 			&i.GoesOn,
 			&i.Cut,
 			&i.CallID,
+			&i.Failed,
 		); err != nil {
 			return nil, err
 		}
@@ -731,7 +709,7 @@ SELECT COALESCE((
 ), 0)::bigint AS behind, COALESCE((
     SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
     WHERE t.agent_id = $1 AND c.member_id = $2 AND t.seq >= $4::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
-    ORDER BY t.seq LIMIT 1
+    ORDER BY t.seq LIMIT 1 OFFSET 1
 ), 9223372036854775807)::bigint AS through
 `
 
@@ -750,7 +728,7 @@ type TimelineSpanRow struct {
 // Where to read from and how far, to know the wakes of a member whole that some
 // entries belong to. Each ends with a step that called nothing. What comes behind
 // such a step may still belong to it, so it begins behind the last but one before
-// first: 0 is the beginning. A step that was cut may have been taken again, so
+// first, where 0 is the beginning, and goes through the second from last on. A step that was cut may have been taken again, so
 // none of these counts here, and neither does a silent one, whose results still follow.
 func (q *Queries) TimelineSpan(ctx context.Context, arg TimelineSpanParams) (TimelineSpanRow, error) {
 	row := q.db.QueryRow(ctx, timelineSpan,
@@ -762,6 +740,54 @@ func (q *Queries) TimelineSpan(ctx context.Context, arg TimelineSpanParams) (Tim
 	var i TimelineSpanRow
 	err := row.Scan(&i.Behind, &i.Through)
 	return i, err
+}
+
+const timelineUp = `-- name: TimelineUp :many
+SELECT t.seq, m.id AS member_id, m.conversation_id
+FROM timeline t JOIN contexts c ON c.id = t.context_id JOIN members m ON m.id = c.member_id
+WHERE t.agent_id = $1 AND t.seq > $2
+  AND ($3::uuid IS NULL OR m.conversation_id = $3)
+ORDER BY t.seq
+LIMIT $4
+`
+
+type TimelineUpParams struct {
+	AgentID        uuid.UUID
+	After          int64
+	ConversationID *uuid.UUID
+	Most           int32
+}
+
+type TimelineUpRow struct {
+	Seq            int64
+	MemberID       uuid.UUID
+	ConversationID uuid.UUID
+}
+
+// The same behind one of them, the oldest first.
+func (q *Queries) TimelineUp(ctx context.Context, arg TimelineUpParams) ([]TimelineUpRow, error) {
+	rows, err := q.db.Query(ctx, timelineUp,
+		arg.AgentID,
+		arg.After,
+		arg.ConversationID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TimelineUpRow
+	for rows.Next() {
+		var i TimelineUpRow
+		if err := rows.Scan(&i.Seq, &i.MemberID, &i.ConversationID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const userZone = `-- name: UserZone :one

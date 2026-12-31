@@ -303,7 +303,7 @@ export const GetFavoriteStepsRequestSchema: GenMessage<GetFavoriteStepsRequest> 
  */
 export type GetFavoriteStepsResponse = Message<"letterati.v1.GetFavoriteStepsResponse"> & {
   /**
-   * As in ListTimelineResponse, all of them.
+   * All that the agent went through in it, the latest first, and the wakes it was in.
    *
    * @generated from field: repeated letterati.v1.TimelineEntry entries = 1;
    */

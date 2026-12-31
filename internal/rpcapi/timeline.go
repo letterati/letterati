@@ -33,10 +33,12 @@ type timelineService struct{ Options }
 // may have read a long file in every step.
 const maxPassage = 2_000
 
-var timelineKinds = map[letterativ1.TimelineKind]string{
-	letterativ1.TimelineKind_TIMELINE_KIND_UNSPECIFIED: "", letterativ1.TimelineKind_TIMELINE_KIND_HEARD: timeline.KindHeard,
-	letterativ1.TimelineKind_TIMELINE_KIND_THOUGHT: timeline.KindStep, letterativ1.TimelineKind_TIMELINE_KIND_CALL: timeline.KindResult,
-	letterativ1.TimelineKind_TIMELINE_KIND_SAID: timeline.KindSaid, letterativ1.TimelineKind_TIMELINE_KIND_CORE: timeline.KindNote,
+// maxOfWake is how many entries of a wake are told of at a time.
+const maxOfWake = 200
+
+var wakesOnly = map[letterativ1.WakesOnly]string{
+	letterativ1.WakesOnly_WAKES_ONLY_UNSPECIFIED: timeline.WakesAll, letterativ1.WakesOnly_WAKES_ONLY_SAID: timeline.WakesSaid,
+	letterativ1.WakesOnly_WAKES_ONLY_TROUBLED: timeline.WakesTroubled,
 }
 
 var wakeStates = map[string]letterativ1.WakeState{
@@ -44,41 +46,70 @@ var wakeStates = map[string]letterativ1.WakeState{
 	timeline.WakeStopped: letterativ1.WakeState_WAKE_STATE_STOPPED, timeline.WakeOver: letterativ1.WakeState_WAKE_STATE_OVER,
 }
 
-func (s *timelineService) ListTimeline(ctx context.Context, req *connect.Request[letterativ1.ListTimelineRequest]) (*connect.Response[letterativ1.ListTimelineResponse], error) {
-	r, err := s.reader(ctx, req.Msg.GetAgentId(), maxPassage)
+func (s *timelineService) ListWakes(ctx context.Context, req *connect.Request[letterativ1.ListWakesRequest]) (*connect.Response[letterativ1.ListWakesResponse], error) {
+	r, err := s.reader(ctx, req.Msg.GetAgentId(), maxGlimpse)
 	if err != nil {
 		return nil, err
 	}
-	kind, ok := timelineKinds[req.Msg.GetKind()]
-	if !ok || len(req.Msg.GetWakes()) > pageSize {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no such kind, or too many wakes"))
+	only, ok := wakesOnly[req.Msg.GetOnly()]
+	if !ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no such wakes"))
 	}
-	o := timeline.Query{Agent: r.agent.ID, Kind: kind, Wakes: req.Msg.GetWakes(), Most: pageSize, Now: s.Clock.Now()}
+	o := timeline.WakeQuery{Agent: r.agent.ID, Only: only, Most: pageSize, Now: s.Clock.Now()}
 	if in := req.Msg.GetConversationId(); in != "" {
 		if o.Conversation, err = uuid.Parse(in); err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
 	}
 	switch from := req.Msg.GetFrom().(type) {
-	case *letterativ1.ListTimelineRequest_Before:
+	case *letterativ1.ListWakesRequest_Before:
 		o.Before = max(from.Before, 1)
-	case *letterativ1.ListTimelineRequest_After:
+	case *letterativ1.ListWakesRequest_After:
 		o.After = &from.After
-	case *letterativ1.ListTimelineRequest_At:
+	case *letterativ1.ListWakesRequest_At:
 		o.At = from.At.AsTime()
+	case *letterativ1.ListWakesRequest_Entry:
+		o.Entry = max(from.Entry, 1)
 	}
-	page, err := timeline.Read(ctx, s.Pool, o)
+	page, err := timeline.Wakes(ctx, s.Pool, o)
 	if err != nil {
-		return nil, err
+		return nil, noEntry(err)
 	}
-	res := &letterativ1.ListTimelineResponse{Older: page.Older, Newer: page.Newer}
-	if res.Entries, res.Wakes, err = r.page(ctx, page); err != nil {
-		return nil, err
+	res := &letterativ1.ListWakesResponse{Before: page.Before, After: page.After, Of: page.Of}
+	for _, w := range page.Wakes {
+		one, err := r.told(ctx, w)
+		if err != nil {
+			return nil, err
+		}
+		res.Wakes = append(res.Wakes, one)
 	}
 	if res.Rooms, err = r.places(ctx); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(res), nil
+}
+
+func (s *timelineService) GetWake(ctx context.Context, req *connect.Request[letterativ1.GetWakeRequest]) (*connect.Response[letterativ1.GetWakeResponse], error) {
+	r, err := s.reader(ctx, req.Msg.GetAgentId(), maxPassage)
+	if err != nil {
+		return nil, err
+	}
+	w, traces, next, err := timeline.ReadWake(ctx, s.Pool, r.agent.ID, req.Msg.GetEntry(), req.Msg.GetAfter(), maxOfWake, s.Clock.Now())
+	if err != nil {
+		return nil, noEntry(err)
+	}
+	entries, wakes, err := r.page(ctx, timeline.Page{Traces: traces, Wakes: []timeline.Wake{w.Wake}})
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&letterativ1.GetWakeResponse{Wake: wakes[0], Entries: entries, Next: next}), nil
+}
+
+func noEntry(err error) error {
+	if errors.Is(err, timeline.ErrNone) {
+		return connect.NewError(connect.CodeNotFound, timeline.ErrNone)
+	}
+	return err
 }
 
 // place finds out in which contexts some entries called a model.
@@ -99,11 +130,8 @@ func (s *timelineService) GetTimelineEntry(ctx context.Context, req *connect.Req
 		return nil, err
 	}
 	t, err := timeline.One(ctx, s.Pool, r.agent.ID, req.Msg.GetId())
-	if errors.Is(err, timeline.ErrNone) {
-		return nil, connect.NewError(connect.CodeNotFound, err)
-	}
 	if err != nil {
-		return nil, err
+		return nil, noEntry(err)
 	}
 	if err := r.place(ctx, t); err != nil {
 		return nil, err
@@ -171,19 +199,52 @@ func (r *timelineReader) page(ctx context.Context, p timeline.Page) (entries []*
 		entries = append(entries, one)
 	}
 	for _, w := range p.Wakes {
-		one := &letterativ1.Wake{
-			Id: w.Seq, ConversationId: w.Conversation.String(), At: timestamppb.New(w.At), State: wakeStates[w.State],
-			Steps: int32(w.Steps), //nolint:gosec // a few hundred
-		}
-		if w.Why != nil {
-			if one.By, err = r.by(ctx, w.Conversation, w.Why); err != nil {
-				return nil, nil, err
-			}
-			one.Why = occasion(w.Why)
+		one, err := r.wake(ctx, w)
+		if err != nil {
+			return nil, nil, err
 		}
 		wakes = append(wakes, one)
 	}
 	return entries, wakes, nil
+}
+
+//nolint:gosec // there are a few hundred of each
+func (r *timelineReader) wake(ctx context.Context, w timeline.Wake) (*letterativ1.Wake, error) {
+	out := &letterativ1.Wake{
+		Id: w.Seq, ConversationId: w.Conversation.String(), At: timestamppb.New(w.At), State: wakeStates[w.State], End: timestamppb.New(w.End),
+		Steps: int32(w.Steps), Messages: int32(w.Messages), Troubles: int32(w.Troubles),
+	}
+	if w.Why == nil {
+		return out, nil
+	}
+	var err error
+	out.Why = occasion(w.Why)
+	out.By, err = r.by(ctx, w.Conversation, w.Why)
+	return out, err
+}
+
+// told writes a wake for a list of them.
+func (r *timelineReader) told(ctx context.Context, w timeline.ToldWake) (*letterativ1.ToldWake, error) {
+	one, err := r.wake(ctx, w.Wake)
+	if err != nil {
+		return nil, err
+	}
+	out := &letterativ1.ToldWake{Wake: one}
+	if w.Why != nil {
+		heard, err := r.heard(ctx, timeline.Trace{Entry: timeline.Entry{Event: w.Why}, Conversation: w.Conversation})
+		if err != nil {
+			return nil, err
+		}
+		out.Heard = heard.GetText().GetText()
+	}
+	if w.Said != nil {
+		var m events.Message
+		if err := w.Said.Decode(&m); err != nil {
+			return nil, err
+		}
+		out.Said = r.passage(m.Text).GetText()
+	}
+	return out, nil
 }
 
 // roomsAt is what the address of a room begins with for the agents.

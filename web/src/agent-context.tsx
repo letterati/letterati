@@ -1,12 +1,24 @@
 import { type Timestamp, timestampMs } from "@bufbuild/protobuf/wkt"
-import { Link, useNavigate, useRouter } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 
 import { CacheUse } from "@/cache-use"
-import { Column, Columns, useColumns, walk } from "@/columns"
+import {
+  Back,
+  center,
+  Column,
+  Columns,
+  lit,
+  ringed,
+  stepTo,
+  useColumns,
+  useOver,
+  walk,
+} from "@/columns"
 import { ContextText, glimpse } from "@/context-text"
+import { Figures, seen } from "@/figures"
 import {
   cacheName,
   cacheRule,
@@ -43,13 +55,6 @@ import {
 } from "@rpc/letterati/v1/contexts_pb"
 import { CacheUse_State as State } from "@rpc/letterati/v1/timeline_pb"
 import { Button, buttonVariants } from "@/ui/button"
-
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    /** The page before this one is the same without the text that lies over it. */
-    text?: boolean
-  }
-}
 
 const ms = (at?: Timestamp) => (at ? timestampMs(at) : 0)
 
@@ -204,17 +209,10 @@ function Beside({ to, after, ...where }: Where & { to?: ContextLink; after?: boo
   )
 }
 
-/** Brings a line of a column into sight, and moves nothing but that column. */
-function center(box: HTMLElement | null | undefined, one?: HTMLElement | null) {
-  if (!box || !one) return
-  const { top, height } = one.getBoundingClientRect()
-  const { top: from, height: room } = box.getBoundingClientRect()
-  box.scrollTop += top - from - (room - height) / 2
-}
-
-const row =
-  "relative flex h-9 w-full items-center text-left tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:h-11"
-const lit = (chosen: boolean) => (chosen ? "bg-sidebar-accent" : "hover:bg-muted")
+const row = cn(
+  "relative flex h-9 w-full items-center text-left tabular-nums pointer-coarse:h-11",
+  ringed,
+)
 
 /** The steps, the latest first, so that one sees which of them took much. */
 function Steps({ steps, chosen, ...where }: Where & { steps: ContextStep[]; chosen: ContextStep }) {
@@ -334,9 +332,6 @@ const OneStep = memo(function OneStep({
   )
 })
 
-/** Of the input of a step: what came out of the cache, and what did not. */
-const seen = { read: "bg-muted-foreground/40", fresh: "bg-primary" }
-
 /** What stays the same is grey, and what a conversation adds is blue. */
 const grounds: Partial<Record<RequestPart, string>> = {
   [RequestPart.SYSTEM]: "bg-muted-foreground/90",
@@ -415,7 +410,6 @@ function Request({
   const { agent, id, conversation } = where
   const columns = useColumns()
   const navigate = useNavigate()
-  const router = useRouter()
   const [kind, setKind] = useState<RequestPart>()
   const [raw, setRaw] = useState(false)
   const { data, error, refetch } = useRequest(agent.id, id, step.id)
@@ -455,27 +449,11 @@ function Request({
           step: Number(now.current.step.id),
           ...(to !== undefined && { item: to }),
         },
-        // Over the list it is a page to go back from.
-        replace: now.current.columns !== 2 || to === undefined,
-        state: { text: now.current.columns === 2 && to !== undefined },
-        resetScroll: false,
+        ...stepTo(now.current.columns, to !== undefined),
       }),
     [navigate, agent.id, id, conversation],
   )
-  const close = () => (router.state.location.state.text ? router.history.back() : read())
-  const covered = columns === 2 && !!chosen
-  const from = useRef<Item>(undefined)
-  useEffect(() => {
-    if (covered) from.current = chosen.item
-    // Whoever comes back from a text goes on at the line that led to it.
-    else if (from.current !== undefined) {
-      if (document.activeElement === document.body)
-        list.current
-          ?.querySelector<HTMLElement>(`[data-line="${from.current}"]`)
-          ?.focus({ preventScroll: true })
-      from.current = undefined
-    }
-  }, [covered, chosen?.item])
+  const { covered, close } = useOver(chosen?.item, list, read)
   const faint = cn(!there && !error && "opacity-50 transition-opacity delay-200")
   const text = chosen && data && (
     <div className={faint}>
@@ -491,7 +469,7 @@ function Request({
   )
   const about = chosen && (
     <About agentId={agent.id} of={chosen} raw={raw} setRaw={setRaw} inline={columns === 1}>
-      {columns === 2 && <Back close={close} />}
+      {columns === 2 && <Back label={m.contexts_text_back()} close={close} />}
     </About>
   )
   return (
@@ -567,23 +545,6 @@ function Request({
   )
 }
 
-function Back({ close }: { close(): void }) {
-  const button = useRef<HTMLButtonElement>(null)
-  useEffect(() => button.current?.focus({ preventScroll: true }), [])
-  return (
-    <Button
-      ref={button}
-      variant="ghost"
-      size="icon"
-      aria-label={m.contexts_text_back()}
-      className="-ml-2 pointer-coarse:size-11"
-      onClick={() => close()}
-    >
-      <ArrowLeft />
-    </Button>
-  )
-}
-
 const told = (telling: Telling) =>
   telling === Telling.SAME
     ? m.contexts_told_same()
@@ -609,15 +570,6 @@ function Made({
   choose(kind: RequestPart): void
 }) {
   const parts = sent?.parts ?? []
-  const figures: [name: string, value: string, look?: string][] = model
-    ? [
-        [m.contexts_step_input(), tokens(model.inputTokens)],
-        [m.contexts_step_read(), tokens(model.cachedTokens), seen.read],
-        [m.contexts_step_written(), tokens(model.writtenTokens), seen.fresh],
-        [m.contexts_step_uncached(), tokens(uncached(model)), seen.fresh],
-        [m.contexts_step_output(), tokens(model.outputTokens)],
-      ]
-    : []
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 max-lg:pb-3.5 lg:px-4.5 lg:py-3.5">
       {lost && <p className="ui text-muted-foreground">{m.contexts_other_step({ step: lost })}</p>}
@@ -642,17 +594,7 @@ function Made({
           </p>
         )}
       </div>
-      <dl className="flex flex-wrap gap-x-5 gap-y-2 tabular-nums">
-        {figures.map(([name, value, look]) => (
-          <div key={name}>
-            <dt className="caption flex items-center gap-1.5 text-muted-foreground">
-              {look && <span aria-hidden className={cn("size-2 shrink-0", look)} />}
-              {name}
-            </dt>
-            <dd className="ui">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {model && <Figures of={model} />}
       {parts.length > 0 && (
         <div className="grid gap-1.5">
           <h3 className="caption text-muted-foreground">{m.contexts_parts()}</h3>

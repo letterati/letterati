@@ -52,13 +52,13 @@ func ReadExchange(ctx context.Context, pool *pgxpool.Pool, agent uuid.UUID, seq 
 		if err != nil {
 			return err
 		}
-		found, err := q.TimelineAfter(ctx, dbq.TimelineAfterParams{AgentID: agent, After: x.First - 1, ConversationID: &x.Conversation, Most: int32(x.marks)}) //nolint:gosec // as many as there are of one exchange
+		found, err := q.TimelineAfter(ctx, dbq.TimelineAfterParams{AgentID: agent, After: x.First - 1, ConversationID: x.Conversation, Most: int32(x.marks)}) //nolint:gosec // as many as there are of one exchange
 		if err != nil {
 			return err
 		}
 		rows := slices.DeleteFunc(rowsOf(found), func(r row) bool { return r.MemberID != x.member || r.Timeline.Seq > x.Last })
 		slices.Reverse(rows)
-		p.Traces, p.Wakes, err = trace(ctx, q, Query{Agent: agent, Now: now}, rows)
+		p.Traces, p.Wakes, err = trace(ctx, q, agent, now, rows)
 		return err
 	})
 	return p, err

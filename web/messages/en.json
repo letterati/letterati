@@ -1181,22 +1181,46 @@
   "timeline_nothing": "Nothing matches.",
   "timeline_where": "Which conversation",
   "timeline_everywhere": "Everywhere",
-  "timeline_what": "What",
-  "timeline_everything": "Everything",
-  "timeline_heard": "Heard",
+  "timeline_wakes": "Wakes",
+  "timeline_only": "Which wakes",
+  "timeline_only_said": "With messages",
+  "timeline_only_troubled": "With problems",
+  "timeline_which_steps": "Which steps",
+  "timeline_troubled_steps": "With problems",
+  "timeline_step": "Step {step}",
+  "timeline_back": "Back to the wake",
+  "timeline_silent": "No output",
+  "timeline_time_taken": "Time taken",
+  "timeline_troubles": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} problem",
+        "n=other": "{count} problems"
+      }
+    }
+  ],
+  "timeline_messages": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} message",
+        "n=other": "{count} messages"
+      }
+    }
+  ],
+  "timeline_everything": "All wakes",
   "timeline_thought": "Thoughts",
-  "timeline_calls": "Tools",
-  "timeline_said": "Said",
-  "timeline_core": "From Letterati",
+  "timeline_said": "Message",
   "timeline_time": "Time",
   "timeline_now": "Until now",
   "timeline_until": "Until {time}",
   "timeline_until_label": "Until when",
   "timeline_show": "Show",
-  "timeline_newer": "Show later",
+  "timeline_newer": "Show later wakes",
   "timeline_new": "It woke again",
-  "timeline_before": "There is more before this",
-  "timeline_after": "There is more after this",
   "timeline_going": "Going on",
   "timeline_waiting": "Goes on later",
   "timeline_stopped": "You stopped it",
@@ -1253,6 +1277,7 @@
       }
     }
   ],
+  "timeline_program_failed": "{count} failed",
   "timeline_blank": "No text.",
   "timeline_more": "Show more",
   "timeline_whole": "Read all {count} characters",

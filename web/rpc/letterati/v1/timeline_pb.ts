@@ -17,39 +17,37 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/timeline.proto.
  */
 export const file_letterati_v1_timeline: GenFile = /*@__PURE__*/
-  fileDesc("ChtsZXR0ZXJhdGkvdjEvdGltZWxpbmUucHJvdG8SDGxldHRlcmF0aS52MSLOAQoTTGlzdFRpbWVsaW5lUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSKAoEa2luZBgDIAEoDjIaLmxldHRlcmF0aS52MS5UaW1lbGluZUtpbmQSEAoGYmVmb3JlGAQgASgDSAASDwoFYWZ0ZXIYBSABKANIABIoCgJhdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIABINCgV3YWtlcxgHIAMoA0IGCgRmcm9tIrABChRMaXN0VGltZWxpbmVSZXNwb25zZRIsCgdlbnRyaWVzGAEgAygLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lRW50cnkSIQoFd2FrZXMYAiADKAsyEi5sZXR0ZXJhdGkudjEuV2FrZRINCgVvbGRlchgDIAEoCBINCgVuZXdlchgEIAEoCBIpCgVyb29tcxgFIAMoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZVJvb20iNwoXR2V0VGltZWxpbmVFbnRyeVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSCgoCaWQYAiABKAMiRgoYR2V0VGltZWxpbmVFbnRyeVJlc3BvbnNlEioKBWVudHJ5GAEgASgLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lRW50cnkiSQoMVGltZWxpbmVSb29tEgoKAmlkGAEgASgJEg0KBXRvcGljGAIgASgJEg8KB3ByaXZhdGUYAyABKAgSDQoFZ3JvdXAYBCABKAgiuwEKBFdha2USCgoCaWQYASABKAMSFwoPY29udmVyc2F0aW9uX2lkGAIgASgJEiYKAmF0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIjCgN3aHkYBCABKA4yFi5sZXR0ZXJhdGkudjEuT2NjYXNpb24SCgoCYnkYBSABKAkSDQoFc3RlcHMYBiABKAUSJgoFc3RhdGUYByABKA4yFy5sZXR0ZXJhdGkudjEuV2FrZVN0YXRlIuQCCg1UaW1lbGluZUVudHJ5EgoKAmlkGAEgASgDEgwKBHdha2UYAiABKAMSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKBWhlYXJkGAQgASgLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lSGVhcmRIABIqCgRzdGVwGAUgASgLMhoubGV0dGVyYXRpLnYxLlRpbWVsaW5lU3RlcEgAEioKBGNhbGwYBiABKAsyGi5sZXR0ZXJhdGkudjEuVGltZWxpbmVDYWxsSAASKgoEc2FpZBgHIAEoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZVNhaWRIABIlCgRub3RlGAggASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2VIABIwCgdzdW1tYXJ5GAkgASgLMh0ubGV0dGVyYXRpLnYxLlRpbWVsaW5lU3VtbWFyeUgAQgYKBGJvZHkiJwoHUGFzc2FnZRIMCgR0ZXh0GAEgASgJEg4KBmxlbmd0aBgCIAEoBSL8AgoNVGltZWxpbmVIZWFyZBIkCgR3aGF0GAEgASgOMhYubGV0dGVyYXRpLnYxLk9jY2FzaW9uEgoKAmJ5GAIgASgJEiMKBHRleHQYAyABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIhCgVmaWxlcxgEIAMoCzISLmxldHRlcmF0aS52MS5GaWxlEgsKA3ZpYRgFIAEoCRIPCgd3aGlzcGVyGAYgASgIEiYKBW5hbWVkGAcgAygLMhcubGV0dGVyYXRpLnYxLk5hbWVkRmlsZRIPCgd1bnNob3duGAggASgIEiIKBXF1b3RlGAkgASgLMhMubGV0dGVyYXRpLnYxLlF1b3RlEiwKDmZvcndhcmRlZF9mcm9tGAogASgLMhQubGV0dGVyYXRpLnYxLk9yaWdpbhIlCghyZXBseV90bxgLIAEoCzITLmxldHRlcmF0aS52MS5SZXBseRIhCgVlbW9qaRgMIAMoCzISLmxldHRlcmF0aS52MS5GaWxlIoEDCglNb2RlbENhbGwSEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDwoHdG9va19tcxgDIAEoAxIZCgxpbnB1dF90b2tlbnMYBCABKANIAIgBARIaCg1vdXRwdXRfdG9rZW5zGAUgASgDSAGIAQESGgoNY2FjaGVkX3Rva2VucxgGIAEoA0gCiAEBEiYKA2ZvchgHIAEoCzIZLmxldHRlcmF0aS52MS5BYnNlbnRNb2RlbBIOCgZlZmZvcnQYCCABKAkSGwoOd3JpdHRlbl90b2tlbnMYCSABKANIA4gBARIrCgdjb250ZXh0GAogASgLMhoubGV0dGVyYXRpLnYxLkNvbnRleHRQbGFjZRIlCgVjYWNoZRgLIAEoCzIWLmxldHRlcmF0aS52MS5DYWNoZVVzZUIPCg1faW5wdXRfdG9rZW5zQhAKDl9vdXRwdXRfdG9rZW5zQhAKDl9jYWNoZWRfdG9rZW5zQhEKD193cml0dGVuX3Rva2VucyI8CgxDb250ZXh0UGxhY2USCgoCaWQYASABKAkSDgoGbnVtYmVyGAIgASgFEhAKCHBvc2l0aW9uGAMgASgFIuMDCghDYWNoZVVzZRIrCgVzdGF0ZRgBIAEoDjIcLmxldHRlcmF0aS52MS5DYWNoZVVzZS5TdGF0ZRInCgN3aHkYAiABKA4yGi5sZXR0ZXJhdGkudjEuQ2FjaGVVc2UuV2h5EhcKD2V4cGVjdGVkX3Rva2VucxgDIAEoAxIXCg9iZWZvcmVfcHJvdmlkZXIYBCABKAkSFAoMYmVmb3JlX21vZGVsGAUgASgJEhQKDGtlcHRfc2Vjb25kcxgGIAEoBSJ0CgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEg8KC1NUQVRFX0ZJUlNUEAESDQoJU1RBVEVfSElUEAISEQoNU1RBVEVfUEFSVElBTBADEg4KClNUQVRFX01JU1MQBBIRCg1TVEFURV9VTktOT1dOEAUirAEKA1doeRITCg9XSFlfVU5TUEVDSUZJRUQQABISCg5XSFlfVU5SRVBPUlRFRBABEhMKD1dIWV9OT1RfQ09VTlRFRBACEhIKDldIWV9OT1RfQ0FDSEVEEAMSDQoJV0hZX01PREVMEAQSDwoLV0hZX0VYUElSRUQQBRIPCgtXSFlfQ0hBTkdFRBAGEhAKDFdIWV9OT19UT09MUxAHEhAKDFdIWV9QUk9WSURFUhAIIlwKC0Fic2VudE1vZGVsEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEiwKA3doeRgDIAEoDjIfLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0uS2luZCLMAQoMVGltZWxpbmVTdGVwEiYKBW1vZGVsGAEgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsQ2FsbBILCgNjdXQYAiABKAgSIwoEdGV4dBgDIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlEigKCXJlYXNvbmluZxgEIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlEg4KBnNlYWxlZBgFIAEoCBIoCgRvcGVuGAYgAygLMhoubGV0dGVyYXRpLnYxLlRpbWVsaW5lQ2FsbCLAAQoMVGltZWxpbmVDYWxsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSKQoJYXJndW1lbnRzGAMgAygLMhYubGV0dGVyYXRpLnYxLkFyZ3VtZW50EiUKBnJlc3VsdBgEIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlEg4KBmZhaWxlZBgFIAEoCBIkCghwaWN0dXJlcxgGIAMoCzISLmxldHRlcmF0aS52MS5GaWxlEg4KBndpdGhpbhgHIAEoCSI+CghBcmd1bWVudBIMCgRuYW1lGAEgASgJEiQKBXZhbHVlGAIgASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2UivgEKDFRpbWVsaW5lU2FpZBIjCgR0ZXh0GAEgASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2USIQoFZmlsZXMYAiADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZRILCgN2aWEYAyABKAkSDwoHd2hpc3BlchgEIAEoCBIlCghyZXBseV90bxgFIAEoCzITLmxldHRlcmF0aS52MS5SZXBseRIhCgVlbW9qaRgGIAMoCzISLmxldHRlcmF0aS52MS5GaWxlImsKD1RpbWVsaW5lU3VtbWFyeRIjCgR0ZXh0GAEgASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2USCwoDbmFwGAIgASgIEiYKBW1vZGVsGAMgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsQ2FsbCqpAQoMVGltZWxpbmVLaW5kEh0KGVRJTUVMSU5FX0tJTkRfVU5TUEVDSUZJRUQQABIXChNUSU1FTElORV9LSU5EX0hFQVJEEAESGQoVVElNRUxJTkVfS0lORF9USE9VR0hUEAISFgoSVElNRUxJTkVfS0lORF9DQUxMEAMSFgoSVElNRUxJTkVfS0lORF9TQUlEEAQSFgoSVElNRUxJTkVfS0lORF9DT1JFEAUqggEKCVdha2VTdGF0ZRIaChZXQUtFX1NUQVRFX1VOU1BFQ0lGSUVEEAASFAoQV0FLRV9TVEFURV9HT0lORxABEhYKEldBS0VfU1RBVEVfV0FJVElORxACEhYKEldBS0VfU1RBVEVfU1RPUFBFRBADEhMKD1dBS0VfU1RBVEVfT1ZFUhAEKukDCghPY2Nhc2lvbhIYChRPQ0NBU0lPTl9VTlNQRUNJRklFRBAAEhMKD09DQ0FTSU9OX0xFVFRFUhABEhQKEE9DQ0FTSU9OX01FU1NBR0UQAhIQCgxPQ0NBU0lPTl9OQVAQAxIVChFPQ0NBU0lPTl9SRU1JTkRFUhAEEhIKDk9DQ0FTSU9OX0RBSUxZEAUSEQoNT0NDQVNJT05fUEFTUxAGEhQKEE9DQ0FTSU9OX0NPTU1BTkQQBxIRCg1PQ0NBU0lPTl9UVVJOEAgSEwoPT0NDQVNJT05fSk9JTkVEEAkSFAoQT0NDQVNJT05fU1RPUFBFRBAKEhEKDU9DQ0FTSU9OX1JPT00QCxIQCgxPQ0NBU0lPTl9NRVQQDBIRCg1PQ0NBU0lPTl9TRUxGEA0SFAoQT0NDQVNJT05fUkVTVU1FRBAOEhQKEE9DQ0FTSU9OX0dPT0RCWUUQDxISCg5PQ0NBU0lPTl9OVURHRRAQEhQKEE9DQ0FTSU9OX1BST0dSQU0QERISCg5PQ0NBU0lPTl9BV0FJVBASEhUKEU9DQ0FTSU9OX1JFQUNUSU9OEBMSEQoNT0NDQVNJT05fQVdBWRAUEhUKEU9DQ0FTSU9OX0xJU1RFTkVSEBUSEQoNT0NDQVNJT05fRURJVBAWMssBCg9UaW1lbGluZVNlcnZpY2USVQoMTGlzdFRpbWVsaW5lEiEubGV0dGVyYXRpLnYxLkxpc3RUaW1lbGluZVJlcXVlc3QaIi5sZXR0ZXJhdGkudjEuTGlzdFRpbWVsaW5lUmVzcG9uc2USYQoQR2V0VGltZWxpbmVFbnRyeRIlLmxldHRlcmF0aS52MS5HZXRUaW1lbGluZUVudHJ5UmVxdWVzdBomLmxldHRlcmF0aS52MS5HZXRUaW1lbGluZUVudHJ5UmVzcG9uc2VCrwEKEGNvbS5sZXR0ZXJhdGkudjFCDVRpbWVsaW5lUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_conversations, file_letterati_v1_models]);
+  fileDesc("ChtsZXR0ZXJhdGkvdjEvdGltZWxpbmUucHJvdG8SDGxldHRlcmF0aS52MSLKAQoQTGlzdFdha2VzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSJQoEb25seRgDIAEoDjIXLmxldHRlcmF0aS52MS5XYWtlc09ubHkSEAoGYmVmb3JlGAQgASgDSAASDwoFYWZ0ZXIYBSABKANIABIoCgJhdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBIABIPCgVlbnRyeRgHIAEoA0gAQgYKBGZyb20ikAEKEUxpc3RXYWtlc1Jlc3BvbnNlEiUKBXdha2VzGAEgAygLMhYubGV0dGVyYXRpLnYxLlRvbGRXYWtlEg4KBmJlZm9yZRgCIAEoAxINCgVhZnRlchgDIAEoAxIpCgVyb29tcxgEIAMoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZVJvb20SCgoCb2YYBSABKAMiSQoIVG9sZFdha2USIAoEd2FrZRgBIAEoCzISLmxldHRlcmF0aS52MS5XYWtlEg0KBWhlYXJkGAIgASgJEgwKBHNhaWQYAyABKAkiQAoOR2V0V2FrZVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDQoFZW50cnkYAiABKAMSDQoFYWZ0ZXIYAyABKAMibwoPR2V0V2FrZVJlc3BvbnNlEiAKBHdha2UYASABKAsyEi5sZXR0ZXJhdGkudjEuV2FrZRIsCgdlbnRyaWVzGAIgAygLMhsubGV0dGVyYXRpLnYxLlRpbWVsaW5lRW50cnkSDAoEbmV4dBgDIAEoAyI3ChdHZXRUaW1lbGluZUVudHJ5UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIKCgJpZBgCIAEoAyJGChhHZXRUaW1lbGluZUVudHJ5UmVzcG9uc2USKgoFZW50cnkYASABKAsyGy5sZXR0ZXJhdGkudjEuVGltZWxpbmVFbnRyeSJJCgxUaW1lbGluZVJvb20SCgoCaWQYASABKAkSDQoFdG9waWMYAiABKAkSDwoHcHJpdmF0ZRgDIAEoCBINCgVncm91cBgEIAEoCCKIAgoEV2FrZRIKCgJpZBgBIAEoAxIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSJgoCYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiMKA3doeRgEIAEoDjIWLmxldHRlcmF0aS52MS5PY2Nhc2lvbhIKCgJieRgFIAEoCRINCgVzdGVwcxgGIAEoBRImCgVzdGF0ZRgHIAEoDjIXLmxldHRlcmF0aS52MS5XYWtlU3RhdGUSJwoDZW5kGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghtZXNzYWdlcxgJIAEoBRIQCgh0cm91YmxlcxgKIAEoBSLkAgoNVGltZWxpbmVFbnRyeRIKCgJpZBgBIAEoAxIMCgR3YWtlGAIgASgDEiYKAmF0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCgVoZWFyZBgEIAEoCzIbLmxldHRlcmF0aS52MS5UaW1lbGluZUhlYXJkSAASKgoEc3RlcBgFIAEoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZVN0ZXBIABIqCgRjYWxsGAYgASgLMhoubGV0dGVyYXRpLnYxLlRpbWVsaW5lQ2FsbEgAEioKBHNhaWQYByABKAsyGi5sZXR0ZXJhdGkudjEuVGltZWxpbmVTYWlkSAASJQoEbm90ZRgIIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlSAASMAoHc3VtbWFyeRgJIAEoCzIdLmxldHRlcmF0aS52MS5UaW1lbGluZVN1bW1hcnlIAEIGCgRib2R5IicKB1Bhc3NhZ2USDAoEdGV4dBgBIAEoCRIOCgZsZW5ndGgYAiABKAUi/AIKDVRpbWVsaW5lSGVhcmQSJAoEd2hhdBgBIAEoDjIWLmxldHRlcmF0aS52MS5PY2Nhc2lvbhIKCgJieRgCIAEoCRIjCgR0ZXh0GAMgASgLMhUubGV0dGVyYXRpLnYxLlBhc3NhZ2USIQoFZmlsZXMYBCADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZRILCgN2aWEYBSABKAkSDwoHd2hpc3BlchgGIAEoCBImCgVuYW1lZBgHIAMoCzIXLmxldHRlcmF0aS52MS5OYW1lZEZpbGUSDwoHdW5zaG93bhgIIAEoCBIiCgVxdW90ZRgJIAEoCzITLmxldHRlcmF0aS52MS5RdW90ZRIsCg5mb3J3YXJkZWRfZnJvbRgKIAEoCzIULmxldHRlcmF0aS52MS5PcmlnaW4SJQoIcmVwbHlfdG8YCyABKAsyEy5sZXR0ZXJhdGkudjEuUmVwbHkSIQoFZW1vamkYDCADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZSKBAwoJTW9kZWxDYWxsEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEg8KB3Rvb2tfbXMYAyABKAMSGQoMaW5wdXRfdG9rZW5zGAQgASgDSACIAQESGgoNb3V0cHV0X3Rva2VucxgFIAEoA0gBiAEBEhoKDWNhY2hlZF90b2tlbnMYBiABKANIAogBARImCgNmb3IYByABKAsyGS5sZXR0ZXJhdGkudjEuQWJzZW50TW9kZWwSDgoGZWZmb3J0GAggASgJEhsKDndyaXR0ZW5fdG9rZW5zGAkgASgDSAOIAQESKwoHY29udGV4dBgKIAEoCzIaLmxldHRlcmF0aS52MS5Db250ZXh0UGxhY2USJQoFY2FjaGUYCyABKAsyFi5sZXR0ZXJhdGkudjEuQ2FjaGVVc2VCDwoNX2lucHV0X3Rva2Vuc0IQCg5fb3V0cHV0X3Rva2Vuc0IQCg5fY2FjaGVkX3Rva2Vuc0IRCg9fd3JpdHRlbl90b2tlbnMiPAoMQ29udGV4dFBsYWNlEgoKAmlkGAEgASgJEg4KBm51bWJlchgCIAEoBRIQCghwb3NpdGlvbhgDIAEoBSLjAwoIQ2FjaGVVc2USKwoFc3RhdGUYASABKA4yHC5sZXR0ZXJhdGkudjEuQ2FjaGVVc2UuU3RhdGUSJwoDd2h5GAIgASgOMhoubGV0dGVyYXRpLnYxLkNhY2hlVXNlLldoeRIXCg9leHBlY3RlZF90b2tlbnMYAyABKAMSFwoPYmVmb3JlX3Byb3ZpZGVyGAQgASgJEhQKDGJlZm9yZV9tb2RlbBgFIAEoCRIUCgxrZXB0X3NlY29uZHMYBiABKAUidAoFU3RhdGUSFQoRU1RBVEVfVU5TUEVDSUZJRUQQABIPCgtTVEFURV9GSVJTVBABEg0KCVNUQVRFX0hJVBACEhEKDVNUQVRFX1BBUlRJQUwQAxIOCgpTVEFURV9NSVNTEAQSEQoNU1RBVEVfVU5LTk9XThAFIqwBCgNXaHkSEwoPV0hZX1VOU1BFQ0lGSUVEEAASEgoOV0hZX1VOUkVQT1JURUQQARITCg9XSFlfTk9UX0NPVU5URUQQAhISCg5XSFlfTk9UX0NBQ0hFRBADEg0KCVdIWV9NT0RFTBAEEg8KC1dIWV9FWFBJUkVEEAUSDwoLV0hZX0NIQU5HRUQQBhIQCgxXSFlfTk9fVE9PTFMQBxIQCgxXSFlfUFJPVklERVIQCCJcCgtBYnNlbnRNb2RlbBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCRIsCgN3aHkYAyABKA4yHy5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtLktpbmQizAEKDFRpbWVsaW5lU3RlcBImCgVtb2RlbBgBIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbENhbGwSCwoDY3V0GAIgASgIEiMKBHRleHQYAyABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIoCglyZWFzb25pbmcYBCABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIOCgZzZWFsZWQYBSABKAgSKAoEb3BlbhgGIAMoCzIaLmxldHRlcmF0aS52MS5UaW1lbGluZUNhbGwiwAEKDFRpbWVsaW5lQ2FsbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEikKCWFyZ3VtZW50cxgDIAMoCzIWLmxldHRlcmF0aS52MS5Bcmd1bWVudBIlCgZyZXN1bHQYBCABKAsyFS5sZXR0ZXJhdGkudjEuUGFzc2FnZRIOCgZmYWlsZWQYBSABKAgSJAoIcGljdHVyZXMYBiADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZRIOCgZ3aXRoaW4YByABKAkiPgoIQXJndW1lbnQSDAoEbmFtZRgBIAEoCRIkCgV2YWx1ZRgCIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlIr4BCgxUaW1lbGluZVNhaWQSIwoEdGV4dBgBIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlEiEKBWZpbGVzGAIgAygLMhIubGV0dGVyYXRpLnYxLkZpbGUSCwoDdmlhGAMgASgJEg8KB3doaXNwZXIYBCABKAgSJQoIcmVwbHlfdG8YBSABKAsyEy5sZXR0ZXJhdGkudjEuUmVwbHkSIQoFZW1vamkYBiADKAsyEi5sZXR0ZXJhdGkudjEuRmlsZSJrCg9UaW1lbGluZVN1bW1hcnkSIwoEdGV4dBgBIAEoCzIVLmxldHRlcmF0aS52MS5QYXNzYWdlEgsKA25hcBgCIAEoCBImCgVtb2RlbBgDIAEoCzIXLmxldHRlcmF0aS52MS5Nb2RlbENhbGwqVQoJV2FrZXNPbmx5EhoKFldBS0VTX09OTFlfVU5TUEVDSUZJRUQQABITCg9XQUtFU19PTkxZX1NBSUQQARIXChNXQUtFU19PTkxZX1RST1VCTEVEEAIqggEKCVdha2VTdGF0ZRIaChZXQUtFX1NUQVRFX1VOU1BFQ0lGSUVEEAASFAoQV0FLRV9TVEFURV9HT0lORxABEhYKEldBS0VfU1RBVEVfV0FJVElORxACEhYKEldBS0VfU1RBVEVfU1RPUFBFRBADEhMKD1dBS0VfU1RBVEVfT1ZFUhAEKukDCghPY2Nhc2lvbhIYChRPQ0NBU0lPTl9VTlNQRUNJRklFRBAAEhMKD09DQ0FTSU9OX0xFVFRFUhABEhQKEE9DQ0FTSU9OX01FU1NBR0UQAhIQCgxPQ0NBU0lPTl9OQVAQAxIVChFPQ0NBU0lPTl9SRU1JTkRFUhAEEhIKDk9DQ0FTSU9OX0RBSUxZEAUSEQoNT0NDQVNJT05fUEFTUxAGEhQKEE9DQ0FTSU9OX0NPTU1BTkQQBxIRCg1PQ0NBU0lPTl9UVVJOEAgSEwoPT0NDQVNJT05fSk9JTkVEEAkSFAoQT0NDQVNJT05fU1RPUFBFRBAKEhEKDU9DQ0FTSU9OX1JPT00QCxIQCgxPQ0NBU0lPTl9NRVQQDBIRCg1PQ0NBU0lPTl9TRUxGEA0SFAoQT0NDQVNJT05fUkVTVU1FRBAOEhQKEE9DQ0FTSU9OX0dPT0RCWUUQDxISCg5PQ0NBU0lPTl9OVURHRRAQEhQKEE9DQ0FTSU9OX1BST0dSQU0QERISCg5PQ0NBU0lPTl9BV0FJVBASEhUKEU9DQ0FTSU9OX1JFQUNUSU9OEBMSEQoNT0NDQVNJT05fQVdBWRAUEhUKEU9DQ0FTSU9OX0xJU1RFTkVSEBUSEQoNT0NDQVNJT05fRURJVBAWMooCCg9UaW1lbGluZVNlcnZpY2USTAoJTGlzdFdha2VzEh4ubGV0dGVyYXRpLnYxLkxpc3RXYWtlc1JlcXVlc3QaHy5sZXR0ZXJhdGkudjEuTGlzdFdha2VzUmVzcG9uc2USRgoHR2V0V2FrZRIcLmxldHRlcmF0aS52MS5HZXRXYWtlUmVxdWVzdBodLmxldHRlcmF0aS52MS5HZXRXYWtlUmVzcG9uc2USYQoQR2V0VGltZWxpbmVFbnRyeRIlLmxldHRlcmF0aS52MS5HZXRUaW1lbGluZUVudHJ5UmVxdWVzdBomLmxldHRlcmF0aS52MS5HZXRUaW1lbGluZUVudHJ5UmVzcG9uc2VCrwEKEGNvbS5sZXR0ZXJhdGkudjFCDVRpbWVsaW5lUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_letterati_v1_conversations, file_letterati_v1_models]);
 
 /**
- * @generated from message letterati.v1.ListTimelineRequest
+ * @generated from message letterati.v1.ListWakesRequest
  */
-export type ListTimelineRequest = Message<"letterati.v1.ListTimelineRequest"> & {
+export type ListWakesRequest = Message<"letterati.v1.ListWakesRequest"> & {
   /**
    * @generated from field: string agent_id = 1;
    */
   agentId: string;
 
   /**
-   * Only what belongs to this conversation; empty for all of them.
+   * Only those in this conversation; empty for all of them.
    *
    * @generated from field: string conversation_id = 2;
    */
   conversationId: string;
 
   /**
-   * Only entries of this kind.
-   *
-   * @generated from field: letterati.v1.TimelineKind kind = 3;
+   * @generated from field: letterati.v1.WakesOnly only = 3;
    */
-  kind: TimelineKind;
+  only: WakesOnly;
 
   /**
    * Where the page is; without any of them it is the latest.
    *
-   * @generated from oneof letterati.v1.ListTimelineRequest.from
+   * @generated from oneof letterati.v1.ListWakesRequest.from
    */
   from: {
     /**
-     * Right before this entry.
+     * As ListWakesResponse has them.
      *
      * @generated from field: int64 before = 4;
      */
@@ -57,83 +55,170 @@ export type ListTimelineRequest = Message<"letterati.v1.ListTimelineRequest"> & 
     case: "before";
   } | {
     /**
-     * Right after it.
-     *
      * @generated from field: int64 after = 5;
      */
     value: bigint;
     case: "after";
   } | {
     /**
-     * The last the agent came to know at this time or before.
+     * It begins with the last that had begun by this time.
      *
      * @generated from field: google.protobuf.Timestamp at = 6;
      */
     value: Timestamp;
     case: "at";
+  } | {
+    /**
+     * It is the latest if the wake that this entry belongs to is among them, and otherwise
+     * begins with that. It fails with NotFound when there is no such entry.
+     *
+     * @generated from field: int64 entry = 7;
+     */
+    value: bigint;
+    case: "entry";
   } | { case: undefined; value?: undefined };
-
-  /**
-   * Wakes to tell of as well, by their id: those that were not over when the
-   * page last heard of them.
-   *
-   * @generated from field: repeated int64 wakes = 7;
-   */
-  wakes: bigint[];
 };
 
 /**
- * Describes the message letterati.v1.ListTimelineRequest.
- * Use `create(ListTimelineRequestSchema)` to create a new message.
+ * Describes the message letterati.v1.ListWakesRequest.
+ * Use `create(ListWakesRequestSchema)` to create a new message.
  */
-export const ListTimelineRequestSchema: GenMessage<ListTimelineRequest> = /*@__PURE__*/
+export const ListWakesRequestSchema: GenMessage<ListWakesRequest> = /*@__PURE__*/
   messageDesc(file_letterati_v1_timeline, 0);
 
 /**
- * @generated from message letterati.v1.ListTimelineResponse
+ * @generated from message letterati.v1.ListWakesResponse
  */
-export type ListTimelineResponse = Message<"letterati.v1.ListTimelineResponse"> & {
+export type ListWakesResponse = Message<"letterati.v1.ListWakesResponse"> & {
   /**
-   * The newest first.
-   *
-   * @generated from field: repeated letterati.v1.TimelineEntry entries = 1;
+   * @generated from field: repeated letterati.v1.ToldWake wakes = 1;
    */
-  entries: TimelineEntry[];
+  wakes: ToldWake[];
 
   /**
-   * The newest first.
+   * Where to go on from to those before and after these; 0 where there are none. A page may
+   * have none itself and yet be followed by more.
    *
-   * @generated from field: repeated letterati.v1.Wake wakes = 2;
+   * @generated from field: int64 before = 2;
    */
-  wakes: Wake[];
+  before: bigint;
 
   /**
-   * Whether there are more before the last of the entries, and after the first.
-   *
-   * @generated from field: bool older = 3;
+   * @generated from field: int64 after = 3;
    */
-  older: boolean;
-
-  /**
-   * @generated from field: bool newer = 4;
-   */
-  newer: boolean;
+  after: bigint;
 
   /**
    * The rooms the agent was ever awake in, the latest first, though it may not
    * be there any more.
    *
-   * @generated from field: repeated letterati.v1.TimelineRoom rooms = 5;
+   * @generated from field: repeated letterati.v1.TimelineRoom rooms = 4;
    */
   rooms: TimelineRoom[];
+
+  /**
+   * The wake that the entry belongs to which was asked for.
+   *
+   * @generated from field: int64 of = 5;
+   */
+  of: bigint;
 };
 
 /**
- * Describes the message letterati.v1.ListTimelineResponse.
- * Use `create(ListTimelineResponseSchema)` to create a new message.
+ * Describes the message letterati.v1.ListWakesResponse.
+ * Use `create(ListWakesResponseSchema)` to create a new message.
  */
-export const ListTimelineResponseSchema: GenMessage<ListTimelineResponse> = /*@__PURE__*/
+export const ListWakesResponseSchema: GenMessage<ListWakesResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_timeline, 1);
+
+/**
+ * ToldWake is a wake with how it began and what came of it.
+ *
+ * @generated from message letterati.v1.ToldWake
+ */
+export type ToldWake = Message<"letterati.v1.ToldWake"> & {
+  /**
+   * @generated from field: letterati.v1.Wake wake = 1;
+   */
+  wake?: Wake | undefined;
+
+  /**
+   * The beginning of what it woke for, as in TimelineHeard, and of the last it said.
+   *
+   * @generated from field: string heard = 2;
+   */
+  heard: string;
+
+  /**
+   * @generated from field: string said = 3;
+   */
+  said: string;
+};
+
+/**
+ * Describes the message letterati.v1.ToldWake.
+ * Use `create(ToldWakeSchema)` to create a new message.
+ */
+export const ToldWakeSchema: GenMessage<ToldWake> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_timeline, 2);
+
+/**
+ * @generated from message letterati.v1.GetWakeRequest
+ */
+export type GetWakeRequest = Message<"letterati.v1.GetWakeRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * @generated from field: int64 entry = 2;
+   */
+  entry: bigint;
+
+  /**
+   * Only what comes after this entry.
+   *
+   * @generated from field: int64 after = 3;
+   */
+  after: bigint;
+};
+
+/**
+ * Describes the message letterati.v1.GetWakeRequest.
+ * Use `create(GetWakeRequestSchema)` to create a new message.
+ */
+export const GetWakeRequestSchema: GenMessage<GetWakeRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_timeline, 3);
+
+/**
+ * @generated from message letterati.v1.GetWakeResponse
+ */
+export type GetWakeResponse = Message<"letterati.v1.GetWakeResponse"> & {
+  /**
+   * @generated from field: letterati.v1.Wake wake = 1;
+   */
+  wake?: Wake | undefined;
+
+  /**
+   * @generated from field: repeated letterati.v1.TimelineEntry entries = 2;
+   */
+  entries: TimelineEntry[];
+
+  /**
+   * After which entry to go on; 0 when there are no more.
+   *
+   * @generated from field: int64 next = 3;
+   */
+  next: bigint;
+};
+
+/**
+ * Describes the message letterati.v1.GetWakeResponse.
+ * Use `create(GetWakeResponseSchema)` to create a new message.
+ */
+export const GetWakeResponseSchema: GenMessage<GetWakeResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_timeline, 4);
 
 /**
  * @generated from message letterati.v1.GetTimelineEntryRequest
@@ -155,7 +240,7 @@ export type GetTimelineEntryRequest = Message<"letterati.v1.GetTimelineEntryRequ
  * Use `create(GetTimelineEntryRequestSchema)` to create a new message.
  */
 export const GetTimelineEntryRequestSchema: GenMessage<GetTimelineEntryRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 2);
+  messageDesc(file_letterati_v1_timeline, 5);
 
 /**
  * @generated from message letterati.v1.GetTimelineEntryResponse
@@ -172,7 +257,7 @@ export type GetTimelineEntryResponse = Message<"letterati.v1.GetTimelineEntryRes
  * Use `create(GetTimelineEntryResponseSchema)` to create a new message.
  */
 export const GetTimelineEntryResponseSchema: GenMessage<GetTimelineEntryResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 3);
+  messageDesc(file_letterati_v1_timeline, 6);
 
 /**
  * @generated from message letterati.v1.TimelineRoom
@@ -208,7 +293,7 @@ export type TimelineRoom = Message<"letterati.v1.TimelineRoom"> & {
  * Use `create(TimelineRoomSchema)` to create a new message.
  */
 export const TimelineRoomSchema: GenMessage<TimelineRoom> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 4);
+  messageDesc(file_letterati_v1_timeline, 7);
 
 /**
  * Wake is what an agent did in one conversation from something that woke it until
@@ -258,6 +343,27 @@ export type Wake = Message<"letterati.v1.Wake"> & {
    * @generated from field: letterati.v1.WakeState state = 7;
    */
   state: WakeState;
+
+  /**
+   * When the last of its entries so far came.
+   *
+   * @generated from field: google.protobuf.Timestamp end = 8;
+   */
+  end?: Timestamp | undefined;
+
+  /**
+   * How many messages were said.
+   *
+   * @generated from field: int32 messages = 9;
+   */
+  messages: number;
+
+  /**
+   * How many calls failed and answers were cut off.
+   *
+   * @generated from field: int32 troubles = 10;
+   */
+  troubles: number;
 };
 
 /**
@@ -265,7 +371,7 @@ export type Wake = Message<"letterati.v1.Wake"> & {
  * Use `create(WakeSchema)` to create a new message.
  */
 export const WakeSchema: GenMessage<Wake> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 5);
+  messageDesc(file_letterati_v1_timeline, 8);
 
 /**
  * @generated from message letterati.v1.TimelineEntry
@@ -339,7 +445,7 @@ export type TimelineEntry = Message<"letterati.v1.TimelineEntry"> & {
  * Use `create(TimelineEntrySchema)` to create a new message.
  */
 export const TimelineEntrySchema: GenMessage<TimelineEntry> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 6);
+  messageDesc(file_letterati_v1_timeline, 9);
 
 /**
  * Passage is a text of any length.
@@ -366,7 +472,7 @@ export type Passage = Message<"letterati.v1.Passage"> & {
  * Use `create(PassageSchema)` to create a new message.
  */
 export const PassageSchema: GenMessage<Passage> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 7);
+  messageDesc(file_letterati_v1_timeline, 10);
 
 /**
  * @generated from message letterati.v1.TimelineHeard
@@ -454,7 +560,7 @@ export type TimelineHeard = Message<"letterati.v1.TimelineHeard"> & {
  * Use `create(TimelineHeardSchema)` to create a new message.
  */
 export const TimelineHeardSchema: GenMessage<TimelineHeard> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 8);
+  messageDesc(file_letterati_v1_timeline, 11);
 
 /**
  * ModelCall is what a call to a model cost. What the provider did not report is
@@ -534,7 +640,7 @@ export type ModelCall = Message<"letterati.v1.ModelCall"> & {
  * Use `create(ModelCallSchema)` to create a new message.
  */
 export const ModelCallSchema: GenMessage<ModelCall> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 9);
+  messageDesc(file_letterati_v1_timeline, 12);
 
 /**
  * ContextPlace is where in an agent's contexts a call was made.
@@ -568,7 +674,7 @@ export type ContextPlace = Message<"letterati.v1.ContextPlace"> & {
  * Use `create(ContextPlaceSchema)` to create a new message.
  */
 export const ContextPlaceSchema: GenMessage<ContextPlace> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 10);
+  messageDesc(file_letterati_v1_timeline, 13);
 
 /**
  * CacheUse is how a call used the provider's cache, judged by the call before it in the
@@ -620,7 +726,7 @@ export type CacheUse = Message<"letterati.v1.CacheUse"> & {
  * Use `create(CacheUseSchema)` to create a new message.
  */
 export const CacheUseSchema: GenMessage<CacheUse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 11);
+  messageDesc(file_letterati_v1_timeline, 14);
 
 /**
  * @generated from enum letterati.v1.CacheUse.State
@@ -665,7 +771,7 @@ export enum CacheUse_State {
  * Describes the enum letterati.v1.CacheUse.State.
  */
 export const CacheUse_StateSchema: GenEnum<CacheUse_State> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_timeline, 11, 0);
+  enumDesc(file_letterati_v1_timeline, 14, 0);
 
 /**
  * @generated from enum letterati.v1.CacheUse.Why
@@ -729,7 +835,7 @@ export enum CacheUse_Why {
  * Describes the enum letterati.v1.CacheUse.Why.
  */
 export const CacheUse_WhySchema: GenEnum<CacheUse_Why> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_timeline, 11, 1);
+  enumDesc(file_letterati_v1_timeline, 14, 1);
 
 /**
  * @generated from message letterati.v1.AbsentModel
@@ -760,7 +866,7 @@ export type AbsentModel = Message<"letterati.v1.AbsentModel"> & {
  * Use `create(AbsentModelSchema)` to create a new message.
  */
 export const AbsentModelSchema: GenMessage<AbsentModel> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 12);
+  messageDesc(file_letterati_v1_timeline, 15);
 
 /**
  * TimelineStep is one answer of a model.
@@ -813,7 +919,7 @@ export type TimelineStep = Message<"letterati.v1.TimelineStep"> & {
  * Use `create(TimelineStepSchema)` to create a new message.
  */
 export const TimelineStepSchema: GenMessage<TimelineStep> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 13);
+  messageDesc(file_letterati_v1_timeline, 16);
 
 /**
  * @generated from message letterati.v1.TimelineCall
@@ -869,7 +975,7 @@ export type TimelineCall = Message<"letterati.v1.TimelineCall"> & {
  * Use `create(TimelineCallSchema)` to create a new message.
  */
 export const TimelineCallSchema: GenMessage<TimelineCall> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 14);
+  messageDesc(file_letterati_v1_timeline, 17);
 
 /**
  * @generated from message letterati.v1.Argument
@@ -894,7 +1000,7 @@ export type Argument = Message<"letterati.v1.Argument"> & {
  * Use `create(ArgumentSchema)` to create a new message.
  */
 export const ArgumentSchema: GenMessage<Argument> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 15);
+  messageDesc(file_letterati_v1_timeline, 18);
 
 /**
  * TimelineSaid is a message of the agent's. The call it said it with is not told
@@ -945,7 +1051,7 @@ export type TimelineSaid = Message<"letterati.v1.TimelineSaid"> & {
  * Use `create(TimelineSaidSchema)` to create a new message.
  */
 export const TimelineSaidSchema: GenMessage<TimelineSaid> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 16);
+  messageDesc(file_letterati_v1_timeline, 19);
 
 /**
  * @generated from message letterati.v1.TimelineSummary
@@ -974,53 +1080,38 @@ export type TimelineSummary = Message<"letterati.v1.TimelineSummary"> & {
  * Use `create(TimelineSummarySchema)` to create a new message.
  */
 export const TimelineSummarySchema: GenMessage<TimelineSummary> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_timeline, 17);
+  messageDesc(file_letterati_v1_timeline, 20);
 
 /**
- * @generated from enum letterati.v1.TimelineKind
+ * @generated from enum letterati.v1.WakesOnly
  */
-export enum TimelineKind {
+export enum WakesOnly {
   /**
    * All of them.
    *
-   * @generated from enum value: TIMELINE_KIND_UNSPECIFIED = 0;
+   * @generated from enum value: WAKES_ONLY_UNSPECIFIED = 0;
    */
   UNSPECIFIED = 0,
 
   /**
-   * @generated from enum value: TIMELINE_KIND_HEARD = 1;
-   */
-  HEARD = 1,
-
-  /**
-   * Steps in which it wrote something down for itself, or reasoned.
+   * Those in which the agent said something.
    *
-   * @generated from enum value: TIMELINE_KIND_THOUGHT = 2;
+   * @generated from enum value: WAKES_ONLY_SAID = 1;
    */
-  THOUGHT = 2,
+  SAID = 1,
 
   /**
-   * @generated from enum value: TIMELINE_KIND_CALL = 3;
-   */
-  CALL = 3,
-
-  /**
-   * @generated from enum value: TIMELINE_KIND_SAID = 4;
-   */
-  SAID = 4,
-
-  /**
-   * Notes from the core, and summaries.
+   * Those in which a call failed or an answer was cut off.
    *
-   * @generated from enum value: TIMELINE_KIND_CORE = 5;
+   * @generated from enum value: WAKES_ONLY_TROUBLED = 2;
    */
-  CORE = 5,
+  TROUBLED = 2,
 }
 
 /**
- * Describes the enum letterati.v1.TimelineKind.
+ * Describes the enum letterati.v1.WakesOnly.
  */
-export const TimelineKindSchema: GenEnum<TimelineKind> = /*@__PURE__*/
+export const WakesOnlySchema: GenEnum<WakesOnly> = /*@__PURE__*/
   enumDesc(file_letterati_v1_timeline, 0);
 
 /**
@@ -1236,15 +1327,25 @@ export const OccasionSchema: GenEnum<Occasion> = /*@__PURE__*/
  */
 export const TimelineService: GenService<{
   /**
-   * ListTimeline returns a page of what an agent went through, and every wake
-   * that some of it belongs to, as that stands now. Texts are cut.
+   * ListWakes returns a page of an agent's wakes, the latest first.
    *
-   * @generated from rpc letterati.v1.TimelineService.ListTimeline
+   * @generated from rpc letterati.v1.TimelineService.ListWakes
    */
-  listTimeline: {
+  listWakes: {
     methodKind: "unary";
-    input: typeof ListTimelineRequestSchema;
-    output: typeof ListTimelineResponseSchema;
+    input: typeof ListWakesRequestSchema;
+    output: typeof ListWakesResponseSchema;
+  },
+  /**
+   * GetWake returns the wake that an entry belongs to, and what the agent went through in
+   * it, the oldest first. Texts are cut. It fails with NotFound when there is no such entry.
+   *
+   * @generated from rpc letterati.v1.TimelineService.GetWake
+   */
+  getWake: {
+    methodKind: "unary";
+    input: typeof GetWakeRequestSchema;
+    output: typeof GetWakeResponseSchema;
   },
   /**
    * GetTimelineEntry returns one entry with all of its texts. It fails with
