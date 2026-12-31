@@ -196,6 +196,8 @@ func TestTryingAModel(t *testing.T) {
 		"no model, vLLM":     {404, `{"object":"error","message":"The model m does not exist.","type":"NotFoundError","code":404}`, llm.KindNoModel},
 		"no model, 400":      {400, `{"error":{"message":"Model Not Exist","type":"invalid_request_error"}}`, llm.KindNoModel},
 		"no model, DeepSeek": {400, `{"type":"error","error":{"type":"invalid_request_error","message":"The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed m."}}`, llm.KindNoModel},
+		"no model, gateway":  {403, `{"error":{"message":"The current group does not support the requested model \"m\". Available models: deepseek-flash, deepseek-v4-pro","type":"permission_error"},"type":"error"}`, llm.KindNoModel},
+		"a limited key":      {403, `{"error":{"message":"Your key may not be used for this model.","type":"permission_error"},"type":"error"}`, llm.KindAuth},
 		"no such page":       {404, `404 page not found`, llm.KindNoModel},
 		"a refused key":      {401, `{"error":{"message":"no tools for you"}}`, llm.KindAuth},
 		"it broke":           {500, `{"error":"model runner has unexpectedly stopped"}`, llm.KindUnavailable},
