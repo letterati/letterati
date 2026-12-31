@@ -41,6 +41,7 @@ export async function giveModel(page: Page, name: string, model?: string) {
     list: model && { models: [{ provider: "openrouter", model: `birds/${model}` }] },
   })
   const { list, rows } = modelsFor(page)
+  await list.getByRole("button", { name: "Conversations", exact: true }).click()
   if (model) await expect(rows).toHaveText([new RegExp(model)])
   else
     await expect(list.getByRole("button", { name: "Default", exact: true })).toHaveAttribute(

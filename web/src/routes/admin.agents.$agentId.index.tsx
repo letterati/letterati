@@ -3,9 +3,11 @@ import { createFileRoute } from "@tanstack/react-router"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 
+import { agentPages } from "@/admin-pages"
 import { AgentPage } from "@/agent-page"
 import { isParted, setLanguage } from "@/lib/agents"
 import { usePlatforms } from "@/lib/im"
+import { usePhone } from "@/lib/look"
 import { useReminders } from "@/lib/reminders"
 import { AgentModels, Why } from "@/models"
 import { languages, Options } from "@/options"
@@ -19,6 +21,7 @@ export const Route = createFileRoute("/admin/agents/$agentId/")({ component: One
  * a page beside their conversation. */
 function One() {
   const { agentId } = Route.useParams()
+  const phone = usePhone()
   return (
     <AgentPage id={agentId}>
       {(agent) => (
@@ -26,7 +29,14 @@ function One() {
           {isParted(agent) && <Gone agent={agent} />}
           <AgentModels agent={agent} />
           <Instructions agent={agent} />
-          <Rest agentId={agentId} />
+          {phone && <Rest agentId={agentId} />}
+          <Card>
+            <Onward
+              to="/agents/$agentId/profile"
+              params={{ agentId }}
+              label={m.agent_page({ name: agent.name })}
+            />
+          </Card>
         </>
       )}
     </AgentPage>
@@ -60,26 +70,28 @@ function Instructions({ agent }: { agent: Agent }) {
   )
 }
 
-/** What has a page of its own. Of the memory not even a number is told: it is
- * the agent's, and nobody is to be led to look there. */
+/** The way to its pages where no side stands beside them. Of the memory not even a number is
+ * told: it is the agent's, and nobody is to be led to look there. */
 function Rest({ agentId }: { agentId: string }) {
   const platforms = usePlatforms(agentId).data?.platforms.filter((p) => p.account)
   const pending = useReminders(agentId).data?.pending.length
+  const about: Partial<Record<string, string>> = {
+    "/admin/agents/$agentId/im":
+      platforms && (platforms.map((p) => p.name).join(m.list_separator()) || m.agent_none()),
+    "/admin/agents/$agentId/reminders":
+      pending === undefined
+        ? undefined
+        : pending > 0
+          ? m.reminders_count({ count: pending })
+          : m.agent_none(),
+  }
   return (
     <Card>
-      <Onward to="/admin/agents/$agentId/im" label={m.im_title()}>
-        {platforms && (platforms.map((p) => p.name).join(m.list_separator()) || m.agent_none())}
-      </Onward>
-      <Onward to="/admin/agents/$agentId/reminders" label={m.reminders_title()}>
-        {pending !== undefined &&
-          (pending > 0 ? m.reminders_count({ count: pending }) : m.agent_none())}
-      </Onward>
-      <Onward to="/admin/agents/$agentId/memory" label={m.memory_title()} />
-      <Onward to="/admin/agents/$agentId/skills" label={m.skills_title()} />
-      <Onward to="/admin/agents/$agentId/stickers" label={m.stickers_title()} />
-      <Onward to="/admin/agents/$agentId/timeline" label={m.timeline_title()} />
-      <Onward to="/admin/agents/$agentId/contexts" label={m.contexts_title()} />
-      <Onward to="/admin/agents/$agentId/calls" label={m.calls_title()} />
+      {agentPages.map(({ to, name }) => (
+        <Onward key={to} to={to} params={{ agentId }} label={name()}>
+          {about[to]}
+        </Onward>
+      ))}
     </Card>
   )
 }

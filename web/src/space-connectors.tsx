@@ -1,3 +1,5 @@
+import { cn } from "cn"
+import { ChevronDown } from "lucide-react"
 import { useState } from "react"
 
 import { useAgents } from "@/lib/agents"
@@ -5,24 +7,59 @@ import { vendors } from "@/lib/coding"
 import { api, refusal, useAct } from "@/lib/spaces"
 import { Why } from "@/models"
 import { Options } from "@/options"
-import { Card, Line, Part } from "@/page"
+import { Line, lineOf, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
-import { Connectors, GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
+import { Connectors as Setting, GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
 import { Ask } from "@/space-settings"
 
-const { CONFIG, ON, OFF } = Connectors
+const { CONFIG, ON, OFF } = Setting
 
 /** Whether the coding agents have there what is connected to their accounts. The other
  * vendors have nothing of the kind. */
-export const ConnectorsPart = ({ space }: { space: Space }) => (
-  <Part title={m.connectors_title()}>
-    <p className="ui text-pretty text-muted-foreground">{m.connectors_text()}</p>
-    <Card>
-      <Vendor space={space} vendor="codex" value={space.codexConnectors} />
-      <Vendor space={space} vendor="claude" value={space.claudeConnectors} />
-    </Card>
-  </Part>
-)
+export function Connectors({ space }: { space: Space }) {
+  const [open, setOpen] = useState(false)
+  const all = [
+    ["codex", space.codexConnectors],
+    ["claude", space.claudeConnectors],
+  ] as const
+  return (
+    <section aria-label={m.connectors_title()} className="grid grid-cols-[minmax(0,1fr)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        className={cn(lineOf, pressable, "w-full flex-nowrap text-left")}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="shrink-0">{m.connectors_title()}</span>
+        <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+          <span className="caption truncate">
+            {all
+              .map(([vendor, is]) => `${vendors[vendor]!.name} ${wordOf[is]()}`)
+              .join(m.list_separator())}
+          </span>
+          <ChevronDown className={cn("size-4 shrink-0", open && "rotate-180")} />
+        </span>
+      </button>
+      {open && (
+        <div className="border-t">
+          <p className="remark px-4.5 py-3 text-pretty text-muted-foreground">
+            {m.connectors_text()}
+          </p>
+          {all.map(([vendor, is]) => (
+            <Vendor key={vendor} space={space} vendor={vendor} value={is} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+const wordOf = {
+  [Setting.UNSPECIFIED]: m.connectors_config,
+  [CONFIG]: m.connectors_config,
+  [ON]: m.connectors_on,
+  [OFF]: m.connectors_off,
+}
 
 function Vendor({
   space: { id: spaceId, grants },
@@ -31,11 +68,11 @@ function Vendor({
 }: {
   space: Space
   vendor: "codex" | "claude"
-  value: Connectors
+  value: Setting
 }) {
   const agents = useAgents()
-  const [asked, setAsked] = useState<Connectors>()
-  const set = useAct((connectors: Connectors) => api.setConnectors({ spaceId, vendor, connectors }))
+  const [asked, setAsked] = useState<Setting>()
+  const set = useAct((connectors: Setting) => api.setConnectors({ spaceId, vendor, connectors }))
   const { name } = vendors[vendor]!
   // Where an agent is alone, nobody is asked before one is used.
   const alone = grants.find((g) => g.mode === GrantMode.EXCLUSIVE)
@@ -52,7 +89,7 @@ function Vendor({
             [String(OFF), m.connectors_off()],
           ]}
           onChange={(next) => {
-            const to: Connectors = Number(next)
+            const to: Setting = Number(next)
             if (alone && value === OFF) setAsked(to)
             else set.mutate(to)
           }}

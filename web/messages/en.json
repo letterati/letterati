@@ -10,7 +10,6 @@
   "core_connecting": "Connecting",
   "core_connected": "Connected",
   "core_lost": "Can’t reach Letterati",
-  "core_state": "State",
   "core_version": "Version",
   "core_migration": "Database migration",
   "core_since": "Running since",
@@ -150,6 +149,7 @@
   "models_title": "Models and uses",
   "models_none": "Connect a provider first",
   "models_choose": "Choose a model",
+  "models_choose_for": "Choose a model for {use}",
   "models_loading": "Reading the models",
   "models_no_match": "No model by this name",
   "models_failed": "That didn’t work. Try again.",
@@ -677,7 +677,6 @@
   "connectors_ask": "{agent} has this Space to itself. {name} can read and change the services connected to its account here without approval.",
   "connectors_allow": "Allow {name}",
   "space_settings": "Settings",
-  "space_connection": "Connection",
   "space_connection_text": "Programs on the machine go on without it.",
   "space_container": "Container",
   "space_container_new": "Make it",
@@ -1966,6 +1965,7 @@
   "favorites_more": "Show older",
   "status_title": "Status",
   "status_checks": "Checks",
+  "status_open": "{count} to see to",
   "status_rest": [
     {
       "declarations": ["input count", "local n = count: plural"],

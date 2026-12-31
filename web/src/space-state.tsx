@@ -71,6 +71,15 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
     state === SpaceState.CONFIRM_HOST_KEY ||
     refused ||
     (isNew(space) && (failed || state === SpaceState.CONNECTING))
+  const off = space.enabled && <Off space={space} />
+  // Where there is something else to do, it stands beside that.
+  const beside =
+    failed ||
+    state === SpaceState.TAKEN ||
+    state === SpaceState.STOPPED ||
+    state === SpaceState.CONNECTED ||
+    state === SpaceState.KEY_LOST ||
+    (state === SpaceState.DISABLED && !away)
   return (
     <Part title={m.space_state()}>
       <Card>
@@ -110,8 +119,8 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
             <Do
               act={() => api.retrySpace({ spaceId })}
               others={
-                otherKey && (
-                  <>
+                <>
+                  {otherKey && (
                     <Link
                       to="/admin/spaces"
                       search={{ change: "kibotos" }}
@@ -119,39 +128,61 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
                     >
                       {m.provider_change()}
                     </Link>
-                    {gone && !replacing && (
-                      <Button
-                        variant="outline"
-                        className="max-md:h-11"
-                        onClick={() => setReplacing(true)}
-                      >
-                        {m.space_replace()}
-                      </Button>
-                    )}
-                  </>
-                )
+                  )}
+                  {gone && !replacing && (
+                    <Button
+                      variant="outline"
+                      className="max-md:h-11"
+                      onClick={() => setReplacing(true)}
+                    >
+                      {m.space_replace()}
+                    </Button>
+                  )}
+                  {off}
+                </>
               }
             >
               {m.space_retry()}
             </Do>
           )}
           {state === SpaceState.STOPPED && (
-            <Do act={() => api.startSpace({ spaceId })} others={<TerminalLink space={space} />}>
+            <Do
+              act={() => api.startSpace({ spaceId })}
+              others={
+                <>
+                  <TerminalLink space={space} />
+                  {off}
+                </>
+              }
+            >
               {m.space_start()}
             </Do>
           )}
           {state === SpaceState.CONNECTED && (
             <Actions>
               <TerminalLink space={space} />
+              {off}
             </Actions>
           )}
           {state === SpaceState.KEY_LOST && (
-            <Do act={() => api.renewSpaceKey({ spaceId })}>{m.space_key_new()}</Do>
+            <Do act={() => api.renewSpaceKey({ spaceId })} others={off}>
+              {m.space_key_new()}
+            </Do>
           )}
           {state === SpaceState.DISABLED && !away && (
             <Do act={() => api.setSpaceEnabled({ spaceId, enabled: true })}>
               {container ? m.space_start() : kibotos ? m.space_enable() : m.provider_connect()}
             </Do>
+          )}
+          {!beside && off && <Actions>{off}</Actions>}
+          {space.enabled && (
+            <p className="remark text-pretty text-muted-foreground">
+              {container
+                ? m.space_stop_text()
+                : kibotos
+                  ? m.space_disable_text()
+                  : m.space_connection_text()}
+            </p>
           )}
         </div>
         {gone && replacing && (
@@ -166,6 +197,28 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
         {steps && <Steps space={space} refused={refused} />}
       </Card>
     </Part>
+  )
+}
+
+/** Has the core leave the machine alone, until the user says otherwise. */
+function Off({ space: { id: spaceId, container, kibotos } }: { space: Space }) {
+  const off = useAct(() => api.setSpaceEnabled({ spaceId, enabled: false }))
+  return (
+    <>
+      <Button
+        variant="ghost"
+        className="max-md:h-11"
+        disabled={off.isPending}
+        onClick={() => off.mutate()}
+      >
+        {container ? m.space_stop() : kibotos ? m.space_disable() : m.provider_disconnect()}
+      </Button>
+      {off.error && (
+        <div className="basis-full">
+          <Why reason={refusal(off.error)} />
+        </div>
+      )}
+    </>
   )
 }
 

@@ -1,10 +1,12 @@
 import { createRootRoute, Outlet, useLocation, useParams } from "@tanstack/react-router"
+import { useEffect } from "react"
 
 import { Frame } from "@/frame"
 import { agentAt } from "@/lib/address"
 import { useAgents } from "@/lib/agents"
 import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
+import { remember } from "@/lib/front"
 import { useMeeting } from "@/lib/talk"
 import { Login } from "@/login"
 import { Missing } from "@/missing"
@@ -24,7 +26,9 @@ function Shell() {
 /** The only letter there is, and what its agent answers, have the page to
  * themselves. */
 function Front() {
-  const home = useLocation({ select: (l) => l.pathname === "/" })
+  const at = useLocation()
+  useEffect(() => remember(at), [at])
+  const home = at.pathname === "/"
   const alone = useAlone(home)
   return (
     <Frame side={!alone && <Side />} listed={home}>

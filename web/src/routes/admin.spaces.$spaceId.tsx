@@ -16,7 +16,7 @@ import { m } from "@/paraglide/messages"
 import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import { GrantMode, type Space } from "@rpc/letterati/v1/spaces_pb"
-import { ConnectorsPart } from "@/space-connectors"
+import { Connectors } from "@/space-connectors"
 import { LogPart } from "@/space-log"
 import { deleting, SettingsPart } from "@/space-settings"
 import { StatePart } from "@/space-state"
@@ -45,7 +45,12 @@ function One() {
           <StatePart space={space} agents={agents} />
           {agents && <HoldersPart space={space} agents={agents} />}
           {(space.machine || space.kibotos) && <MachinePart space={space} />}
-          <ConnectorsPart space={space} />
+          {/* Whoever has it has them on the page of that agent. */}
+          {space.grants.length === 0 && (
+            <Card>
+              <Connectors space={space} />
+            </Card>
+          )}
           <SettingsPart space={space} />
           {agents && <LogPart space={space} agents={agents} />}
         </div>

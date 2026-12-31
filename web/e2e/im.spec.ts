@@ -49,9 +49,6 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   await expect(open).toHaveCount(0)
   await expect.poll(() => there.sent.join()).toContain("Paired with Ferney")
 
-  await page.getByRole("link", { name: "Back", exact: true }).click()
-  await expect(page.getByRole("link", { name: "Messaging" })).toContainText("Telegram")
-
   // The page of the agent says so, and leads there. With one platform there is
   // nothing to choose.
   await visit(page, "Ferney")
@@ -251,7 +248,6 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   const people = page.getByRole("region", { name: "About other people" })
   await people.getByRole("button", { name: "Omar" }).click()
   await expect(people.getByText("Omar sails on Sundays.")).toBeVisible()
-  await page.getByRole("link", { name: "Back", exact: true }).click()
   await page.getByRole("link", { name: "Timeline" }).click()
   await expect(page.getByRole("link", { name: "Private chat with Omar" }).first()).toBeVisible()
 

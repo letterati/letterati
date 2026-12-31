@@ -75,10 +75,15 @@ const Working = () => (
 )
 
 /** How much was said that the user has not read, if anything. */
-export const Unread = ({ count }: { count: number }) =>
+export const Unread = ({ count }: { count: number }) => (
+  <Count count={count} label={m.nav_unread({ count })} />
+)
+
+/** How many wait for the user, if any. */
+export const Count = ({ count, label }: { count: number; label: string }) =>
   count > 0 && (
     <span className="caption min-w-4.5 shrink-0 rounded-full bg-primary px-1 py-px text-center font-semibold text-primary-foreground tabular-nums">
       <span aria-hidden>{count}</span>
-      <span className="sr-only">{m.nav_unread({ count })}</span>
+      <span className="sr-only">{label}</span>
     </span>
   )

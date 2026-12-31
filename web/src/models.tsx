@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
+import { ChevronDown } from "lucide-react"
 import { type ReactNode, useEffect, useId, useState } from "react"
 
 import { setOwnModels } from "@/lib/agents"
@@ -41,7 +42,7 @@ import { when } from "@/lib/when"
 import { OneOf } from "@/one-of"
 import { Ordered } from "@/ordered"
 import { Asking } from "@/asking"
-import { Card, Onward, Part } from "@/page"
+import { Card, lineOf, Onward, Part, pressable } from "@/page"
 import { m } from "@/paraglide/messages"
 import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -71,17 +72,51 @@ export function DefaultModels({
   choose?: boolean
 }) {
   const { data, error, refetch } = useModels(looking)
+  // One that has no list yet, and is to get one.
+  const [begun, begin] = useState<Use>()
   if (error && !data) return <ReadFailed again={refetch} />
   if (!data) return null
   const none = !hasModels(data)
   // What was chosen is kept, and is there to be seen.
   if (none && uses.every((use) => listOf(data, use).length === 0)) return <ConnectFirst />
+  const bare = (use: Use) => use !== "chat" && use !== begun && listOf(data, use).length === 0
+  // Those that follow each other without one share a card.
+  const parts: Use[][] = []
+  for (const use of uses) {
+    const before = parts.at(-1)
+    if (before && bare(use) && bare(before[0]!)) before.push(use)
+    else parts.push([use])
+  }
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
       {none && <ConnectFirst />}
       <Offers />
-      {uses.map((use) => {
+      {parts.map((some) => {
+        const use = some[0]!
         const list = listOf(data, use)
+        if (bare(use))
+          return (
+            <Card key={use}>
+              {some.map((one) => (
+                <section key={one} aria-label={purpose(one)} className={lineOf}>
+                  <div className="min-w-0 flex-1 basis-60">
+                    <h2 className="ui">{purpose(one)}</h2>
+                    <p className="remark text-pretty text-muted-foreground">{ruleOf(one, [])}</p>
+                  </div>
+                  {!none && (
+                    <Button
+                      variant="outline"
+                      className="max-md:h-11"
+                      aria-label={m.models_choose_for({ use: purpose(one) })}
+                      onClick={() => begin(one)}
+                    >
+                      {m.models_choose()}
+                    </Button>
+                  )}
+                </section>
+              ))}
+            </Card>
+          )
         return (
           <Part key={use} title={purpose(use)}>
             <p className="remark text-pretty text-muted-foreground">{ruleOf(use, list)}</p>
@@ -92,7 +127,7 @@ export function DefaultModels({
                   all={data}
                   list={list}
                   save={(to) => setModels(use, to)}
-                  wanted={choose && use === "chat"}
+                  wanted={use === begun || (choose && use === "chat")}
                 />
               </Card>
             )}
@@ -112,14 +147,16 @@ export function AgentModels({ agent }: { agent: Agent }) {
   if (none && ownUses.every((use) => !agent[use] && listOf(data, use).length === 0))
     return <ConnectFirst />
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+    <>
       {none && <ConnectFirst />}
-      {ownUses.map((use) => (
-        <Card key={use}>
-          <AgentList agent={agent} use={use} all={data} />
+      <Part title={m.models_model()}>
+        <Card>
+          {ownUses.map((use) => (
+            <AgentList key={use} agent={agent} use={use} all={data} />
+          ))}
         </Card>
-      ))}
-    </div>
+      </Part>
+    </>
   )
 }
 
@@ -146,21 +183,69 @@ const alike = (a: Target[], b: Target[]) =>
   a.length === b.length &&
   a.every((of, i) => same(of, b[i]) && (of.effort ?? "") === (b[i]!.effort ?? ""))
 
-/** What is taken where there is no list for a use: what the agent talks with, where that
+/** Whether one that is in trouble is left out for a while. The others are asked each time,
+ * and what passes by itself is not worth a word there. */
+const waitsFor = (use: Use) => use === "chat" || use === "outside" || use === "background"
+
+/** Which of a list is taken now. */
+const taken = (use: Use, list: Target[], all: GetModelsResponse) =>
+  (waitsFor(use) ? servesNow(list, all) : list.find((of) => isConnected(of, all))) ?? list[0]
+
+/** Which of those that an agent talks with is taken for a use that has no list, where one
  * will do. */
-function fallback(
-  use: Use,
-  chat: Target[],
-  all: GetModelsResponse,
-  names: (list: Target[]) => string,
-) {
-  if (use === "chat" || use === "draw" || chat.length === 0)
-    return use === "chat" ? m.status_no_model() : m.status_unused()
-  if (use !== "search") return m.status_as_chat({ model: names(chat) })
-  const first = chat.find((of) => isConnected(of, all)) ?? chat[0]!
-  return searches(first) ? m.status_as_chat({ model: names([first]) }) : m.status_unused()
+function standIn(use: Use, chat: Target[], all: GetModelsResponse) {
+  if (use === "chat" || use === "draw") return undefined
+  const first = use === "search" ? chat.find((of) => isConnected(of, all)) : taken(use, chat, all)
+  return first && (use !== "search" || searches(first)) ? first : undefined
 }
 
+/** The model that is taken for a use, and what is up with it. */
+function Now({
+  use,
+  list,
+  chat,
+  own,
+  all,
+}: {
+  use: Use
+  list: Target[]
+  chat: Target[]
+  /** Whether the list is the agent's own. */
+  own: boolean
+  all: GetModelsResponse
+}) {
+  const named = useNamed({ use })
+  const now = taken(use, list, all)
+  if (!now) {
+    const other = standIn(use, chat, all)
+    return (
+      <span className="truncate">
+        {other
+          ? m.status_as_chat({ model: named(other).label })
+          : use === "chat"
+            ? m.status_no_model()
+            : m.status_unused()}
+      </span>
+    )
+  }
+  const trouble = troubleOf(now, all)
+  const place = list.indexOf(now) + 1
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-3">
+      <span className="min-w-0 truncate">{named(now).label}</span>
+      {trouble && (waitsFor(use) || trouble.stuck) ? (
+        <span className={cn("remark", trouble.stuck ? "text-stuck" : "text-fault")}>
+          {briefly(trouble.kind)}
+        </span>
+      ) : (
+        place > 1 && <span className="remark text-caution">{m.status_place({ place })}</span>
+      )}
+      {own && <span className="remark">{m.list_own()}</span>}
+    </span>
+  )
+}
+
+/** What an agent has for one use, and below it, once it is opened, the way to change that. */
 function AgentList({
   agent,
   use,
@@ -182,6 +267,8 @@ function AgentList({
   // Whether the user is being asked, since its own list goes away with the default one.
   const [asked, setAsked] = useState(false)
   const lost = own?.length && !alike(own, common)
+  // What waits for the user in its own list is not to be looked for.
+  const [open, setOpen] = useState(() => !!own?.some((of) => troubleOf(of, all)?.stuck))
   const names = (list: Target[]) =>
     list
       .map((of) => {
@@ -204,51 +291,78 @@ function AgentList({
   }
 
   return (
-    <section aria-labelledby={id}>
-      <div className="ui flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4.5 py-2">
-        <h2 id={id} className="ui">
+    <section aria-labelledby={id} className="border-t first:border-t-0">
+      <button
+        type="button"
+        aria-labelledby={id}
+        aria-describedby={`${id}-now`}
+        aria-expanded={open}
+        className={cn(lineOf, pressable, "w-full flex-nowrap text-left")}
+        onClick={() => setOpen(!open)}
+      >
+        <span id={id} className="shrink-0">
           {purpose(use)}
-        </h2>
-        <ToggleGroup
-          aria-labelledby={id}
-          variant="outline"
-          value={[is]}
-          onValueChange={([next]) => choose(next)}
+        </span>
+        <span
+          id={`${id}-now`}
+          className="flex min-w-0 items-center gap-2.5 text-right text-muted-foreground"
         >
-          <ToggleGroupItem value="same" className="max-md:h-11">
-            {m.list_same()}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="own" className="max-md:h-11">
-            {m.list_own()}
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
-      {is === "same" ? (
-        <p className="remark px-4.5 pb-3 wrap-anywhere text-muted-foreground">
-          {names(common) || fallback(use, agent.chat?.models ?? listOf(all, "chat"), all, names)}
-        </p>
-      ) : asked && own ? (
-        <Asking
-          text={m.list_same_ask({ models: names(own) })}
-          yes={m.list_same_yes()}
-          no={m.provider_keep()}
-          busy={set.isPending}
-          act={() => set.mutate(undefined, { onSuccess: () => setAsked(false) })}
-          close={() => setAsked(false)}
-        />
-      ) : (
-        <div className="border-t">
-          <List
+          <Now
             use={use}
+            list={own ?? common}
+            chat={agent.chat?.models ?? listOf(all, "chat")}
+            own={!!own}
             all={all}
-            list={own ?? []}
-            save={(to) => setOwnModels(agent.id, use, to)}
           />
-        </div>
-      )}
-      {set.error && (
-        <div className="px-4.5 pb-3">
-          <Why reason={reason(set.error) ?? { text: m.models_failed() }} />
+          <ChevronDown className={cn("size-4 shrink-0", open && "rotate-180")} />
+        </span>
+      </button>
+      {open && (
+        <div className="border-t">
+          <ToggleGroup
+            aria-labelledby={id}
+            variant="outline"
+            className="px-4.5 py-2.5"
+            value={[is]}
+            onValueChange={([next]) => choose(next)}
+          >
+            <ToggleGroupItem value="same" className="max-md:h-11">
+              {m.list_same()}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="own" className="max-md:h-11">
+              {m.list_own()}
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {is === "same" ? (
+            common.length > 0 && (
+              <p className="remark px-4.5 pb-3 wrap-anywhere text-muted-foreground">
+                {names(common)}
+              </p>
+            )
+          ) : asked && own ? (
+            <Asking
+              text={m.list_same_ask({ models: names(own) })}
+              yes={m.list_same_yes()}
+              no={m.provider_keep()}
+              busy={set.isPending}
+              act={() => set.mutate(undefined, { onSuccess: () => setAsked(false) })}
+              close={() => setAsked(false)}
+            />
+          ) : (
+            <div className="border-t">
+              <List
+                use={use}
+                all={all}
+                list={own ?? []}
+                save={(to) => setOwnModels(agent.id, use, to)}
+              />
+            </div>
+          )}
+          {set.error && (
+            <div className="px-4.5 pb-3">
+              <Why reason={reason(set.error) ?? { text: m.models_failed() }} />
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -338,12 +452,7 @@ function List({
                 {/* Only to talk with and for background jobs is one left out for a while. The
                     others are asked each time, and what passes by itself is not worth a
                     word there. */}
-                <State
-                  of={of}
-                  line={placed}
-                  waits={use === "chat" || use === "outside" || use === "background"}
-                  all={all}
-                />
+                <State of={of} line={placed} waits={waitsFor(use)} all={all} />
               </div>
             </div>
             {efforts.length > 0 && (
