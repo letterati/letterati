@@ -215,25 +215,6 @@ func (q *Queries) CountPasses(ctx context.Context, arg CountPassesParams) (int64
 	return count, err
 }
 
-const countUnnamed = `-- name: CountUnnamed :one
-SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND e.id < $2 AND e.kind = 'message' AND p.kind = 'user' AND NOT e.payload ? 'to'
-`
-
-type CountUnnamedParams struct {
-	ConversationID *uuid.UUID
-	Before         int64
-}
-
-// How many messages before an event the user has said there that name nobody:
-// those that are for everybody, and all from when there was only one to hear them.
-func (q *Queries) CountUnnamed(ctx context.Context, arg CountUnnamedParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countUnnamed, arg.ConversationID, arg.Before)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const dropWakesOf = `-- name: DropWakesOf :execrows
 DELETE FROM pending_wakes w USING members m
 WHERE m.id = w.member_id AND m.conversation_id = $1 AND m.id <> $2

@@ -100,12 +100,6 @@ WHERE e.kind = 'pass' AND NOT e.payload ? 'out' AND m.person_id = @agent_id::uui
 SELECT author_id FROM events
 WHERE conversation_id = @conversation_id AND kind = 'removed' AND payload->>'member' = @member::text ORDER BY id DESC LIMIT 1;
 
--- name: CountUnnamed :one
--- How many messages before an event the user has said there that name nobody:
--- those that are for everybody, and all from when there was only one to hear them.
-SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND e.id < @before AND e.kind = 'message' AND p.kind = 'user' AND NOT e.payload ? 'to';
-
 -- name: ListPeople :many
 -- The user, and the agents in the order they woke for the first time. dormant are
 -- also those the user has said goodbye to, which parted tells. Somebody from outside is nobody

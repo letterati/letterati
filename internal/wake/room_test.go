@@ -240,15 +240,6 @@ func sayTo(text string, to ...string) llm.ToolCall {
 
 func TestARoundInARoom(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
-	var awake, most atomic.Int32
-	h.before = func(_ context.Context, _ string, req llm.Request) error {
-		if inRoom(req) {
-			most.Store(max(most.Load(), awake.Add(1)))
-			time.Sleep(5 * time.Millisecond)
-			awake.Add(-1)
-		}
-		return nil
-	}
 	h.mind("Ada", "room: Which colour?", sayTo("Blue.", "Bea"))
 	h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
 	h.mind("Ada", "room: Why blue?", sayTo("It is calm.", "Kim"))
@@ -256,9 +247,6 @@ func TestARoundInARoom(t *testing.T) {
 	h.passed()
 	if got := h.talk(room); got != "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: It is calm." {
 		t.Errorf("they said %s", got)
-	}
-	if most.Load() != 1 {
-		t.Errorf("%d were awake at once", most.Load())
 	}
 	bea := h.asked("Bea")[1] // after the letter
 	if !inRoom(bea) || !strings.Contains(bea.System, "You are Bea.") || !strings.Contains(bea.System, "What it is about: Which colour?") ||
@@ -318,44 +306,40 @@ func toolNames(req llm.Request) string {
 	return strings.Join(out, " ")
 }
 
-// What the user says meanwhile is seen by whoever is awake, and by those
-// still to come; one that was done wakes again.
-func TestTheUserSpeaksDuringARound(t *testing.T) {
+// Nobody waits for another who thinks, and that one sees what they said before its next
+// step.
+func TestEverybodyWakesAtOnce(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea", "Cy")
 	thinks, thought := make(chan struct{}), make(chan struct{})
+	begins := sync.OnceFunc(func() { close(thinks) })
 	h.before = func(_ context.Context, name string, req llm.Request) error {
-		if name == "Bea" && inRoom(req) && strings.HasSuffix(last(req), "Which colour?") {
-			close(thinks)
+		if name == "Bea" && inRoom(req) && strings.Contains(all(req), "Which colour?") {
+			begins()
 			<-thought
 		}
 		return nil
 	}
+	h.mind("Ada", "room: Which colour?", sayTo("Blue."))
+	h.mind("Cy", "room: Which colour?", sayTo("Red.", "Ada"))
+	h.mind("Ada", "room: Red.", sayTo("Not red.", "Cy"))
+	h.mind("Bea", "room: Which colour?", call("list_wakes", map[string]any{}))
+	h.mind("Bea", "room: Not red.", sayTo("White, then."))
 	room := h.open("Hello.", "Ada", "Bea", "Cy")
 	h.passed()
 	h.asks(room, "Which colour?")
-	h.until("Bea thinks", func() bool {
+	h.until("the others have talked while Bea thinks", func() bool {
 		h.clock.Advance(100 * time.Millisecond)
 		select {
 		case <-thinks:
-			return true
+			return strings.HasSuffix(h.talk(room), "|Ada: Not red.")
 		default:
 			return false
 		}
 	})
-	if got := len(h.asked("Cy")); got != 1 {
-		t.Errorf("Cy was asked %d times while Bea thinks", got)
-	}
-	h.asks(room, "For the kitchen.")
-	h.mind("Bea", "room: For the kitchen.", sayTo("White."))
 	close(thought)
 	h.passed()
-	if got := h.talk(room); got != "Kim: Hello.|Kim: Which colour?|Kim: For the kitchen.|Bea: White." {
+	if got := h.talk(room); !strings.HasSuffix(got, "|Ada: Not red.|Bea: White, then.") {
 		t.Errorf("they said %s", got)
-	}
-	for name, want := range map[string]int{"Ada": 4, "Cy": 2} {
-		if got := h.asked(name); len(got) != want || !strings.Contains(all(got[len(got)-1]), "For the kitchen.") {
-			t.Errorf("%s was asked %d times", name, len(got))
-		}
 	}
 }
 
@@ -389,9 +373,10 @@ func TestStoppingWhileOneThinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.passed()
+	before := len(h.asked("Ada"))
 	h.passes(time.Hour)
-	if got := len(h.asked("Bea")); got != 1 {
-		t.Errorf("Bea was asked %d times", got)
+	if got := len(h.asked("Ada")); got != before {
+		t.Errorf("Ada was asked %d times more", got-before)
 	}
 	if list, err := h.rooms.List(t.Context(), false); err != nil || list[0].Agents[0].Problem != nil {
 		t.Errorf("being stopped is no problem: %+v %v", list, err)
@@ -559,13 +544,17 @@ func TestOneThatFailsHoldsUpNobody(t *testing.T) {
 	h.passed()
 	down.Store(true)
 	h.asks(room, "Which colour?")
-	h.until("Bea has spoken", func() bool {
+	var list []rooms.Room
+	h.until("Bea has spoken, and Ada failed", func() bool {
 		h.clock.Advance(100 * time.Millisecond)
-		return h.talk(room) == "Kim: Hello.|Kim: Which colour?|Bea: Red."
+		var err error
+		if list, err = h.rooms.List(t.Context(), false); err != nil || len(list) != 1 {
+			t.Fatalf("the room %+v %v", list, err)
+		}
+		return h.talk(room) == "Kim: Hello.|Kim: Which colour?|Bea: Red." && list[0].Agents[0].Problem != nil
 	})
-	list, err := h.rooms.List(t.Context(), false)
-	if err != nil || len(list) != 1 || list[0].Agents[0].Problem == nil || list[0].Agents[1].Problem != nil {
-		t.Errorf("the room %+v %v", list, err)
+	if list[0].Agents[1].Problem != nil {
+		t.Errorf("the room %+v", list)
 	}
 	if a := h.home("Ada"); a.Problem != nil {
 		t.Errorf("at home nothing is in her way: %+v", a.Problem)
@@ -576,7 +565,7 @@ func TestOneThatFailsHoldsUpNobody(t *testing.T) {
 	}
 	h.until("Ada has spoken", func() bool { return h.talk(room) == "Kim: Hello.|Kim: Which colour?|Bea: Red.|Ada: Blue." })
 	h.passed()
-	if list, err = h.rooms.List(t.Context(), false); err != nil || list[0].Agents[0].Problem != nil {
+	if list, err := h.rooms.List(t.Context(), false); err != nil || list[0].Agents[0].Problem != nil {
 		t.Errorf("then %+v %v", list, err)
 	}
 }
@@ -723,7 +712,7 @@ func (k *killer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQuer
 // and in the end everything has happened once.
 func TestACoreIsKilledAtAnyMoment(t *testing.T) {
 	t.Parallel()
-	const want = "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada: Kim likes it.|Ada pass|Bea: Fine."
+	const want = "Kim: Which colour?|Ada: Blue.|Bea: Why blue?|Ada pass|Ada: Kim likes it.|Bea: Fine."
 	const kills = 45
 	var survived atomic.Int32
 	for n := range int32(kills) {
@@ -732,7 +721,7 @@ func TestACoreIsKilledAtAnyMoment(t *testing.T) {
 			h.stop()
 			h.mind("Ada", "room: Which colour?", sayTo("Blue.", "Bea"))
 			h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
-			h.mind("Ada", "room: Why blue?", sayTo("Kim likes it.", "Bea"), call("pass_on", map[string]any{"text": "Kim likes blue."}))
+			h.mind("Ada", "room: Why blue?", call("pass_on", map[string]any{"text": "Kim likes blue."}), sayTo("Kim likes it.", "Bea"))
 			h.mind("Bea", "room: Kim likes it.", sayTo("Fine."))
 			h.mind("Ada", "home: Kim likes blue.", call("edit_memory", map[string]any{"name": nil, "old_text": "", "new_text": "- likes blue"}), say("You like blue."))
 			room := h.open("Which colour?", "Ada", "Bea")
@@ -780,7 +769,7 @@ func TestACoreIsKilledAtAnyMoment(t *testing.T) {
 			if got := h.count("SELECT count(*) FROM memories"); got != 1 {
 				t.Errorf("%d versions of her list", got)
 			}
-			if got := h.count(unhandled); got != 1 { // Bea's last word, which wakes nobody
+			if got := h.count(unhandled); got > 1 { // Bea's last word wakes nobody, and Ada may still be awake
 				t.Errorf("%d deliveries left", got)
 			}
 		})

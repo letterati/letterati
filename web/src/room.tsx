@@ -28,17 +28,25 @@ import { Present } from "@/present"
 export const backOf = (archived: boolean) =>
   archived ? ({ to: "/rooms/archived", search: wasLeft().search } as const) : undefined
 
+/** Who of some agents is at work, the first to begin first, and whose light there is: theirs,
+ * or that of whoever was last, since it goes out where it was. */
+export function useWorking(members: RoomMember[], who: (id: string) => Person) {
+  const working = members
+    .flatMap((one) => (one.workingSince ? { ...one, workingSince: one.workingSince } : []))
+    .toSorted((a, b) => timestampMs(a.workingSince) - timestampMs(b.workingSince))
+  const now = working.map((p) => p.agentId)
+  const [last, setLast] = useState(now)
+  if (now.length > 0 && now.join() !== last.join()) setLast(now)
+  return { working, present: (now.length > 0 ? now : last).map(who) }
+}
+
 /** The agents of a room: who they are, and what there is to say of them. */
 export function useMembers(room: Room, agents: Agent[], archived: boolean) {
   const { members, nextAt, codingAgent } = room
   const next = nextAt && timestampMs(nextAt)
   // Those who left are still named over what they said.
   const who = (of: string): Person => agents.find((a) => a.id === of) ?? { id: of, name: "" }
-  const working = members.find((p) => p.workingSince)
-  // The light goes out where it was.
-  const [last, setLast] = useState(working?.agentId)
-  if (working && working.agentId !== last) setLast(working.agentId)
-  const present = working ? who(working.agentId) : last === undefined ? undefined : who(last)
+  const { working, present } = useWorking(members, who)
   const stuck = members.flatMap(({ agentId, problem, workingSince }) =>
     problem && !workingSince ? [{ id: agentId, name: who(agentId).name, problem }] : [],
   )
@@ -88,7 +96,30 @@ export const doingOf = (
       ? m.chat_searching({ name })
       : m.chat_writing({ name })
 
-/** The conversation with several agents, of whom one speaks at a time. */
+/** What is done where several can be at work, and since when. */
+export function AllDoing({
+  room,
+  working,
+  who,
+}: {
+  room: string
+  /** At least one, the first to begin first. */
+  working: RoomMember[]
+  who(id: string): Person
+}) {
+  const [first] = working
+  return (
+    <Doing room={room} since={first!.workingSince}>
+      {working.length > 1
+        ? m.room_at_work({
+            names: working.map((p) => who(p.agentId).name).join(m.list_separator()),
+          })
+        : doingOf(who(first!.agentId), first!)}
+    </Doing>
+  )
+}
+
+/** The conversation with several agents. */
 export function RoomTalk({
   room,
   archived,
@@ -120,9 +151,7 @@ export function RoomTalk({
         draft={`rooms/${id}`}
         who={who}
         present={present}
-        since={working?.workingSince}
-        place={working?.workingIn}
-        searching={working?.searching}
+        since={working[0]?.workingSince}
         room
         pair={people.length === 1}
         told
@@ -143,24 +172,22 @@ export function RoomTalk({
           called={who}
           near={[id]}
           name={speaksTo?.name ?? m.room_everyone()}
-          hue={working && present?.hue}
-          working={!!working}
+          hue={working.length === 1 ? present[0]!.hue : undefined}
+          working={working.length > 0}
           people={people}
           recipient={speaksTo?.id}
           speakTo={(one) => speakTo(id, one)}
           nudge={archived ? undefined : (one) => nudge(id, one)}
           placeholder={
-            working && !several
+            working.length > 0 && !several
               ? m.chat_say_more()
               : speaksTo
                 ? m.chat_say({ name: speaksTo.name })
                 : m.room_say_nobody()
           }
           above={
-            working ? (
-              <Doing room={id} since={working.workingSince}>
-                {doingOf(who(working.agentId), working)}
-              </Doing>
+            working.length > 0 ? (
+              <AllDoing room={id} working={working} who={who} />
             ) : (
               rests && <Rests key={rests.until} room={id} of={rests} />
             )

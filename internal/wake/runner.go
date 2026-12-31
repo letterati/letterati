@@ -136,8 +136,6 @@ type state struct {
 	workingIn string
 	// searching says that it is searching the web now.
 	searching bool
-	// line is where it woke one after another, as in ListWakes.
-	line uuid.UUID
 	// mark is the last event that ended the member's work before this wake
 	// (rooms.Standing), and halt ends this one when another comes.
 	mark int64
@@ -208,24 +206,19 @@ func (r *Runner) wakeDue(ctx context.Context) (time.Duration, error) {
 	now := r.Clock.Now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	// One after another in a line, in the order they are due: the later ones
-	// see what the earlier have said. Whoever rests rings.
-	busy := map[uuid.UUID]bool{}
-	for _, s := range awake {
-		busy[s.line] = true
-	}
-	for _, each := range rows {
-		row := each.PendingWake
-		if busy[each.Line] {
+	// Each by itself, as people are: whoever is awake in the same conversation holds up
+	// nobody, and what they say meanwhile is seen before the next step (look). Whoever
+	// rests rings.
+	for _, row := range rows {
+		if awake[row.MemberID] != nil {
 			continue
 		}
 		if wait := row.DueAt.Sub(now); wait > 0 {
 			sleep = min(sleep, wait)
 			continue
 		}
-		busy[each.Line] = true
 		awake, halt := context.WithCancelCause(ctx)
-		r.awake[row.MemberID] = &state{line: each.Line, mark: math.MaxInt64, halt: halt}
+		r.awake[row.MemberID] = &state{mark: math.MaxInt64, halt: halt}
 		r.wg.Go(func() {
 			defer halt(nil)
 			r.run(ctx, awake, row)

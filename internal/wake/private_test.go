@@ -85,7 +85,7 @@ func (m *messaging) settled() {
 	m.until("rest", func() bool {
 		m.clock.Advance(100 * time.Millisecond)
 		rows, err := dbq.New(m.pool).ListWakes(context.Background())
-		return err == nil && !slices.ContainsFunc(rows, func(r dbq.ListWakesRow) bool { return r.PendingWake.DueAt.Before(m.clock.Now().Add(time.Minute)) })
+		return err == nil && !slices.ContainsFunc(rows, func(r dbq.PendingWake) bool { return r.DueAt.Before(m.clock.Now().Add(time.Minute)) })
 	})
 }
 

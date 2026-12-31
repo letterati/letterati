@@ -115,7 +115,7 @@ SELECT COALESCE((SELECT seq FROM timeline WHERE agent_id = @agent_id AND known_a
 -- entries belong to. Each ends with a step that called nothing. What comes behind
 -- such a step may still belong to it, so it begins behind the last but one before
 -- first: 0 is the beginning. A step that was cut may have been taken again, so
--- none of these counts here.
+-- none of these counts here, and neither does a silent one, whose results still follow.
 SELECT COALESCE((
     SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
     WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.seq < @first::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
@@ -130,7 +130,7 @@ SELECT COALESCE((
 -- What tells where the wakes of a member begin and end. wakes says that an event
 -- was a reason to wake.
 SELECT t.seq, t.kind, t.known_at, t.event_id, COALESCE(d.wakes, false)::boolean AS wakes,
-    (t.body ? 'calls')::boolean AS calls, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id
+    (t.body ? 'calls' AND NOT t.body ? 'silent')::boolean AS goes_on, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id
 FROM timeline t JOIN contexts c ON c.id = t.context_id
 LEFT JOIN deliveries d ON d.event_id = t.event_id AND d.member_id = c.member_id
 WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.seq > @behind AND t.seq <= @through

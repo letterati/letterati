@@ -401,7 +401,7 @@ func group(marks []dbq.TimelineMarksRow, halts []dbq.HaltsRow) (map[int64]place,
 			step = k.Seq
 			now.Steps++
 			again := k.Cut && i+1 < len(marks) && marks[i+1].Seq == k.Seq+1 && marks[i+1].Kind == KindNote
-			if !k.Calls && !again {
+			if !k.GoesOn && !again {
 				now.State = WakeOver
 			}
 		}

@@ -249,7 +249,7 @@ func (p place) hears(ctx context.Context, tx pgx.Tx, event int64, member uuid.UU
 	if err != nil {
 		return err
 	}
-	return wake(ctx, tx, event, member, how(member), now, 0)
+	return wake(ctx, tx, event, member, how(member), now)
 }
 
 // write records what was said on the platform.

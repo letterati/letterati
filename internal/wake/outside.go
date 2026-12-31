@@ -116,6 +116,9 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 		call := w.call(step, i)
 		switch c.Name {
 		case toolSay:
+			if saysNothing(c) {
+				return w.voice.Say("say_nothing"), true, nil
+			}
 			all, refused, err := w.sayings(tx, args.Text, args.Voice, nil, args.Sticker)
 			if err != nil || refused != "" {
 				return refused, false, err

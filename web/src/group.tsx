@@ -13,7 +13,7 @@ import {
 
 import { Composer } from "@/composer"
 import { Conversation, Trouble } from "@/conversation"
-import { Doing, Waits } from "@/doing"
+import { Waits } from "@/doing"
 import { Sign } from "@/groups"
 import { standingOf, useAgents } from "@/lib/agents"
 import { groupName, partOf, standingIn, useGroup, useGroupAccess, whisperTo } from "@/lib/groups"
@@ -28,7 +28,7 @@ import { m } from "@/paraglide/messages"
 import { ReadFailed } from "@/read-failed"
 import { Return, since } from "@/pausing"
 import { Present } from "@/present"
-import { doingOf, here as asPerson } from "@/room"
+import { AllDoing, here as asPerson, useWorking } from "@/room"
 import { Button, buttonVariants } from "@/ui/button"
 
 /** A group on a messaging platform, seen from one of the agents that were brought into
@@ -79,14 +79,10 @@ function GroupTalk({
     return () => opens(undefined)
   }, [id])
 
-  const working = members.find((p) => p.workingSince)
-  // The light goes out where it was.
-  const [last, setLast] = useState(working?.agentId)
-  if (working && working.agentId !== last) setLast(working.agentId)
+  const { working, present: lit } = useWorking(members, who)
   const standing = standingIn(here)
   const takesPart = standing === "allowed" && !agent.dormantSince
-  const lit = working?.agentId ?? last
-  const present = lit !== undefined ? who(lit) : takesPart ? speaksTo : undefined
+  const present = lit.length > 0 ? lit : takesPart && speaksTo ? [speaksTo] : []
 
   const stuck = members.flatMap(({ agentId, problem, workingSince }) =>
     problem && !workingSince
@@ -95,12 +91,7 @@ function GroupTalk({
   )
   const next = here.nextAt && timestampMs(here.nextAt)
   let line: ReactNode = null
-  if (working)
-    line = (
-      <Doing room={id} since={working.workingSince}>
-        {doingOf(who(working.agentId), working)}
-      </Doing>
-    )
+  if (working.length > 0) line = <AllDoing room={id} working={working} who={who} />
   else if (takesPart && next && !here.member?.problem)
     line = <Waits key={next} room={id} at={next} />
   const leaving = standingOf(agent) === "leaving"
@@ -114,7 +105,7 @@ function GroupTalk({
       draft={writes ? `rooms/${id}` : undefined}
       who={who}
       present={present}
-      since={working?.workingSince}
+      since={working[0]?.workingSince}
       room
       told
       group={{ several: group.agents.length > 1 }}
@@ -153,8 +144,8 @@ function GroupTalk({
           recipient={speaksTo.id}
           speakTo={(one) => whisperTo(id, one)}
           whispers
-          hue={working && present?.hue}
-          working={!!working}
+          hue={working.length === 1 ? present[0]!.hue : undefined}
+          working={working.length > 0}
           placeholder={m.contact_whisper({ name: speaksTo.name })}
           above={line}
           // It says whose it is, though it be the one it is for anyway: that could have

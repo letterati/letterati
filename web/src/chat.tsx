@@ -27,7 +27,7 @@ export function Chat({ agent }: { agent: Agent }) {
       unread={agent.unread}
       draft={agent.dormantSince || leaving ? undefined : id}
       who={() => agent}
-      present={agent}
+      present={[agent]}
       since={workingSince}
       place={agent.workingIn}
       searching={agent.searching}
