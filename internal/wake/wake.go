@@ -285,9 +285,15 @@ func (w *wake) look() error {
 		if err := w.closeCalls(tx, t); err != nil {
 			return err
 		}
-		inbox, err := q.Inbox(w.ctx, w.agent.Member)
+		inbox, err := q.Inbox(w.ctx, dbq.InboxParams{MemberID: w.agent.Member, Now: w.r.Clock.Now()})
 		if err != nil {
 			return err
+		}
+		// What it is to wake for later, by a rule for intervals, keeps it awake no longer once it
+		// has spoken or is done. Agents that are awake at the same time would answer each other
+		// on and on otherwise, at no interval at all. While it is at work it sees that, too.
+		if (onlySaid(w.items) > 0 || !unanswered(w.items)) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes && !d.Later }) {
+			inbox = slices.DeleteFunc(inbox, func(d dbq.InboxRow) bool { return d.Later })
 		}
 		// What the user has changed about it since this wake began counts from the
 		// next one, and is told then.

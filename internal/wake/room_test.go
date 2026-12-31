@@ -343,6 +343,46 @@ func TestEverybodyWakesAtOnce(t *testing.T) {
 	}
 }
 
+// Agents that are awake at the same time answer each other no faster than their rules say:
+// what one is to wake for later does not keep it awake once it has spoken.
+func TestIntervalsHoldForWhoeverIsAwake(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	h.mind("Ada", "room: Slowly.", call("set_wake_rule", map[string]any{"event": nil, "speaker": "agent", "place": "here", "wake": "slow", "quiet": nil, "gap": "10m", "max_gap": nil}))
+	h.mind("Bea", "room: Slowly.", sayTo("Yes.", "Ada"))
+	room := h.open("Hello.", "Ada", "Bea")
+	h.passed()
+	h.asks(room, "Slowly.")
+	h.passed()
+
+	answered := make(chan struct{})
+	h.mu.Lock()
+	h.before = func(_ context.Context, name string, req llm.Request) error {
+		r := req.Messages[len(req.Messages)-1].Result
+		switch spoke := r != nil && r.Name == "say"; {
+		case spoke && name == "Bea" && strings.Contains(all(req), "Blue."):
+			close(answered)
+		case spoke && name == "Ada" && strings.Contains(all(req), "Which colour?") && !strings.Contains(all(req), "Why blue?"):
+			<-answered // so she is still awake when it comes
+		}
+		return nil
+	}
+	h.mu.Unlock()
+	h.mind("Ada", "room: Which colour?", sayTo("Blue.", "Bea"))
+	h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
+	h.mind("Ada", "room: Why blue?", sayTo("It is calm."))
+	h.tells(room, "Which colour?", "Ada")
+	h.until("nobody is awake any more", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		rows, err := dbq.New(h.pool).ListWakes(context.Background())
+		return err == nil && strings.Contains(h.talk(room), "Why blue?") && !slices.ContainsFunc(rows, func(r dbq.PendingWake) bool { return r.DueAt.Before(h.clock.Now().Add(time.Minute)) })
+	})
+	if got := h.talk(room); !strings.HasSuffix(got, "|Ada: Blue.|Bea: Why blue?") {
+		t.Errorf("they said %s", got)
+	}
+	h.passes(10 * time.Minute)
+	h.until("she answers", func() bool { return strings.HasSuffix(h.talk(room), "|Bea: Why blue?|Ada: It is calm.") })
+}
+
 func TestStoppingWhileOneThinks(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	thinks := make(chan struct{})
