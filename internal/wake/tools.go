@@ -461,21 +461,13 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolSetWakeRule:
 		return told(call.Rule(w.ctx, tx, rooms.Ruling{On: args.Event, Place: string(args.Place), Wake: args.Wake, Quiet: args.Quiet}))
 	case toolListWakes:
-		all, err := w.reminders().List(w.ctx, tx)
-		if err != nil {
-			return "", false, err
-		}
-		others, err := call.Wakes(w.ctx, tx)
-		return w.voice.Wakes(all, others), true, err
+		return w.listWakes(tx, call)
 	case toolChangeSticker:
 		return w.changeSticker(tx, step, c.Args)
 	case toolDeleteSticker:
 		return w.deleteSticker(tx, step, args.Name)
 	case toolCancelWake:
-		if kind, number, _ := notation.ReadWake(args.ID); kind == notation.Listener {
-			return told(call.CancelListener(w.ctx, tx, number))
-		}
-		return w.cancelReminder(tx, args.ID)
+		return w.cancelWake(tx, call, args.ID)
 	case toolChangeSelf:
 		return w.changeSelf(tx, c.Args, call.Now)
 	case toolEditMemory:

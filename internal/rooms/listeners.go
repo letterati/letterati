@@ -44,6 +44,8 @@ type Listener struct {
 	Once                 bool
 	// Filter is what says which of these wake it; empty when all do.
 	Filter, Text string
+
+	member uuid.UUID // the agent, where it set this
 }
 
 // Listening is what an agent wants to listen for, as it wrote it. Place is empty for the
@@ -64,7 +66,7 @@ func (c Call) listeners(ctx context.Context, tx pgx.Tx) ([]Listener, error) {
 		l := r.Listener
 		out[i] = Listener{
 			Number: l.Number, On: l.Event, Once: l.Once, Text: l.Text, Topic: Plain(r.Topic, MaxTopic),
-			Main: r.Main, Private: r.Outside == events.OutsidePrivate, Group: r.Outside == events.OutsideGroup,
+			Main: r.Main, Private: r.Outside == events.OutsidePrivate, Group: r.Outside == events.OutsideGroup, member: l.MemberID,
 		}
 		if l.ConversationID != nil {
 			out[i].ID = Short(*l.ConversationID)
@@ -88,7 +90,11 @@ func (c Call) Listen(ctx context.Context, tx pgx.Tx, l Listening) (Result, error
 	if res.Name = set.Event; !slices.Contains(events.Listened, set.Event) {
 		return no("listener_no_event", 0)
 	}
-	if place := strings.TrimSpace(l.Place); place != everywhere {
+	place := strings.TrimSpace(l.Place)
+	if c.Apart {
+		place = ""
+	}
+	if place != everywhere {
 		at, found := c.Conversation, true
 		if place == mainName {
 			main, err := dbq.New(tx).MainConversation(ctx, c.Agent)
@@ -168,7 +174,11 @@ func (p place) has(on string, agent uuid.UUID) bool {
 
 // CancelListener takes one away.
 func (c Call) CancelListener(ctx context.Context, tx pgx.Tx, number int32) (Result, error) {
-	n, err := dbq.New(tx).CancelListener(ctx, dbq.CancelListenerParams{AgentID: c.Agent, Number: number})
+	of := dbq.CancelListenerParams{AgentID: c.Agent, Number: number}
+	if c.Apart {
+		of.MemberID = &c.Member
+	}
+	n, err := dbq.New(tx).CancelListener(ctx, of)
 	if err != nil {
 		return Result{}, fmt.Errorf("cancel listener %d: %w", number, err)
 	}

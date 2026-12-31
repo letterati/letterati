@@ -167,7 +167,7 @@ func TestShortIntervalsEnd(t *testing.T) {
 
 func TestEachHasItsOwn(t *testing.T) {
 	c := newCaller(t, "Ada", "Bea")
-	if res := c.list("Ada"); res.Say != "reminder_none" {
+	if res := c.list("Ada"); len(res.Listed) != 0 {
 		t.Errorf("at first %+v", res)
 	}
 	for i := range 3 {

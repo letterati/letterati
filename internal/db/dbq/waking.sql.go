@@ -69,16 +69,19 @@ func (q *Queries) AddWaitForUser(ctx context.Context, arg AddWaitForUserParams) 
 }
 
 const cancelListener = `-- name: CancelListener :execrows
-UPDATE listeners SET state = 'cancelled' WHERE agent_id = $1 AND number = $2 AND state = 'on'
+UPDATE listeners SET state = 'cancelled'
+WHERE agent_id = $1 AND number = $2 AND state = 'on' AND ($3::uuid IS NULL OR member_id = $3)
 `
 
 type CancelListenerParams struct {
-	AgentID uuid.UUID
-	Number  int32
+	AgentID  uuid.UUID
+	Number   int32
+	MemberID *uuid.UUID
 }
 
+// One of an agent's, or only if it set that as one member.
 func (q *Queries) CancelListener(ctx context.Context, arg CancelListenerParams) (int64, error) {
-	result, err := q.db.Exec(ctx, cancelListener, arg.AgentID, arg.Number)
+	result, err := q.db.Exec(ctx, cancelListener, arg.AgentID, arg.Number, arg.MemberID)
 	if err != nil {
 		return 0, err
 	}
