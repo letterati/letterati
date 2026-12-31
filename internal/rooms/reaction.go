@@ -93,11 +93,11 @@ func (p place) react(ctx context.Context, tx pgx.Tx, r react, now time.Time) (in
 		}
 		may = append(may, member)
 	}
-	// Two agents that wake for each other's would go on for ever, with nobody there.
-	if slices.ContainsFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == r.by && m.Kind == kindAgent }) || len(may) == 0 {
+	if len(may) == 0 {
 		return id, nil
 	}
-	_, err = p.heed(ctx, tx, happening{on: events.OnReaction, event: id, by: r.by, only: may, what: func() (*events.Listener, error) {
+	byAgent := slices.ContainsFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == r.by && m.Kind == kindAgent })
+	_, err = p.heed(ctx, tx, happening{on: events.OnReaction, event: id, by: r.by, byAgent: byAgent, only: may, what: func() (*events.Listener, error) {
 		what, err := p.message(ctx, tx, r.event)
 		if err != nil || what == nil {
 			return nil, err

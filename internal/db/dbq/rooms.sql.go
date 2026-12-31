@@ -217,7 +217,7 @@ func (q *Queries) CountPasses(ctx context.Context, arg CountPassesParams) (int64
 
 const countUnnamed = `-- name: CountUnnamed :one
 SELECT count(*) FROM events e JOIN members m ON m.id = e.author_id JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND e.id < $2 AND e.kind = 'message' AND p.kind = 'user' AND NOT e.payload ? 'to'
+WHERE e.conversation_id = $1 AND e.id < $2 AND e.kind = 'message' AND (p.kind = 'user' AND NOT e.payload ? 'to' OR e.payload ? 'all')
 `
 
 type CountUnnamedParams struct {
@@ -225,8 +225,8 @@ type CountUnnamedParams struct {
 	Before         int64
 }
 
-// How many messages before an event the user has said there that name nobody:
-// those that are for everybody, and all from when there was only one to hear them.
+// How many messages before an event were for everybody there: those that say so, and all
+// of the user's from when there was only one to hear them.
 func (q *Queries) CountUnnamed(ctx context.Context, arg CountUnnamedParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countUnnamed, arg.ConversationID, arg.Before)
 	var count int64

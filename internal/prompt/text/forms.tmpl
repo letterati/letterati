@@ -128,9 +128,9 @@ one by one. */}}
 {{define "group_refused_rows"}}{{range .Room.Groups}}
 {{template "group_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if eq .Standing "blocked"}}; blocked, and your account is leaving{{else if eq .Standing "muted"}}; {{template "user" $}} does not let you speak{{else}}; not decided yet{{end}}{{if .Noted}}; you keep something about it{{end}}{{end}}{{end}}
 {{define "rule_rows"}}{{range .Room.Rules.Own}}
-- {{if .On}}{{.On}}{{else}}every event{{end}}, {{template "rule_place" .}}: {{template "rule_how" .}}{{end}}{{end}}
+- {{if .On}}{{.On}}{{else}}every event{{end}}{{if .Speaker}}, speaker {{.Speaker}}{{end}}, {{template "rule_place" .}}: {{template "rule_how" .}}{{end}}{{end}}
 {{define "default_rows"}}{{range .Defaults}}
-- {{.On}}: {{template "rule_how" .}}{{end}}{{end}}
+- {{if .Speaker}}speaker {{.Speaker}}{{else}}{{.On}}{{end}}: {{template "rule_how" .}}{{end}}{{end}}
 {{define "rule_how"}}{{if eq .How "quiet"}}quiet, {{length .Quiet}}{{else if eq .How "slow"}}slow, gap {{length .Gap}}{{if .MaxGap}}, max_gap {{length .MaxGap}}{{end}}{{else}}{{.How}}{{end}}{{end}}
 {{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}place {{.Place}}{{else}}everywhere{{end}}{{end}}
 {{define "listener_one"}}{{id "listener" .Number}}: {{.On}}{{if .ID}}{{template "listener_place" .}}{{else}} everywhere{{end}}{{if .Once}}, once{{end}}{{end}}
@@ -149,7 +149,7 @@ shown before. */}}
 search_past: { found: 212, messages: [{ message, kind, at, from, account, text, files, room, topic }] } // the {{maxCodeHits}} best, or the first {{maxCodeListed}} by time; room: null for your main conversation
 list_rooms: { rooms: [{ room, topic, members: ["Ada"], last_at, archived: false, here: false, opened_from: "main", space, directory }], without_agents: [], private: [{ room, name: "Lee", account, platform, last_at }], groups: [{ room, topic, platform, last_at }] }
 read_memory: { text, next: 120 } // next: the line to read on from, or null
-list_wakes: { reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text, room }], listeners: [{ listener: "listener_3", event, place, once: false, text, filter }], rules: [{ event, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h" }
+list_wakes: { reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text, room }], listeners: [{ listener: "listener_3", event, place, once: false, text, filter }], rules: [{ event, speaker, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h" }
 find_stickers: { stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set, note, favorite: false, file: "file_9" }] } // kind: or custom_emoji{{if .Search}}
 web_search: { text, sources: [{ title, url }] }{{end}}{{if .Spaces}}
 run_command: { state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "/path", process: "process_abcdefgh" } // state: running when it goes on in the background

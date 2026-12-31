@@ -220,9 +220,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		t.Fatalf("only %d of %d are read", len(some), len(about))
 	}
 	ruled := []rooms.Rules{{Nap: 120}, {Own: []rooms.Rule{
-		{On: events.OnMessage, Conversation: uuid.New(), Topic: "Paint", Waking: events.Waking{How: events.WakeNever}}, {Conversation: uuid.New(), Topic: "Mira", Private: true, Waking: events.Waking{How: events.WakeNow}}, {Conversation: uuid.New(), Topic: "Garden", Group: true, Waking: events.Waking{How: events.WakeNow}},
+		{On: events.OnMessage, Speaker: events.ByUser, Conversation: uuid.New(), Topic: "Paint", Waking: events.Waking{How: events.WakeNever}}, {Conversation: uuid.New(), Topic: "Mira", Private: true, Waking: events.Waking{How: events.WakeNow}}, {Conversation: uuid.New(), Topic: "Garden", Group: true, Waking: events.Waking{How: events.WakeNow}},
 		{Place: rooms.InRooms, Waking: events.Waking{How: events.WakeQuiet, Quiet: time.Minute}}, {Waking: events.Waking{How: events.WakeNow}},
-		{On: events.OnAgent, Waking: events.Waking{How: events.WakeSlow, Gap: time.Second, MaxGap: time.Hour}}, {On: events.OnProgram, Waking: events.Waking{How: events.WakeSlow, Gap: time.Minute}},
+		{Speaker: events.ByAgent, Waking: events.Waking{How: events.WakeSlow, Gap: time.Second, MaxGap: time.Hour}}, {On: events.OnProgram, Waking: events.Waking{How: events.WakeSlow, Gap: time.Minute}},
 	}}}
 	listeners := []rooms.Listener{{Number: 3, On: events.OnCoding, ID: "89ababcd", Topic: "Paint", Text: "Look at it."}, {Number: 4, On: events.OnMessage, ID: "89ababcd", Topic: "Garden", Group: true, Once: true, Text: "Go\non.", Filter: "e =>\n  true"}, {Number: 5, On: events.OnReaction, Filter: "e => true", Main: true, ID: "89ababcd", Text: "Go on."}, {Number: 6, On: events.OnMessage, Text: "Go on."}}
 	heeded := []events.Listener{

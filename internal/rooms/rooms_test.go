@@ -277,7 +277,7 @@ func TestAnAgentWakesOnlyWhomItNames(t *testing.T) {
 	w.want("once", fmt.Sprint(w.count("SELECT jsonb_array_length(payload->'to') FROM events ORDER BY id DESC LIMIT 1")), "2")
 
 	before := w.count("SELECT count(*) FROM events")
-	for _, name := range []string{"Cy", "you", "Ada", "everyone"} {
+	for _, name := range []string{"Cy", "you", "Ada"} {
 		res := w.says("Ada", room, "Are you there?", name)
 		if !res.Refused || res.Say != "room_not_here" || !slices.Equal(res.Names, []string{"Kim", "Bea"}) {
 			t.Errorf("to %s: %+v", name, res)

@@ -81,6 +81,8 @@ message GetWakeRulesResponse {
 message WakeRule {
   // Unspecified when it is for every event.
   WakeEvent event = 1;
+  // Unspecified when it does not matter who says something.
+  WakeSpeaker speaker = 11;
   // Unspecified when it is for everywhere or for one conversation.
   WakePlace place = 2;
   // The one conversation it is for, if it is, with what that is about or, when it is a
@@ -100,13 +102,13 @@ message WakeRule {
 }
 
 enum WakeEvent {
-  reserved 8, 11, 12;
-  reserved "WAKE_EVENT_AWAIT", "WAKE_EVENT_GROUP", "WAKE_EVENT_REACTION";
+  reserved 2, 8, 10, 11, 12, 13, 15;
+  reserved "WAKE_EVENT_AWAIT", "WAKE_EVENT_GROUP", "WAKE_EVENT_REACTION", "WAKE_EVENT_OUTSIDE", "WAKE_EVENT_GROUP_MENTION", "WAKE_EVENT_GROUP_ALL", "WAKE_EVENT_AGENT";
   WAKE_EVENT_UNSPECIFIED = 0;
-  // The user says something to it.
+  // Somebody says something to it.
   WAKE_EVENT_MESSAGE = 1;
-  // An external person says something to it in a private chat.
-  WAKE_EVENT_OUTSIDE = 2;
+  // Somebody says something to all who are there.
+  WAKE_EVENT_MESSAGE_TO_EVERYONE = 16;
   // A coding agent says something to it, or ends a turn it gave it.
   WAKE_EVENT_CODING_AGENT = 3;
   WAKE_EVENT_NUDGE = 4;
@@ -117,14 +119,17 @@ enum WakeEvent {
   WAKE_EVENT_PASS_ON = 7;
   // A program in a Space told it something.
   WAKE_EVENT_PROGRAM = 9;
-  // Somebody in a group names it or replies to it.
-  WAKE_EVENT_GROUP_MENTION = 10;
-  // Somebody in a group names everybody there.
-  WAKE_EVENT_GROUP_ALL = 13;
   // Something in a room waits for the user, who is at no page.
   WAKE_EVENT_AWAY = 14;
-  // Another agent says something to it.
-  WAKE_EVENT_AGENT = 15;
+}
+
+enum WakeSpeaker {
+  WAKE_SPEAKER_UNSPECIFIED = 0;
+  WAKE_SPEAKER_USER = 1;
+  // An external person.
+  WAKE_SPEAKER_GUEST = 2;
+  // Another agent.
+  WAKE_SPEAKER_AGENT = 3;
 }
 
 enum WakePlace {

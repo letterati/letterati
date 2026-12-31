@@ -495,7 +495,7 @@ func (w words) Still() time.Duration { return time.Duration(w.Await.QuietMS) * t
 
 // among is how agents wake each other as long as no rule of theirs says otherwise.
 func among() events.Waking {
-	return events.Defaults[slices.IndexFunc(events.Defaults, func(d events.Default) bool { return d.On == events.OnAgent })].Waking
+	return events.Usually(events.OnMessage, events.ByAgent)
 }
 
 // At speaks of how one Space stands.
@@ -507,16 +507,46 @@ func (w words) At(name string, state space.State) words {
 // Defaults are how what this agent can hear of wakes it, as long as no rule of its own says
 // otherwise.
 func (w words) Defaults() []events.Default {
-	hears := map[string]bool{
-		events.OnAgent:   w.MeetsOthers,
-		events.OnOutside: w.Outside, events.OnGroupMention: w.Grouped, events.OnGroupAll: w.Grouped,
-		events.OnCoding: w.KnowsCoding, events.OnAway: w.KnowsCoding,
-		events.OnCommand: len(w.Spaces) > 0, events.OnProgram: len(w.Spaces) > 0,
-	}
+	on, by := w.Ruled(), w.Speakers()
 	return slices.DeleteFunc(slices.Clone(events.Defaults), func(d events.Default) bool {
-		can, known := hears[d.On]
-		return known && !can
+		return !slices.Contains(on, d.On) && !slices.Contains(by, d.Speaker)
 	})
+}
+
+// Ruled are the events that this agent may have a rule for: those it can hear of.
+func (v Voice) Ruled() []string {
+	out := []string{events.OnMessage}
+	if v.MeetsOthers || v.Grouped {
+		out = append(out, events.OnEveryone)
+	}
+	for _, d := range events.Defaults {
+		switch d.On {
+		case "":
+			continue
+		case events.OnCoding, events.OnAway:
+			if !v.KnowsCoding {
+				continue
+			}
+		case events.OnCommand, events.OnProgram:
+			if len(v.Spaces) == 0 {
+				continue
+			}
+		}
+		out = append(out, d.On)
+	}
+	return out
+}
+
+// Speakers are those who may say something to it, as a rule names them.
+func (v Voice) Speakers() []string {
+	out := []string{events.ByUser}
+	if v.Outside || v.Grouped {
+		out = append(out, events.ByGuest)
+	}
+	if v.MeetsOthers {
+		out = append(out, events.ByAgent)
+	}
+	return out
 }
 
 // Own is whether some of the agent's Spaces are its own, and Guest whether it

@@ -756,6 +756,7 @@ type WakeRule struct {
 	QuietSeconds   *int32
 	GapSeconds     *int32
 	MaxGapSeconds  *int32
+	Speaker        string
 }
 
 type WebSession struct {

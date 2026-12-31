@@ -61,6 +61,17 @@ type Speaker struct {
 	Key, Name, Handle string
 }
 
+// kind is who that is for the rules of an agent.
+func (s Speaker) kind() string {
+	switch {
+	case s.User:
+		return events.ByUser
+	case s.Agent != uuid.Nil:
+		return events.ByAgent
+	}
+	return events.ByGuest
+}
+
 // HeardInGroup is something that was said in a group, as an agent's account was given it.
 type HeardInGroup struct {
 	Agent, Account uuid.UUID
@@ -160,21 +171,21 @@ func HearInGroup(ctx context.Context, tx pgx.Tx, m HeardInGroup, now time.Time) 
 		return q.TrimGroup(ctx, dbq.TrimGroupParams{ConversationID: p.ID, Most: maxUnheard})
 	}
 	for _, member := range there {
-		on := events.OnGroupAll
+		on := events.OnEveryone
 		switch {
 		case m.Meant && member == self:
-			on = events.OnGroupMention
+			on = events.OnMessage
 		case !m.ToAll:
 			if err := events.Deliver(ctx, tx, event, member); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := p.hears(ctx, tx, event, member, on, now); err != nil {
+		if err := p.hears(ctx, tx, event, member, on, m.By.kind(), now); err != nil {
 			return err
 		}
 	}
-	_, err = p.heed(ctx, tx, happening{on: events.OnMessage, event: event, by: author, what: func() (*events.Listener, error) { return p.message(ctx, tx, event) }}, now)
+	_, err = p.heed(ctx, tx, happening{on: events.OnMessage, event: event, by: author, byAgent: m.By.Agent != uuid.Nil, what: func() (*events.Listener, error) { return p.message(ctx, tx, event) }}, now)
 	return err
 }
 
@@ -232,7 +243,7 @@ func (p place) again(ctx context.Context, tx pgx.Tx, event int64, m HeardInGroup
 	if err != nil || fresh == 0 || !m.Meant || self == uuid.Nil {
 		return err
 	}
-	how, err := p.waking(ctx, tx, events.OnGroupMention)
+	how, err := p.waking(ctx, tx, events.OnMessage, m.By.kind())
 	if err != nil || how(self).How == events.WakeNever {
 		return err // it stays as it was brought before
 	}
@@ -240,12 +251,12 @@ func (p place) again(ctx context.Context, tx pgx.Tx, event int64, m HeardInGroup
 	if err != nil || n == 0 {
 		return err
 	}
-	return p.hears(ctx, tx, event, self, events.OnGroupMention, now)
+	return p.hears(ctx, tx, event, self, events.OnMessage, m.By.kind(), now)
 }
 
-// hears brings something that was said on the platform to an agent there.
-func (p place) hears(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, on string, now time.Time) error {
-	how, err := p.waking(ctx, tx, on)
+// hears brings something that a speaker said on the platform to an agent there.
+func (p place) hears(ctx context.Context, tx pgx.Tx, event int64, member uuid.UUID, on, speaker string, now time.Time) error {
+	how, err := p.waking(ctx, tx, on, speaker)
 	if err != nil {
 		return err
 	}
@@ -804,11 +815,11 @@ func (c Call) SayInGroup(ctx context.Context, tx pgx.Tx, all []Saying, to []uuid
 		return Result{}, err
 	}
 	c.whisper, c.topic = whisper, topic
-	woken, err := p.woken(ctx, tx, there, to)
+	woken, err := p.woken(ctx, tx, there, to, events.OnMessage)
 	if err != nil {
 		return Result{}, err
 	}
-	said, err := c.sayAll(ctx, tx, p, all, to, !whisper)
+	said, err := c.sayAll(ctx, tx, p, all, events.Message{To: to}, !whisper)
 	return Result{Say: "said", Name: p.Topic, Events: said, Woken: woken}, err
 }
 

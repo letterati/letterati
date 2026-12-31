@@ -65,6 +65,11 @@ const (
 	typeYesOrNull    = `["boolean","null"]`
 )
 
+// oneOrNull is a parameter that is one of a few words, or null.
+func oneOrNull(of []string) string {
+	return `["string","null"],"enum":["` + strings.Join(of, `","`) + `",null]`
+}
+
 // reminderTools are those by which an agent has itself woken at a time: all it needs in a
 // private chat or a group, too.
 func (w *wake) reminderTools() []llm.Tool {
@@ -135,7 +140,7 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	read := tool(toolReadMemory, reading...)
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
-	wakes := append(w.reminderTools(), tool(toolSetWakeRule, param{"event", typeTextOrNull}, param{"place", typeTextOrNull},
+	wakes := append(w.reminderTools(), tool(toolSetWakeRule, param{"event", oneOrNull(append(w.voice.Ruled(), rooms.OnNap))}, param{"speaker", oneOrNull(w.voice.Speakers())}, param{"place", typeTextOrNull},
 		param{"wake", `"string","enum":["now","quiet","slow","never","default"]`}, param{"quiet", typeTextOrNull}, param{"gap", typeTextOrNull}, param{"max_gap", typeTextOrNull}))
 	listened := events.Listened
 	if !w.voice.KnowsCoding {
@@ -323,10 +328,11 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		File   notation.Number `json:"file"`
 		ID     string          `json:"id"`
 		// Of what wakes it.
-		Event string        `json:"event"`
-		Place notation.Text `json:"place"`
-		Wake  string        `json:"wake"`
-		Quiet string        `json:"quiet"`
+		Event   string        `json:"event"`
+		Speaker string        `json:"speaker"`
+		Place   notation.Text `json:"place"`
+		Wake    string        `json:"wake"`
+		Quiet   string        `json:"quiet"`
 		// Of what wakes it at intervals.
 		Gap    string `json:"gap"`
 		MaxGap string `json:"max_gap"`
@@ -462,7 +468,7 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolListen:
 		return told(call.Listen(w.ctx, tx, rooms.Listening{On: args.Event, Place: string(args.Place), Filter: args.Filter, Text: text, Once: args.Once}))
 	case toolSetWakeRule:
-		return told(call.Rule(w.ctx, tx, rooms.Ruling{On: args.Event, Place: string(args.Place), Wake: args.Wake, Quiet: args.Quiet, Gap: args.Gap, MaxGap: args.MaxGap}))
+		return told(call.Rule(w.ctx, tx, rooms.Ruling{On: args.Event, Speaker: args.Speaker, Place: string(args.Place), Wake: args.Wake, Quiet: args.Quiet, Gap: args.Gap, MaxGap: args.MaxGap}))
 	case toolListWakes:
 		return w.listWakes(tx, call)
 	case toolChangeSticker:

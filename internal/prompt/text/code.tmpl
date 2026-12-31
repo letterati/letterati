@@ -55,8 +55,8 @@ and a size is in bytes. */}}
 {{define "code/reminder_given"}}{{$zone := .Reminder.Zone}}{{with .Reminder.One}}{{if .Zone}}{{$zone = .Zone}}{{end}}{{$room := ""}}{{if .Room}}{{$room = roomID .Conversation}}{{end}}
 {{- json "reminder" (id "reminder" .Number) "time" ($.Time .Due $zone) "zone" $zone "repeat?" .Repeat "until?" .Until "text" .Text "preset" .Preset "room?" $room}}{{end}}{{end}}
 {{define "code/rules_given"}}{{$own := list}}{{range .Room.Rules.Own}}{{$place := .Place}}{{if .ID}}{{$place = id "room" .ID}}{{end}}
-{{- $own = push $own (json "event?" .On "place?" $place "wake" .How "quiet?" (pause .Quiet) "gap?" (pause .Gap) "max_gap?" (pause .MaxGap))}}{{end}}
-{{- $else := list}}{{range .Defaults}}{{$else = push $else (json "event" .On "wake" .How "quiet?" (pause .Quiet) "gap?" (pause .Gap) "max_gap?" (pause .MaxGap))}}{{end}}
+{{- $own = push $own (json "event?" .On "speaker?" .Speaker "place?" $place "wake" .How "quiet?" (pause .Quiet) "gap?" (pause .Gap) "max_gap?" (pause .MaxGap))}}{{end}}
+{{- $else := list}}{{range .Defaults}}{{$else = push $else (json "event?" .On "speaker?" .Speaker "wake" .How "quiet?" (pause .Quiet) "gap?" (pause .Gap) "max_gap?" (pause .MaxGap))}}{{end}}
 {{- json "rules" $own "defaults" $else "nap_after?" (pause .Room.Rules.Rests)}}{{end}}
 {{define "code/rule_set"}}{{json "ok" true (.Gives "rules_given")}}{{end}}
 {{define "code/listener_set"}}{{with index .Room.Listeners 0}}{{json "ok" true "listener" (id "listener" .Number) "tried_on" $.Room.Tried.Of "matched" $.Room.Tried.Through}}{{end}}{{end}}

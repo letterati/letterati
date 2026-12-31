@@ -54,18 +54,19 @@ func (p place) kind() string {
 	return InRooms
 }
 
-// waking tells how something that happens in a conversation wakes the agents there:
-// each by the rule of its own that says most about it, or as it does by default.
-func (p place) waking(ctx context.Context, tx pgx.Tx, on string) (func(member uuid.UUID) events.Waking, error) {
-	rows, err := dbq.New(tx).RulesFor(ctx, dbq.RulesForParams{ConversationID: p.ID, Event: on, Place: p.kind()})
+// waking tells how something that happens in a conversation, or that a speaker says there,
+// wakes the agents there: each by the rule of its own that says most about it, or as it does
+// by default.
+func (p place) waking(ctx context.Context, tx pgx.Tx, on, speaker string) (func(member uuid.UUID) events.Waking, error) {
+	rows, err := dbq.New(tx).RulesFor(ctx, dbq.RulesForParams{ConversationID: p.ID, Event: on, Speaker: speaker, Place: p.kind()})
 	if err != nil {
 		return nil, fmt.Errorf("what wakes whom in %s: %w", p.ID, err)
 	}
 	own := map[uuid.UUID]events.Waking{}
 	for _, r := range rows {
-		own[r.MemberID] = ruled(r.Wake, r.Event, r.QuietSeconds, r.GapSeconds, r.MaxGapSeconds)
+		own[r.MemberID] = ruled(r.Wake, events.For(r.Event, r.Speaker), r.QuietSeconds, r.GapSeconds, r.MaxGapSeconds)
 	}
-	usual := events.Defaults[slices.IndexFunc(events.Defaults, func(d events.Default) bool { return d.On == on })].Waking
+	usual := events.Usually(on, speaker)
 	return func(member uuid.UUID) events.Waking {
 		if w, ok := own[member]; ok {
 			return w
@@ -74,17 +75,18 @@ func (p place) waking(ctx context.Context, tx pgx.Tx, on string) (func(member uu
 	}, nil
 }
 
-// ruled is how a rule for an event, or for all of them, has something wake an agent.
-func ruled(how, on string, quiet, gap, maxGap int32) events.Waking {
+// ruled is how a rule has what it is for wake an agent.
+func ruled(how, what string, quiet, gap, maxGap int32) events.Waking {
 	secs := func(n int32) time.Duration { return time.Duration(n) * time.Second }
-	return events.Waking{How: how, Quiet: secs(quiet), Gap: secs(gap), MaxGap: secs(maxGap), For: on}
+	return events.Waking{How: how, Quiet: secs(quiet), Gap: secs(gap), MaxGap: secs(maxGap), For: what}
 }
 
 // Rule is what an agent decided on what wakes it. On is empty when it is for
-// everything, and Place for everywhere, unless Conversation is one: Topic is what that
-// is called, or whom the private chat is with. Group says that it is a group.
+// everything, Speaker when it does not matter who says it, and Place for everywhere, unless
+// Conversation is one: Topic is what that is called, or whom the private chat is with. Group
+// says that it is a group.
 type Rule struct {
-	On, Place string
+	On, Speaker, Place string
 	events.Waking
 	Conversation uuid.UUID
 	Topic        string
@@ -128,7 +130,7 @@ func RulesOf(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (Rules, error) {
 		out.Nap = int(*a.NapMinutes)
 	}
 	for _, r := range rows {
-		one := Rule{On: r.Event, Place: r.Place, Waking: ruled(r.Wake, r.Event, r.QuietSeconds, r.GapSeconds, r.MaxGapSeconds), Topic: Plain(r.Topic, MaxTopic), Private: r.Outside == events.OutsidePrivate, Group: r.Outside == events.OutsideGroup}
+		one := Rule{On: r.Event, Speaker: r.Speaker, Place: r.Place, Waking: ruled(r.Wake, events.For(r.Event, r.Speaker), r.QuietSeconds, r.GapSeconds, r.MaxGapSeconds), Topic: Plain(r.Topic, MaxTopic), Private: r.Outside == events.OutsidePrivate, Group: r.Outside == events.OutsideGroup}
 		if r.ConversationID != nil {
 			one.Conversation = *r.ConversationID
 		}
@@ -140,7 +142,7 @@ func RulesOf(ctx context.Context, q dbq.DBTX, agent uuid.UUID) (Rules, error) {
 // Ruling is a rule that an agent wants to have, as it wrote it. The last three are lengths of
 // time, and MaxGap may be empty with a Gap.
 type Ruling struct {
-	On, Place, Wake, Quiet, Gap, MaxGap string
+	On, Speaker, Place, Wake, Quiet, Gap, MaxGap string
 }
 
 // Rule sets a rule of the agent's own, or takes one back. It is answered with those that
@@ -151,10 +153,18 @@ func (c Call) Rule(ctx context.Context, tx pgx.Tx, r Ruling) (Result, error) {
 		res.Say = say
 		return res, nil
 	}
-	at := dbq.PutWakeRuleParams{AgentID: c.Agent, Event: strings.TrimSpace(r.On), Wake: r.Wake}
-	if at.Event != "" && at.Event != OnNap && !slices.ContainsFunc(events.Defaults, func(d events.Default) bool { return d.On == at.Event }) {
+	at := dbq.PutWakeRuleParams{AgentID: c.Agent, Event: strings.TrimSpace(r.On), Speaker: strings.TrimSpace(r.Speaker), Wake: r.Wake}
+	known := func(is func(d events.Default) bool) bool { return slices.ContainsFunc(events.Defaults, is) }
+	if at.Event != "" && at.Event != OnNap && !events.Spoken(at.Event) && !known(func(d events.Default) bool { return d.On == at.Event }) {
 		res.Name = at.Event
 		return no("rule_no_event")
+	}
+	if at.Speaker != "" && !known(func(d events.Default) bool { return d.Speaker == at.Speaker }) {
+		res.Name = at.Speaker
+		return no("rule_no_speaker")
+	}
+	if at.Event != "" && !events.Spoken(at.Event) {
+		at.Speaker = "" // nobody says it, and the answer shows the rule without
 	}
 	found, err := c.placed(ctx, tx, strings.TrimSpace(r.Place), &at)
 	if err != nil {
@@ -186,7 +196,7 @@ func (c Call) Rule(ctx context.Context, tx pgx.Tx, r Ruling) (Result, error) {
 		}
 		res.Say = "rule_set"
 	case r.Wake == wakeDefault:
-		n, err := q.DeleteWakeRule(ctx, dbq.DeleteWakeRuleParams{AgentID: c.Agent, Event: at.Event, Place: at.Place, ConversationID: at.ConversationID})
+		n, err := q.DeleteWakeRule(ctx, dbq.DeleteWakeRuleParams{AgentID: c.Agent, Event: at.Event, Speaker: at.Speaker, Place: at.Place, ConversationID: at.ConversationID})
 		if err != nil {
 			return Result{}, fmt.Errorf("delete a rule: %w", err)
 		}

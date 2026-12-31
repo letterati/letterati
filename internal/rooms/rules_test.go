@@ -3,6 +3,8 @@ package rooms_test
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,14 +38,14 @@ func TestAnAgentsOwnRules(t *testing.T) {
 		w.must(w.user(where, "Hello?", "Ada"))
 		w.want("who wakes", w.wakes(where), want)
 	}
-	set := func(on, place, wake, quiet string) {
+	set := func(speaker, place, wake, quiet string) {
 		t.Helper()
-		w.want("set", w.rules("Ada", home, rooms.Ruling{On: on, Place: place, Wake: wake, Quiet: quiet}), "rule_set")
+		w.want("set", w.rules("Ada", home, rooms.Ruling{Speaker: speaker, Place: place, Wake: wake, Quiet: quiet}), "rule_set")
 	}
 	set("", "", events.WakeNever, "")
 	says(room, "")
 	w.want("it is there all the same", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending' AND NOT wakes AND member_id = (SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2)", room, w.ids["Ada"])), "1")
-	set(events.OnMessage, "", events.WakeNow, "")
+	set(events.ByUser, "", events.WakeNow, "")
 	says(room, "Ada 0s")
 	set("", "rooms", events.WakeQuiet, "1m")
 	says(room, "Ada 1m0s")
@@ -63,7 +65,7 @@ func TestAnAgentsOwnRules(t *testing.T) {
 
 	slow := func(gap, most, want string) {
 		t.Helper()
-		w.want("at intervals", w.rules("Ada", home, rooms.Ruling{On: events.OnAgent, Wake: events.WakeSlow, Gap: gap, MaxGap: most}), want)
+		w.want("at intervals", w.rules("Ada", home, rooms.Ruling{Speaker: events.ByAgent, Wake: events.WakeSlow, Gap: gap, MaxGap: most}), want)
 	}
 	hears := func(want string) {
 		t.Helper()
@@ -83,7 +85,7 @@ func TestAnAgentsOwnRules(t *testing.T) {
 		w.want("deleted", w.rules("Ada", home, rooms.Ruling{Place: place, Wake: "default"}), "rule_deleted")
 	}
 	hears("0s 1s 2s 4s 8s") // a rule for what people say is none for that
-	set(events.OnAgent, "", events.WakeNow, "")
+	set(events.ByAgent, "", events.WakeNow, "")
 	hears("0s 0s 0s 0s 0s")
 	slow("2m", "5m", "rule_set")
 	hears("0s 2m0s 4m0s 5m0s 5m0s")
@@ -93,7 +95,7 @@ func TestAnAgentsOwnRules(t *testing.T) {
 	w.rest()
 	w.clock.Advance(time.Hour)
 	hears("0s 2m0s 2m0s 2m0s 2m0s")
-	set(events.OnAgent, "", events.WakeNever, "")
+	set(events.ByAgent, "", events.WakeNever, "")
 	hears("    ")
 	w.want("a room it is not in", w.rules("Ada", home, rooms.Ruling{Place: theirs.String(), Wake: events.WakeNever}), "rule_no_place")
 	nap := func(place, wake, quiet, want string) {
@@ -110,7 +112,81 @@ func TestAnAgentsOwnRules(t *testing.T) {
 	nap("", events.WakeQuiet, "1m", "nap_no_quiet")
 	nap("", events.WakeNow, "", "nap_no_wake")
 	nap("rooms", events.WakeNever, "", "nap_no_place")
+	w.want("of nobody she knows", w.rules("Ada", home, rooms.Ruling{Speaker: "Bea", Wake: events.WakeNow}), "rule_no_speaker")
 	w.want("nobody else's", w.rules("Bea", w.main("Bea"), rooms.Ruling{On: events.OnMessage, Wake: "default"}), "rule_unknown")
+}
+
+// What people from outside, the user and other agents say is one and the same event, in a group
+// as elsewhere: so a rule can slow down one of them and leave the others as they were.
+func TestRulesGoByWhoSpeaks(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	via, garden, account := events.Via{Platform: "carrier", Name: "Carrier"}, rooms.Group{ID: "-100", Name: "Garden"}, uuid.New()
+	var group uuid.UUID
+	for _, name := range []string{"Ada", "Bea"} {
+		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+			_, err := rooms.StandInGroup(t.Context(), tx, rooms.Stood{Agent: w.ids[name], Via: via, Group: garden, In: true, At: w.clock.Now()}, w.clock.Now())
+			return err
+		}))
+		all, _, err := w.rooms.Groups(t.Context(), w.ids[name])
+		w.must(err)
+		group = all[0].ID
+		w.must(w.rooms.SetGroupAccess(t.Context(), group, w.ids[name], rooms.Allowed))
+	}
+	w.exec("INSERT INTO im_accounts (id, agent_id, platform, account, name, handle, credential, connected_at) VALUES ($1, $2, 'carrier', '1', 'Ada', 'ada_bot', '', now())", account, w.ids["Ada"])
+	n := 0
+	says := func(what string, by rooms.Speaker, all bool, want string) {
+		t.Helper()
+		n++
+		w.rest()
+		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
+			return rooms.HearInGroup(t.Context(), tx, rooms.HeardInGroup{
+				Agent: w.ids["Ada"], Account: account, Via: via, Group: garden, By: by, Text: "Ada?", Written: "Ada?", Meant: !all, ToAll: all,
+				ID: strconv.Itoa(n), Request: "im:carrier:group:-100:" + strconv.Itoa(n), At: w.clock.Now(),
+			}, w.clock.Now())
+		}))
+		w.want(what, w.wakes(group), want)
+	}
+	mira, kim := rooms.Speaker{Key: "mira", Name: "Mira"}, rooms.Speaker{User: true}
+	says("Mira, by default", mira, false, "Ada 3s")
+	says("the user", kim, false, "Ada 3s")
+	w.want("set", w.rules("Ada", w.main("Ada"), rooms.Ruling{Speaker: events.ByGuest, Place: rooms.Short(group), Wake: events.WakeSlow, Gap: "10m"}), "rule_set")
+	says("Mira", mira, false, "Ada 0s")
+	says("Mira again", mira, false, "Ada 10m0s")
+	says("Mira, to everybody", mira, true, "Bea 3s, Ada 10m0s")
+	says("the user as before", kim, false, "Ada 3s")
+	w.want("set", w.rules("Ada", w.main("Ada"), rooms.Ruling{On: events.OnEveryone, Place: rooms.InGroups, Wake: events.WakeNever}), "rule_set")
+	says("to everybody", kim, true, "Bea 3s")
+	says("to her", kim, false, "Ada 3s")
+}
+
+// An agent that speaks to everyone wakes all agents there, each by its own rule, and none of
+// them owes it an answer. What it reacts with is heard by whoever listens, as slowly as what
+// it says.
+func TestAnAgentSpeaksToEveryone(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea", "Cy")
+	room := w.open("Let us play.", "Ada", "Bea", "Cy")
+	w.rest()
+	w.want("at once", w.rules("Cy", room, rooms.Ruling{Speaker: events.ByAgent, Place: "here", Wake: events.WakeNow}), "rule_set")
+	var got []string
+	for range 3 {
+		if res := w.says("Ada", room, "Next round.", "Everyone"); res.Say != "said" || strings.Join(res.Woken, " ") != "Bea Cy" {
+			t.Fatalf("she says it: %+v", res)
+		}
+		all := strings.Split(w.wakes(room), ", ")
+		slices.Sort(all)
+		got = append(got, strings.Join(all, " "))
+		w.rest()
+	}
+	w.want("who wakes", strings.Join(got, "; "), "Bea 0s Cy 0s; Bea 1s Cy 0s; Bea 2s Cy 0s")
+	waits := w.as("Bea", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Waiting(ctx, tx) })
+	w.want("whom Bea owes an answer", strings.Join(waits.Names, " "), "")
+
+	w.want("listens", w.listens("Bea", room, rooms.Listening{On: events.OnReaction, Text: "Look."}), "listener_set")
+	last := int64(w.count("SELECT max(id) FROM events WHERE kind = 'message'"))
+	w.as("Cy", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+		return c.React(ctx, tx, &events.Reply{Event: last, By: w.of("Ada")[0]}, "👍")
+	})
+	w.want("what Cy reacts with", w.wakes(room), "Bea 4s")
 }
 
 // An agent listens for what others say and do where it is, and nowhere else. It hears each

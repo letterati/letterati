@@ -547,7 +547,7 @@ func (s *Store) Nudge(ctx context.Context, room, id, who uuid.UUID, tz string) e
 		if one.Kind == kindCoding {
 			return events.Hold(ctx, tx, event, one.ID)
 		}
-		how, err := p.waking(ctx, tx, events.OnNudge)
+		how, err := p.waking(ctx, tx, events.OnNudge, "")
 		if err != nil {
 			return err
 		}

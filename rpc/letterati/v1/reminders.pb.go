@@ -84,10 +84,10 @@ type WakeEvent int32
 
 const (
 	WakeEvent_WAKE_EVENT_UNSPECIFIED WakeEvent = 0
-	// The user says something to it.
+	// Somebody says something to it.
 	WakeEvent_WAKE_EVENT_MESSAGE WakeEvent = 1
-	// An external person says something to it in a private chat.
-	WakeEvent_WAKE_EVENT_OUTSIDE WakeEvent = 2
+	// Somebody says something to all who are there.
+	WakeEvent_WAKE_EVENT_MESSAGE_TO_EVERYONE WakeEvent = 16
 	// A coding agent says something to it, or ends a turn it gave it.
 	WakeEvent_WAKE_EVENT_CODING_AGENT WakeEvent = 3
 	WakeEvent_WAKE_EVENT_NUDGE        WakeEvent = 4
@@ -98,14 +98,8 @@ const (
 	WakeEvent_WAKE_EVENT_PASS_ON WakeEvent = 7
 	// A program in a Space told it something.
 	WakeEvent_WAKE_EVENT_PROGRAM WakeEvent = 9
-	// Somebody in a group names it or replies to it.
-	WakeEvent_WAKE_EVENT_GROUP_MENTION WakeEvent = 10
-	// Somebody in a group names everybody there.
-	WakeEvent_WAKE_EVENT_GROUP_ALL WakeEvent = 13
 	// Something in a room waits for the user, who is at no page.
 	WakeEvent_WAKE_EVENT_AWAY WakeEvent = 14
-	// Another agent says something to it.
-	WakeEvent_WAKE_EVENT_AGENT WakeEvent = 15
 )
 
 // Enum value maps for WakeEvent.
@@ -113,32 +107,26 @@ var (
 	WakeEvent_name = map[int32]string{
 		0:  "WAKE_EVENT_UNSPECIFIED",
 		1:  "WAKE_EVENT_MESSAGE",
-		2:  "WAKE_EVENT_OUTSIDE",
+		16: "WAKE_EVENT_MESSAGE_TO_EVERYONE",
 		3:  "WAKE_EVENT_CODING_AGENT",
 		4:  "WAKE_EVENT_NUDGE",
 		5:  "WAKE_EVENT_REMINDER",
 		6:  "WAKE_EVENT_COMMAND",
 		7:  "WAKE_EVENT_PASS_ON",
 		9:  "WAKE_EVENT_PROGRAM",
-		10: "WAKE_EVENT_GROUP_MENTION",
-		13: "WAKE_EVENT_GROUP_ALL",
 		14: "WAKE_EVENT_AWAY",
-		15: "WAKE_EVENT_AGENT",
 	}
 	WakeEvent_value = map[string]int32{
-		"WAKE_EVENT_UNSPECIFIED":   0,
-		"WAKE_EVENT_MESSAGE":       1,
-		"WAKE_EVENT_OUTSIDE":       2,
-		"WAKE_EVENT_CODING_AGENT":  3,
-		"WAKE_EVENT_NUDGE":         4,
-		"WAKE_EVENT_REMINDER":      5,
-		"WAKE_EVENT_COMMAND":       6,
-		"WAKE_EVENT_PASS_ON":       7,
-		"WAKE_EVENT_PROGRAM":       9,
-		"WAKE_EVENT_GROUP_MENTION": 10,
-		"WAKE_EVENT_GROUP_ALL":     13,
-		"WAKE_EVENT_AWAY":          14,
-		"WAKE_EVENT_AGENT":         15,
+		"WAKE_EVENT_UNSPECIFIED":         0,
+		"WAKE_EVENT_MESSAGE":             1,
+		"WAKE_EVENT_MESSAGE_TO_EVERYONE": 16,
+		"WAKE_EVENT_CODING_AGENT":        3,
+		"WAKE_EVENT_NUDGE":               4,
+		"WAKE_EVENT_REMINDER":            5,
+		"WAKE_EVENT_COMMAND":             6,
+		"WAKE_EVENT_PASS_ON":             7,
+		"WAKE_EVENT_PROGRAM":             9,
+		"WAKE_EVENT_AWAY":                14,
 	}
 )
 
@@ -167,6 +155,60 @@ func (x WakeEvent) Number() protoreflect.EnumNumber {
 // Deprecated: Use WakeEvent.Descriptor instead.
 func (WakeEvent) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{1}
+}
+
+type WakeSpeaker int32
+
+const (
+	WakeSpeaker_WAKE_SPEAKER_UNSPECIFIED WakeSpeaker = 0
+	WakeSpeaker_WAKE_SPEAKER_USER        WakeSpeaker = 1
+	// An external person.
+	WakeSpeaker_WAKE_SPEAKER_GUEST WakeSpeaker = 2
+	// Another agent.
+	WakeSpeaker_WAKE_SPEAKER_AGENT WakeSpeaker = 3
+)
+
+// Enum value maps for WakeSpeaker.
+var (
+	WakeSpeaker_name = map[int32]string{
+		0: "WAKE_SPEAKER_UNSPECIFIED",
+		1: "WAKE_SPEAKER_USER",
+		2: "WAKE_SPEAKER_GUEST",
+		3: "WAKE_SPEAKER_AGENT",
+	}
+	WakeSpeaker_value = map[string]int32{
+		"WAKE_SPEAKER_UNSPECIFIED": 0,
+		"WAKE_SPEAKER_USER":        1,
+		"WAKE_SPEAKER_GUEST":       2,
+		"WAKE_SPEAKER_AGENT":       3,
+	}
+)
+
+func (x WakeSpeaker) Enum() *WakeSpeaker {
+	p := new(WakeSpeaker)
+	*p = x
+	return p
+}
+
+func (x WakeSpeaker) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WakeSpeaker) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_reminders_proto_enumTypes[2].Descriptor()
+}
+
+func (WakeSpeaker) Type() protoreflect.EnumType {
+	return &file_letterati_v1_reminders_proto_enumTypes[2]
+}
+
+func (x WakeSpeaker) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WakeSpeaker.Descriptor instead.
+func (WakeSpeaker) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{2}
 }
 
 type WakePlace int32
@@ -208,11 +250,11 @@ func (x WakePlace) String() string {
 }
 
 func (WakePlace) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_reminders_proto_enumTypes[2].Descriptor()
+	return file_letterati_v1_reminders_proto_enumTypes[3].Descriptor()
 }
 
 func (WakePlace) Type() protoreflect.EnumType {
-	return &file_letterati_v1_reminders_proto_enumTypes[2]
+	return &file_letterati_v1_reminders_proto_enumTypes[3]
 }
 
 func (x WakePlace) Number() protoreflect.EnumNumber {
@@ -221,7 +263,7 @@ func (x WakePlace) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WakePlace.Descriptor instead.
 func (WakePlace) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{2}
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{3}
 }
 
 type Waking int32
@@ -265,11 +307,11 @@ func (x Waking) String() string {
 }
 
 func (Waking) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_reminders_proto_enumTypes[3].Descriptor()
+	return file_letterati_v1_reminders_proto_enumTypes[4].Descriptor()
 }
 
 func (Waking) Type() protoreflect.EnumType {
-	return &file_letterati_v1_reminders_proto_enumTypes[3]
+	return &file_letterati_v1_reminders_proto_enumTypes[4]
 }
 
 func (x Waking) Number() protoreflect.EnumNumber {
@@ -278,7 +320,7 @@ func (x Waking) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Waking.Descriptor instead.
 func (Waking) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{3}
+	return file_letterati_v1_reminders_proto_rawDescGZIP(), []int{4}
 }
 
 type ListRemindersRequest struct {
@@ -653,6 +695,8 @@ type WakeRule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Unspecified when it is for every event.
 	Event WakeEvent `protobuf:"varint,1,opt,name=event,proto3,enum=letterati.v1.WakeEvent" json:"event,omitempty"`
+	// Unspecified when it does not matter who says something.
+	Speaker WakeSpeaker `protobuf:"varint,11,opt,name=speaker,proto3,enum=letterati.v1.WakeSpeaker" json:"speaker,omitempty"`
 	// Unspecified when it is for everywhere or for one conversation.
 	Place WakePlace `protobuf:"varint,2,opt,name=place,proto3,enum=letterati.v1.WakePlace" json:"place,omitempty"`
 	// The one conversation it is for, if it is, with what that is about or, when it is a
@@ -708,6 +752,13 @@ func (x *WakeRule) GetEvent() WakeEvent {
 		return x.Event
 	}
 	return WakeEvent_WAKE_EVENT_UNSPECIFIED
+}
+
+func (x *WakeRule) GetSpeaker() WakeSpeaker {
+	if x != nil {
+		return x.Speaker
+	}
+	return WakeSpeaker_WAKE_SPEAKER_UNSPECIFIED
 }
 
 func (x *WakeRule) GetPlace() WakePlace {
@@ -806,9 +857,10 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\x14GetWakeRulesResponse\x12(\n" +
 	"\x03own\x18\x01 \x03(\v2\x16.letterati.v1.WakeRuleR\x03own\x12\x1f\n" +
 	"\vnap_minutes\x18\x02 \x01(\x05R\n" +
-	"napMinutes\"\xf3\x02\n" +
+	"napMinutes\"\xa8\x03\n" +
 	"\bWakeRule\x12-\n" +
-	"\x05event\x18\x01 \x01(\x0e2\x17.letterati.v1.WakeEventR\x05event\x12-\n" +
+	"\x05event\x18\x01 \x01(\x0e2\x17.letterati.v1.WakeEventR\x05event\x123\n" +
+	"\aspeaker\x18\v \x01(\x0e2\x19.letterati.v1.WakeSpeakerR\aspeaker\x12-\n" +
 	"\x05place\x18\x02 \x01(\x0e2\x17.letterati.v1.WakePlaceR\x05place\x12'\n" +
 	"\x0fconversation_id\x18\x03 \x01(\tR\x0econversationId\x12\x14\n" +
 	"\x05topic\x18\x04 \x01(\tR\x05topic\x12\x18\n" +
@@ -825,22 +877,25 @@ const file_letterati_v1_reminders_proto_rawDesc = "" +
 	"\fREPEAT_DAILY\x10\x01\x12\x13\n" +
 	"\x0fREPEAT_WEEKDAYS\x10\x02\x12\x11\n" +
 	"\rREPEAT_WEEKLY\x10\x03\x12\x12\n" +
-	"\x0eREPEAT_MONTHLY\x10\x04*\x99\x03\n" +
+	"\x0eREPEAT_MONTHLY\x10\x04*\xc5\x03\n" +
 	"\tWakeEvent\x12\x1a\n" +
 	"\x16WAKE_EVENT_UNSPECIFIED\x10\x00\x12\x16\n" +
-	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\x16\n" +
-	"\x12WAKE_EVENT_OUTSIDE\x10\x02\x12\x1b\n" +
+	"\x12WAKE_EVENT_MESSAGE\x10\x01\x12\"\n" +
+	"\x1eWAKE_EVENT_MESSAGE_TO_EVERYONE\x10\x10\x12\x1b\n" +
 	"\x17WAKE_EVENT_CODING_AGENT\x10\x03\x12\x14\n" +
 	"\x10WAKE_EVENT_NUDGE\x10\x04\x12\x17\n" +
 	"\x13WAKE_EVENT_REMINDER\x10\x05\x12\x16\n" +
 	"\x12WAKE_EVENT_COMMAND\x10\x06\x12\x16\n" +
 	"\x12WAKE_EVENT_PASS_ON\x10\a\x12\x16\n" +
-	"\x12WAKE_EVENT_PROGRAM\x10\t\x12\x1c\n" +
-	"\x18WAKE_EVENT_GROUP_MENTION\x10\n" +
-	"\x12\x18\n" +
-	"\x14WAKE_EVENT_GROUP_ALL\x10\r\x12\x13\n" +
-	"\x0fWAKE_EVENT_AWAY\x10\x0e\x12\x14\n" +
-	"\x10WAKE_EVENT_AGENT\x10\x0f\"\x04\b\b\x10\b\"\x04\b\v\x10\v\"\x04\b\f\x10\f*\x10WAKE_EVENT_AWAIT*\x10WAKE_EVENT_GROUP*\x13WAKE_EVENT_REACTION*\x81\x01\n" +
+	"\x12WAKE_EVENT_PROGRAM\x10\t\x12\x13\n" +
+	"\x0fWAKE_EVENT_AWAY\x10\x0e\"\x04\b\x02\x10\x02\"\x04\b\b\x10\b\"\x04\b\n" +
+	"\x10\n" +
+	"\"\x04\b\v\x10\v\"\x04\b\f\x10\f\"\x04\b\r\x10\r\"\x04\b\x0f\x10\x0f*\x10WAKE_EVENT_AWAIT*\x10WAKE_EVENT_GROUP*\x13WAKE_EVENT_REACTION*\x12WAKE_EVENT_OUTSIDE*\x18WAKE_EVENT_GROUP_MENTION*\x14WAKE_EVENT_GROUP_ALL*\x10WAKE_EVENT_AGENT*r\n" +
+	"\vWakeSpeaker\x12\x1c\n" +
+	"\x18WAKE_SPEAKER_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11WAKE_SPEAKER_USER\x10\x01\x12\x16\n" +
+	"\x12WAKE_SPEAKER_GUEST\x10\x02\x12\x16\n" +
+	"\x12WAKE_SPEAKER_AGENT\x10\x03*\x81\x01\n" +
 	"\tWakePlace\x12\x1a\n" +
 	"\x16WAKE_PLACE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fWAKE_PLACE_MAIN\x10\x01\x12\x14\n" +
@@ -871,42 +926,44 @@ func file_letterati_v1_reminders_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_reminders_proto_rawDescData
 }
 
-var file_letterati_v1_reminders_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_letterati_v1_reminders_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_letterati_v1_reminders_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_letterati_v1_reminders_proto_goTypes = []any{
 	(Repeat)(0),                   // 0: letterati.v1.Repeat
 	(WakeEvent)(0),                // 1: letterati.v1.WakeEvent
-	(WakePlace)(0),                // 2: letterati.v1.WakePlace
-	(Waking)(0),                   // 3: letterati.v1.Waking
-	(*ListRemindersRequest)(nil),  // 4: letterati.v1.ListRemindersRequest
-	(*ListRemindersResponse)(nil), // 5: letterati.v1.ListRemindersResponse
-	(*Reminder)(nil),              // 6: letterati.v1.Reminder
-	(*GetWakeRulesRequest)(nil),   // 7: letterati.v1.GetWakeRulesRequest
-	(*GetWakeRulesResponse)(nil),  // 8: letterati.v1.GetWakeRulesResponse
-	(*WakeRule)(nil),              // 9: letterati.v1.WakeRule
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 11: google.protobuf.Duration
+	(WakeSpeaker)(0),              // 2: letterati.v1.WakeSpeaker
+	(WakePlace)(0),                // 3: letterati.v1.WakePlace
+	(Waking)(0),                   // 4: letterati.v1.Waking
+	(*ListRemindersRequest)(nil),  // 5: letterati.v1.ListRemindersRequest
+	(*ListRemindersResponse)(nil), // 6: letterati.v1.ListRemindersResponse
+	(*Reminder)(nil),              // 7: letterati.v1.Reminder
+	(*GetWakeRulesRequest)(nil),   // 8: letterati.v1.GetWakeRulesRequest
+	(*GetWakeRulesResponse)(nil),  // 9: letterati.v1.GetWakeRulesResponse
+	(*WakeRule)(nil),              // 10: letterati.v1.WakeRule
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 12: google.protobuf.Duration
 }
 var file_letterati_v1_reminders_proto_depIdxs = []int32{
-	6,  // 0: letterati.v1.ListRemindersResponse.pending:type_name -> letterati.v1.Reminder
-	6,  // 1: letterati.v1.ListRemindersResponse.ended:type_name -> letterati.v1.Reminder
-	10, // 2: letterati.v1.Reminder.due_at:type_name -> google.protobuf.Timestamp
+	7,  // 0: letterati.v1.ListRemindersResponse.pending:type_name -> letterati.v1.Reminder
+	7,  // 1: letterati.v1.ListRemindersResponse.ended:type_name -> letterati.v1.Reminder
+	11, // 2: letterati.v1.Reminder.due_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: letterati.v1.Reminder.repeat:type_name -> letterati.v1.Repeat
-	10, // 4: letterati.v1.Reminder.ended_at:type_name -> google.protobuf.Timestamp
-	11, // 5: letterati.v1.Reminder.every:type_name -> google.protobuf.Duration
-	9,  // 6: letterati.v1.GetWakeRulesResponse.own:type_name -> letterati.v1.WakeRule
+	11, // 4: letterati.v1.Reminder.ended_at:type_name -> google.protobuf.Timestamp
+	12, // 5: letterati.v1.Reminder.every:type_name -> google.protobuf.Duration
+	10, // 6: letterati.v1.GetWakeRulesResponse.own:type_name -> letterati.v1.WakeRule
 	1,  // 7: letterati.v1.WakeRule.event:type_name -> letterati.v1.WakeEvent
-	2,  // 8: letterati.v1.WakeRule.place:type_name -> letterati.v1.WakePlace
-	3,  // 9: letterati.v1.WakeRule.waking:type_name -> letterati.v1.Waking
-	4,  // 10: letterati.v1.ReminderService.ListReminders:input_type -> letterati.v1.ListRemindersRequest
-	7,  // 11: letterati.v1.ReminderService.GetWakeRules:input_type -> letterati.v1.GetWakeRulesRequest
-	5,  // 12: letterati.v1.ReminderService.ListReminders:output_type -> letterati.v1.ListRemindersResponse
-	8,  // 13: letterati.v1.ReminderService.GetWakeRules:output_type -> letterati.v1.GetWakeRulesResponse
-	12, // [12:14] is the sub-list for method output_type
-	10, // [10:12] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	2,  // 8: letterati.v1.WakeRule.speaker:type_name -> letterati.v1.WakeSpeaker
+	3,  // 9: letterati.v1.WakeRule.place:type_name -> letterati.v1.WakePlace
+	4,  // 10: letterati.v1.WakeRule.waking:type_name -> letterati.v1.Waking
+	5,  // 11: letterati.v1.ReminderService.ListReminders:input_type -> letterati.v1.ListRemindersRequest
+	8,  // 12: letterati.v1.ReminderService.GetWakeRules:input_type -> letterati.v1.GetWakeRulesRequest
+	6,  // 13: letterati.v1.ReminderService.ListReminders:output_type -> letterati.v1.ListRemindersResponse
+	9,  // 14: letterati.v1.ReminderService.GetWakeRules:output_type -> letterati.v1.GetWakeRulesResponse
+	13, // [13:15] is the sub-list for method output_type
+	11, // [11:13] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_reminders_proto_init() }
@@ -919,7 +976,7 @@ func file_letterati_v1_reminders_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_reminders_proto_rawDesc), len(file_letterati_v1_reminders_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,

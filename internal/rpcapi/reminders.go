@@ -59,7 +59,7 @@ func (s *reminderService) GetWakeRules(ctx context.Context, req *connect.Request
 func wakeRule(r rooms.Rule) *letterativ1.WakeRule {
 	secs := func(d time.Duration) int32 { return int32(d / time.Second) } //nolint:gosec // rooms.MaxQuiet at the most
 	out := &letterativ1.WakeRule{
-		Event: wakeEvents[r.On], Place: wakePlaces[r.Place], Topic: r.Topic, Private: r.Private, Group: r.Group,
+		Event: wakeEvents[r.On], Speaker: wakeSpeakers[r.Speaker], Place: wakePlaces[r.Place], Topic: r.Topic, Private: r.Private, Group: r.Group,
 		Waking: wakings[r.How], QuietSeconds: secs(r.Quiet), GapSeconds: secs(r.Gap), MaxGapSeconds: secs(r.MaxGap),
 	}
 	if r.Conversation != uuid.Nil {
@@ -69,12 +69,15 @@ func wakeRule(r rooms.Rule) *letterativ1.WakeRule {
 }
 
 var wakeEvents = map[string]letterativ1.WakeEvent{
-	events.OnMessage: letterativ1.WakeEvent_WAKE_EVENT_MESSAGE, events.OnOutside: letterativ1.WakeEvent_WAKE_EVENT_OUTSIDE,
-	events.OnGroupMention: letterativ1.WakeEvent_WAKE_EVENT_GROUP_MENTION, events.OnGroupAll: letterativ1.WakeEvent_WAKE_EVENT_GROUP_ALL,
+	events.OnMessage: letterativ1.WakeEvent_WAKE_EVENT_MESSAGE, events.OnEveryone: letterativ1.WakeEvent_WAKE_EVENT_MESSAGE_TO_EVERYONE,
 	events.OnCoding: letterativ1.WakeEvent_WAKE_EVENT_CODING_AGENT, events.OnNudge: letterativ1.WakeEvent_WAKE_EVENT_NUDGE,
 	events.OnReminder: letterativ1.WakeEvent_WAKE_EVENT_REMINDER, events.OnCommand: letterativ1.WakeEvent_WAKE_EVENT_COMMAND,
 	events.OnProgram: letterativ1.WakeEvent_WAKE_EVENT_PROGRAM, events.OnPass: letterativ1.WakeEvent_WAKE_EVENT_PASS_ON,
-	events.OnAway: letterativ1.WakeEvent_WAKE_EVENT_AWAY, events.OnAgent: letterativ1.WakeEvent_WAKE_EVENT_AGENT,
+	events.OnAway: letterativ1.WakeEvent_WAKE_EVENT_AWAY,
+}
+
+var wakeSpeakers = map[string]letterativ1.WakeSpeaker{
+	events.ByUser: letterativ1.WakeSpeaker_WAKE_SPEAKER_USER, events.ByGuest: letterativ1.WakeSpeaker_WAKE_SPEAKER_GUEST, events.ByAgent: letterativ1.WakeSpeaker_WAKE_SPEAKER_AGENT,
 }
 
 var wakePlaces = map[string]letterativ1.WakePlace{

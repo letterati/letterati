@@ -89,12 +89,13 @@ func (q *Queries) CancelListener(ctx context.Context, arg CancelListenerParams) 
 }
 
 const deleteWakeRule = `-- name: DeleteWakeRule :execrows
-DELETE FROM wake_rules WHERE agent_id = $1 AND event = $2 AND place = $3 AND conversation_id IS NOT DISTINCT FROM $4
+DELETE FROM wake_rules WHERE agent_id = $1 AND event = $2 AND speaker = $3 AND place = $4 AND conversation_id IS NOT DISTINCT FROM $5
 `
 
 type DeleteWakeRuleParams struct {
 	AgentID        uuid.UUID
 	Event          string
+	Speaker        string
 	Place          string
 	ConversationID *uuid.UUID
 }
@@ -103,6 +104,7 @@ func (q *Queries) DeleteWakeRule(ctx context.Context, arg DeleteWakeRuleParams) 
 	result, err := q.db.Exec(ctx, deleteWakeRule,
 		arg.AgentID,
 		arg.Event,
+		arg.Speaker,
 		arg.Place,
 		arg.ConversationID,
 	)
@@ -184,13 +186,11 @@ func (q *Queries) EndWaitsForUser(ctx context.Context, arg EndWaitsForUserParams
 const heardBefore = `-- name: HeardBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of FROM events e
 JOIN members me ON me.conversation_id = e.conversation_id AND me.person_id = $1::uuid
-LEFT JOIN members b ON b.id = e.author_id
-LEFT JOIN persons p ON p.id = b.person_id
 WHERE ($2::uuid IS NULL OR e.conversation_id = $2) AND e.author_id <> me.id
   AND EXISTS (SELECT FROM deliveries d WHERE d.event_id = e.id AND d.member_id = me.id AND d.state <> 'unheard')
   AND CASE $3::text
     WHEN 'message' THEN e.kind = 'message'
-    WHEN 'reaction' THEN e.kind = 'reaction' AND p.kind <> 'agent'
+    WHEN 'reaction' THEN e.kind = 'reaction'
     WHEN 'coding_agent' THEN e.kind = 'turn' OR e.kind = 'message' AND e.payload ? 'turn'
   END
 ORDER BY e.id DESC LIMIT $4
@@ -291,16 +291,17 @@ func (q *Queries) ListListeners(ctx context.Context, agentID uuid.UUID) ([]ListL
 }
 
 const listWakeRules = `-- name: ListWakeRules :many
-SELECT r.event, r.place, r.conversation_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds,
+SELECT r.event, r.speaker, r.place, r.conversation_id, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds,
     COALESCE(r.gap_seconds, 0)::integer AS gap_seconds, COALESCE(r.max_gap_seconds, 0)::integer AS max_gap_seconds, COALESCE(c.topic, '') AS topic,
     COALESCE(outside(c.id), '')::text AS outside
 FROM wake_rules r LEFT JOIN conversations c ON c.id = r.conversation_id
 WHERE r.agent_id = $1
-ORDER BY r.conversation_id IS NULL, r.place = '', r.event = '', c.topic, r.place, r.event
+ORDER BY r.conversation_id IS NULL, r.place = '', r.event = '', r.speaker = '', c.topic, r.place, r.event, r.speaker
 `
 
 type ListWakeRulesRow struct {
 	Event          string
+	Speaker        string
 	Place          string
 	ConversationID *uuid.UUID
 	Wake           string
@@ -311,8 +312,8 @@ type ListWakeRulesRow struct {
 	Outside        string
 }
 
-// An agent's own rules, what counts first before the rest: the place, and then the
-// event.
+// An agent's own rules, what counts first before the rest: the place, then the event, and
+// then who says it.
 func (q *Queries) ListWakeRules(ctx context.Context, agentID uuid.UUID) ([]ListWakeRulesRow, error) {
 	rows, err := q.db.Query(ctx, listWakeRules, agentID)
 	if err != nil {
@@ -324,6 +325,7 @@ func (q *Queries) ListWakeRules(ctx context.Context, agentID uuid.UUID) ([]ListW
 		var i ListWakeRulesRow
 		if err := rows.Scan(
 			&i.Event,
+			&i.Speaker,
 			&i.Place,
 			&i.ConversationID,
 			&i.Wake,
@@ -388,15 +390,16 @@ func (q *Queries) ListenersFor(ctx context.Context, arg ListenersForParams) ([]L
 }
 
 const putWakeRule = `-- name: PutWakeRule :exec
-INSERT INTO wake_rules (agent_id, event, place, conversation_id, wake, quiet_seconds, gap_seconds, max_gap_seconds)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (agent_id, event, place, conversation_id) DO UPDATE
+INSERT INTO wake_rules (agent_id, event, speaker, place, conversation_id, wake, quiet_seconds, gap_seconds, max_gap_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (agent_id, event, speaker, place, conversation_id) DO UPDATE
 SET wake = excluded.wake, quiet_seconds = excluded.quiet_seconds, gap_seconds = excluded.gap_seconds, max_gap_seconds = excluded.max_gap_seconds
 `
 
 type PutWakeRuleParams struct {
 	AgentID        uuid.UUID
 	Event          string
+	Speaker        string
 	Place          string
 	ConversationID *uuid.UUID
 	Wake           string
@@ -409,6 +412,7 @@ func (q *Queries) PutWakeRule(ctx context.Context, arg PutWakeRuleParams) error 
 	_, err := q.db.Exec(ctx, putWakeRule,
 		arg.AgentID,
 		arg.Event,
+		arg.Speaker,
 		arg.Place,
 		arg.ConversationID,
 		arg.Wake,
@@ -420,23 +424,25 @@ func (q *Queries) PutWakeRule(ctx context.Context, arg PutWakeRuleParams) error 
 }
 
 const rulesFor = `-- name: RulesFor :many
-SELECT DISTINCT ON (m.id) m.id AS member_id, r.event, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds,
+SELECT DISTINCT ON (m.id) m.id AS member_id, r.event, r.speaker, r.wake, COALESCE(r.quiet_seconds, 0)::integer AS quiet_seconds,
     COALESCE(r.gap_seconds, 0)::integer AS gap_seconds, COALESCE(r.max_gap_seconds, 0)::integer AS max_gap_seconds
 FROM wake_rules r JOIN members m ON m.person_id = r.agent_id
-WHERE m.conversation_id = $1 AND r.event IN ('', $2)
-  AND (r.conversation_id = m.conversation_id OR r.conversation_id IS NULL AND r.place IN ('', $3))
-ORDER BY m.id, r.conversation_id IS NULL, r.place = '', r.event = ''
+WHERE m.conversation_id = $1 AND r.event IN ('', $2) AND r.speaker IN ('', $3)
+  AND (r.conversation_id = m.conversation_id OR r.conversation_id IS NULL AND r.place IN ('', $4))
+ORDER BY m.id, r.conversation_id IS NULL, r.place = '', r.event = '', r.speaker = ''
 `
 
 type RulesForParams struct {
 	ConversationID uuid.UUID
 	Event          string
+	Speaker        string
 	Place          string
 }
 
 type RulesForRow struct {
 	MemberID      uuid.UUID
 	Event         string
+	Speaker       string
 	Wake          string
 	QuietSeconds  int32
 	GapSeconds    int32
@@ -446,7 +452,12 @@ type RulesForRow struct {
 // Which rule of its own counts for each agent in a conversation when something of a
 // kind happens there: the one that is most about it. None for those without one.
 func (q *Queries) RulesFor(ctx context.Context, arg RulesForParams) ([]RulesForRow, error) {
-	rows, err := q.db.Query(ctx, rulesFor, arg.ConversationID, arg.Event, arg.Place)
+	rows, err := q.db.Query(ctx, rulesFor,
+		arg.ConversationID,
+		arg.Event,
+		arg.Speaker,
+		arg.Place,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -457,6 +468,7 @@ func (q *Queries) RulesFor(ctx context.Context, arg RulesForParams) ([]RulesForR
 		if err := rows.Scan(
 			&i.MemberID,
 			&i.Event,
+			&i.Speaker,
 			&i.Wake,
 			&i.QuietSeconds,
 			&i.GapSeconds,
