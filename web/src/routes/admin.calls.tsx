@@ -30,10 +30,13 @@ function All() {
   // An address may name anybody.
   const one = agents.find((a) => a.id === agent)?.id
   return (
-    <Page title={m.calls_title()} back="/admin">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-        {agents.length > 0 && (
-          <div className="-mx-2 -mb-4 flex">
+    <Page title={m.calls_title()} back="/admin" columns>
+      <ModelCalls
+        agentId={one}
+        purpose={purpose}
+        choose={(to) => void navigate({ search: { agent: one, purpose: to }, replace: true })}
+        whose={
+          agents.length > 0 && (
             <OneOf
               label={m.calls_agent()}
               value={one ?? all}
@@ -48,14 +51,9 @@ function All() {
                 })
               }
             />
-          </div>
-        )}
-        <ModelCalls
-          agentId={one}
-          purpose={purpose}
-          choose={(to) => void navigate({ search: { agent: one, purpose: to }, replace: true })}
-        />
-      </div>
+          )
+        }
+      />
     </Page>
   )
 }

@@ -64,9 +64,33 @@ export const WithPast = ({ head, children }: { head?: ReactNode; children: React
 
 /** A page to look over many things, which need the room, with what belongs beside them: one
  * of them closely, or what of them is over. */
-export const Beside = ({ children }: { children: ReactNode }) => (
+export const Beside = ({
+  first,
+  children,
+}: {
+  /** What belongs to them comes first, since it is what the page is about. */
+  first?: boolean
+  children: ReactNode
+}) => (
   <Under>
-    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_clamp(20rem,30vw,36rem)] lg:grid-rows-[minmax(0,1fr)] lg:gap-0">
+    <div
+      className={cn(
+        "grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:grid-rows-[minmax(0,1fr)] lg:gap-0",
+        first
+          ? "lg:grid-cols-[clamp(20rem,30vw,36rem)_minmax(0,1fr)]"
+          : "lg:grid-cols-[minmax(0,1fr)_clamp(20rem,30vw,36rem)]",
+      )}
+    >
+      {children}
+    </div>
+  </Under>
+)
+
+/** The same where they are a table, which needs still more of the room: what they come to
+ * stands over it until there is enough for both, and then all of it scrolls as one. */
+export const Tabled = ({ children }: { children: ReactNode }) => (
+  <Under>
+    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:auto-rows-max lg:gap-0 lg:overflow-y-auto min-[88rem]:grid-cols-[minmax(0,1fr)_clamp(20rem,30vw,36rem)] min-[88rem]:grid-rows-[minmax(0,1fr)] min-[88rem]:overflow-hidden">
       {children}
     </div>
   </Under>
@@ -88,6 +112,9 @@ const places = {
   1: "lg:col-start-1 lg:row-start-1",
   2: "lg:col-start-2 lg:row-start-1 lg:border-l",
   3: "z-10 bg-background lg:col-start-2 lg:row-start-1 lg:border-l min-[88rem]:col-start-3",
+  /** The table and what it comes to, of `Tabled`. */
+  table: "min-[88rem]:col-start-1 min-[88rem]:row-start-1",
+  sum: "max-[88rem]:order-first lg:max-[88rem]:border-b min-[88rem]:col-start-2 min-[88rem]:row-start-1 min-[88rem]:border-l",
   /** The list and what one of it has been, of `WithPast`. */
   kept: "lg:col-start-1 lg:row-span-2 lg:row-start-1 min-[80rem]:row-span-1",
   past: "lg:col-start-2 lg:row-start-2 lg:border-t lg:border-l min-[80rem]:col-start-3 min-[80rem]:row-start-1 min-[80rem]:border-t-0",

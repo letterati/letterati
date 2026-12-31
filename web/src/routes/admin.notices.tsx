@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react"
 import { cn } from "cn"
 import { type ReactNode, useState } from "react"
 
+import { Beside, Column, lit, ringed, useColumns, walk } from "@/columns"
 import { useAgents } from "@/lib/agents"
 import { platformName } from "@/lib/im"
 import { explain, firstOf, providerName, troubleOf, useModels } from "@/lib/models"
@@ -25,35 +26,101 @@ import {
 } from "@rpc/letterati/v1/notices_pb"
 import { buttonVariants } from "@/ui/button"
 
-export const Route = createFileRoute("/admin/notices")({ component: Notices })
+export const Route = createFileRoute("/admin/notices")({
+  component: Notices,
+  // The one that is looked at closely.
+  validateSearch: ({ notice }: Record<string, unknown>): { notice?: string } =>
+    typeof notice === "string" && notice ? { notice } : {},
+})
 
+/** What there was, the latest first. With room beside them they are told in short, and one of
+ * them in full; with less, each in full. */
 function Notices() {
   const { data, error, refetch } = useNotices()
+  const { notice } = Route.useSearch()
+  const columns = useColumns()
+  const all = data?.notices ?? []
+  const chosen = all.find((n) => n.id === notice) ?? all[0]
   return (
-    <Page title={m.notices_title()} back="/admin">
-      {error && !data && <ReadFailed again={refetch} />}
-      {data?.notices.length === 0 && <p className="ui text-muted-foreground">{m.notices_none()}</p>}
-      {!!data?.notices.length && (
-        <Card>
-          {data.notices.map((notice) => (
-            <Entry key={notice.id} of={notice} />
-          ))}
-        </Card>
+    <Page title={m.notices_title()} back="/admin" columns>
+      {error && !data && (
+        <div className="lg:p-4.5">
+          <ReadFailed again={refetch} />
+        </div>
       )}
+      {data && !chosen && (
+        <p className="ui text-muted-foreground lg:px-4.5 lg:py-3">{m.notices_none()}</p>
+      )}
+      {chosen &&
+        (columns === 1 ? (
+          <Card>
+            {all.map((one) => (
+              <div key={one.id} className="border-t px-4.5 py-3.5 first:border-t-0">
+                <Whole of={one} />
+              </div>
+            ))}
+          </Card>
+        ) : (
+          <Beside>
+            <Column place={1} label={m.notices_title()} onKeyDown={(event) => walk(event, true)}>
+              {all.map((one) => (
+                <Short key={one.id} of={one} chosen={one === chosen} />
+              ))}
+            </Column>
+            <Column
+              // Each is read from its beginning.
+              key={chosen.id}
+              place={2}
+              label={words(chosen).title}
+            >
+              <div className="px-4.5 py-3.5">
+                <Whole of={chosen} open />
+              </div>
+            </Column>
+          </Beside>
+        ))}
     </Page>
+  )
+}
+
+function Short({ of, chosen }: { of: Notice; chosen: boolean }) {
+  const agent = useAgents()?.find((a) => a.id === of.agentId)
+  const { title, text } = words(of)
+  return (
+    <Link
+      to="."
+      search={{ notice: of.id }}
+      replace
+      resetScroll={false}
+      data-line={of.id}
+      aria-current={chosen || undefined}
+      className={cn("ui grid gap-0.5 border-b px-4.5 py-3", ringed, lit(chosen))}
+    >
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="flex min-w-0 items-baseline gap-3">
+          <span className="ui-strong truncate">{title}</span>
+          {agent && <span className="label truncate text-muted-foreground">{agent.name}</span>}
+        </span>
+        <span className="label shrink-0 text-muted-foreground tabular-nums">
+          {when(timestampMs(of.lastAt!), "short")}
+        </span>
+      </span>
+      <span className="line-clamp-2 wrap-anywhere text-muted-foreground">{text}</span>
+    </Link>
   )
 }
 
 const link =
   "text-primary underline underline-offset-3 wrap-anywhere max-md:-my-2 max-md:inline-block max-md:py-3"
 
-function Entry({ of }: { of: Notice }) {
+/** All there is to one. open says that the technical details are to be seen at once. */
+function Whole({ of, open }: { of: Notice; open?: boolean }) {
   const agent = useAgents()?.find((a) => a.id === of.agentId)
   const { title, text } = words(of)
   const { about, count } = of
   const first = count > 1 && when(timestampMs(of.firstAt!))
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 border-t px-4.5 py-3.5 first:border-t-0">
+    <div className={cn("grid grid-cols-[minmax(0,1fr)]", open ? "gap-3" : "gap-1.5")}>
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="ui-strong">{title}</span>
         {first && (
@@ -92,7 +159,7 @@ function Entry({ of }: { of: Notice }) {
         )}
         <span>{sent(of.sending)}</span>
       </p>
-      <Details of={of} />
+      <Details of={of} open={open} />
     </div>
   )
 }
@@ -152,8 +219,8 @@ function Place({ of, agentId }: { of: NoticePlace; agentId: string }) {
 }
 
 /** What helps somebody who looks into it, which is not read before. */
-function Details({ of: { details } }: { of: Notice }) {
-  const [shown, setShown] = useState(false)
+function Details({ of: { details }, open = false }: { of: Notice; open?: boolean }) {
+  const [shown, setShown] = useState(open)
   const all: [string, ReactNode][] = [
     [m.notice_error(), details?.error],
     [m.notice_tool(), details?.tool],

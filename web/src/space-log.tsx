@@ -6,13 +6,14 @@ import { ChevronRight } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
 import { Block } from "@/code"
+import { Column } from "@/columns"
 import { Elapsed, span } from "@/elapsed"
 import { portraitOf } from "@/lib/portrait"
 import { languageOf } from "@/lib/script"
 import { outcome, useEntry, useLog } from "@/lib/space-log"
 import { when } from "@/lib/when"
 import { Actions } from "@/models"
-import { Card, Part, pressable } from "@/page"
+import { pressable } from "@/page"
 import { m } from "@/paraglide/messages"
 import { ReadFailed } from "@/read-failed"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -46,32 +47,44 @@ export function LogPart({ space, agents }: { space: Space; agents: Agent[] }) {
   const actors = agents.filter((a) => did.includes(a.id))
   const actions = data?.pages.flatMap((p) => p.actions) ?? []
   return (
-    <Part title={m.space_log()}>
-      {error && !data && <ReadFailed again={refetch} />}
-      {data && actions.length === 0 && (
-        <p className="ui text-muted-foreground">{m.space_log_none()}</p>
+    <Column
+      place={2}
+      label={m.space_log()}
+      head={
+        <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 max-lg:pb-3 lg:px-4.5 lg:py-2">
+          <h2 className="ui-strong">{m.space_log()}</h2>
+          {actors.length > 1 && (
+            <ToggleGroup
+              aria-label={m.space_log_whose()}
+              variant="outline"
+              className="max-w-full flex-wrap"
+              value={[whose ?? all]}
+              // Pressing the chosen one again would leave none.
+              onValueChange={([next]) => next && setWhose(next === all ? undefined : next)}
+            >
+              <ToggleGroupItem value={all} className="max-md:h-11">
+                {m.space_log_all()}
+              </ToggleGroupItem>
+              {actors.map(({ id, name }) => (
+                <ToggleGroupItem key={id} value={id} className="max-w-full max-md:h-11">
+                  <span className="truncate">{name}</span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          )}
+        </div>
+      }
+    >
+      {error && !data && (
+        <div className="lg:p-4.5">
+          <ReadFailed again={refetch} />
+        </div>
       )}
-      {actors.length > 1 && (
-        <ToggleGroup
-          aria-label={m.space_log_whose()}
-          variant="outline"
-          className="w-full flex-wrap"
-          value={[whose ?? all]}
-          // Pressing the chosen one again would leave none.
-          onValueChange={([next]) => next && setWhose(next === all ? undefined : next)}
-        >
-          <ToggleGroupItem value={all} className="max-md:h-11">
-            {m.space_log_all()}
-          </ToggleGroupItem>
-          {actors.map(({ id, name }) => (
-            <ToggleGroupItem key={id} value={id} className="max-w-full max-md:h-11">
-              <span className="truncate">{name}</span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+      {data && actions.length === 0 && (
+        <p className="ui text-muted-foreground lg:px-4.5 lg:py-3">{m.space_log_none()}</p>
       )}
       {actions.length > 0 && (
-        <Card>
+        <div className="max-lg:border max-lg:bg-card lg:border-b">
           {actions.map((action) => (
             <Entry
               key={action.id}
@@ -80,22 +93,26 @@ export function LogPart({ space, agents }: { space: Space; agents: Agent[] }) {
               connected={space.state === SpaceState.CONNECTED}
             />
           ))}
-        </Card>
+        </div>
       )}
-      {isFetchNextPageError && <p className="ui text-stuck">{m.models_failed()}</p>}
-      {hasNextPage && (
-        <Actions>
-          <Button
-            variant="outline"
-            className="max-md:h-11"
-            disabled={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-          >
-            {m.space_log_more()}
-          </Button>
-        </Actions>
+      {(isFetchNextPageError || hasNextPage) && (
+        <div className="grid gap-3 max-lg:pt-3 lg:p-4.5">
+          {isFetchNextPageError && <p className="ui text-stuck">{m.models_failed()}</p>}
+          {hasNextPage && (
+            <Actions>
+              <Button
+                variant="outline"
+                className="max-md:h-11"
+                disabled={isFetchingNextPage}
+                onClick={() => void fetchNextPage()}
+              >
+                {m.space_log_more()}
+              </Button>
+            </Actions>
+          )}
+        </div>
       )}
-    </Part>
+    </Column>
   )
 }
 
