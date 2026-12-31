@@ -5,8 +5,11 @@ import { type ComponentProps, Fragment, memo, type ReactNode } from "react"
 import { Code } from "@/coloured"
 import { eased, whole } from "@/lib/emphasis"
 import { plain } from "@/lib/plain"
+import { pieces, roomAt, roomsIn } from "@/lib/room-link"
+import { useFound } from "@/lib/rooms"
 import { hidden, type Stuck } from "@/lib/stickers"
 import { m } from "@/paraglide/messages"
+import { RoomCard, RoomName } from "@/room-link"
 import { Inline } from "@/sticker"
 
 interface Inner {
@@ -21,27 +24,56 @@ const Outside = ({ href, children }: { href: string } & Inner) => (
 
 const web = (address?: string) => (address && /^https?:\/\//i.test(address) ? address : undefined)
 
-/** An agent that opened a room links it: with the address of this page where that is
- * known to it, and else without. */
-const room = (address = "") => {
-  const path = address.startsWith(`${globalThis.location?.origin}/`)
-    ? address.slice(globalThis.location.origin.length)
-    : address
-  return /^\/rooms\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path)?.[1]
-}
-
 /** Of this page's own addresses only a room is linked: a file of the machine it works
  * on, for one, is no page of this one. */
 function Anchor({ href, children }: ComponentProps<"a">) {
-  const roomId = room(href)
-  if (roomId)
+  const room = roomAt(href)
+  if (room)
     return (
-      <Link to="/rooms/$roomId" params={{ roomId }} className="text-primary underline">
+      <ToRoom id={room} href={href!}>
         {children}
-      </Link>
+      </ToRoom>
     )
   const to = web(href)
   return to ? <Outside href={to}>{children}</Outside> : <span title={href}>{children}</span>
+}
+
+/** An agent links a room with the address of these pages where that is known to it, and
+ * else without. What is not found here may be a room of another Letterati. */
+function ToRoom({ id, href, children }: { id: string; href: string } & Inner) {
+  const room = useFound([id]).get(id)
+  if (room) return <RoomName room={room} />
+  const to = web(href)
+  if (to && !to.startsWith(`${globalThis.location?.origin}/`))
+    return <Outside href={to}>{children}</Outside>
+  return (
+    <Link to="/rooms/$roomId" params={{ roomId: id }} className="text-primary underline">
+      {children}
+    </Link>
+  )
+}
+
+/** A paragraph with links to rooms, of which some are shown by themselves. */
+function WithRooms({
+  of,
+  ends,
+  draw,
+}: {
+  of: MarkdownToJSX.ASTNode[]
+  /** The message ends with it. */
+  ends: boolean
+  draw(nodes: MarkdownToJSX.ASTNode[]): ReactNode
+}) {
+  const found = useFound(roomsIn(of))
+  return pieces(of, ends, (id) => found.has(id)).map((one, i) =>
+    "room" in one ? (
+      // oxlint-disable-next-line react/no-array-index-key -- they never change places
+      <RoomCard key={i} room={found.get(one.room)!} />
+    ) : (
+      // oxlint-disable-next-line react/no-array-index-key -- they never change places
+      <p key={i}>{draw(one.words)}</p>
+    ),
+  )
 }
 
 /** Showing it would tell its host who reads this, and when. */
@@ -159,23 +191,41 @@ function written<T>(made: T, back: (text: string) => string): T {
   ) as T
 }
 
-/** Has the custom emoji stand among the words. While Markdown is read there is one character
- * for each, so that it finds no HTML in them, and no mark in what they are called. */
-function withEmoji(text: string, pictures: Stuck[]) {
-  const { text: words, back, split } = hidden(text, pictures)
-  return astToJSX(written(whole(parser(eased(words), options)), back), {
+/** Draws a text. Custom emoji stand among its words: while Markdown is read there is one
+ * character for each, so that it finds no HTML in them, and no mark in what they are called. */
+function drawn(text: string, pictures: Stuck[] | undefined, cards: boolean) {
+  const emoji = pictures && hidden(text, pictures)
+  const read = whole(parser(eased(emoji ? emoji.text : text), options))
+  const all = emoji ? written(read, emoji.back) : read
+  const last = all.findLast((node) => node.type !== RuleType.refCollection)
+  return astToJSX(all, {
     ...options,
-    renderRule: (next, node, _, { key }) =>
-      node.type === RuleType.text ? (
-        <Fragment key={key}>
-          {split(node.text).map((one, i) =>
-            // oxlint-disable-next-line react/no-array-index-key -- they never change places
-            typeof one === "string" ? one : <Inline key={i} of={one} />,
-          )}
-        </Fragment>
-      ) : (
-        next()
-      ),
+    renderRule: (next, node, draw, state) => {
+      if (emoji && node.type === RuleType.text)
+        return (
+          <Fragment key={state.key}>
+            {emoji.split(node.text).map((one, i) =>
+              // oxlint-disable-next-line react/no-array-index-key -- they never change places
+              typeof one === "string" ? one : <Inline key={i} of={one} />,
+            )}
+          </Fragment>
+        )
+      if (
+        cards &&
+        node.type === RuleType.paragraph &&
+        all.includes(node) &&
+        roomsIn(node.children).length
+      )
+        return (
+          <WithRooms
+            key={state.key}
+            of={node.children}
+            ends={node === last}
+            draw={(nodes) => draw(nodes, state)}
+          />
+        )
+      return next()
+    },
   })
 }
 
@@ -183,18 +233,21 @@ function withEmoji(text: string, pictures: Stuck[]) {
  * stranger: no HTML of its own, nothing loaded from anywhere, and links only to
  * the web. A single line break stays one, as whoever writes in a chat means it;
  * Markdown alone would make a space of it. Only where there can be custom emoji, with
- * `emoji` for their pictures, is anything taken for one. */
+ * `emoji` for their pictures, is anything taken for one. With `cards` a room that is linked by
+ * itself is shown as one. */
 export const Article = memo(function Article({
   children,
   emoji,
+  cards = false,
 }: {
   children: string
   emoji?: Stuck[]
+  cards?: boolean
 }) {
   const text = plain(children)
   return (
     <div className="message grid grid-cols-[minmax(0,1fr)] gap-3 text-pretty wrap-anywhere whitespace-pre-line *:max-w-[40em]">
-      {emoji ? withEmoji(text, emoji) : astToJSX(whole(parser(eased(text), options)), options)}
+      {drawn(text, emoji, cards)}
     </div>
   )
 })

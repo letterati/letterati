@@ -495,6 +495,7 @@
   "room_invite": "邀请",
   "room_invite_name": "邀请{name}",
   "room_archive": "归档",
+  "room_link_archived": "已归档",
   "room_archived": "已归档的聊天室",
   "room_archived_none": "没有归档的聊天室。",
   "room_choose": "想和谁聊？",

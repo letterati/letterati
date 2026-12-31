@@ -495,6 +495,7 @@
   "room_invite": "Invite",
   "room_invite_name": "Invite {name}",
   "room_archive": "Archive",
+  "room_link_archived": "Archived",
   "room_archived": "Archived rooms",
   "room_archived_none": "No room is archived.",
   "room_choose": "Who do you want to talk to?",

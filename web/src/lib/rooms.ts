@@ -1,5 +1,5 @@
 import { createClient } from "@connectrpc/connect"
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import { type Room, RoomService } from "@rpc/letterati/v1/rooms_pb"
 import type { ArchivedStanding } from "@rpc/letterati/v1/system_pb"
@@ -52,12 +52,22 @@ export async function known(id: string, open: () => Promise<unknown>) {
   await new Promise<void>((done) => waiting.set(id, done))
 }
 
+const theArchived = queryOptions({
+  queryKey: archived,
+  queryFn: async ({ signal }) => (await api.listArchived({}, { signal })).rooms,
+})
 export const useArchived = (options?: { enabled: boolean }) =>
-  useQuery({
-    queryKey: archived,
-    queryFn: async ({ signal }) => (await api.listArchived({}, { signal })).rooms,
-    ...options,
-  })
+  useQuery({ ...theArchived, ...options })
+
+/** Those of some ids that there are, archived or not, by their ids. What is not known yet
+ * is not among them. */
+export function useFound(ids: string[]) {
+  const listed = useRooms()
+  const missing = !!listed && ids.some((id) => !listed.some((r) => r.id === id))
+  // It is asked again once that may have changed, and not for each link that comes into sight.
+  const { data } = useQuery({ ...theArchived, enabled: missing, staleTime: Infinity })
+  return new Map([...(data ?? []), ...(listed ?? [])].map((r) => [r.id, r]))
+}
 
 /** One of the rooms, archived or not. Nothing until that is known, and null
  * when there is none. */

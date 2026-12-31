@@ -17,6 +17,8 @@ import { pieces } from "./code"
 // The steps are asked for once a turn is opened, which none is here.
 vi.mock("@/lib/turns", () => ({}))
 vi.mock("@/lib/look", () => ({ locale: { get: () => "en", use: () => "en" } }))
+vi.mock("@/lib/rooms", () => ({}))
+vi.mock("@/room-link", () => ({}))
 const { Besides, Files, Sentence, Turn, Wanted } = await import("./turn")
 
 const who = { id: "codex", name: "Codex", hue: 160 }

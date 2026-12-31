@@ -12,6 +12,8 @@ import {
 vi.mock("@/lib/coding", () => ({ api: {} }))
 vi.mock("@/lib/turns", () => ({}))
 vi.mock("@/lib/look", () => ({ locale: { get: () => "en", use: () => "en" } }))
+vi.mock("@/lib/rooms", () => ({}))
+vi.mock("@/room-link", () => ({}))
 vi.mock("@/models", () => ({}))
 const { Asks } = await import("./coding-asks")
 

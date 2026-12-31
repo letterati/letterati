@@ -1,7 +1,4 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
-import { Seal } from "@letterati/react"
-import { cn } from "cn"
-import { MessageCircle } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -13,11 +10,10 @@ import { Composer } from "@/composer"
 import { Conversation, Trouble } from "@/conversation"
 import { Doing } from "@/doing"
 import { useLeft } from "@/elapsed"
+import { faces } from "@/faces"
 import { useComers } from "@/joining"
 import { wasLeft } from "@/lib/archived"
-import { personOf } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
-import { portraitOf } from "@/lib/portrait"
 import { speakTo } from "@/lib/rooms"
 import { nudge, say } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
@@ -199,35 +195,9 @@ export function RoomTalk({
   )
 }
 
-/** An agent as one of those the user can speak to. */
-export const here = (agent: Person & Partial<Pick<Agent, "dormantSince">>): Person => ({
-  ...agent,
-  away: !!agent.dormantSince,
-})
-
-/** Everybody in a room but the user, the agents in the order they have everywhere. */
-export const faces = ({ members, codingAgent }: Room, agents: Agent[]): Person[] => [
-  ...agents.filter((a) => members.some((p) => p.agentId === a.id)).map(here),
-  ...(codingAgent ? [{ ...personOf(codingAgent), away: !codingAgent.spaceId }] : []),
-]
-
 /** Nudges one by its portrait, where several are there and somebody can be. */
 export function nudges({ id }: Room, archived: boolean, people: Person[]) {
   if (archived || people.length < 2) return undefined
   const near = people.filter((p) => !p.away).map((p) => p.id)
   return { near, nudge: (one: string) => nudge(id, one) }
-}
-
-/** Those who are there, one over the other, as a portrait of the room. */
-export function Faces({ of, className }: { of: Person[]; className?: string }) {
-  const [one, two] = of
-  if (!one)
-    return <MessageCircle className={cn("size-6 p-0.75 text-muted-foreground", className)} />
-  if (!two) return <Seal {...portraitOf(one)} size={24} className={className} />
-  return (
-    <span className={cn("relative block size-6 shrink-0", className)}>
-      <Seal {...portraitOf(one)} size={17} className="absolute! top-0 left-0" />
-      <Seal {...portraitOf(two)} size={17} className="absolute! right-0 bottom-0" />
-    </span>
-  )
 }

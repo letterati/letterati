@@ -28,7 +28,8 @@ import { m } from "@/paraglide/messages"
 import { ReadFailed } from "@/read-failed"
 import { Return, since } from "@/pausing"
 import { Present } from "@/present"
-import { AllDoing, here as asPerson, useWorking } from "@/room"
+import { here as asPerson } from "@/faces"
+import { AllDoing, useWorking } from "@/room"
 import { Button, buttonVariants } from "@/ui/button"
 
 /** A group on a messaging platform, seen from one of the agents that were brought into

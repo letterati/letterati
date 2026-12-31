@@ -1023,7 +1023,11 @@ function Row({
           )
         ) : (
           // A coding agent has no custom emoji, and may write of what looks like one.
-          line.text && <Article emoji={turnOf(line) ? undefined : line.emoji}>{line.text}</Article>
+          line.text && (
+            <Article emoji={turnOf(line) ? undefined : line.emoji} cards>
+              {line.text}
+            </Article>
+          )
         )}
         {!spoken && <Files files={line.files} />}
         {line.lacks.map((what, i) => (
