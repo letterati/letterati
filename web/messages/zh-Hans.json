@@ -753,6 +753,7 @@
   "kibotos_size": "{cpus}核 · {memory} GB内存 · {disk} GB磁盘",
   "kibotos_size_wrong": "规格无效。处理器至少1核，内存至少1 GB，磁盘至少5 GB，均须为整数。",
   "kibotos_not_gone": "原机器仍然存在，或当前无法确认其状态，因此未新建机器。",
+  "space_about": "Space信息",
   "space_log": "操作记录",
   "space_log_none": "暂无操作记录。",
   "space_log_whose": "按Agent筛选",

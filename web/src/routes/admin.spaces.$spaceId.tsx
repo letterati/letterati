@@ -4,6 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
 
+import { Beside, Column } from "@/columns"
 import { isHere, useAgents } from "@/lib/agents"
 import { size } from "@/lib/place"
 import { portraitOf } from "@/lib/portrait"
@@ -38,22 +39,31 @@ function One() {
       title={<span className="truncate">{space?.place?.name ?? m.spaces_title()}</span>}
       back="/admin/spaces"
       below
+      columns
     >
-      {error && !data && <ReadFailed again={refetch} />}
-      {space && (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
-          <StatePart space={space} agents={agents} />
-          {agents && <HoldersPart space={space} agents={agents} />}
-          {(space.machine || space.kibotos) && <MachinePart space={space} />}
-          {/* Whoever has it has them on the page of that agent. */}
-          {space.grants.length === 0 && (
-            <Card>
-              <Connectors space={space} />
-            </Card>
-          )}
-          <SettingsPart space={space} />
-          {agents && <LogPart space={space} agents={agents} />}
+      {error && !data && (
+        <div className="lg:p-4.5">
+          <ReadFailed again={refetch} />
         </div>
+      )}
+      {space && (
+        <Beside first>
+          <Column place={1} label={m.space_about()}>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:p-4.5">
+              <StatePart space={space} agents={agents} />
+              {agents && <HoldersPart space={space} agents={agents} />}
+              {(space.machine || space.kibotos) && <MachinePart space={space} />}
+              {/* Whoever has it has them on the page of that agent. */}
+              {space.grants.length === 0 && (
+                <Card>
+                  <Connectors space={space} />
+                </Card>
+              )}
+              <SettingsPart space={space} />
+            </div>
+          </Column>
+          {agents && <LogPart space={space} agents={agents} />}
+        </Beside>
       )}
     </Page>
   )

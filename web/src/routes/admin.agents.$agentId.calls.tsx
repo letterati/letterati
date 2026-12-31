@@ -17,7 +17,7 @@ function All() {
   const { purpose } = Route.useSearch()
   const navigate = Route.useNavigate()
   return (
-    <AgentPage id={agentId} about={m.calls_title()}>
+    <AgentPage id={agentId} about={m.calls_title()} columns>
       {(agent) => (
         <ModelCalls
           agentId={agent.id}
