@@ -1303,7 +1303,7 @@ WITH unheard AS (
     UPDATE deliveries d SET state = 'unheard'
     FROM events e, members m
     WHERE e.id = d.event_id AND m.id = d.member_id AND d.state = 'pending' AND e.conversation_id = $2
-      AND m.person_id = $3::uuid AND e.kind IN ('message', 'reaction') AND NOT e.payload ? 'whisper'
+      AND m.person_id = $3::uuid AND e.kind IN ('message', 'reaction', 'edited') AND NOT e.payload ? 'whisper'
 )
 UPDATE im_outgoing o SET state = 'failed', reason = $1
 FROM events e, members m
@@ -1380,7 +1380,7 @@ const trimGroup = `-- name: TrimGroup :exec
 DELETE FROM events d USING (
     SELECT e.id, sum(octet_length(e.payload::text)) OVER (ORDER BY e.id DESC) AS upto, row_number() OVER (ORDER BY e.id DESC) AS nth
     FROM events e
-    WHERE e.conversation_id = $1::uuid AND e.kind = 'message'
+    WHERE e.conversation_id = $1::uuid AND e.kind IN ('message', 'edited')
       AND NOT EXISTS (SELECT 1 FROM deliveries o WHERE o.event_id = e.id)
       AND NOT EXISTS (SELECT 1 FROM timeline t WHERE t.event_id = e.id)
       AND NOT EXISTS (SELECT 1 FROM im_outgoing o WHERE o.event_id = e.id)

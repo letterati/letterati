@@ -149,8 +149,8 @@ type pile struct {
 
 // piled leaves out the oldest of what was said in the room and was not for the
 // agent, when much of it has come together since it last woke. What was said to
-// it is always shown, and so is all that is not a message. In a private chat
-// everything is said to it.
+// it is always shown, and so is all that is neither a message nor an edit of one. In a
+// private chat everything is said to it.
 //
 // Of what somebody has on one message only the last is shown, since that is all they have
 // there, and no more than so many altogether: people put emoji and take them back as often
@@ -181,10 +181,10 @@ func (w *wake) piled(inbox []dbq.InboxRow) (pile, error) {
 	}
 	count, size, first := 0, 0, int64(0)
 	for _, d := range slices.Backward(inbox) {
-		if d.Wakes || d.Event.Kind != events.KindMessage || d.Event.AuthorID != nil && *d.Event.AuthorID == w.agent.Member {
+		if d.Wakes || d.Event.Kind != events.KindMessage && d.Event.Kind != events.KindEdited || d.Event.AuthorID != nil && *d.Event.AuthorID == w.agent.Member {
 			continue
 		}
-		var m events.Message
+		var m events.Message // an edit has its text by the same name
 		if err := events.FromRow(d.Event, nil).Decode(&m); err != nil {
 			return pile{}, err
 		}

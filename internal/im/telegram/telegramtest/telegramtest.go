@@ -49,6 +49,7 @@ type Bot struct {
 type update struct {
 	ID      int64 `json:"update_id"`
 	Message any   `json:"message,omitempty"`
+	Edited  any   `json:"edited_message,omitempty"`
 	Member  any   `json:"my_chat_member,omitempty"`
 	Reacted any   `json:"message_reaction,omitempty"`
 }
@@ -196,6 +197,11 @@ func (s *Server) Write(token string, messages ...map[string]any) {
 			s.bots[token].comes(update{Message: m})
 		}
 	})
+}
+
+// Edit tells a bot that somebody changed a message, which is given as with Write.
+func (s *Server) Edit(token string, message map[string]any) {
+	s.change(func() { s.bots[token].comes(update{Edited: message}) })
 }
 
 // WriteMember tells a bot that what it is in a chat has changed; it is an object as Member
@@ -469,7 +475,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			for _, u := range b.updates {
 				// What a bot does not ask for it is never told of.
 				asked := fmt.Sprint(params["allowed_updates"])
-				if (u.Member == nil || strings.Contains(asked, "my_chat_member")) && (u.Reacted == nil || strings.Contains(asked, "message_reaction")) {
+				if (u.Member == nil || strings.Contains(asked, "my_chat_member")) && (u.Reacted == nil || strings.Contains(asked, "message_reaction")) && (u.Edited == nil || strings.Contains(asked, "edited_message")) {
 					found = append(found, u)
 				}
 			}

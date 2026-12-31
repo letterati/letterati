@@ -118,6 +118,10 @@ export const turnOf = ({ event }: Pick<Line, "event">) =>
 export const viaOf = ({ event }: Pick<Line, "event">) =>
   event?.body.case === "message" ? event.body.value.via : ""
 
+/** Whether whoever sent it on a platform has changed it since. */
+export const isEdited = ({ event }: Pick<Line, "event">) =>
+  event?.body.case === "message" && event.body.value.edited
+
 /** The topic of the group it was said in; empty where there is none. */
 export const topicOf = ({ event }: Pick<Line, "event">) =>
   event?.body.case === "message" ? event.body.value.topic : ""

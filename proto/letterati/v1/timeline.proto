@@ -173,6 +173,8 @@ enum Occasion {
   OCCASION_AWAY = 20;
   // Something it listens for has happened.
   OCCASION_LISTENER = 21;
+  // Somebody changed a message on a platform that it had read.
+  OCCASION_EDIT = 22;
 }
 
 message TimelineHeard {

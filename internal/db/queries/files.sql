@@ -56,3 +56,8 @@ SELECT id FROM files WHERE state = 'gone' ORDER BY created_at LIMIT 100;
 
 -- name: DeleteFile :exec
 DELETE FROM files WHERE id = @id AND state = 'gone';
+
+-- name: AreSameFiles :one
+-- Whether what is in some files is what is in others, in their order.
+SELECT (ARRAY(SELECT f.sha256 FROM unnest(@was::uuid[]) WITH ORDINALITY w (id, nth) JOIN files f ON f.id = w.id ORDER BY w.nth)
+    = ARRAY(SELECT f.sha256 FROM unnest(@came::uuid[]) WITH ORDINALITY w (id, nth) JOIN files f ON f.id = w.id ORDER BY w.nth))::boolean;

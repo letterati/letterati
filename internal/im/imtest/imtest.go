@@ -298,6 +298,9 @@ func (p *Platform) Write(account string, m ...im.Incoming) {
 			if one.ID == "" && one.Reacted != nil {
 				one.ID = "react:" + strconv.Itoa(len(b.came))
 			}
+			if one.ID == "" && one.Edited != "" {
+				one.ID = "edit:" + strconv.Itoa(len(b.came))
+			}
 			if one.ID == "" && one.Stands == nil && (one.In == nil || one.In.Was == "") {
 				one.ID = "m" + strconv.Itoa(len(b.came))
 			}

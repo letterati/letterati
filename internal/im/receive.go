@@ -225,6 +225,17 @@ func (s *Service) take(ctx context.Context, log *slog.Logger, from source, came 
 	var ready []taken
 	r := from.r
 	for _, m := range came {
+		if m.Edited != "" {
+			one, err := s.editedWith(ctx, log, from, m)
+			if err != nil {
+				return err
+			}
+			if err := s.record(ctx, log, r, append(ready, one), ""); err != nil {
+				return err
+			}
+			ready = nil
+			continue
+		}
 		if m.Reacted == nil && len(m.Files) == 0 && len(events.EmojiIDs(m.Text)) == 0 {
 			ready = append(ready, taken{Incoming: m})
 			continue
@@ -306,6 +317,9 @@ func keyOf(r dbq.ImAccount, id string) string { return "im:" + r.Platform + ":" 
 func (s *Service) hear(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.ImAccount, m taken) error {
 	if m.Reacted != nil {
 		return s.reacted(ctx, tx, q, r, m)
+	}
+	if m.Edited != "" {
+		return s.edited(ctx, tx, q, r, m)
 	}
 	if m.In != nil {
 		return s.hearInGroup(ctx, tx, q, r, m)

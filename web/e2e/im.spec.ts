@@ -67,12 +67,16 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
   await expect(page.getByRole("textbox")).toBeVisible()
   provider.will({ calls: [["say", { text: ["Then take an umbrella.", "And a hat."] }]] })
-  there.write("It rains where I am.")
+  const rain = there.write("It rains where I am.")
   await expect(said(page, "It rains where I am.")).toContainText("Telegram")
   // Of several in a row only the last says when and where.
   await expect(said(page, "Then take an umbrella.")).toBeVisible()
   await expect(said(page, "And a hat.")).toContainText("Telegram")
   await expect.poll(() => there.sent.slice(-2)).toEqual(["Then take an umbrella.", "And a hat."])
+  // The page that is open shows what a message says since it was changed there.
+  there.edit(rain, "It snows where I am.")
+  await expect(said(page, "It snows where I am.")).toContainText("Edited")
+  await expect(said(page, "It rains where I am.")).toHaveCount(0)
 
   provider.will({ calls: [["say", { text: "Then she needs one too." }]] })
   there.write("It rains here as well.", undefined, "Lee")
@@ -104,7 +108,7 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   await expect(part(page).getByText("Make a bot")).toBeVisible()
   await page.goto("/")
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
-  await expect(said(page, "It rains where I am.")).toContainText("Telegram")
+  await expect(said(page, "It snows where I am.")).toContainText("Edited")
   there.close()
   provider.close()
 })

@@ -35,6 +35,12 @@ func (w *wake) heardAs(tx pgx.Tx, e events.Event) (any, error) {
 			return nil, err
 		}
 		text, some, emoji, via = m.Text, m.Files, m.Emoji, m.Via
+	case events.KindEdited:
+		var m events.Edited
+		if err := e.Decode(&m); err != nil {
+			return nil, err
+		}
+		text, some, emoji, via = m.Text, m.Files, m.Emoji, m.Via
 	case events.KindReaction:
 		var r events.Reaction
 		if err := e.Decode(&r); err != nil {

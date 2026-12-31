@@ -57,6 +57,12 @@ message Reaction {
   repeated File files = 3;
 }
 
+// Edited is what a message says from then on, all of it.
+message Edited {
+  int64 event_id = 1;
+  Message message = 2;
+}
+
 // Reacted is what is on a message from then on, of all who are there.
 message Reacted {
   int64 event_id = 1;
@@ -179,6 +185,9 @@ message Heard {
 
 message Message {
   string text = 1;
+  // Whether whoever sent it on a platform has changed it since. Text and files are what it
+  // has now.
+  bool edited = 16;
   // The agents and coding agents it is for, by their ids. The user's words have none
   // where only one was there to hear them.
   repeated string to = 2;
@@ -360,6 +369,9 @@ message Event {
     // The reactions on a message changed. Only SystemService.Watch tells of it; ListEvents
     // has them with the message.
     Reacted reacted = 24;
+    // Somebody changed a message on a platform. Only SystemService.Watch tells of it, too;
+    // ListEvents has the message as it is now.
+    Edited edited = 26;
   }
   // What is on a message or a letter as it is asked for.
   repeated Reaction reactions = 25;

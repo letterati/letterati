@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -398,8 +399,29 @@ func (s *conversationService) events(ctx context.Context, found []events.Event) 
 // conversation is not for it.
 func (o Options) told(ctx context.Context, found []events.Event, list []agents.Agent) ([]*letterativ1.Event, error) {
 	var out []*letterativ1.Event
+	// An edit is told as the message it is of, and messages as they are now.
+	messageOf, edited, err := o.edits(ctx, found)
+	if err != nil {
+		return nil, err
+	}
+	changed, err := events.Now(ctx, o.Pool, edited)
+	if err != nil {
+		return nil, err
+	}
+	found = slices.Clone(found)
+	latest, err := events.Now(ctx, o.Pool, found)
+	if err != nil {
+		return nil, err
+	}
 	// Events name members; a page knows agents and coding agents.
 	var members []uuid.UUID
+	for _, e := range edited {
+		named, err := e.Members()
+		if err != nil {
+			return nil, err
+		}
+		members = append(members, named...)
+	}
 	for _, e := range found {
 		named, err := e.Members()
 		if err != nil {
@@ -455,9 +477,28 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 		if e.Conversation == uuid.Nil {
 			continue
 		}
+		if e.Kind == events.KindEdited {
+			i := slices.IndexFunc(edited, func(m events.Event) bool { return m.ID == messageOf[e.ID] })
+			if i < 0 {
+				continue
+			}
+			of, err := event(edited[i], agentOf, who)
+			if err != nil {
+				return nil, err
+			}
+			of.GetMessage().Edited = changed[edited[i].ID]
+			out = append(out, &letterativ1.Event{
+				Id: e.ID, AgentId: of.GetAgentId(), At: timestamppb.New(e.At), TimeZone: e.TZ, ConversationId: e.Conversation.String(),
+				Body: &letterativ1.Event_Edited{Edited: &letterativ1.Edited{EventId: edited[i].ID, Message: of.GetMessage()}},
+			})
+			continue
+		}
 		one, err := event(e, agentOf, who)
 		if err != nil {
 			return nil, err
+		}
+		if m := one.GetMessage(); m != nil {
+			m.Edited = latest[e.ID]
 		}
 		switch message := on[e.ID]; {
 		case message == e.ID:
@@ -468,6 +509,35 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 		out = append(out, one)
 	}
 	return out, nil
+}
+
+// edits are the messages that some events are edits of, and which edit is of which.
+func (o Options) edits(ctx context.Context, found []events.Event) (map[int64]int64, []events.Event, error) {
+	messageOf := map[int64]int64{}
+	var ids []int64
+	for _, e := range found {
+		if e.Kind != events.KindEdited {
+			continue
+		}
+		var m events.Edited
+		if err := e.Decode(&m); err != nil {
+			return nil, nil, err
+		}
+		messageOf[e.ID], ids = m.Of.Event, append(ids, m.Of.Event)
+	}
+	if len(ids) == 0 {
+		return nil, nil, nil
+	}
+	rows, err := dbq.New(o.Pool).EventsByID(ctx, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("what was edited: %w", err)
+	}
+	all := make([]events.Event, len(rows))
+	for i, r := range rows {
+		all[i] = events.FromRow(r.Event, r.Author)
+		all[i].ByUser, all[i].ByExternal = r.ByUser, r.ByExternal
+	}
+	return messageOf, all, nil
 }
 
 // reactions are those on a message.

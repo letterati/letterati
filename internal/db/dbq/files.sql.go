@@ -12,6 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const areSameFiles = `-- name: AreSameFiles :one
+SELECT (ARRAY(SELECT f.sha256 FROM unnest($1::uuid[]) WITH ORDINALITY w (id, nth) JOIN files f ON f.id = w.id ORDER BY w.nth)
+    = ARRAY(SELECT f.sha256 FROM unnest($2::uuid[]) WITH ORDINALITY w (id, nth) JOIN files f ON f.id = w.id ORDER BY w.nth))::boolean
+`
+
+type AreSameFilesParams struct {
+	Was  []uuid.UUID
+	Came []uuid.UUID
+}
+
+// Whether what is in some files is what is in others, in their order.
+func (q *Queries) AreSameFiles(ctx context.Context, arg AreSameFilesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, areSameFiles, arg.Was, arg.Came)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteFile = `-- name: DeleteFile :exec
 DELETE FROM files WHERE id = $1 AND state = 'gone'
 `

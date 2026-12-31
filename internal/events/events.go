@@ -91,6 +91,9 @@ const (
 	// KindReaction is a Reaction, by whoever put it on a message or took it back. It is
 	// told to the agents that are there and may find the message, and to no coding agent.
 	KindReaction = "reaction"
+	// KindEdited is an Edited, by whoever sent the message. It is told to the agents that
+	// were told of the message, unless none had taken that in: then it says what it says now.
+	KindEdited = "edited"
 )
 
 // What a conversation is in which people from outside speak, as the database tells it
@@ -1092,6 +1095,13 @@ func (e Event) Members() ([]uuid.UUID, error) {
 			return append(slices.Clone(r.To), r.Of.By), err
 		}
 		return r.To, err
+	case KindEdited:
+		var m Edited
+		err := e.Decode(&m)
+		if m.Of.By != uuid.Nil {
+			return []uuid.UUID{m.Of.By}, err
+		}
+		return nil, err
 	case KindJoined, KindRemoved, KindNudge:
 		var m Member
 		err := e.Decode(&m)
@@ -1142,11 +1152,12 @@ func Record(ctx context.Context, tx pgx.Tx, n New) (int64, bool, error) {
 		return 0, false, fmt.Errorf("record event %s: %w", n.RequestID, err)
 	}
 	var ids []uuid.UUID
-	if m, ok := n.Payload.(Message); ok {
-		for _, f := range m.Files {
-			if f.Sticker == nil || f.Sticker.Item == uuid.Nil { // that is the library's, and kept
-				ids = append(ids, f.ID)
-			}
+	switch m := n.Payload.(type) {
+	case Message:
+		ids = fresh(m.Files)
+	case Edited:
+		if !m.SameFiles {
+			ids = fresh(m.Files)
 		}
 	}
 	if len(ids) > 0 {

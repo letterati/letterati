@@ -137,6 +137,49 @@ func (q *Queries) DropWakesOfAgent(ctx context.Context, personID uuid.UUID) erro
 	return err
 }
 
+const editsOf = `-- name: EditsOf :many
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, EXISTS (SELECT FROM deliveries d WHERE d.event_id = e.id)::boolean AS told
+FROM events e WHERE e.kind = 'edited' AND (e.payload #>> '{of,event}')::bigint = $1::bigint
+ORDER BY e.id DESC LIMIT 200
+`
+
+type EditsOfRow struct {
+	Event Event
+	Told  bool
+}
+
+// How a message was edited, the latest first, and whether any agent was told of that.
+func (q *Queries) EditsOf(ctx context.Context, message int64) ([]EditsOfRow, error) {
+	rows, err := q.db.Query(ctx, editsOf, message)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EditsOfRow
+	for rows.Next() {
+		var i EditsOfRow
+		if err := rows.Scan(
+			&i.Event.ID,
+			&i.Event.RequestID,
+			&i.Event.Kind,
+			&i.Event.ConversationID,
+			&i.Event.AuthorID,
+			&i.Event.Payload,
+			&i.Event.OccurredAt,
+			&i.Event.Tz,
+			&i.Event.BecauseOf,
+			&i.Told,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const eventByID = `-- name: EventByID :one
 SELECT id, request_id, kind, conversation_id, author_id, payload, occurred_at, tz, because_of FROM events WHERE id = $1
 `
@@ -221,7 +264,7 @@ func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]Eve
 const eventsBefore = `-- name: EventsBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('reaction', 'command', 'turn', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.conversation_id = $1 AND ($2::bigint = 0 OR e.id < $2) AND e.kind NOT IN ('reaction', 'edited', 'command', 'turn', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
 ORDER BY e.id DESC
 LIMIT $3
 `
@@ -239,8 +282,9 @@ type EventsBeforeRow struct {
 	ByExternal bool
 }
 
-// The latest first; before is 0 for the end of the conversation. Reactions are not among
-// them: they belong to the message that they are on (ReactionsOn).
+// The latest first; before is 0 for the end of the conversation. Reactions and
+// edits are not among them: they belong to the message that they are about (ReactionsOn,
+// LastEdits).
 func (q *Queries) EventsBefore(ctx context.Context, arg EventsBeforeParams) ([]EventsBeforeRow, error) {
 	rows, err := q.db.Query(ctx, eventsBefore, arg.ConversationID, arg.Before, arg.Most)
 	if err != nil {
@@ -315,6 +359,22 @@ func (q *Queries) HasWake(ctx context.Context, memberID uuid.UUID) (bool, error)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const holdToldOf = `-- name: HoldToldOf :one
+WITH told AS (SELECT DISTINCT m.person_id FROM deliveries d JOIN members m ON m.id = d.member_id WHERE d.event_id = $1 AND m.person_id IS NOT NULL),
+held AS (SELECT a.person_id FROM agents a WHERE a.person_id IN (SELECT person_id FROM told) FOR NO KEY UPDATE SKIP LOCKED)
+SELECT ((SELECT count(*) FROM held) = (SELECT count(*) FROM told))::boolean
+`
+
+// Holds the timelines of the agents that will be told of an event, so that none takes it in
+// meanwhile. It is false when one of them is being written: nobody waits for that, since
+// whoever writes one may wait for a lock of whoever asks.
+func (q *Queries) HoldToldOf(ctx context.Context, eventID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, holdToldOf, eventID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const hurryWakes = `-- name: HurryWakes :execrows
@@ -434,6 +494,51 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64
 	return id, err
 }
 
+const isTakenIn = `-- name: IsTakenIn :one
+SELECT (EXISTS (SELECT FROM deliveries d WHERE d.event_id = $1 AND d.state IN ('seen', 'handled'))
+    OR EXISTS (SELECT FROM timeline t WHERE t.event_id = $1::bigint))::boolean
+`
+
+// Whether any agent has an event before it, or had.
+func (q *Queries) IsTakenIn(ctx context.Context, eventID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, isTakenIn, eventID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const lastEdits = `-- name: LastEdits :many
+SELECT DISTINCT ON ((payload #>> '{of,event}')::bigint) (payload #>> '{of,event}')::bigint AS message, payload
+FROM events WHERE kind = 'edited' AND (payload #>> '{of,event}')::bigint = ANY($1::bigint[])
+ORDER BY (payload #>> '{of,event}')::bigint, id DESC
+`
+
+type LastEditsRow struct {
+	Message int64
+	Payload []byte
+}
+
+// What some messages say since they were last edited, for those that ever were.
+func (q *Queries) LastEdits(ctx context.Context, messages []int64) ([]LastEditsRow, error) {
+	rows, err := q.db.Query(ctx, lastEdits, messages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastEditsRow
+	for rows.Next() {
+		var i LastEditsRow
+		if err := rows.Scan(&i.Message, &i.Payload); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lastEvent = `-- name: LastEvent :one
 SELECT COALESCE(max(id), 0)::bigint FROM events
 `
@@ -465,10 +570,10 @@ SELECT m.id AS member_id, heard.id AS heard_id, (last.occurred_at + make_interva
 FROM agents a
 JOIN members m ON m.conversation_id = a.main_conversation_id AND m.person_id = a.person_id
 CROSS JOIN LATERAL (
-    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced', 'reaction') ORDER BY e.id DESC LIMIT 1
+    SELECT e.occurred_at FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.kind NOT IN ('command', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'named', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'access', 'invited', 'group', 'replaced', 'reaction', 'edited') ORDER BY e.id DESC LIMIT 1
 ) last
 CROSS JOIN LATERAL (
-    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited', 'reaction') ORDER BY e.id DESC LIMIT 1
+    SELECT e.id FROM events e WHERE e.conversation_id = a.main_conversation_id AND e.author_id <> m.id AND e.kind NOT IN ('named', 'stopped', 'invited', 'reaction', 'edited') ORDER BY e.id DESC LIMIT 1
 ) heard
 WHERE a.nap_minutes IS NOT NULL AND a.awake_at IS NOT NULL AND a.dormant_since IS NULL AND a.goodbye_at IS NULL AND m.problem IS NULL
   AND NOT EXISTS (SELECT 1 FROM pending_wakes w WHERE w.member_id = m.id)
@@ -484,7 +589,7 @@ type ListQuietRow struct {
 // The agents that rest and have not taken a nap since the user last said
 // something in their main conversation, with that and when they may, counted from the
 // last thing either of them said. That the user stopped one is nothing they said, and
-// neither is a reaction.
+// neither is a reaction or an edit.
 func (q *Queries) ListQuiet(ctx context.Context) ([]ListQuietRow, error) {
 	rows, err := q.db.Query(ctx, listQuiet)
 	if err != nil {
@@ -795,6 +900,20 @@ func (q *Queries) RewriteEvent(ctx context.Context, arg RewriteEventParams) erro
 	return err
 }
 
+const setPayload = `-- name: SetPayload :exec
+UPDATE events SET payload = $1 WHERE id = $2
+`
+
+type SetPayloadParams struct {
+	Payload []byte
+	ID      int64
+}
+
+func (q *Queries) SetPayload(ctx context.Context, arg SetPayloadParams) error {
+	_, err := q.db.Exec(ctx, setPayload, arg.Payload, arg.ID)
+	return err
+}
+
 const settleWake = `-- name: SettleWake :exec
 INSERT INTO pending_wakes (member_id, due_at)
 SELECT d.member_id, min(d.due_at) FROM deliveries d
@@ -860,6 +979,31 @@ func (q *Queries) ShelveDeliveriesIn(ctx context.Context, arg ShelveDeliveriesIn
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const toldOf = `-- name: ToldOf :many
+SELECT member_id FROM deliveries WHERE event_id = $1
+`
+
+// The members that were told of an event, or will be when they wake.
+func (q *Queries) ToldOf(ctx context.Context, eventID int64) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, toldOf, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var member_id uuid.UUID
+		if err := rows.Scan(&member_id); err != nil {
+			return nil, err
+		}
+		items = append(items, member_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const whereSaid = `-- name: WhereSaid :one

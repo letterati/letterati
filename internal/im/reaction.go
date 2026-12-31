@@ -34,7 +34,7 @@ func (s *Service) reacted(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.
 	if err != nil || a.GoodbyeAt != nil {
 		return err
 	}
-	message, err := reactedOn(ctx, q, r, m.Incoming)
+	message, err := knownBy(ctx, q, r, m.In, m.Reacted.Message)
 	if err != nil || message == 0 {
 		return err // Letterati said it itself, or it is from before the account was here
 	}
@@ -58,20 +58,21 @@ func (s *Service) reacted(ctx context.Context, tx pgx.Tx, q *dbq.Queries, r dbq.
 	}, now)
 }
 
-// reactedOn is the message that somebody reacted to, or 0 when it is not known.
-func reactedOn(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, m Incoming) (message int64, err error) {
-	if m.In != nil {
+// knownBy is the message that a platform tells something of by its id, or 0 when it is not
+// known.
+func knownBy(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, in *Group, id string) (message int64, err error) {
+	if in != nil {
 		message, err = q.FromGroupPlatform(ctx, dbq.FromGroupPlatformParams{
-			Key: groupKey(r, m.In.ID, m.In.Apart), ID: m.Reacted.Message, AccountID: r.ID, Apart: m.In.Apart, Platform: r.Platform, ChatID: m.In.ID,
+			Key: groupKey(r, in.ID, in.Apart), ID: id, AccountID: r.ID, Apart: in.Apart, Platform: r.Platform, ChatID: in.ID,
 		})
 	} else {
-		message, err = q.KnownOnPlatform(ctx, dbq.KnownOnPlatformParams{Key: keyOf(r, ""), ID: m.Reacted.Message, AccountID: r.ID})
+		message, err = q.KnownOnPlatform(ctx, dbq.KnownOnPlatformParams{Key: keyOf(r, ""), ID: id, AccountID: r.ID})
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("on what message somebody reacted: %w", err)
+		return 0, fmt.Errorf("what message a platform means: %w", err)
 	}
 	return message, nil
 }
@@ -83,7 +84,7 @@ func (s *Service) reactedWith(ctx context.Context, log *slog.Logger, from source
 	if len(events.EmojiIDs(all)) == 0 || from.r.PeerID == nil {
 		return out, nil
 	}
-	on, err := reactedOn(ctx, dbq.New(s.Pool), from.r, m)
+	on, err := knownBy(ctx, dbq.New(s.Pool), from.r, m.In, m.Reacted.Message)
 	if err == nil && on != 0 {
 		out.emoji = s.pictures(ctx, log, from, all)
 	}

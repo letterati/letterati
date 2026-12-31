@@ -2,7 +2,6 @@ package rooms
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -277,15 +276,11 @@ func (p place) heard(ctx context.Context, tx pgx.Tx, l dbq.Listener, e events.Li
 
 // message is what those who listen are told of one; nil when the event is none.
 func (p place) message(ctx context.Context, tx pgx.Tx, event int64) (*events.Listener, error) {
-	row, err := dbq.New(tx).MessageIn(ctx, dbq.MessageInParams{ConversationID: p.ID, ID: event})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+	e, _, err := messageIn(ctx, tx, p.ID, event)
+	if err != nil || e == nil {
+		return nil, err
 	}
-	if err != nil {
-		return nil, fmt.Errorf("read message %d: %w", event, err)
-	}
-	e := events.FromRow(row, nil)
-	of, err := events.ReplyTo(e, uuid.Nil)
+	of, err := events.ReplyTo(*e, uuid.Nil)
 	if err != nil {
 		return nil, err
 	}

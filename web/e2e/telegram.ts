@@ -51,6 +51,7 @@ function robot(bot: Account) {
     updates.push({ update_id: id, ...what(id) })
     for (const go of waiting) go()
     waiting.clear()
+    return id
   }
   async function answer(method: string, asked: Asked, res: ServerResponse) {
     const ok = (result: unknown) => void res.end(JSON.stringify({ ok: true, result }))
@@ -95,15 +96,23 @@ function robot(bot: Account) {
     /** What the bot said. */
     sent,
     /** Kim writes to the bot, or somebody else who is given. What is from somebody was
-     * theirs first, and is only forwarded. */
+     * theirs first, and is only forwarded. It returns the number of the message. */
     write(text: string, who: Account = kim, first?: string) {
       const date = now()
       const origin = first && {
         forward_origin: { type: "hidden_user", sender_user_name: first, date },
       }
       const chat = { id: who.id, type: "private" }
-      comes((message_id) => ({
+      return comes((message_id) => ({
         message: { message_id, date, from: from(who), chat, text, ...origin },
+      }))
+    },
+    /** Kim changes a message, by its number. */
+    edit(message_id: number, text: string) {
+      const chat = { id: kim.id, type: "private" }
+      const date = now()
+      comes(() => ({
+        edited_message: { message_id, date, edit_date: date, from: from(kim), chat, text },
       }))
     },
     /** The bot's messages are refused from now on, or taken again. */

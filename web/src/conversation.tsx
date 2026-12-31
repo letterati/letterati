@@ -38,7 +38,7 @@ import { useKept } from "@/lib/favorites"
 import { groupName, standingIn, useGroups } from "@/lib/groups"
 import { platformName, useUndelivered } from "@/lib/im"
 import { wanted } from "@/lib/aside"
-import { forwarded, type Line, lines, originOf, topicOf, turnOf, viaOf } from "@/lib/lines"
+import { forwarded, isEdited, type Line, lines, originOf, topicOf, turnOf, viaOf } from "@/lib/lines"
 import { LiveKind, useLiveTurn } from "@/lib/live"
 import { named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
@@ -991,9 +991,15 @@ function Row({
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
         ) : own || who(line.by).external ? (
           // What somebody typed is what one sees. Agents write Markdown.
-          line.text && (
+          (line.text || isEdited(line)) && (
             <p className="whitespace-pre-wrap">
-              {sent ? line.text : <Typed text={line.text} emoji={line.emoji} />}
+              {sent ? line.text : <Typed text={line.text ?? ""} emoji={line.emoji} />}
+              {isEdited(line) && (
+                <span className="caption text-muted-foreground select-none">
+                  {line.text && " "}
+                  {m.message_edited()}
+                </span>
+              )}
             </p>
           )
         ) : (

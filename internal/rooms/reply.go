@@ -33,18 +33,30 @@ type ReplyTo struct {
 // message is one of a conversation, by its event, for a reply to it; nil when there is
 // none with that number, or it is nothing that somebody said to others there.
 func message(ctx context.Context, q dbq.DBTX, conversation uuid.UUID, event int64) (*events.Reply, error) {
-	e, err := dbq.New(q).MessageIn(ctx, dbq.MessageInParams{ConversationID: conversation, ID: event})
+	e, by, err := messageIn(ctx, q, conversation, event)
+	if err != nil || e == nil {
+		return nil, err
+	}
+	return events.ReplyTo(*e, by)
+}
+
+// messageIn is a message of a conversation as it is now, and the member who said it; nil when
+// there is none with that number.
+func messageIn(ctx context.Context, q dbq.DBTX, conversation uuid.UUID, event int64) (*events.Event, uuid.UUID, error) {
+	row, err := dbq.New(q).MessageIn(ctx, dbq.MessageInParams{ConversationID: conversation, ID: event})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return nil, uuid.Nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read message %d: %w", event, err)
+		return nil, uuid.Nil, fmt.Errorf("read message %d: %w", event, err)
 	}
 	by := uuid.Nil
-	if e.AuthorID != nil {
-		by = *e.AuthorID
+	if row.AuthorID != nil {
+		by = *row.AuthorID
 	}
-	return events.ReplyTo(events.FromRow(e, nil), by)
+	now := []events.Event{events.FromRow(row, nil)}
+	_, err = events.Now(ctx, q, now)
+	return &now[0], by, err
 }
 
 // replied is what a member says that something is a reply to. A message that is not

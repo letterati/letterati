@@ -61,19 +61,11 @@ type react struct {
 // may find the message, but for whoever it is by. It returns 0 when there is no such
 // message, or when this was recorded before.
 func (p place) react(ctx context.Context, tx pgx.Tx, r react, now time.Time) (int64, error) {
-	e, err := dbq.New(tx).MessageIn(ctx, dbq.MessageInParams{ConversationID: p.ID, ID: r.event})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+	row, author, err := messageIn(ctx, tx, p.ID, r.event)
+	if err != nil || row == nil {
+		return 0, err
 	}
-	if err != nil {
-		return 0, fmt.Errorf("read message %d: %w", r.event, err)
-	}
-	author := uuid.Nil
-	if e.AuthorID != nil {
-		author = *e.AuthorID
-	}
-	row := events.FromRow(e, nil)
-	of, err := events.ReplyTo(row, author)
+	of, err := events.ReplyTo(*row, author)
 	if err != nil {
 		return 0, err
 	}
