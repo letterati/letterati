@@ -43,6 +43,22 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		plain["link_preview_options"] = map[string]any{"is_disabled": true}
 		return t.send(ctx, c, "sendMessage", plain)
 	}
+	if len(m.Doors) > 0 {
+		rows := make([][]map[string]string, len(m.Doors))
+		for i, d := range m.Doors {
+			rows[i] = []map[string]string{{"text": d.Label, "url": d.URL}}
+		}
+		full["rich_message"], full["reply_markup"] = map[string]any{"markdown": rich(m.Without)}, map[string]any{"inline_keyboard": rows}
+		answer, is := t.post(ctx, c, "sendRichMessage", full)
+		if !rejected(answer) {
+			if is.Rich != nil {
+				answer.Astray.Emoji = astray(m.Without, is.Rich)
+			}
+			return answer
+		}
+		// It takes no button to an address such as that of this computer itself.
+		delete(full, "reply_markup")
+	}
 	full["rich_message"] = map[string]any{"markdown": rich(m.Text)}
 	answer, is := t.post(ctx, c, "sendRichMessage", full)
 	if answer.Outcome == im.Sent {

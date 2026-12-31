@@ -261,6 +261,12 @@ WHERE e.conversation_id = @conversation_id AND e.kind = 'message' AND NOT e.payl
 ORDER BY e.id DESC
 LIMIT 300;
 
+-- name: TopicsOfRooms :many
+-- What those of some conversations are called that are rooms: neither an agent's main one nor
+-- one in which people from outside speak.
+SELECT c.id, c.topic FROM conversations c
+WHERE c.id = ANY(@ids::uuid[]) AND outside(c.id) = '' AND NOT EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = c.id);
+
 -- name: UntitledRoom :one
 -- What the user said first in a room they opened, as long as nobody has given it a name, and
 -- the language of an agent, if there is one with that id.

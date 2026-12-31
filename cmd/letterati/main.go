@@ -250,7 +250,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
 	speak := voices.New(voices.Options{Pool: pool, Clock: clk, Log: log, Models: providers, Files: attached})
-	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
+	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, PublicURL: cfg.Server.PublicURL, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
 	commands.Handle("self", command.Self(command.Selves{Pool: pool, Agents: people, Spaces: spaces, Files: attached, IM: messaging}))
 	commands.Handle("sticker", command.Sticker(command.Stickers{Pool: pool, Library: &stickers.Library{Clock: clk}, Files: attached, Spaces: spaces}))
 	commands.Handle("draw", command.Draw(command.Drawings{

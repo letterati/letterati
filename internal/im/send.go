@@ -204,7 +204,14 @@ func (s *Service) Queue(ctx context.Context, tx pgx.Tx, to Route, all []rooms.Sa
 		}
 		text := ""
 		if !one.Aloud { // of which only the recording goes there
-			text = to.calling(events.EmojiByID(one.Text, one.Emoji))
+			text = one.Text
+			if to.peer == nil && !to.group { // nobody else is to learn where the user's rooms are
+				var err error
+				if text, err = s.addressed(ctx, dbq.New(tx), text); err != nil {
+					return nil, err
+				}
+			}
+			text = to.calling(events.EmojiByID(text, one.Emoji))
 		}
 		if text != "" {
 			to.named = nil
@@ -403,6 +410,12 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	case o.DueAt.After(now):
 		return o.DueAt.Sub(now), nil
 	}
+	m := Outgoing{Group: row.Grouped, Topic: o.Topic, Key: o.Key, Text: o.Text, System: o.EventID == nil || o.Key == filesKey(*o.EventID)}
+	if o.PeerID == nil && !m.Group && !m.System && o.Text != "" {
+		if m.Without, m.Doors, err = s.doors(ctx, q, r, o.Text); err != nil {
+			return 0, err
+		}
+	}
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
@@ -434,14 +447,13 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 			answer.Reason, to = ReasonOriginal, ""
 		}
 	}
-	m := Outgoing{To: to, Group: row.Grouped, Topic: o.Topic, Key: o.Key, ReplyTo: reply}
+	m.To, m.ReplyTo = to, reply
 	switch {
 	case to != "" && o.Reaction != nil:
 		answer = adapter.React(ctx, c, Reaction{To: to, Group: row.Grouped, Message: reply, Emoji: *o.Reaction, Had: beside.Had, Again: o.AskedAt != nil})
 	case to != "" && o.FileID != nil:
 		answer = s.sendFile(ctx, stopping, adapter, c, m, o)
 	case to != "":
-		m.Text, m.System = o.Text, o.EventID == nil || o.Key == filesKey(*o.EventID)
 		answer = adapter.Send(ctx, c, m)
 	}
 	o.Tries++
