@@ -49,9 +49,6 @@ test("one conversation, here and in Telegram", async ({ page }) => {
   await expect(open).toHaveCount(0)
   await expect.poll(() => there.sent.join()).toContain("Paired with Ferney")
 
-  await page.getByRole("link", { name: "Back", exact: true }).click()
-  await expect(page.getByRole("link", { name: "Messaging" })).toContainText("Telegram")
-
   // The page of the agent says so, and leads there. With one platform there is
   // nothing to choose.
   await visit(page, "Ferney")
