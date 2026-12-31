@@ -128,8 +128,9 @@ WHERE d.member_id = @member_id AND d.slow_for = @slow_for::text
 ORDER BY d.event_id DESC LIMIT 1;
 
 -- name: Inbox :many
--- counted_for is as in Reasons.
-SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
+-- counted_for is as in Reasons. later says that it comes at intervals and is not due yet.
+SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for,
+    (d.wakes AND d.slow_for IS NOT NULL AND d.due_at > @now::timestamptz)::boolean AS later
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id

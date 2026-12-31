@@ -393,24 +393,31 @@ func (q *Queries) HurryWakesOf(ctx context.Context, arg HurryWakesOfParams) erro
 }
 
 const inbox = `-- name: Inbox :many
-SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for
+SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for,
+    (d.wakes AND d.slow_for IS NOT NULL AND d.due_at > $1::timestamptz)::boolean AS later
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
-WHERE d.member_id = $1 AND d.state = 'pending'
+WHERE d.member_id = $2 AND d.state = 'pending'
 ORDER BY e.id
 `
+
+type InboxParams struct {
+	Now      time.Time
+	MemberID uuid.UUID
+}
 
 type InboxRow struct {
 	Event      Event
 	Wakes      bool
 	Author     *uuid.UUID
 	CountedFor uuid.UUID
+	Later      bool
 }
 
-// counted_for is as in Reasons.
-func (q *Queries) Inbox(ctx context.Context, memberID uuid.UUID) ([]InboxRow, error) {
-	rows, err := q.db.Query(ctx, inbox, memberID)
+// counted_for is as in Reasons. later says that it comes at intervals and is not due yet.
+func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]InboxRow, error) {
+	rows, err := q.db.Query(ctx, inbox, arg.Now, arg.MemberID)
 	if err != nil {
 		return nil, err
 	}
@@ -431,6 +438,7 @@ func (q *Queries) Inbox(ctx context.Context, memberID uuid.UUID) ([]InboxRow, er
 			&i.Wakes,
 			&i.Author,
 			&i.CountedFor,
+			&i.Later,
 		); err != nil {
 			return nil, err
 		}
