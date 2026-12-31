@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
@@ -86,17 +87,28 @@ func TestTheUserEditsAMessage(t *testing.T) {
 	taken()
 	check("all of it again", "At six.", "At four.", "At four. -> At six.|", 3)
 
+	// Whoever writes an agent's timeline may be about to take the message in as it was.
+	taken(im.Incoming{ID: "9", From: kim, Text: "Quick.", At: start})
+	held, err := w.pool.Begin(t.Context())
+	w.must(err)
+	w.must(dbq.New(held).LockAgent(t.Context(), w.ada))
+	message = w.message(w.ada, "Quick.")
+	taken(edits(kim, "9", 5*time.Second, "Slow."))
+	w.must(held.Rollback(t.Context()))
+	check("while the agent wakes", "Slow.", "Quick.", "At four. -> At six.|Quick. -> Slow.|", 4)
+	w.exec("DELETE FROM deliveries d USING events e WHERE e.id = d.event_id AND e.kind = 'edited' AND e.payload->>'text' = 'Slow.'")
+
 	// A file is another one only when what is in it is.
 	taken(im.Incoming{ID: "8", From: kim, Text: "A plan.", At: start, Files: []im.Attachment{imtest.File("a.txt", "one")}})
 	message = w.message(w.ada, "A plan.")
 	w.exec("UPDATE deliveries SET state = 'seen'")
 	taken(edits(kim, "8", 20*time.Second, "The plan.", imtest.File("a.txt", "one")))
-	check("its words alone", "The plan. a.txt", "A plan. a.txt", "At four. -> At six.|A plan. -> The plan.|", 4)
+	check("its words alone", "The plan. a.txt", "A plan. a.txt", "At four. -> At six.|A plan. -> The plan.|", 5)
 	if w.count("events WHERE kind = 'edited' AND payload ? 'same_files' AND payload->'files' = (SELECT payload->'files' FROM events WHERE id = $1)", message) != 1 {
 		t.Error("the file is another one")
 	}
 	taken(edits(kim, "8", 25*time.Second, "The plan.", imtest.File("b.txt", "two")))
-	check("its file", "The plan. b.txt", "A plan. a.txt", "At four. -> At six.|A plan. -> The plan.|", 5)
+	check("its file", "The plan. b.txt", "A plan. a.txt", "At four. -> At six.|A plan. -> The plan.|", 6)
 	if w.count("files WHERE name = 'b.txt' AND state = 'kept'") != 1 {
 		t.Error("the new file is not kept")
 	}
