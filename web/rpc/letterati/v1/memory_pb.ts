@@ -7,13 +7,15 @@ import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegen
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { TextPiece } from "./agents_pb";
+import { file_letterati_v1_agents } from "./agents_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file letterati/v1/memory.proto.
  */
 export const file_letterati_v1_memory: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvbWVtb3J5LnByb3RvEgxsZXR0ZXJhdGkudjEiKgoWR2V0UHVibGljTWVtb3J5UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJOChdHZXRQdWJsaWNNZW1vcnlSZXNwb25zZRImCgh2ZXJzaW9ucxgBIAMoCzIULmxldHRlcmF0aS52MS5NZW1vcnkSCwoDbWF4GAIgASgFIkoKFlNldFB1YmxpY01lbW9yeVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEdGV4dBgCIAEoCRIQCghiYXNlZF9vbhgDIAEoBSIZChdTZXRQdWJsaWNNZW1vcnlSZXNwb25zZSJ3CgxQZXJzb25NZW1vcnkSEQoJcGVyc29uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGaGFuZGxlGAMgASgJEhAKCHBsYXRmb3JtGAQgASgJEiQKBm1lbW9yeRgFIAEoCzIULmxldHRlcmF0aS52MS5NZW1vcnkiLQoZTGlzdFBlcnNvbk1lbW9yaWVzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJIChpMaXN0UGVyc29uTWVtb3JpZXNSZXNwb25zZRIqCgZwZW9wbGUYASADKAsyGi5sZXR0ZXJhdGkudjEuUGVyc29uTWVtb3J5IkYKH0xpc3RQZXJzb25NZW1vcnlWZXJzaW9uc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSEQoJcGVyc29uX2lkGAIgASgJIkoKIExpc3RQZXJzb25NZW1vcnlWZXJzaW9uc1Jlc3BvbnNlEiYKCHZlcnNpb25zGAEgAygLMhQubGV0dGVyYXRpLnYxLk1lbW9yeSJuCgZNZW1vcnkSDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEgwKBHRleHQYAyABKAkSJgoCYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2J5X3VzZXIYBSABKAgiJwoTTGlzdE1lbW9yaWVzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSKGAQoUTGlzdE1lbW9yaWVzUmVzcG9uc2USJQoHcHJpdmF0ZRgBIAEoCzIULmxldHRlcmF0aS52MS5NZW1vcnkSIwoFbm90ZXMYAiADKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5EiIKBGdvbmUYAyADKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5IjsKGUxpc3RNZW1vcnlWZXJzaW9uc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEbmFtZRgCIAEoCSJEChpMaXN0TWVtb3J5VmVyc2lvbnNSZXNwb25zZRImCgh2ZXJzaW9ucxgBIAMoCzIULmxldHRlcmF0aS52MS5NZW1vcnky8wQKDU1lbW9yeVNlcnZpY2USVQoMTGlzdE1lbW9yaWVzEiEubGV0dGVyYXRpLnYxLkxpc3RNZW1vcmllc1JlcXVlc3QaIi5sZXR0ZXJhdGkudjEuTGlzdE1lbW9yaWVzUmVzcG9uc2USZwoSTGlzdE1lbW9yeVZlcnNpb25zEicubGV0dGVyYXRpLnYxLkxpc3RNZW1vcnlWZXJzaW9uc1JlcXVlc3QaKC5sZXR0ZXJhdGkudjEuTGlzdE1lbW9yeVZlcnNpb25zUmVzcG9uc2USZwoSTGlzdFBlcnNvbk1lbW9yaWVzEicubGV0dGVyYXRpLnYxLkxpc3RQZXJzb25NZW1vcmllc1JlcXVlc3QaKC5sZXR0ZXJhdGkudjEuTGlzdFBlcnNvbk1lbW9yaWVzUmVzcG9uc2USeQoYTGlzdFBlcnNvbk1lbW9yeVZlcnNpb25zEi0ubGV0dGVyYXRpLnYxLkxpc3RQZXJzb25NZW1vcnlWZXJzaW9uc1JlcXVlc3QaLi5sZXR0ZXJhdGkudjEuTGlzdFBlcnNvbk1lbW9yeVZlcnNpb25zUmVzcG9uc2USXgoPR2V0UHVibGljTWVtb3J5EiQubGV0dGVyYXRpLnYxLkdldFB1YmxpY01lbW9yeVJlcXVlc3QaJS5sZXR0ZXJhdGkudjEuR2V0UHVibGljTWVtb3J5UmVzcG9uc2USXgoPU2V0UHVibGljTWVtb3J5EiQubGV0dGVyYXRpLnYxLlNldFB1YmxpY01lbW9yeVJlcXVlc3QaJS5sZXR0ZXJhdGkudjEuU2V0UHVibGljTWVtb3J5UmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC01lbW9yeVByb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvbWVtb3J5LnByb3RvEgxsZXR0ZXJhdGkudjEiKgoWR2V0UHVibGljTWVtb3J5UmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCSJOChdHZXRQdWJsaWNNZW1vcnlSZXNwb25zZRImCgh2ZXJzaW9ucxgBIAMoCzIULmxldHRlcmF0aS52MS5NZW1vcnkSCwoDbWF4GAIgASgFIkoKFlNldFB1YmxpY01lbW9yeVJlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDAoEdGV4dBgCIAEoCRIQCghiYXNlZF9vbhgDIAEoBSIZChdTZXRQdWJsaWNNZW1vcnlSZXNwb25zZSJ3CgxQZXJzb25NZW1vcnkSEQoJcGVyc29uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGaGFuZGxlGAMgASgJEhAKCHBsYXRmb3JtGAQgASgJEiQKBm1lbW9yeRgFIAEoCzIULmxldHRlcmF0aS52MS5NZW1vcnkiZQoLR3JvdXBNZW1vcnkSEAoIZ3JvdXBfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIQCghwbGF0Zm9ybRgDIAEoCRIkCgZtZW1vcnkYBCABKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5InwKBk1lbW9yeRIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUSDAoEdGV4dBgDIAEoCRImCgJhdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHYnlfdXNlchgFIAEoCBIMCgRzdGVwGAYgASgDIicKE0xpc3RNZW1vcmllc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkigwIKFExpc3RNZW1vcmllc1Jlc3BvbnNlEiUKB3ByaXZhdGUYASABKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5EiMKBW5vdGVzGAIgAygLMhQubGV0dGVyYXRpLnYxLk1lbW9yeRIiCgRnb25lGAMgAygLMhQubGV0dGVyYXRpLnYxLk1lbW9yeRIkCgZwdWJsaWMYBCABKAsyFC5sZXR0ZXJhdGkudjEuTWVtb3J5EioKBnBlb3BsZRgFIAMoCzIaLmxldHRlcmF0aS52MS5QZXJzb25NZW1vcnkSKQoGZ3JvdXBzGAYgAygLMhkubGV0dGVyYXRpLnYxLkdyb3VwTWVtb3J5In4KGUxpc3RNZW1vcnlWZXJzaW9uc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkSDgoEbmFtZRgCIAEoCUgAEhAKBnB1YmxpYxgDIAEoCEgAEhMKCXBlcnNvbl9pZBgEIAEoCUgAEhIKCGdyb3VwX2lkGAUgASgJSABCBAoCb2YiSwoaTGlzdE1lbW9yeVZlcnNpb25zUmVzcG9uc2USLQoIdmVyc2lvbnMYASADKAsyGy5sZXR0ZXJhdGkudjEuTWVtb3J5VmVyc2lvbiJfCg1NZW1vcnlWZXJzaW9uEiQKBm1lbW9yeRgBIAEoCzIULmxldHRlcmF0aS52MS5NZW1vcnkSKAoHY2hhbmdlcxgCIAMoCzIXLmxldHRlcmF0aS52MS5UZXh0UGllY2UyjwMKDU1lbW9yeVNlcnZpY2USVQoMTGlzdE1lbW9yaWVzEiEubGV0dGVyYXRpLnYxLkxpc3RNZW1vcmllc1JlcXVlc3QaIi5sZXR0ZXJhdGkudjEuTGlzdE1lbW9yaWVzUmVzcG9uc2USZwoSTGlzdE1lbW9yeVZlcnNpb25zEicubGV0dGVyYXRpLnYxLkxpc3RNZW1vcnlWZXJzaW9uc1JlcXVlc3QaKC5sZXR0ZXJhdGkudjEuTGlzdE1lbW9yeVZlcnNpb25zUmVzcG9uc2USXgoPR2V0UHVibGljTWVtb3J5EiQubGV0dGVyYXRpLnYxLkdldFB1YmxpY01lbW9yeVJlcXVlc3QaJS5sZXR0ZXJhdGkudjEuR2V0UHVibGljTWVtb3J5UmVzcG9uc2USXgoPU2V0UHVibGljTWVtb3J5EiQubGV0dGVyYXRpLnYxLlNldFB1YmxpY01lbW9yeVJlcXVlc3QaJS5sZXR0ZXJhdGkudjEuU2V0UHVibGljTWVtb3J5UmVzcG9uc2VCrQEKEGNvbS5sZXR0ZXJhdGkudjFCC01lbW9yeVByb3RvUAFaO2dpdGh1Yi5jb20vbGV0dGVyYXRpL2xldHRlcmF0aS9ycGMvbGV0dGVyYXRpL3YxO2xldHRlcmF0aXYxogIDTFhYqgIMTGV0dGVyYXRpLlYxygIMTGV0dGVyYXRpXFYx4gIYTGV0dGVyYXRpXFYxXEdQQk1ldGFkYXRh6gINTGV0dGVyYXRpOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_letterati_v1_agents]);
 
 /**
  * @generated from message letterati.v1.GetPublicMemoryRequest
@@ -105,7 +107,7 @@ export const SetPublicMemoryResponseSchema: GenMessage<SetPublicMemoryResponse> 
  */
 export type PersonMemory = Message<"letterati.v1.PersonMemory"> & {
   /**
-   * Whom they are about: the person, what they are called there, and the platform by
+   * Whom it is about: the person, what they are called there, and the platform by
    * its name.
    *
    * @generated from field: string person_id = 1;
@@ -143,77 +145,41 @@ export const PersonMemorySchema: GenMessage<PersonMemory> = /*@__PURE__*/
   messageDesc(file_letterati_v1_memory, 4);
 
 /**
- * @generated from message letterati.v1.ListPersonMemoriesRequest
+ * @generated from message letterati.v1.GroupMemory
  */
-export type ListPersonMemoriesRequest = Message<"letterati.v1.ListPersonMemoriesRequest"> & {
+export type GroupMemory = Message<"letterati.v1.GroupMemory"> & {
   /**
-   * @generated from field: string agent_id = 1;
+   * Which group it is about, what that is called, if it has a name, and the platform by its
+   * name.
+   *
+   * @generated from field: string group_id = 1;
    */
-  agentId: string;
+  groupId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string platform = 3;
+   */
+  platform: string;
+
+  /**
+   * As in PersonMemory.
+   *
+   * @generated from field: letterati.v1.Memory memory = 4;
+   */
+  memory?: Memory | undefined;
 };
 
 /**
- * Describes the message letterati.v1.ListPersonMemoriesRequest.
- * Use `create(ListPersonMemoriesRequestSchema)` to create a new message.
+ * Describes the message letterati.v1.GroupMemory.
+ * Use `create(GroupMemorySchema)` to create a new message.
  */
-export const ListPersonMemoriesRequestSchema: GenMessage<ListPersonMemoriesRequest> = /*@__PURE__*/
+export const GroupMemorySchema: GenMessage<GroupMemory> = /*@__PURE__*/
   messageDesc(file_letterati_v1_memory, 5);
-
-/**
- * @generated from message letterati.v1.ListPersonMemoriesResponse
- */
-export type ListPersonMemoriesResponse = Message<"letterati.v1.ListPersonMemoriesResponse"> & {
-  /**
-   * @generated from field: repeated letterati.v1.PersonMemory people = 1;
-   */
-  people: PersonMemory[];
-};
-
-/**
- * Describes the message letterati.v1.ListPersonMemoriesResponse.
- * Use `create(ListPersonMemoriesResponseSchema)` to create a new message.
- */
-export const ListPersonMemoriesResponseSchema: GenMessage<ListPersonMemoriesResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 6);
-
-/**
- * @generated from message letterati.v1.ListPersonMemoryVersionsRequest
- */
-export type ListPersonMemoryVersionsRequest = Message<"letterati.v1.ListPersonMemoryVersionsRequest"> & {
-  /**
-   * @generated from field: string agent_id = 1;
-   */
-  agentId: string;
-
-  /**
-   * @generated from field: string person_id = 2;
-   */
-  personId: string;
-};
-
-/**
- * Describes the message letterati.v1.ListPersonMemoryVersionsRequest.
- * Use `create(ListPersonMemoryVersionsRequestSchema)` to create a new message.
- */
-export const ListPersonMemoryVersionsRequestSchema: GenMessage<ListPersonMemoryVersionsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 7);
-
-/**
- * @generated from message letterati.v1.ListPersonMemoryVersionsResponse
- */
-export type ListPersonMemoryVersionsResponse = Message<"letterati.v1.ListPersonMemoryVersionsResponse"> & {
-  /**
-   * @generated from field: repeated letterati.v1.Memory versions = 1;
-   */
-  versions: Memory[];
-};
-
-/**
- * Describes the message letterati.v1.ListPersonMemoryVersionsResponse.
- * Use `create(ListPersonMemoryVersionsResponseSchema)` to create a new message.
- */
-export const ListPersonMemoryVersionsResponseSchema: GenMessage<ListPersonMemoryVersionsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 8);
 
 /**
  * @generated from message letterati.v1.Memory
@@ -249,6 +215,13 @@ export type Memory = Message<"letterati.v1.Memory"> & {
    * @generated from field: bool by_user = 5;
    */
   byUser: boolean;
+
+  /**
+   * The step in which the agent wrote it, as in TimelineEntry; 0 when the user did.
+   *
+   * @generated from field: int64 step = 6;
+   */
+  step: bigint;
 };
 
 /**
@@ -256,7 +229,7 @@ export type Memory = Message<"letterati.v1.Memory"> & {
  * Use `create(MemorySchema)` to create a new message.
  */
 export const MemorySchema: GenMessage<Memory> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 9);
+  messageDesc(file_letterati_v1_memory, 6);
 
 /**
  * @generated from message letterati.v1.ListMemoriesRequest
@@ -273,21 +246,21 @@ export type ListMemoriesRequest = Message<"letterati.v1.ListMemoriesRequest"> & 
  * Use `create(ListMemoriesRequestSchema)` to create a new message.
  */
 export const ListMemoriesRequestSchema: GenMessage<ListMemoriesRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 10);
+  messageDesc(file_letterati_v1_memory, 7);
 
 /**
  * @generated from message letterati.v1.ListMemoriesResponse
  */
 export type ListMemoriesResponse = Message<"letterati.v1.ListMemoriesResponse"> & {
   /**
-   * None when the agent has never written any.
+   * The private memory; none when the agent has never written any.
    *
    * @generated from field: letterati.v1.Memory private = 1;
    */
   private?: Memory | undefined;
 
   /**
-   * By name.
+   * The notes, by name.
    *
    * @generated from field: repeated letterati.v1.Memory notes = 2;
    */
@@ -299,6 +272,26 @@ export type ListMemoriesResponse = Message<"letterati.v1.ListMemoriesResponse"> 
    * @generated from field: repeated letterati.v1.Memory gone = 3;
    */
   gone: Memory[];
+
+  /**
+   * The public memory; none when nobody has ever written any.
+   *
+   * @generated from field: letterati.v1.Memory public = 4;
+   */
+  public?: Memory | undefined;
+
+  /**
+   * About each person it has a private chat with, and about each group, what was changed
+   * last first.
+   *
+   * @generated from field: repeated letterati.v1.PersonMemory people = 5;
+   */
+  people: PersonMemory[];
+
+  /**
+   * @generated from field: repeated letterati.v1.GroupMemory groups = 6;
+   */
+  groups: GroupMemory[];
 };
 
 /**
@@ -306,7 +299,7 @@ export type ListMemoriesResponse = Message<"letterati.v1.ListMemoriesResponse"> 
  * Use `create(ListMemoriesResponseSchema)` to create a new message.
  */
 export const ListMemoriesResponseSchema: GenMessage<ListMemoriesResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 11);
+  messageDesc(file_letterati_v1_memory, 8);
 
 /**
  * @generated from message letterati.v1.ListMemoryVersionsRequest
@@ -318,11 +311,37 @@ export type ListMemoryVersionsRequest = Message<"letterati.v1.ListMemoryVersions
   agentId: string;
 
   /**
-   * That of a note; empty for the private memory.
+   * Without any of them it is the private memory.
    *
-   * @generated from field: string name = 2;
+   * @generated from oneof letterati.v1.ListMemoryVersionsRequest.of
    */
-  name: string;
+  of: {
+    /**
+     * That of a note.
+     *
+     * @generated from field: string name = 2;
+     */
+    value: string;
+    case: "name";
+  } | {
+    /**
+     * @generated from field: bool public = 3;
+     */
+    value: boolean;
+    case: "public";
+  } | {
+    /**
+     * @generated from field: string person_id = 4;
+     */
+    value: string;
+    case: "personId";
+  } | {
+    /**
+     * @generated from field: string group_id = 5;
+     */
+    value: string;
+    case: "groupId";
+  } | { case: undefined; value?: undefined };
 };
 
 /**
@@ -330,16 +349,16 @@ export type ListMemoryVersionsRequest = Message<"letterati.v1.ListMemoryVersions
  * Use `create(ListMemoryVersionsRequestSchema)` to create a new message.
  */
 export const ListMemoryVersionsRequestSchema: GenMessage<ListMemoryVersionsRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 12);
+  messageDesc(file_letterati_v1_memory, 9);
 
 /**
  * @generated from message letterati.v1.ListMemoryVersionsResponse
  */
 export type ListMemoryVersionsResponse = Message<"letterati.v1.ListMemoryVersionsResponse"> & {
   /**
-   * @generated from field: repeated letterati.v1.Memory versions = 1;
+   * @generated from field: repeated letterati.v1.MemoryVersion versions = 1;
    */
-  versions: Memory[];
+  versions: MemoryVersion[];
 };
 
 /**
@@ -347,7 +366,34 @@ export type ListMemoryVersionsResponse = Message<"letterati.v1.ListMemoryVersion
  * Use `create(ListMemoryVersionsResponseSchema)` to create a new message.
  */
 export const ListMemoryVersionsResponseSchema: GenMessage<ListMemoryVersionsResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_memory, 13);
+  messageDesc(file_letterati_v1_memory, 10);
+
+/**
+ * @generated from message letterati.v1.MemoryVersion
+ */
+export type MemoryVersion = Message<"letterati.v1.MemoryVersion"> & {
+  /**
+   * Without its text.
+   *
+   * @generated from field: letterati.v1.Memory memory = 1;
+   */
+  memory?: Memory | undefined;
+
+  /**
+   * What was changed since the version before. Put together without what was removed, it is
+   * the text.
+   *
+   * @generated from field: repeated letterati.v1.TextPiece changes = 2;
+   */
+  changes: TextPiece[];
+};
+
+/**
+ * Describes the message letterati.v1.MemoryVersion.
+ * Use `create(MemoryVersionSchema)` to create a new message.
+ */
+export const MemoryVersionSchema: GenMessage<MemoryVersion> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_memory, 11);
 
 /**
  * MemoryService shows what the agents keep for themselves. Only they change it, but for
@@ -357,8 +403,7 @@ export const ListMemoryVersionsResponseSchema: GenMessage<ListMemoryVersionsResp
  */
 export const MemoryService: GenService<{
   /**
-   * ListMemories returns an agent's memories and notes as they are now, but for those about
-   * people and groups.
+   * ListMemories returns all that an agent keeps, as it is now.
    *
    * @generated from rpc letterati.v1.MemoryService.ListMemories
    */
@@ -368,8 +413,8 @@ export const MemoryService: GenService<{
     output: typeof ListMemoriesResponseSchema;
   },
   /**
-   * ListMemoryVersions returns all there were of the private memory or of a note, the
-   * newest first, though the note is gone.
+   * ListMemoryVersions returns all there were of one of them, the newest first, though it
+   * is a note that is gone.
    *
    * @generated from rpc letterati.v1.MemoryService.ListMemoryVersions
    */
@@ -377,27 +422,6 @@ export const MemoryService: GenService<{
     methodKind: "unary";
     input: typeof ListMemoryVersionsRequestSchema;
     output: typeof ListMemoryVersionsResponseSchema;
-  },
-  /**
-   * ListPersonMemories returns what an agent keeps about each person it has a private chat
-   * with, what it changed last first.
-   *
-   * @generated from rpc letterati.v1.MemoryService.ListPersonMemories
-   */
-  listPersonMemories: {
-    methodKind: "unary";
-    input: typeof ListPersonMemoriesRequestSchema;
-    output: typeof ListPersonMemoriesResponseSchema;
-  },
-  /**
-   * ListPersonMemoryVersions returns all there were about one of them, the newest first.
-   *
-   * @generated from rpc letterati.v1.MemoryService.ListPersonMemoryVersions
-   */
-  listPersonMemoryVersions: {
-    methodKind: "unary";
-    input: typeof ListPersonMemoryVersionsRequestSchema;
-    output: typeof ListPersonMemoryVersionsResponseSchema;
   },
   /**
    * GetPublicMemory returns what an agent keeps for all of its conversations.

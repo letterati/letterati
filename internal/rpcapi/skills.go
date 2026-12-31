@@ -82,7 +82,17 @@ func (s *skillService) ListSkillVersions(ctx context.Context, req *connect.Reque
 	}
 	res := &letterativ1.ListSkillVersionsResponse{}
 	for _, v := range all {
-		res.Versions = append(res.Versions, skill(v))
+		one := &letterativ1.SkillVersion{Skill: skill(v)}
+		for _, f := range v.Changes {
+			kind := letterativ1.SkillFileChange_KIND_CHANGED
+			if !f.Was {
+				kind = letterativ1.SkillFileChange_KIND_ADDED
+			} else if !f.Is {
+				kind = letterativ1.SkillFileChange_KIND_REMOVED
+			}
+			one.Files = append(one.Files, &letterativ1.SkillFileChange{Path: f.Path, Kind: kind})
+		}
+		res.Versions = append(res.Versions, one)
 	}
 	return connect.NewResponse(res), nil
 }
@@ -93,6 +103,15 @@ func (s *skillService) GetSkillVersion(ctx context.Context, req *connect.Request
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	c, err := s.Skills.Content(ctx, agent, req.Msg.GetName(), req.Msg.GetVersion())
+	var was skills.Content
+	if err == nil {
+		// The first has none before it, and one that came back after it was deleted has an
+		// empty one.
+		was, err = s.Skills.Content(ctx, agent, req.Msg.GetName(), req.Msg.GetVersion()-1)
+		if errors.Is(err, files.ErrNone) {
+			err = nil
+		}
+	}
 	switch {
 	case errors.Is(err, files.ErrNone):
 		return nil, connect.NewError(connect.CodeNotFound, files.ErrNone)
@@ -102,7 +121,7 @@ func (s *skillService) GetSkillVersion(ctx context.Context, req *connect.Request
 	case err != nil:
 		return nil, err
 	}
-	res := &letterativ1.GetSkillVersionResponse{Text: c.Text, Truncated: c.Cut}
+	res := &letterativ1.GetSkillVersionResponse{Text: c.Text, Truncated: c.Cut, Changes: pieces(was.Text, c.Text)}
 	for _, f := range c.Files {
 		res.Files = append(res.Files, &letterativ1.SkillFile{Path: f.Path, Size: f.Size, FileId: f.ID.String()})
 	}

@@ -212,6 +212,15 @@ SELECT * FROM group_memories WHERE agent_id = @agent_id AND conversation_id = @c
 -- name: InsertGroupMemory :exec
 INSERT INTO group_memories (agent_id, conversation_id, version, text, step, created_at) VALUES (@agent_id, @conversation_id, @version, @text, sqlc.narg(step), @now);
 
+-- name: CurrentGroupMemories :many
+-- What an agent keeps about each group, what was changed last first.
+SELECT n.*, v.topic, g.platform_name FROM (
+    SELECT DISTINCT ON (l.conversation_id) l.* FROM group_memories l WHERE l.agent_id = @agent_id ORDER BY l.conversation_id, l.version DESC
+) n
+JOIN group_chats g ON g.conversation_id = n.conversation_id
+JOIN conversations v ON v.id = n.conversation_id
+ORDER BY n.created_at DESC, n.conversation_id;
+
 -- name: GroupMemoryVersions :many
 -- The newest first.
 SELECT * FROM group_memories WHERE agent_id = @agent_id AND conversation_id = @conversation_id ORDER BY version DESC;

@@ -29,9 +29,41 @@ var (
 type Shared struct {
 	Version int
 	Text    string
-	// ByUser says that the user wrote it, and not the agent.
+	// ByUser says that the user wrote it, and not the agent, and Step is otherwise the one
+	// in which that did.
 	ByUser bool
+	Step   int64
 	At     time.Time
+}
+
+func sharedOf(version int32, text string, step *int64, at time.Time) Shared {
+	s := Shared{Version: int(version), Text: text, ByUser: step == nil, At: at}
+	if step != nil {
+		s.Step = *step
+	}
+	return s
+}
+
+// Group is what an agent keeps about one group now. Name is what that is called, if it has
+// a name, and Platform where it is.
+type Group struct {
+	Group          uuid.UUID
+	Name, Platform string
+	Shared
+}
+
+// Groups are what an agent keeps about each group now, also where that is nothing any
+// more: what was changed last comes first.
+func Groups(ctx context.Context, q dbq.DBTX, agent uuid.UUID) ([]Group, error) {
+	rows, err := dbq.New(q).CurrentGroupMemories(ctx, agent)
+	if err != nil {
+		return nil, fmt.Errorf("read what agent %s keeps about groups: %w", agent, err)
+	}
+	out := make([]Group, len(rows))
+	for i, r := range rows {
+		out[i] = Group{r.ConversationID, r.Topic, r.PlatformName, sharedOf(r.Version, r.Text, r.Step, r.CreatedAt)}
+	}
+	return out, nil
 }
 
 // OnGroup is what an agent keeps about a group; empty when that is nothing.
@@ -123,7 +155,7 @@ func GroupVersions(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID) ([]S
 	}
 	out := make([]Shared, len(rows))
 	for i, r := range rows {
-		out[i] = Shared{Version: int(r.Version), Text: r.Text, ByUser: r.Step == nil, At: r.CreatedAt}
+		out[i] = sharedOf(r.Version, r.Text, r.Step, r.CreatedAt)
 	}
 	return out, nil
 }

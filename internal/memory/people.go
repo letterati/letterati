@@ -27,7 +27,9 @@ type Person struct {
 
 	Version int
 	Text    string
-	At      time.Time
+	// Step is as in Version.
+	Step int64
+	At   time.Time
 }
 
 // OnPerson is what an agent keeps about somebody; empty when that is nothing.
@@ -86,7 +88,7 @@ func People(ctx context.Context, q dbq.DBTX, agent uuid.UUID) ([]Person, error) 
 	}
 	out := make([]Person, len(rows))
 	for i, r := range rows {
-		out[i] = Person{Person: r.PersonID, Chat: r.ConversationID, Name: r.Topic, Handle: r.Handle, Platform: r.PlatformName, Version: int(r.Version), Text: r.Text, At: r.CreatedAt}
+		out[i] = Person{Person: r.PersonID, Chat: r.ConversationID, Name: r.Topic, Handle: r.Handle, Platform: r.PlatformName, Version: int(r.Version), Text: r.Text, Step: r.Step, At: r.CreatedAt}
 	}
 	return out, nil
 }
@@ -99,7 +101,7 @@ func PersonVersions(ctx context.Context, q dbq.DBTX, agent, person uuid.UUID) ([
 	}
 	out := make([]Person, len(rows))
 	for i, r := range rows {
-		out[i] = Person{Person: r.PersonID, Version: int(r.Version), Text: r.Text, At: r.CreatedAt}
+		out[i] = Person{Person: r.PersonID, Version: int(r.Version), Text: r.Text, Step: r.Step, At: r.CreatedAt}
 	}
 	return out, nil
 }

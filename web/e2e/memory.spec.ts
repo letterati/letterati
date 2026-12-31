@@ -9,7 +9,8 @@ const edit = (name: string | null, from: string, to: string): [string, object] =
   "edit_memory",
   { name, old_text: from, new_text: to },
 ]
-const part = (page: Page, name: string) => page.getByRole("region", { name })
+const part = (page: Page, name: string) =>
+  page.getByRole("main").getByRole("region", { name, exact: true })
 
 test("what an agent keeps is shown to the owner, and only the public part in the front", async ({
   page,
@@ -48,22 +49,43 @@ test("what an agent keeps is shown to the owner, and only the public part in the
   expect(others()).toEqual([])
   await page.getByRole("link", { name: "Memory" }).click()
   await expect(page.getByRole("heading", { name: "Ferney Memory" })).toBeVisible()
-  const list = part(page, "Private memory")
-  await expect(list.getByRole("listitem")).toHaveText(["Can’t have peanuts", "Lives in Kyoto"])
-  await list.getByRole("button", { name: "All versions" }).click()
-  await list.getByRole("button", { name: "Version 1" }).click()
-  await expect(list.getByText("Lives in Oslo")).toBeVisible()
+  // What there is, what is in one of it, and what each version changed.
+  const all = part(page, "Memory")
+  const past = part(page, "All versions")
+  const kept = part(page, "Private memory")
+  await expect(kept.getByRole("listitem")).toHaveText(["Can’t have peanuts", "Lives in Kyoto"])
+  await expect(past.getByRole("link")).toHaveText([
+    /Version 2.*Latest.*Lives in Oslo.*Lives in Kyoto/,
+    /Version 1.*Can’t have peanuts/,
+  ])
+  await past.getByRole("link", { name: "Version 2" }).click()
+  await expect(kept.getByRole("deletion")).toHaveText("- Lives in Oslo")
+  await expect(kept.getByRole("insertion")).toHaveText("- Lives in Kyoto")
+  await past.getByRole("link", { name: "Version 1" }).click()
+  await expect(kept.getByRole("listitem")).toHaveText(["Can’t have peanuts", "Lives in Oslo"])
 
+  await all.getByRole("link", { name: "Public memory" }).click()
+  await expect(part(page, "Public memory")).toContainText("Written by you")
   await expect(part(page, "Public memory")).toContainText("Sign nobody up unasked.")
-  const notes = part(page, "Notes").first()
-  await notes.getByRole("button", { name: "A trip" }).click()
-  await expect(notes.getByRole("strong")).toHaveText("early")
-  const gone = part(page, "Deleted notes")
-  await gone.getByRole("button", { name: "A diet" }).click()
-  await gone.getByRole("button", { name: "Version 2" }).click()
-  await expect(gone.getByText("No text.")).toBeVisible()
-  await gone.getByRole("button", { name: "Version 1" }).click()
+  await all.getByRole("link", { name: "A trip" }).click()
+  await expect(part(page, "A trip").getByRole("strong")).toHaveText("early")
+  // Of one that is gone it shows what it was, and then that it was deleted.
+  await part(page, "Deleted notes").getByRole("link", { name: "A diet" }).click()
+  const gone = part(page, "A diet")
   await expect(gone.getByText("Tea")).toBeVisible()
+  await past.getByRole("link", { name: "Version 2" }).click()
+  await expect(gone.getByRole("deletion")).toHaveText("Tea")
+  await gone.getByRole("button", { name: "Full text" }).click()
+  await expect(gone.getByText("No text.")).toBeVisible()
   await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0)
+
+  // And from a version to the step that made it.
+  await gone.getByRole("link", { name: "Show in the timeline" }).click()
+  await expect(
+    page
+      .getByRole("region", { name: /^Step \d+$/ })
+      .getByRole("heading", { name: "edit_memory" })
+      .first(),
+  ).toBeVisible()
   provider.close()
 })

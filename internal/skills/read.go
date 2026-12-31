@@ -122,12 +122,22 @@ type Version struct {
 	Version           int
 	Deleted           bool
 	At                time.Time
+	// Changes are the files that are not as they were in the version before. Only Versions
+	// tells them, and none of one that was deleted.
+	Changes []FileChange
+}
+
+// FileChange is what became of a file: Was says that it was there before, and Is that it is
+// there now.
+type FileChange struct {
+	Path    string
+	Was, Is bool
 }
 
 func versions(rows []dbq.Skill) []Version {
 	out := make([]Version, len(rows))
 	for i, r := range rows {
-		out[i] = Version{r.Name, r.Description, int(r.Version), r.Deleted, r.CreatedAt}
+		out[i] = Version{Name: r.Name, Description: r.Description, Version: int(r.Version), Deleted: r.Deleted, At: r.CreatedAt}
 	}
 	return out
 }
@@ -175,7 +185,41 @@ func (s *Store) Versions(ctx context.Context, agent uuid.UUID, name string) ([]V
 	if err != nil {
 		return nil, fmt.Errorf("read the versions of a skill of %s: %w", agent, err)
 	}
-	return versions(rows), nil
+	all, err := dbq.New(s.Pool).SkillVersionFiles(ctx, dbq.SkillVersionFilesParams{AgentID: agent, Name: name})
+	if err != nil {
+		return nil, fmt.Errorf("read what was in a skill of %s: %w", agent, err)
+	}
+	in := map[int32][]dbq.SkillVersionFilesRow{}
+	for _, f := range all {
+		in[f.Version] = append(in[f.Version], f)
+	}
+	out := versions(rows)
+	for i := range out {
+		if !out[i].Deleted {
+			out[i].Changes = changes(in[rows[i].Version-1], in[rows[i].Version])
+		}
+	}
+	return out, nil
+}
+
+// changes are the files that differ between two versions, by their path.
+func changes(was, now []dbq.SkillVersionFilesRow) (out []FileChange) {
+	before := map[string]dbq.SkillVersionFilesRow{}
+	for _, f := range was {
+		before[f.Path] = f
+	}
+	for _, f := range now {
+		old, there := before[f.Path]
+		if !there || old.FileID != f.FileID || old.Mode != f.Mode {
+			out = append(out, FileChange{f.Path, there, true})
+		}
+		delete(before, f.Path)
+	}
+	for path := range before {
+		out = append(out, FileChange{path, true, false})
+	}
+	slices.SortFunc(out, func(a, b FileChange) int { return strings.Compare(a.Path, b.Path) })
+	return out
 }
 
 // File is a file of a version.

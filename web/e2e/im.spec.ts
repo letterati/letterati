@@ -250,9 +250,11 @@ test("others write to an agent, and the user decides who may", async ({ page }) 
   await administer(page, "Ferney")
   await page.getByRole("link", { name: "Memory" }).click()
   const people = page.getByRole("region", { name: "About other people" })
-  await people.getByRole("button", { name: "Omar" }).click()
-  await expect(people.getByText("Omar sails on Sundays.")).toBeVisible()
-  await page.getByRole("link", { name: "Timeline" }).click()
+  await people.getByRole("link", { name: "Omar" }).click()
+  await expect(
+    page.getByRole("region", { name: "Omar", exact: true }).getByText("Omar sails on Sundays."),
+  ).toBeVisible()
+  await page.getByRole("link", { name: "Timeline", exact: true }).click()
   await expect(page.getByRole("link", { name: "Private chat with Omar" }).first()).toBeVisible()
 
   await call("DisconnectIM", { agentId, platform: "telegram" })

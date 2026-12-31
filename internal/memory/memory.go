@@ -83,7 +83,9 @@ type Version struct {
 	Name    string
 	Version int
 	Text    string
-	At      time.Time
+	// Step is the one in which the agent wrote it.
+	Step int64
+	At   time.Time
 }
 
 // Private returns an agent's private memory; empty when there is none.
@@ -115,7 +117,7 @@ func Versions(ctx context.Context, q dbq.DBTX, agent uuid.UUID, name string) ([]
 func versions(rows []dbq.Memory) []Version {
 	out := make([]Version, len(rows))
 	for i, r := range rows {
-		out[i] = Version{Name: r.Name, Version: int(r.Version), Text: r.Text, At: r.CreatedAt}
+		out[i] = Version{Name: r.Name, Version: int(r.Version), Text: r.Text, Step: r.Step, At: r.CreatedAt}
 	}
 	return out
 }

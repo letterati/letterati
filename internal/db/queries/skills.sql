@@ -16,6 +16,11 @@ SELECT * FROM skills WHERE agent_id = @agent_id AND name = @name ORDER BY versio
 SELECT f.path, f.file_id, k.size FROM skill_files f JOIN files k ON k.id = f.file_id
 WHERE f.agent_id = @agent_id AND f.name = @name AND f.version = @version ORDER BY f.path COLLATE "C";
 
+-- name: SkillVersionFiles :many
+-- What was in every version of one. A file that did not change is the same row of files.
+SELECT version, path, file_id, mode FROM skill_files
+WHERE agent_id = @agent_id AND name = @name ORDER BY version, path COLLATE "C";
+
 -- name: InsertSkill :exec
 INSERT INTO skills (agent_id, name, version, description, deleted, created_at)
 VALUES (@agent_id, @name, @version, @description, @deleted, @now);

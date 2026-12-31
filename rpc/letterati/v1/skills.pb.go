@@ -178,6 +178,58 @@ func (ListSkillsResponse_Problem) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{3, 0}
 }
 
+type SkillFileChange_Kind int32
+
+const (
+	SkillFileChange_KIND_UNSPECIFIED SkillFileChange_Kind = 0
+	SkillFileChange_KIND_ADDED       SkillFileChange_Kind = 1
+	SkillFileChange_KIND_CHANGED     SkillFileChange_Kind = 2
+	SkillFileChange_KIND_REMOVED     SkillFileChange_Kind = 3
+)
+
+// Enum value maps for SkillFileChange_Kind.
+var (
+	SkillFileChange_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_ADDED",
+		2: "KIND_CHANGED",
+		3: "KIND_REMOVED",
+	}
+	SkillFileChange_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"KIND_ADDED":       1,
+		"KIND_CHANGED":     2,
+		"KIND_REMOVED":     3,
+	}
+)
+
+func (x SkillFileChange_Kind) Enum() *SkillFileChange_Kind {
+	p := new(SkillFileChange_Kind)
+	*p = x
+	return p
+}
+
+func (x SkillFileChange_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SkillFileChange_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_skills_proto_enumTypes[2].Descriptor()
+}
+
+func (SkillFileChange_Kind) Type() protoreflect.EnumType {
+	return &file_letterati_v1_skills_proto_enumTypes[2]
+}
+
+func (x SkillFileChange_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SkillFileChange_Kind.Descriptor instead.
+func (SkillFileChange_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{7, 0}
+}
+
 type Skill struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -555,7 +607,7 @@ func (x *ListSkillVersionsRequest) GetName() string {
 
 type ListSkillVersionsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Versions      []*Skill               `protobuf:"bytes,1,rep,name=versions,proto3" json:"versions,omitempty"`
+	Versions      []*SkillVersion        `protobuf:"bytes,1,rep,name=versions,proto3" json:"versions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -590,11 +642,117 @@ func (*ListSkillVersionsResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *ListSkillVersionsResponse) GetVersions() []*Skill {
+func (x *ListSkillVersionsResponse) GetVersions() []*SkillVersion {
 	if x != nil {
 		return x.Versions
 	}
 	return nil
+}
+
+type SkillVersion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Skill *Skill                 `protobuf:"bytes,1,opt,name=skill,proto3" json:"skill,omitempty"`
+	// The files that are not as they were in the version before, by their path. Of one that
+	// was deleted there are none.
+	Files         []*SkillFileChange `protobuf:"bytes,2,rep,name=files,proto3" json:"files,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SkillVersion) Reset() {
+	*x = SkillVersion{}
+	mi := &file_letterati_v1_skills_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SkillVersion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SkillVersion) ProtoMessage() {}
+
+func (x *SkillVersion) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_skills_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SkillVersion.ProtoReflect.Descriptor instead.
+func (*SkillVersion) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SkillVersion) GetSkill() *Skill {
+	if x != nil {
+		return x.Skill
+	}
+	return nil
+}
+
+func (x *SkillVersion) GetFiles() []*SkillFileChange {
+	if x != nil {
+		return x.Files
+	}
+	return nil
+}
+
+type SkillFileChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Kind          SkillFileChange_Kind   `protobuf:"varint,2,opt,name=kind,proto3,enum=letterati.v1.SkillFileChange_Kind" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SkillFileChange) Reset() {
+	*x = SkillFileChange{}
+	mi := &file_letterati_v1_skills_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SkillFileChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SkillFileChange) ProtoMessage() {}
+
+func (x *SkillFileChange) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_skills_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SkillFileChange.ProtoReflect.Descriptor instead.
+func (*SkillFileChange) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SkillFileChange) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *SkillFileChange) GetKind() SkillFileChange_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return SkillFileChange_KIND_UNSPECIFIED
 }
 
 type GetSkillVersionRequest struct {
@@ -608,7 +766,7 @@ type GetSkillVersionRequest struct {
 
 func (x *GetSkillVersionRequest) Reset() {
 	*x = GetSkillVersionRequest{}
-	mi := &file_letterati_v1_skills_proto_msgTypes[6]
+	mi := &file_letterati_v1_skills_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -620,7 +778,7 @@ func (x *GetSkillVersionRequest) String() string {
 func (*GetSkillVersionRequest) ProtoMessage() {}
 
 func (x *GetSkillVersionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_skills_proto_msgTypes[6]
+	mi := &file_letterati_v1_skills_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -633,7 +791,7 @@ func (x *GetSkillVersionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSkillVersionRequest.ProtoReflect.Descriptor instead.
 func (*GetSkillVersionRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{6}
+	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetSkillVersionRequest) GetAgentId() string {
@@ -670,7 +828,7 @@ type SkillFile struct {
 
 func (x *SkillFile) Reset() {
 	*x = SkillFile{}
-	mi := &file_letterati_v1_skills_proto_msgTypes[7]
+	mi := &file_letterati_v1_skills_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -682,7 +840,7 @@ func (x *SkillFile) String() string {
 func (*SkillFile) ProtoMessage() {}
 
 func (x *SkillFile) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_skills_proto_msgTypes[7]
+	mi := &file_letterati_v1_skills_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -695,7 +853,7 @@ func (x *SkillFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkillFile.ProtoReflect.Descriptor instead.
 func (*SkillFile) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{7}
+	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SkillFile) GetPath() string {
@@ -725,14 +883,16 @@ type GetSkillVersionResponse struct {
 	Text      string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	Truncated bool   `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	// All there are, SKILL.md among them.
-	Files         []*SkillFile `protobuf:"bytes,3,rep,name=files,proto3" json:"files,omitempty"`
+	Files []*SkillFile `protobuf:"bytes,3,rep,name=files,proto3" json:"files,omitempty"`
+	// What was changed in text since the version before.
+	Changes       []*TextPiece `protobuf:"bytes,4,rep,name=changes,proto3" json:"changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetSkillVersionResponse) Reset() {
 	*x = GetSkillVersionResponse{}
-	mi := &file_letterati_v1_skills_proto_msgTypes[8]
+	mi := &file_letterati_v1_skills_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -744,7 +904,7 @@ func (x *GetSkillVersionResponse) String() string {
 func (*GetSkillVersionResponse) ProtoMessage() {}
 
 func (x *GetSkillVersionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_skills_proto_msgTypes[8]
+	mi := &file_letterati_v1_skills_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -757,7 +917,7 @@ func (x *GetSkillVersionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSkillVersionResponse.ProtoReflect.Descriptor instead.
 func (*GetSkillVersionResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{8}
+	return file_letterati_v1_skills_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetSkillVersionResponse) GetText() string {
@@ -781,11 +941,18 @@ func (x *GetSkillVersionResponse) GetFiles() []*SkillFile {
 	return nil
 }
 
+func (x *GetSkillVersionResponse) GetChanges() []*TextPiece {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
 var File_letterati_v1_skills_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_skills_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/skills.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9d\x01\n" +
+	"\x19letterati/v1/skills.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\"\x9d\x01\n" +
 	"\x05Skill\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x05R\aversion\x12 \n" +
@@ -839,9 +1006,21 @@ const file_letterati_v1_skills_proto_rawDesc = "" +
 	"\x0ePROBLEM_FAILED\x10\x05\"I\n" +
 	"\x18ListSkillVersionsRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"L\n" +
-	"\x19ListSkillVersionsResponse\x12/\n" +
-	"\bversions\x18\x01 \x03(\v2\x13.letterati.v1.SkillR\bversions\"a\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"S\n" +
+	"\x19ListSkillVersionsResponse\x126\n" +
+	"\bversions\x18\x01 \x03(\v2\x1a.letterati.v1.SkillVersionR\bversions\"n\n" +
+	"\fSkillVersion\x12)\n" +
+	"\x05skill\x18\x01 \x01(\v2\x13.letterati.v1.SkillR\x05skill\x123\n" +
+	"\x05files\x18\x02 \x03(\v2\x1d.letterati.v1.SkillFileChangeR\x05files\"\xaf\x01\n" +
+	"\x0fSkillFileChange\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x126\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\".letterati.v1.SkillFileChange.KindR\x04kind\"P\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0e\n" +
+	"\n" +
+	"KIND_ADDED\x10\x01\x12\x10\n" +
+	"\fKIND_CHANGED\x10\x02\x12\x10\n" +
+	"\fKIND_REMOVED\x10\x03\"a\n" +
 	"\x16GetSkillVersionRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
@@ -849,11 +1028,12 @@ const file_letterati_v1_skills_proto_rawDesc = "" +
 	"\tSkillFile\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04size\x18\x02 \x01(\x03R\x04size\x12\x17\n" +
-	"\afile_id\x18\x03 \x01(\tR\x06fileId\"z\n" +
+	"\afile_id\x18\x03 \x01(\tR\x06fileId\"\xad\x01\n" +
 	"\x17GetSkillVersionResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1c\n" +
 	"\ttruncated\x18\x02 \x01(\bR\ttruncated\x12-\n" +
-	"\x05files\x18\x03 \x03(\v2\x17.letterati.v1.SkillFileR\x05files2\xa5\x02\n" +
+	"\x05files\x18\x03 \x03(\v2\x17.letterati.v1.SkillFileR\x05files\x121\n" +
+	"\achanges\x18\x04 \x03(\v2\x17.letterati.v1.TextPieceR\achanges2\xa5\x02\n" +
 	"\fSkillService\x12O\n" +
 	"\n" +
 	"ListSkills\x12\x1f.letterati.v1.ListSkillsRequest\x1a .letterati.v1.ListSkillsResponse\x12d\n" +
@@ -873,45 +1053,53 @@ func file_letterati_v1_skills_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_skills_proto_rawDescData
 }
 
-var file_letterati_v1_skills_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_letterati_v1_skills_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_letterati_v1_skills_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_letterati_v1_skills_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_letterati_v1_skills_proto_goTypes = []any{
 	(RefusedSkill_Reason)(0),          // 0: letterati.v1.RefusedSkill.Reason
 	(ListSkillsResponse_Problem)(0),   // 1: letterati.v1.ListSkillsResponse.Problem
-	(*Skill)(nil),                     // 2: letterati.v1.Skill
-	(*RefusedSkill)(nil),              // 3: letterati.v1.RefusedSkill
-	(*ListSkillsRequest)(nil),         // 4: letterati.v1.ListSkillsRequest
-	(*ListSkillsResponse)(nil),        // 5: letterati.v1.ListSkillsResponse
-	(*ListSkillVersionsRequest)(nil),  // 6: letterati.v1.ListSkillVersionsRequest
-	(*ListSkillVersionsResponse)(nil), // 7: letterati.v1.ListSkillVersionsResponse
-	(*GetSkillVersionRequest)(nil),    // 8: letterati.v1.GetSkillVersionRequest
-	(*SkillFile)(nil),                 // 9: letterati.v1.SkillFile
-	(*GetSkillVersionResponse)(nil),   // 10: letterati.v1.GetSkillVersionResponse
-	(*timestamppb.Timestamp)(nil),     // 11: google.protobuf.Timestamp
+	(SkillFileChange_Kind)(0),         // 2: letterati.v1.SkillFileChange.Kind
+	(*Skill)(nil),                     // 3: letterati.v1.Skill
+	(*RefusedSkill)(nil),              // 4: letterati.v1.RefusedSkill
+	(*ListSkillsRequest)(nil),         // 5: letterati.v1.ListSkillsRequest
+	(*ListSkillsResponse)(nil),        // 6: letterati.v1.ListSkillsResponse
+	(*ListSkillVersionsRequest)(nil),  // 7: letterati.v1.ListSkillVersionsRequest
+	(*ListSkillVersionsResponse)(nil), // 8: letterati.v1.ListSkillVersionsResponse
+	(*SkillVersion)(nil),              // 9: letterati.v1.SkillVersion
+	(*SkillFileChange)(nil),           // 10: letterati.v1.SkillFileChange
+	(*GetSkillVersionRequest)(nil),    // 11: letterati.v1.GetSkillVersionRequest
+	(*SkillFile)(nil),                 // 12: letterati.v1.SkillFile
+	(*GetSkillVersionResponse)(nil),   // 13: letterati.v1.GetSkillVersionResponse
+	(*timestamppb.Timestamp)(nil),     // 14: google.protobuf.Timestamp
+	(*TextPiece)(nil),                 // 15: letterati.v1.TextPiece
 }
 var file_letterati_v1_skills_proto_depIdxs = []int32{
-	11, // 0: letterati.v1.Skill.at:type_name -> google.protobuf.Timestamp
+	14, // 0: letterati.v1.Skill.at:type_name -> google.protobuf.Timestamp
 	0,  // 1: letterati.v1.RefusedSkill.reason:type_name -> letterati.v1.RefusedSkill.Reason
-	11, // 2: letterati.v1.RefusedSkill.since:type_name -> google.protobuf.Timestamp
-	2,  // 3: letterati.v1.ListSkillsResponse.skills:type_name -> letterati.v1.Skill
-	2,  // 4: letterati.v1.ListSkillsResponse.gone:type_name -> letterati.v1.Skill
-	3,  // 5: letterati.v1.ListSkillsResponse.refused:type_name -> letterati.v1.RefusedSkill
+	14, // 2: letterati.v1.RefusedSkill.since:type_name -> google.protobuf.Timestamp
+	3,  // 3: letterati.v1.ListSkillsResponse.skills:type_name -> letterati.v1.Skill
+	3,  // 4: letterati.v1.ListSkillsResponse.gone:type_name -> letterati.v1.Skill
+	4,  // 5: letterati.v1.ListSkillsResponse.refused:type_name -> letterati.v1.RefusedSkill
 	1,  // 6: letterati.v1.ListSkillsResponse.problem:type_name -> letterati.v1.ListSkillsResponse.Problem
-	11, // 7: letterati.v1.ListSkillsResponse.tried_at:type_name -> google.protobuf.Timestamp
-	11, // 8: letterati.v1.ListSkillsResponse.done_at:type_name -> google.protobuf.Timestamp
-	2,  // 9: letterati.v1.ListSkillVersionsResponse.versions:type_name -> letterati.v1.Skill
-	9,  // 10: letterati.v1.GetSkillVersionResponse.files:type_name -> letterati.v1.SkillFile
-	4,  // 11: letterati.v1.SkillService.ListSkills:input_type -> letterati.v1.ListSkillsRequest
-	6,  // 12: letterati.v1.SkillService.ListSkillVersions:input_type -> letterati.v1.ListSkillVersionsRequest
-	8,  // 13: letterati.v1.SkillService.GetSkillVersion:input_type -> letterati.v1.GetSkillVersionRequest
-	5,  // 14: letterati.v1.SkillService.ListSkills:output_type -> letterati.v1.ListSkillsResponse
-	7,  // 15: letterati.v1.SkillService.ListSkillVersions:output_type -> letterati.v1.ListSkillVersionsResponse
-	10, // 16: letterati.v1.SkillService.GetSkillVersion:output_type -> letterati.v1.GetSkillVersionResponse
-	14, // [14:17] is the sub-list for method output_type
-	11, // [11:14] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	14, // 7: letterati.v1.ListSkillsResponse.tried_at:type_name -> google.protobuf.Timestamp
+	14, // 8: letterati.v1.ListSkillsResponse.done_at:type_name -> google.protobuf.Timestamp
+	9,  // 9: letterati.v1.ListSkillVersionsResponse.versions:type_name -> letterati.v1.SkillVersion
+	3,  // 10: letterati.v1.SkillVersion.skill:type_name -> letterati.v1.Skill
+	10, // 11: letterati.v1.SkillVersion.files:type_name -> letterati.v1.SkillFileChange
+	2,  // 12: letterati.v1.SkillFileChange.kind:type_name -> letterati.v1.SkillFileChange.Kind
+	12, // 13: letterati.v1.GetSkillVersionResponse.files:type_name -> letterati.v1.SkillFile
+	15, // 14: letterati.v1.GetSkillVersionResponse.changes:type_name -> letterati.v1.TextPiece
+	5,  // 15: letterati.v1.SkillService.ListSkills:input_type -> letterati.v1.ListSkillsRequest
+	7,  // 16: letterati.v1.SkillService.ListSkillVersions:input_type -> letterati.v1.ListSkillVersionsRequest
+	11, // 17: letterati.v1.SkillService.GetSkillVersion:input_type -> letterati.v1.GetSkillVersionRequest
+	6,  // 18: letterati.v1.SkillService.ListSkills:output_type -> letterati.v1.ListSkillsResponse
+	8,  // 19: letterati.v1.SkillService.ListSkillVersions:output_type -> letterati.v1.ListSkillVersionsResponse
+	13, // 20: letterati.v1.SkillService.GetSkillVersion:output_type -> letterati.v1.GetSkillVersionResponse
+	18, // [18:21] is the sub-list for method output_type
+	15, // [15:18] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_skills_proto_init() }
@@ -919,13 +1107,14 @@ func file_letterati_v1_skills_proto_init() {
 	if File_letterati_v1_skills_proto != nil {
 		return
 	}
+	file_letterati_v1_agents_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_skills_proto_rawDesc), len(file_letterati_v1_skills_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   9,
+			NumEnums:      3,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
