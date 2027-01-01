@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { flushSync } from "react-dom"
 
 import {
   type CodingCompaction,
@@ -220,14 +221,13 @@ export function Conversation({
   /** Quotes a part of it among the next words, which can have several. */
   function quotes({ by, own }: Line, passage: string) {
     const several = people && people.length > 1
-    addQuote(draft!, passage, several && !own ? people.find((p) => p.id === by) : undefined, people)
+    const speaker = several && !own ? people.find((p) => p.id === by) : undefined
+    // It is in the field at once, so that whatever is typed next comes below it.
+    flushSync(() => addQuote(draft!, passage, speaker, people))
     const field = write()
-    // What was written is in the field only once that is drawn again.
-    requestAnimationFrame(() => {
-      if (!field) return
-      field.setSelectionRange(field.value.length, field.value.length)
-      field.scrollTop = field.scrollHeight
-    })
+    if (!field) return
+    field.setSelectionRange(field.value.length, field.value.length)
+    field.scrollTop = field.scrollHeight
   }
   /** Goes to where one writes. A phone shows its keyboard only for what is touched itself, so
    * not later. */

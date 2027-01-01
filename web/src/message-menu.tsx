@@ -116,6 +116,16 @@ export function MessageMenu({
     goesTo.current = null
   }
 
+  /** Does what leads to where one writes, and closes the menu. Left to itself, the menu takes
+   * the focus back to the item that was pressed and keeps it until it has faded out: what is
+   * typed meanwhile is lost, and a space presses the item again. */
+  function writes(e: { preventBaseUIHandler(): void }, go: () => void) {
+    e.preventBaseUIHandler()
+    go()
+    goesTo.current = document.activeElement as HTMLElement
+    setOpen(false)
+  }
+
   return (
     <>
       <ContextMenu.Root
@@ -177,23 +187,13 @@ export function MessageMenu({
             </>
           )}
           {answer && (
-            <DropdownMenuItem
-              onClick={() => {
-                answer()
-                goesTo.current = document.activeElement as HTMLElement
-              }}
-            >
+            <DropdownMenuItem onClick={(e) => writes(e, () => answer())}>
               <Reply />
               {m.reply()}
             </DropdownMenuItem>
           )}
           {quote && passage && (
-            <DropdownMenuItem
-              onClick={() => {
-                quote(passage.innerText)
-                goesTo.current = document.activeElement as HTMLElement
-              }}
-            >
+            <DropdownMenuItem onClick={(e) => writes(e, () => quote(passage.innerText))}>
               <TextQuote />
               {m.reply_passage()}
             </DropdownMenuItem>

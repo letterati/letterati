@@ -153,19 +153,17 @@ test("parts of a long message are quoted, each with an answer, and go as one", a
     .getByRole("button", { name: "Reply", exact: true })
     .and(page.locator(":text('Reply')"))
     .click()
-  await expect(box(page)).toHaveValue("> Shall the old letters be moved?\n\n")
-  await expect(box(page)).toBeFocused()
+  // One goes on writing at once, whatever is still fading out.
   await page.keyboard.type("No, leave them.")
   await item("its name").click({ button: "right" })
   await page.getByRole("menuitem", { name: "Reply to this passage" }).click()
-  await expect(box(page)).toBeFocused()
-  await page.keyboard.type("Yes.")
+  await page.keyboard.type("Yes, it does.")
   provider.will({ calls: [["say", { text: "Then it stays." }]] })
   await page.keyboard.press("Enter")
 
   await expect(log(page).getByText("Then it stays.")).toBeVisible()
   const all =
-    "> Shall the old letters be moved?\n\nNo, leave them.\n\n> Does the garden keep its name?\n\nYes."
+    "> Shall the old letters be moved?\n\nNo, leave them.\n\n> Does the garden keep its name?\n\nYes, it does."
   expect(await log(page).locator(".lt-message--own .message p").last().innerText()).toContain(all)
   expect(provider.shown()).toContain(JSON.stringify(all).slice(1, -1))
   provider.close()
