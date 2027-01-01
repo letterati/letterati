@@ -340,9 +340,6 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 	if said.Marks, err = marksOf(req.Msg.GetMarks()); err != nil {
 		return nil, err
 	}
-	if q := req.Msg.GetQuote(); q != nil {
-		said.Quote = &events.Quote{Path: q.GetPath(), Line: int(q.GetLine()), Text: q.GetText(), Removed: q.GetRemoved()}
-	}
 	if to := req.Msg.GetReplyTo(); to != 0 {
 		said.ReplyTo = &rooms.ReplyTo{Event: to}
 	}
@@ -565,7 +562,9 @@ func marksOf(sent []*letterativ1.Mark) ([]events.Mark, error) {
 	var out []events.Mark
 	for _, one := range sent {
 		mark := events.Mark{Start: int(one.GetStart()), End: int(one.GetEnd())}
-		if !one.GetEverybody() {
+		if p := one.GetPlace(); p != nil {
+			mark.File = &events.Place{Path: p.GetPath(), Line: int(p.GetLine()), Removed: p.GetRemoved()}
+		} else if !one.GetEverybody() {
 			id, err := uuid.Parse(one.GetMemberId())
 			if err != nil || id == uuid.Nil {
 				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a mark is of nobody"))
@@ -656,7 +655,9 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 		}
 		for _, one := range m.Marks {
 			mark := &letterativ1.Mark{Start: int32(one.Start), End: int32(one.End), Of: &letterativ1.Mark_Everybody{Everybody: true}} //nolint:gosec // a text is no longer than that
-			if one.Member != uuid.Nil {
+			if one.File != nil {
+				mark.Of = &letterativ1.Mark_Place{Place: &letterativ1.Place{Path: one.File.Path, Line: count(one.File.Line), Removed: one.File.Removed}}
+			} else if one.Member != uuid.Nil {
 				mark.Of = &letterativ1.Mark_MemberId{MemberId: agentOf[one.Member]}
 			}
 			said.Marks = append(said.Marks, mark)

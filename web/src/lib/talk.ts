@@ -20,7 +20,7 @@ import type { Joining } from "./joining"
 import { joined, readOutbox, type Sent } from "./lines"
 import { type Mark, sentMark } from "./marks"
 import { keep, recall } from "./preference"
-import { putBackQuote, type Quote } from "./quote"
+import { addPlaces } from "./places"
 import {
   answered as wasAnswered,
   clicked,
@@ -250,12 +250,10 @@ export const isGone = (error: unknown) => ConnectError.from(error).code === Code
 /** As the core counts it. */
 const longest = 50_000
 
-/** What words are about, the line of a file and the message they are a reply to, where they
- * name those they are for, without the space around them, and who comes into the room with
- * them. */
+/** The message that words are a reply to, where they name those they are for and files, without
+ * the space around them, and who comes into the room with them. */
 export interface About {
   marks?: Mark[]
-  quote?: Quote
   reply?: Reply
   joining?: Joining
 }
@@ -269,12 +267,12 @@ export function say(
   to: string[],
   files: Kept[],
   toAll = false,
-  { marks, quote, reply, joining }: About = {},
+  { marks, reply, joining }: About = {},
 ) {
   const text = words.trim()
   if ([...text].length > longest) return false
   const at = Date.now()
-  const about = { marks, quote, reply, joining }
+  const about = { marks, reply, joining }
   void send({ id: uuid(), conversationId, text, files, to, toAll, ...about, at, failed: false })
   return true
 }
@@ -285,10 +283,9 @@ export async function send(s: Sent) {
   const others = outbox.get().filter((o) => o.id !== s.id)
   put([...others, { ...s, failed: false }])
   try {
-    const { conversationId, id, text, to, toAll, marks, quote, reply, joining } = s
+    const { conversationId, id, text, to, toAll, marks, reply, joining } = s
     const about = {
       marks: marks?.map(sentMark),
-      quote,
       replyTo: BigInt(reply?.event ?? 0),
       joiningAgentIds: joining?.agents,
       joiningCodingAgent: joining?.coding && {
@@ -318,12 +315,15 @@ const refused = new Set([
 
 /** Whoever it was for has left meanwhile, or cannot come in. It goes back to where it
  * was written, so that the user can say it to somebody else. */
-function comesBack({ id, conversationId, text, files, quote, reply }: Sent, why: Back) {
+function comesBack({ id, conversationId, text, files, marks, reply }: Sent, why: Back) {
   const draft = `rooms/${conversationId}`
   discard(id)
   setWords(draft, (now) => [text, now].filter(Boolean).join("\n"))
   putBack(draft, files)
-  if (quote) putBackQuote(draft, quote)
+  addPlaces(
+    draft,
+    (marks ?? []).flatMap((one) => one.file ?? []),
+  )
   if (reply) putBackReply(draft, reply)
   setCameBack(draft, why)
 }
