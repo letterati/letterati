@@ -29,6 +29,8 @@ const log = (page: Page) => page.getByRole("log")
 const turns = (page: Page) =>
   log(page).getByRole("button", { name: /^(Codex|Claude Code|Antigravity|Pi).*steps?/ })
 const step = (page: Page, name: string | RegExp) => aside.panel(page).getByRole("button", { name })
+/** The step that is looked at, which lies over the others in a pane this narrow. */
+const shown = (page: Page, name: RegExp) => aside.panel(page).getByRole("heading", { name })
 const directory = (page: Page) => page.getByRole("combobox", { name: "Directory" })
 // What stands at the foot of the box one opens a room with, each with a menu.
 const place = (page: Page) => page.getByRole("button", { name: /^Where it works/ })
@@ -103,7 +105,7 @@ test("a coding agent asks, and is approved or refused", async ({ page }) => {
     /echo watered.*Approved/,
   ])
   await asked.nth(1).getByRole("button").click()
-  await expect(step(page, /^You refused echo cut/)).toHaveAttribute("aria-current", "true")
+  await expect(shown(page, /^You refused echo cut/)).toBeVisible()
   await expect(
     aside
       .panel(page)
@@ -142,7 +144,7 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
     .locator("form")
     .getByRole("button", { name: /Running sleep 600/ })
     .click()
-  await expect(aside.panel(page).getByRole("heading", { name: /Running sleep 600/ })).toBeVisible()
+  await expect(shown(page, /^Running sleep 600/)).toBeVisible()
   // With one of each nobody else can come.
   await box(page).fill("@")
   await expect(page.getByRole("option")).toHaveText([/Ferney/, /Codex/, /everyone/])
@@ -299,12 +301,12 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
   await expect(aside.panel(page).getByText("top.txt")).toHaveCount(0)
 
   // From a file one gets to where it was made.
-  const made = step(page, /^Created ferns.txt/)
-  await expect(made).toHaveCount(0)
   await file(/^ferns.txt/).click()
   await pane.getByRole("button", { name: "Go to the step" }).click()
-  await expect(made).toBeInViewport()
-  await expect(made).toHaveAttribute("aria-current", "true")
+  await expect(shown(page, /^Created ferns.txt/)).toBeVisible()
+  await expect(aside.panel(page).getByText("+In the shade")).toBeVisible()
+  await pane.getByRole("button", { name: "Back to the steps" }).click()
+  await expect(step(page, /^Created ferns.txt/)).toHaveAttribute("aria-current", "true")
   await expect(turns(page).first()).toHaveAttribute("aria-expanded", "true")
   await aside.open(page, "Changes")
 
