@@ -2,6 +2,7 @@ package codingagent_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
@@ -46,6 +47,37 @@ func (d *desk) works() {
 	d.until("a step under way", func() bool { a := d.agent(); return a.Turn != nil && a.Turn.At != nil })
 }
 
+// owes says whether the program has not shown yet that what it was told has arrived. That
+// may take a busy machine a while, and ten seconds without it end the process.
+func (d *desk) owes() bool {
+	d.T.Helper()
+	var state struct{ Session json.RawMessage }
+	if err := d.Pool.QueryRow(d.T.Context(), "SELECT c.state FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id WHERE m.conversation_id = $1", d.room).Scan(&state); err != nil {
+		d.T.Fatal(err)
+	}
+	if len(state.Session) == 0 {
+		return false
+	}
+	session, err := d.drivers[d.vendor].Load(state.Session)
+	if err != nil {
+		d.T.Fatal(err)
+	}
+	return session.Unanswered()
+}
+
+// listensLate lets 40 seconds go by in which it need not have listened to what it was told.
+// They pass more slowly while it owes that sign.
+func (d *desk) listensLate() {
+	d.T.Helper()
+	for range 40 {
+		d.clock.Advance(time.Second)
+		if d.owes() {
+			time.Sleep(200 * time.Millisecond)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
 func (d *desk) process() (id string) {
 	d.T.Helper()
 	if err := d.Pool.QueryRow(context.Background(), "SELECT process_id FROM coding_agents c JOIN members m ON m.coding_agent_id = c.id WHERE m.conversation_id = $1", d.room).Scan(&id); err != nil {
@@ -75,10 +107,7 @@ func TestAConversationWithAVendorsProgram(t *testing.T) {
 		d.say("run sleep 3\nsay one")
 		d.works()
 		d.say("say two")
-		for range 40 {
-			d.clock.Advance(time.Second)
-			time.Sleep(25 * time.Millisecond)
-		}
+		d.listensLate()
 		d.answered("two")
 		if got := d.did(); !strings.Contains(got, "heard/done") || len(d.turns()) != 2 {
 			t.Errorf("it did %s", got)
@@ -115,6 +144,7 @@ func TestAConversationWithAVendorsProgram(t *testing.T) {
 		d.say("background sleep 4\nsay Off it goes.")
 		d.answered("Off it goes.")
 		process = d.process()
+		d.until("all it was told to arrive", func() bool { return !d.owes() })
 		d.clock.Advance(11 * time.Minute)
 		time.Sleep(200 * time.Millisecond)
 		if d.process() != process {
@@ -135,10 +165,7 @@ func TestAVendorsProgramIsNudged(t *testing.T) {
 		d.works()
 		d.sayTo("say two", "Ada")
 		d.nudge()
-		for range 40 {
-			d.clock.Advance(time.Second)
-			time.Sleep(25 * time.Millisecond)
-		}
+		d.listensLate()
 		d.answered("two")
 		if n := len(d.turns()); n != 1 {
 			t.Errorf("%d turns: %s", n, d.did())
