@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -597,6 +598,23 @@ func (c *claude) think(a *agent, text string) {
 // claudeMost is how much of an output it passes on: the rest is in a file.
 const claudeMost = 30000
 
+// claudeSlow is how long a command runs before it is told of as a task.
+const claudeSlow = 300 * time.Millisecond
+
+// shell runs a command, and has what it prints in the file of its task meanwhile.
+func (c *claude) shell(ctx context.Context, task, command string) (out string, code int, file string) {
+	file = filepath.Join(os.TempDir(), "claude-"+strconv.Itoa(os.Getuid()), strings.ReplaceAll(c.cwd, "/", "-"), c.session, "tasks", task+".output")
+	_ = os.MkdirAll(filepath.Dir(file), 0o700)
+	f, err := os.Create(file) //nolint:gosec // it is its own
+	if err != nil {
+		out, code = shell(ctx, command)
+		return out, code, ""
+	}
+	defer func() { _ = f.Close() }()
+	out, code = beginTo(ctx, f, command)()
+	return out, code, file
+}
+
 func (c *claude) command(a *agent, command string, ask bool) {
 	input := obj{"command": command, "description": "Run " + command}
 	id := c.use(a, "Bash", input)
@@ -606,7 +624,13 @@ func (c *claude) command(a *agent, command string, ask bool) {
 			return
 		}
 	}
-	out, code := shell(a.ctx, command)
+	task := named("b")
+	slow := time.AfterFunc(claudeSlow, func() {
+		c.system("task_started", obj{"task_id": task, "tool_use_id": id, "description": command, "is_backgrounded": false, "task_type": "local_bash"})
+	})
+	out, code, printed := c.shell(a.ctx, task, command)
+	slow.Stop()
+	_ = os.Remove(printed)
 	out = strings.TrimSuffix(out, "\n")
 	switch {
 	case a.ctx.Err() != nil:
@@ -675,14 +699,15 @@ func (c *claude) background(a *agent, command string) {
 	c.system("task_started", obj{"task_id": t.id, "tool_use_id": t.tool, "description": command, "is_backgrounded": true, "task_type": t.kind})
 	c.gave(a, t.tool, "Command running in background with ID: "+t.id+".", false, obj{"stdout": "", "stderr": "", "interrupted": false, "backgroundTaskId": t.id}, nil)
 	go func() {
-		_, code := shell(ctx, command)
+		_, code, file := c.shell(ctx, t.id, command)
+		where := obj{"output_file": file}
 		switch {
 		case ctx.Err() != nil:
-			c.end(t, "stopped", command, nil)
+			c.end(t, "stopped", command, where)
 		case code != 0:
-			c.end(t, "failed", fmt.Sprintf("Background command %q failed with exit code %d", command, code), nil)
+			c.end(t, "failed", fmt.Sprintf("Background command %q failed with exit code %d", command, code), where)
 		default:
-			c.end(t, "completed", fmt.Sprintf("Background command %q completed (exit code 0)", command), nil)
+			c.end(t, "completed", fmt.Sprintf("Background command %q completed (exit code 0)", command), where)
 		}
 	}()
 }

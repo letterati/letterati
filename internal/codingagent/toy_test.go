@@ -228,6 +228,8 @@ func (s *toySession) Ended(said string) driver.Result {
 
 func (*toySession) Tasks() []driver.Task { return nil }
 
+func (*toySession) Printing() []driver.Printing { return nil }
+
 func (*toySession) End(string) driver.Result { return driver.Result{} }
 
 func (*toySession) Untold() []string { return nil }

@@ -137,6 +137,8 @@ type worker struct {
 	// ending says that the process has been told to end, and outdated that it has to,
 	// for the next one to begin with what was said.
 	ending, outdated bool
+	// printing are the commands whose output is being followed.
+	printing []*prints
 	// listed are the tasks as the database has them, as far as is known.
 	listed []task
 	// news says that the last change had something that is shown.
@@ -150,6 +152,10 @@ func (w *worker) detach() {
 		w.out.close()
 		w.out = nil
 	}
+	for _, p := range w.printing {
+		w.unfollow(p)
+	}
+	w.printing = nil
 	w.Live.ClearAuthor(w.id)
 }
 
@@ -710,6 +716,7 @@ func (w *worker) attend(ctx context.Context) (time.Time, error) {
 			}
 		}
 	}
+	w.follow(ctx, in)
 	w.runs(ctx, in, ch.run)
 	over, until := w.due(ctx, in, len(ch.write) > 0, len(ch.write) > 0 || len(lines) > 0)
 	if over || w.mem.Useless || w.row.Archived {
@@ -1124,6 +1131,7 @@ func (w *worker) applyLive(ch change) {
 }
 
 func (w *worker) write(ctx context.Context, ch change, process string, f *finished) error {
+	w.fill(ctx, ch)
 	w.keepPictures(ctx, ch)
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)

@@ -342,6 +342,8 @@ func (b *base) stopped(step Step) {
 
 func (b *base) Untold() []string { return b.Stops }
 
+func (b *base) Printing() []Printing { return nil }
+
 func (b *base) Context() *Context { return b.Length }
 
 // mostTokens is more than any model takes. What a program says beyond that is not

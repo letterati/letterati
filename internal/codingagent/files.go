@@ -186,6 +186,6 @@ func (h *Host) fetchOne(ctx context.Context, c dbq.CodingAgent, in uuid.UUID, pa
 	ctx, through, stop := space.Moving(ctx, movesWithin, errStalled)
 	defer stop()
 	return spacetools.Fetch(ctx, h.Files, path, func(ctx context.Context) (space.File, io.ReadCloser, error) {
-		return h.Spaces.ForCoding(c.ID).OpenInProject(ctx, in, c.Directory, path)
+		return h.Spaces.ForCoding(c.ID).OpenInProject(ctx, in, c.Directory, path, 0, 0)
 	}, through)
 }

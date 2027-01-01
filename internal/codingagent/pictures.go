@@ -72,7 +72,7 @@ func (w *worker) picture(ctx context.Context, s driver.Step, p driver.Picture) (
 		return events.File{}, errNoPicture
 	}
 	// Only what it may send the user, too, and without waking a machine for it.
-	_, body, err := w.as.Quietly().OpenInProject(ctx, *c.SpaceID, c.Directory, p.Path)
+	_, body, err := w.as.Quietly().OpenInProject(ctx, *c.SpaceID, c.Directory, p.Path, 0, 0)
 	if err != nil {
 		return events.File{}, err
 	}
