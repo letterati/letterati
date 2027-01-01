@@ -58,7 +58,7 @@ test("an agent opens links, and the user finds them on its page", async ({ page,
   const provider = await connected(page)
   const command = `letterati forward open ${at} --name garden; letterati forward serve site`
   provider.will(
-    { calls: [["run_command", { command, wait: 60, space: "Greenhouse" }]] },
+    { calls: [["run_command", { command, wait_seconds: 60, space: "Greenhouse" }]] },
     { calls: [["say", { text: "Two links for you." }]] },
   )
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
