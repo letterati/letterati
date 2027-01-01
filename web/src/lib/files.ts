@@ -97,3 +97,19 @@ export function pasted(from: Clipboard): File[] {
   const names = lines.every((line) => files.some((f) => line.endsWith(f.name)))
   return names ? files : []
 }
+
+/** More than this is no longer read in the box that one writes in, and among what was said
+ * it stands in the way. */
+const longest = 2000
+const mostLines = 30
+
+/** Words that are pasted, as a file, where there are so many that they are rather that;
+ * nothing for all others. `taken` are the names of the files that are there. */
+export function asFile(words: string, taken: string[] = []): File | undefined {
+  const text = words.replaceAll(/\r\n?/g, "\n")
+  const lines = text.trimEnd().split("\n").length
+  if (text.trim() === "" || (text.length <= longest && lines <= mostLines)) return undefined
+  let name = "pasted-text.txt"
+  for (let n = 2; taken.includes(name); n++) name = `pasted-text-${n}.txt`
+  return new File([text], name, { type: "text/plain" })
+}

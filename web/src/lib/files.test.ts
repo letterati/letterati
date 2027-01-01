@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 
-import { isKept, pasted, sized } from "./files"
+import { asFile, isKept, pasted, sized } from "./files"
 
 const clipboard = (text: string, ...names: string[]) => ({
   getData: () => text,
@@ -17,6 +17,15 @@ test("a picture is pasted, but not one that came with words", () => {
 test("files are pasted, though their names come with them", () => {
   expect(names(clipboard("a.pdf\nb.png", "a.pdf", "b.png"))).toEqual(["a.pdf", "b.png"])
   expect(names(clipboard("/home/me/a.pdf\r\n", "a.pdf"))).toEqual(["a.pdf"])
+})
+
+test("many words are pasted as a file, with all that is in them", async () => {
+  for (const few of ["", "Only words", "a".repeat(2000), "a\n".repeat(30), " ".repeat(3000)])
+    expect(asFile(few)).toBeUndefined()
+  expect(asFile("a".repeat(2001))?.size).toBe(2001)
+  const log = asFile("字\r\n".repeat(31), ["pasted-text.txt", "a.png"])!
+  expect(log.name).toBe("pasted-text-2.txt")
+  expect(await log.text()).toBe("字\n".repeat(31))
 })
 
 test("a size is told in the unit it has", () => {

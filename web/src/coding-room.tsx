@@ -267,6 +267,7 @@ export function CodingRoom({
               recipient={speaksTo?.id}
               speakTo={(one) => speakTo(id, one)}
               nudge={archived ? undefined : (one) => nudge(id, one)}
+              encloses={!!who}
               compact={
                 who && { name: who.name, open: !!compaction, begin: () => compact.mutateAsync() }
               }

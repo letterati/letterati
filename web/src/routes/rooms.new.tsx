@@ -223,6 +223,7 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
               draft={draft}
               near={one && !coding ? [one.id] : []}
               tall
+              encloses={!!coding}
               name={one?.name ?? m.room_choose_nobody()}
               hue={one?.hue}
               from={from}
