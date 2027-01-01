@@ -23,6 +23,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/space/spacetest"
@@ -49,6 +50,8 @@ type desk struct {
 	// files are the test's own way to them, storage where the core looks.
 	files   *files.Store
 	storage string
+	// live is what the pages are shown before it is written down.
+	live *live.Hub
 }
 
 func newDesk(t *testing.T) *desk {
@@ -86,9 +89,10 @@ func (d *desk) run() {
 	if err != nil {
 		d.T.Fatal(err)
 	}
+	d.live = live.New(d.clock)
 	d.host = codingagent.New(codingagent.Options{
 		Pool: pool, Clock: d.clock, Log: slog.New(slog.NewTextHandler(d.Log, nil)), Bell: d.Bell, Spaces: d.Manager, Rooms: d.rooms, Files: kept,
-		Drivers: d.drivers,
+		Drivers: d.drivers, Live: d.live,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel

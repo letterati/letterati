@@ -17,8 +17,13 @@ import (
 )
 
 const (
-	// printsEvery is how often a file is looked into that a command prints to.
-	printsEvery = time.Second
+	// printsEvery is how often a file is looked into that a command prints to, and
+	// printsAtLeast how often while nothing new comes.
+	printsEvery   = time.Second
+	printsAtLeast = 5 * time.Second
+	// maxFinds is how often the file is looked for. Where it is not found, the program
+	// keeps it elsewhere by now.
+	maxFinds = 3
 	// maxPrinted is how much of its end is shown while it runs, as much as live text has.
 	maxPrinted = 64 << 10
 	// printsWithin is how long one look into such a file may take, and what a command
@@ -77,8 +82,8 @@ func (w *worker) unfollow(p *prints) {
 // shows follows one file. That it cannot be read is no fault worth telling of: the command
 // may just have ended, and the program says what it printed.
 func (w *worker) shows(ctx context.Context, in uuid.UUID, directory string, as live.Update, p *prints) {
-	at, tail, offset := "", []byte(nil), int64(0)
-	for {
+	at, tail, offset, wait := "", []byte(nil), int64(0), printsEvery
+	for finds := 0; at != "" || finds < maxFinds; finds++ {
 		if at == "" {
 			looking, done := context.WithTimeout(ctx, printsWithin)
 			out, _, _ := run(looking, w.as, in, p.Find, "")
@@ -89,6 +94,9 @@ func (w *worker) shows(ctx context.Context, in uuid.UUID, directory string, as l
 			looking, done := context.WithTimeout(ctx, printsWithin)
 			more, next, err := w.printed(looking, in, directory, at, offset, maxPrinted)
 			done()
+			if wait = min(wait+printsEvery, printsAtLeast); len(more) > 0 {
+				wait = printsEvery
+			}
 			if err == nil {
 				if next-int64(len(more)) != offset {
 					tail = nil // what lies between is not read
@@ -108,7 +116,7 @@ func (w *worker) shows(ctx context.Context, in uuid.UUID, directory string, as l
 		select {
 		case <-ctx.Done():
 			return
-		case <-w.Clock.After(printsEvery):
+		case <-w.Clock.After(wait):
 		}
 	}
 }

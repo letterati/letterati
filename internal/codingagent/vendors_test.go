@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/codingagent/codingtest"
 	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/space"
 )
 
@@ -321,6 +323,42 @@ func TestOneOfItsTasksIsEnded(t *testing.T) {
 			t.Errorf("in a Space that is an agent's own: %v", err)
 		}
 	})
+}
+
+// Claude Code says what a command printed only at its end, and of one in the background only
+// in which file that is.
+func TestWhatACommandPrintsWhileItRuns(t *testing.T) {
+	d := withVendors(t, "claude")
+	shown := func(want string) {
+		t.Helper()
+		d.until("it to show "+want, func() bool {
+			d.clock.Advance(time.Second)
+			time.Sleep(50 * time.Millisecond)
+			now, _ := d.live.Snapshot()
+			return slices.ContainsFunc(now, func(i live.Item) bool { return i.Kind == live.Output && i.Text == want })
+		})
+	}
+	wait := func(name string) string {
+		return "until [ -e " + d.Machine.Home + "/" + name + " ]; do sleep 0.1; done"
+	}
+	d.open("run echo one; " + wait("a") + "; echo two; " + wait("b") + "\nbackground echo three; " + wait("c") + "; echo four\nsay Done.")
+	shown("one\n")
+	d.Machine.Root("touch " + d.Machine.Home + "/a")
+	shown("one\ntwo\n")
+	d.Machine.Root("touch " + d.Machine.Home + "/b")
+	d.answered("Done.")
+	steps := d.steps(d.turns()[0].ID)
+	shown("three\n") // the end of the turn is not its own
+	d.Machine.Root("touch " + d.Machine.Home + "/c")
+	d.until("its end", func() bool { return len(d.agent().Tasks) == 0 })
+	for i, want := range []string{"one\ntwo", "three\nfour\n"} {
+		if got, err := d.host.Step(t.Context(), steps[i].ID); err != nil || got.Output != want || got.Cut {
+			t.Errorf("in the end it printed %q, cut %v, %v", got.Output, got.Cut, err)
+		}
+	}
+	if now, _ := d.live.Snapshot(); len(now) != 0 {
+		t.Errorf("it still shows %+v", now)
+	}
 }
 
 // What was before it was made shorter is told of no more, and what is known stays
