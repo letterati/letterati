@@ -121,7 +121,7 @@ func TestAFileComesIntoASpace(t *testing.T) {
 	plan, sheet, secret := b.keep("Plan für Oslo.txt", "the plan"), b.keep("a.csv", strings.Repeat("1,2\n", 200_000)), b.keep("secret.txt", "x")
 	b.hearsOf(plan, sheet)
 	home := b.Machine.Home
-	save := func(a args) spacetools.Result { return b.make(b.call(spacetools.SaveFile, a)) }
+	save := func(a args) spacetools.Result { return b.make(b.call(spacetools.SaveAttachment, a)) }
 
 	if got := save(args{"file": plan.Number}); got.Say != "file_saved" || got.File.Path != home+"/"+plan.Name || got.Files[0].ID != plan.ID {
 		t.Fatalf("saved: %+v", got)
@@ -155,7 +155,7 @@ func TestAFileComesIntoASpace(t *testing.T) {
 	}
 	bea := b.somebody("Bea")
 	b.Give(b.ID, bea.ID, space.Authorized)
-	c := b.call(spacetools.SaveFile, args{"file": plan.Number})
+	c := b.call(spacetools.SaveAttachment, args{"file": plan.Number})
 	c.Agent, c.Member = bea.ID, bea.Member
 	if got := b.make(c); got.Say != "file_unknown" {
 		t.Errorf("of another agent's conversation: %+v", got)
@@ -167,7 +167,7 @@ func TestAPictureInASpace(t *testing.T) {
 	b.Connect()
 	f := b.keep("chart.png", string(tests3.PNG(300, 200)))
 	b.hearsOf(f)
-	b.make(b.call(spacetools.SaveFile, args{"file": f.Number}))
+	b.make(b.call(spacetools.SaveAttachment, args{"file": f.Number}))
 	got := b.make(b.call(spacetools.ReadFile, args{"path": "chart.png"}))
 	if got.Say != "file_picture" || got.Refused || len(got.Pictures()) != 1 || got.Pictures()[0].Copy == "" || got.Pictures()[0].Width != 300 {
 		t.Fatalf("a picture: %+v", got)

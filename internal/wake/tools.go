@@ -44,6 +44,7 @@ const (
 	toolSetWakeRule    = "set_wake_rule"
 	toolListWakes      = "list_wakes"
 	toolCancelWake     = "cancel_wake"
+	toolReadAttachment = "read_attachment"
 	toolViewPicture    = "view_picture"
 	toolFindStickers   = "find_stickers"
 	toolCollectSticker = "collect_sticker"
@@ -126,7 +127,7 @@ func (w *wake) definitions() []llm.Tool {
 			tool(spacetools.StopProcess, param{"process", typeText}),
 			inSpace(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
 			inSpace(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
-			inSpace(spacetools.SaveFile, param{"file", typeText}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
+			inSpace(spacetools.SaveAttachment, param{"file", typeText}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
 		}
 	}
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
@@ -180,7 +181,7 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	program := tool(toolRunJS, param{"code", typeText})
 	if w.agent.Room {
-		tools := slices.Concat([]llm.Tool{tool(toolSay, say...), w.reactTool(), read, search}, w.pictureTools(), wakes)
+		tools := slices.Concat([]llm.Tool{tool(toolSay, say...), w.reactTool(), read, search}, w.sentTools(), wakes)
 		tools = append(tools, open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
 			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}))
 		tools = append(tools, change(typeTextOrNull)...)
@@ -196,7 +197,7 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolEditMemory, editing...),
 		read, search,
 	}
-	tools = append(slices.Concat(tools, w.pictureTools(), wakes), open,
+	tools = append(slices.Concat(tools, w.sentTools(), wakes), open,
 		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
 		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
 	return append(slices.Concat(tools, change(typeText), there), program)
@@ -206,7 +207,7 @@ func (w *wake) definitions() []llm.Tool {
 // so there is never a call that may or may not have run. Only what is done in a
 // Space, or fetched from one, is different (space.go), what has to be asked there
 // (coding.go), what is searched on the web (search.go), what is said aloud (aloud.go),
-// pictures and stickers (stickers.go), and a program, whose calls come here one by one
+// pictures and stickers (stickers.go), what was sent (attachment.go), and a program, whose calls come here one by one
 // (script.go). What is called where
 // people from outside speak goes no further than actOutside (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
@@ -234,6 +235,9 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	}
 	if w.ofPictures(c) {
 		return w.usePictures(step, c)
+	}
+	if c.Name == toolReadAttachment && w.offered(c.Name) && c.Raw == "" {
+		return w.readAttachment(c)
 	}
 	if w.r.Coding != nil && w.offered(c.Name) && c.Raw == "" {
 		switch c.Name {

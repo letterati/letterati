@@ -125,7 +125,7 @@ func isDone(req llm.Request, r llm.ToolResult) bool {
 	if says(`"ran":false`, `"error":"said_meanwhile"`) {
 		return false
 	}
-	return inPrivate(req) || slices.Contains([]string{"open_room", "pass_on", "invite", "room_history", "view_picture", "change_self", "edit_memory", "run_js"}, r.Name) ||
+	return inPrivate(req) || slices.Contains([]string{"open_room", "pass_on", "invite", "room_history", "read_attachment", "view_picture", "change_self", "edit_memory", "run_js"}, r.Name) ||
 		r.Name == "say" && !says(`"error":"answer_expected"`, `"error":"already_said"`)
 }
 
@@ -275,13 +275,13 @@ func TestARoundInARoom(t *testing.T) {
 	if got := len(h.asked("Bea")); got != n+2 {
 		t.Errorf("Bea was asked %d times more", got-n)
 	}
-	if tools := toolNames(bea); tools != "say react read_memory search_past view_picture find_stickers collect_sticker set_reminder list_wakes cancel_wake set_wake_rule add_event_listener open_room list_rooms room_history pass_on archive_room run_js" {
+	if tools := toolNames(bea); tools != "say react read_memory search_past read_attachment view_picture find_stickers collect_sticker set_reminder list_wakes cancel_wake set_wake_rule add_event_listener open_room list_rooms room_history pass_on archive_room run_js" {
 		t.Errorf("the tools of a room: %s", tools)
 	}
 	h.tells(h.home("Ada").Conversation, "Hello at home.")
 	h.passed()
 	home := h.asked("Ada")
-	if tools := toolNames(home[len(home)-1]); tools != "say react change_self edit_memory read_memory search_past view_picture find_stickers collect_sticker set_reminder list_wakes cancel_wake set_wake_rule add_event_listener open_room list_rooms room_history pass_on archive_room run_js" {
+	if tools := toolNames(home[len(home)-1]); tools != "say react change_self edit_memory read_memory search_past read_attachment view_picture find_stickers collect_sticker set_reminder list_wakes cancel_wake set_wake_rule add_event_listener open_room list_rooms room_history pass_on archive_room run_js" {
 		t.Errorf("the tools at home: %s", tools)
 	}
 
@@ -678,7 +678,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
-	if got := toolNames(ada[1]); got != "say react read_memory search_past view_picture find_stickers collect_sticker set_reminder list_wakes cancel_wake set_wake_rule add_event_listener open_room list_rooms room_history pass_on archive_room invite run_js" {
+	if got := toolNames(ada[1]); got != "say react read_memory search_past read_attachment view_picture find_stickers collect_sticker set_reminder list_wakes cancel_wake set_wake_rule add_event_listener open_room list_rooms room_history pass_on archive_room invite run_js" {
 		t.Errorf("Ada can %s", got)
 	}
 	if got := all(ada[len(ada)-1]); !strings.Contains(got, `{"ok":true,"joined":"Bea"}`) {

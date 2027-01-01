@@ -43,18 +43,18 @@ import (
 
 // The tools, by name.
 const (
-	RunCommand  = "run_command"
-	ReadOutput  = "read_output"
-	WriteInput  = "write_input"
-	StopProcess = "stop_process"
-	ReadFile    = "read_file"
-	EditFile    = "edit_file"
-	SaveFile    = "save_file"
+	RunCommand     = "run_command"
+	ReadOutput     = "read_output"
+	WriteInput     = "write_input"
+	StopProcess    = "stop_process"
+	ReadFile       = "read_file"
+	EditFile       = "edit_file"
+	SaveAttachment = "save_attachment"
 )
 
 // Is reports whether a tool is one of these.
 func Is(tool string) bool {
-	return slices.Contains([]string{RunCommand, ReadOutput, WriteInput, StopProcess, ReadFile, EditFile, SaveFile}, tool)
+	return slices.Contains([]string{RunCommand, ReadOutput, WriteInput, StopProcess, ReadFile, EditFile, SaveAttachment}, tool)
 }
 
 const (
@@ -204,7 +204,8 @@ type Result struct {
 	Command events.Command
 	End     string
 	File    File
-	// Files are what was saved, or a picture that the agent is shown.
+	// Files are what was saved, the attachment that was read, or a picture that the agent is
+	// shown.
 	Files []events.File
 
 	// begun is a command that goes on in the background, and over one that the
@@ -269,7 +270,7 @@ func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
 		res, err = t.read(ctx, c, a)
 	case EditFile:
 		res, err = t.edit(ctx, c, a)
-	case SaveFile:
+	case SaveAttachment:
 		res, err = t.save(ctx, c, a)
 	default:
 		return Result{}, fmt.Errorf("%s is no tool for a Space", c.Name)
@@ -348,7 +349,7 @@ func (t *Tools) Interrupted(ctx context.Context, tx pgx.Tx, c Call) (Result, err
 		_ = json.Unmarshal(c.Args, &a) // it ran, so they were read before
 		return Result{Say: "command_uncertain", Refused: true, Space: was.Name, Command: events.Command{ID: id}},
 			t.goesOn(ctx, q, command{id, was.SpaceID, was.Name, line(a.Command, maxCommand), c.Member})
-	case EditFile, SaveFile:
+	case EditFile, SaveAttachment:
 		return Result{Say: "edit_uncertain", Refused: true}, nil
 	case WriteInput, StopProcess:
 		return Result{Say: "process_uncertain", Refused: true}, nil

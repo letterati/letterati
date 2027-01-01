@@ -102,7 +102,7 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	if got := pictures(t, seen); !slices.Equal(got, []string{cat.ID.String()}) {
 		t.Errorf("she sees %v", got)
 	}
-	if strings.Contains(string(seen.Tools[0].Parameters), "files") || !strings.Contains(seen.System, "without a Space you can neither open it nor send one") {
+	if strings.Contains(string(seen.Tools[0].Parameters), "files") || !strings.Contains(seen.System, "without a Space you can neither open it nor send a file") {
 		t.Errorf("without a Space she can %s", seen.Tools[0].Parameters)
 	}
 
@@ -132,6 +132,46 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	h.shows(h.home("Bea").Conversation, "Look at it.")
 	if got := latest(h.asked("Bea")); !strings.Contains(all(got), fmt.Sprintf(`"error":"file_not_found","file":"file_%d"`, cat.Number)) || len(pictures(t, got)) != 0 {
 		t.Errorf("Bea is told %s", all(got))
+	}
+}
+
+// Without a Space she reads what was sent to her, in parts when it is long, and nobody else
+// does. Text in another encoding is refused, and not given to her as what it is not.
+func TestAnAgentReadsAttachments(t *testing.T) {
+	h := newHouse(t, "Ada", "Bea")
+	home := h.home("Ada").Conversation
+	var lines strings.Builder
+	for n := range 5000 {
+		fmt.Fprintf(&lines, "%d\n", n+1)
+	}
+	long, other := h.stores("long.log", []byte(lines.String())), h.stores("other.csv", []byte("\xc4\xe3\xba\xc3\n"))
+	h.shows(home, "Two files.", long, other)
+	read := func(f events.File, from any) llm.ToolCall {
+		return call("read_attachment", map[string]any{"file": fmt.Sprintf("file_%d", f.Number), "start_line": from, "lines": nil})
+	}
+	tell := func(name string, room uuid.UUID, text string, c llm.ToolCall) string {
+		h.mind(name, "home: "+text, c)
+		h.shows(room, text)
+		return last(latest(h.asked(name)))
+	}
+	got := tell("Ada", home, "Read it.", read(long, nil))
+	var page struct{ First, Last, Next int }
+	first, _, _ := strings.Cut(got, "\n")
+	if err := json.Unmarshal([]byte(first), &page); err != nil || page.First != 1 || page.Next != page.Last+1 || page.Last < 1000 || !strings.HasSuffix(got, fmt.Sprintf("\n%d\t%d", page.Last, page.Last)) {
+		t.Fatalf("she reads %.200s, %v", got, err)
+	}
+	if got := tell("Ada", home, "Read on.", read(long, page.Next)); !strings.Contains(got, fmt.Sprintf("}\n%d\t%d\n", page.Next, page.Next)) {
+		t.Errorf("she reads on with %.200s", got)
+	}
+	if got := tell("Ada", home, "Read the other.", read(other, nil)); got != fmt.Sprintf(`{"error":"not_text","file":"file_%d","name":"other.csv","expected":"UTF-8 text","size":"5 B"}`, other.Number) {
+		t.Errorf("of the other she is told %s", got)
+	}
+	if got := tell("Ada", home, "Add it up.", program(fmt.Sprintf(`const { text, next } = await read_attachment({ file: "file_%d" });
+return [text.split("\n").reduce((sum, n) => sum + Number(n), 0), next];`, long.Number))); !strings.Contains(got, "[12502500,null]") {
+		t.Errorf("her program is told %s", got)
+	}
+	if got := tell("Bea", h.home("Bea").Conversation, "Read it.", read(long, nil)); got != fmt.Sprintf(`{"error":"file_not_found","file":"file_%d"}`, long.Number) {
+		t.Errorf("Bea reads %.200s", got)
 	}
 }
 

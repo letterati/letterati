@@ -154,6 +154,7 @@ find_stickers: { stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves
 web_search: { text, sources: [{ title, url }] }{{end}}{{if .Spaces}}
 run_command: { state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "/path", process: "process_abcdefgh" } // state: running when it goes on in the background
 read_file: { text, first: 1, last: 80, next: null } // text: without line numbers{{end}}
+read_attachment: { text, first: 1, last: 80, next: 81 } // text: without line numbers; next: the line to read on from, or null at the end
 view_picture: { ok: true } // shown to you once the program has ended, up to {{maxPictures}}
 change_sticker({ name, new_name, note, favorite }): { ok: true } // only here; null for what stays
 delete_sticker({ name }): { ok: true } // only here{{if .MeetsCoders}}

@@ -41,7 +41,7 @@ func (w *wake) outsideTools() []llm.Tool {
 		w.tool(toolReadMemory, param{"start_line", typeNumberOrNull}),
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
-	}, w.pictureTools(), []llm.Tool{
+	}, w.sentTools(), []llm.Tool{
 		w.tool(toolRoomHistory, param{"before", typeNumberOrNull}),
 		w.tool(toolPassOn, param{"text", typeText}),
 	}, w.reminderTools(), []llm.Tool{ // it listens to nothing but this conversation, where no coding agent is
@@ -55,6 +55,9 @@ func (w *wake) outsideTools() []llm.Tool {
 func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 	if w.ofPictures(c) {
 		return w.usePictures(step, c)
+	}
+	if c.Name == toolReadAttachment && w.offered(c.Name) && c.Raw == "" {
+		return w.readAttachment(c)
 	}
 	var args struct {
 		Text    texts  `json:"text"`

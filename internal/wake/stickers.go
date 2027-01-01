@@ -210,10 +210,11 @@ func (w *wake) reacting(tx pgx.Tx, written string, on []events.Standing) (emoji 
 // maxItems is how many of its library an agent is shown at once.
 const maxItems = 30
 
-// pictureTools are those for what an agent sees and collects. They are the same in every
-// kind of conversation.
-func (w *wake) pictureTools() []llm.Tool {
+// sentTools are those for what an agent reads, sees and collects of what was sent. They are
+// the same in every kind of conversation.
+func (w *wake) sentTools() []llm.Tool {
 	return []llm.Tool{
+		w.tool(toolReadAttachment, param{"file", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
 		w.tool(toolViewPicture, param{"id", typeText}),
 		w.tool(toolFindStickers, param{"words", typeTextOrNull}),
 		w.tool(toolCollectSticker, param{"id", typeText}, param{"name", typeText}, param{"note", typeTextOrNull}, param{"emoji", typeTextOrNull}),

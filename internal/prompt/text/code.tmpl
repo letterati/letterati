@@ -87,8 +87,8 @@ and a size is in bytes. */}}
 {{- $output := .Output}}{{if $end}}{{$output = printf "%s\n… (left out here) …\n%s" .Output $end}}{{end}}
 {{- json "state" $state "exit_code" .ExitCode "output" $output "cut" .Cut "bytes" .Size "all_in?" .Path "took" (span .TookMS) "process" (id "process" .ID) "reason?" $why}}{{end}}{{end}}
 {{define "code/command_background"}}{{if .Space.State}}{{json "state" "running" "exit_code" nil "output" "" "cut" true "bytes?" 0 "all_in?" "" "took?" "" "process" (id "process" .Command.ID) "reason" (printf "space %s" (.Told "space_state"))}}{{else}}{{template "code/command_state" .}}{{end}}{{end}}
-{{define "code/file_page"}}{{with .Space.File}}{{json "path" .Path "first" .First "last" .Last "next?" .Next "lines_cut" .Cut "text" .Text}}{{end}}{{end}}
-{{define "code/file_empty"}}{{json "path" .Space.File.Path "first?" 0 "last?" 0 "next?" 0 "lines_cut" false "text" ""}}{{end}}
+{{define "code/file_page"}}{{with .Space.File}}{{json ($.Gives "file_which") "first" .First "last" .Last "next?" .Next "lines_cut" .Cut "text" .Text}}{{end}}{{end}}
+{{define "code/file_empty"}}{{json (.Gives "file_which") "first?" 0 "last?" 0 "next?" 0 "lines_cut" false "text" ""}}{{end}}
 
 {{/* coding_agent_status */}}
 {{define "code/coding_spaces"}}{{$all := list}}{{range .CodingSpaces}}{{$programs := list}}{{range .Programs}}{{$windows := list}}

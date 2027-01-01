@@ -40,7 +40,7 @@ const (
 type File struct {
 	Path string
 	Size int64
-	// Kind is what a file that is no text seems to be.
+	// Kind is what a file that is no text seems to be, where that is known.
 	Kind string
 	// Text are the lines from First to Last, with their numbers but for a program. Next is where
 	// to read on; 0 at the end. Cut says that a line is not shown whole.
@@ -84,25 +84,78 @@ func (t *Tools) read(ctx context.Context, c Call, a args) (Result, error) {
 	if err != nil && !errors.Is(err, io.EOF) {
 		return lost(err)
 	}
-	switch {
-	case len(first) == 0:
-		return Result{Say: "file_empty", Space: h.name, File: file}, nil
-	case !isText(first):
-		file.Kind = http.DetectContentType(first)
-		if files.Picture(file.Kind) {
-			return t.look(reading, h, file, in)
-		}
-		return Result{}, no(Result{Say: "file_binary", Space: h.name, File: file})
+	if kind := http.DetectContentType(first); !isText(first) && files.Picture(kind) {
+		file.Kind = kind
+		return t.look(reading, h, file, in)
 	}
-	res, err := page(in, file, max(a.StartLine, 1), a.Lines, c.Code)
+	res, err := readText(in, file, a.StartLine, a.Lines, c.Code)
+	if no, ok := errors.AsType[refusal](err); ok {
+		no.Space = h.name
+		return Result{}, no
+	}
 	if err != nil {
-		if _, ok := errors.AsType[refusal](err); ok {
-			return Result{}, err
-		}
 		return lost(err)
 	}
 	res.Space = h.name
 	return res, nil
+}
+
+// ReadAttachment reads lines of a text that was sent in a conversation, as read_file does of
+// one in a Space, and needs no Space for it. Whoever calls it has asked whether the agent may
+// have the file. start is the first line, or 0, and count how many, or 0 for as many as fit;
+// code says that a program reads it.
+func ReadAttachment(ctx context.Context, store *files.Store, f events.File, start, count int, code bool) (Result, error) {
+	told := func(r Result) Result {
+		r.Files = []events.File{f}
+		return r
+	}
+	if start < 0 {
+		return Result{Say: "negative", Field: "start_line", Refused: true}, nil
+	}
+	if count < 0 {
+		return Result{Say: "negative", Field: "lines", Refused: true}, nil
+	}
+	reading, over := within(ctx, moveWithin)
+	defer over()
+	body, err := store.Open(reading, f.ID)
+	var res Result
+	if err == nil {
+		defer func() { _ = body.Close() }()
+		res, err = readText(bufio.NewReaderSize(body, 64<<10), File{Size: f.Size}, start, count, code)
+	}
+	if no, ok := errors.AsType[refusal](err); ok {
+		no.Refused = true
+		return told(no.Result), nil
+	}
+	if err != nil && ctx.Err() == nil {
+		store.Log.Error("a file that an agent wants to read cannot be had", "file", f.ID, "err", err)
+		return told(Result{Say: "file_storage", Refused: true}), nil
+	}
+	return told(res), err
+}
+
+// readText reads lines of a file, wherever it is, and refuses one that is no text.
+func readText(in *bufio.Reader, f File, start, count int, code bool) (Result, error) {
+	first, err := in.Peek(sniffed)
+	switch {
+	case err != nil && !errors.Is(err, io.EOF):
+		return Result{}, err
+	case len(first) == 0:
+		return Result{Say: "file_empty", File: f}, nil
+	case !isText(first):
+		f.Kind = kindOf(first)
+		return Result{}, no(Result{Say: "file_binary", File: f})
+	}
+	return page(in, f, max(start, 1), count, code)
+}
+
+// kindOf is what a file that is no UTF-8 text seems to be; empty when all that is known is
+// that. What goes by its first bytes takes a text in any other encoding for one in UTF-8.
+func kindOf(b []byte) string {
+	if kind := http.DetectContentType(b); !strings.HasPrefix(kind, "text/") {
+		return kind
+	}
+	return ""
 }
 
 // isText reports whether the beginning of a file reads as text.
@@ -238,7 +291,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{}, no(Result{Say: "edit_too_large", Space: h.name, File: file})
 	}
 	if !isText(data[:min(len(data), sniffed)]) {
-		file.Size, file.Kind = f.Size, http.DetectContentType(data)
+		file.Size, file.Kind = f.Size, kindOf(data)
 		return Result{}, no(Result{Say: "file_binary", Space: h.name, File: file})
 	}
 	at, times := find(data, []byte(a.Old))
@@ -394,7 +447,7 @@ func Fetch(ctx context.Context, store *files.Store, asked string, open func(cont
 	return events.File{}, Result{}, err
 }
 
-// save puts a file that was sent to the agent into a Space.
+// save puts an attachment, a file that was sent to the agent, into a Space.
 func (t *Tools) save(ctx context.Context, c Call, a args) (Result, error) {
 	f, err := t.Files.For(ctx, t.Pool, c.Agent, int64(a.File))
 	if errors.Is(err, files.ErrNone) {
