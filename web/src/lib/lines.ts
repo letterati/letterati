@@ -14,7 +14,7 @@ import { type Mark, marksOf, toldMark } from "./marks"
 import { type Quote, quoteOf } from "./quote"
 import { type Reply, replyOf, toldReply } from "./reply"
 import { type Stuck, stickerWord } from "./stickers"
-import { sameDay } from "./when"
+import { sameDay } from "./same-day"
 
 /** Something the user said that the core has not shown yet. */
 export interface Sent {

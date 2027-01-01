@@ -3,7 +3,7 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 import type { CodingCompaction, CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 
 import { type Line, turnOf } from "./lines"
-import { sameDay } from "./when"
+import { sameDay } from "./same-day"
 
 export interface Turns {
   /** The oldest first. */

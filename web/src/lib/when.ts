@@ -17,10 +17,6 @@ export function when(at: number, month: "long" | "short" = "long") {
   )
 }
 
-/** Whether two moments are on one day, where the user is. */
-export const sameDay = (a: number, b: number) =>
-  new Date(a).toDateString() === new Date(b).toDateString()
-
 /** The day alone. */
 export const dayOf = (at: number) =>
   new Date(at).toLocaleDateString(locale.get(), {
