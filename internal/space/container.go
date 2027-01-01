@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -121,56 +122,149 @@ func (m *Manager) Rebuild(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// GiveOwn gives an agent a machine of its own as its main Space, along with its
-// first letter and in the same transaction: a container, or where the user chose
-// so, one of Kibotos Cloud. One that came with that letter before it was written
-// anew stays, and is called what the agent now is. Where none can be made it does
-// nothing. Look comes after the transaction.
-func (m *Manager) GiveOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID, name string) error {
-	q := dbq.New(tx)
-	// Without an account, a container is what is chosen.
-	first, err := q.GetFirstMachine(ctx)
-	if err != nil {
-		return fmt.Errorf("read what a new agent's machine is: %w", err)
-	}
-	if first == kindContainer && m.o.Keeper == nil {
+// Own is what an agent gets with its first letter to work in, for itself alone: a
+// machine that is made for it, or a Space that is there, or nothing.
+type Own struct {
+	New NewMachine
+	// Space is one that nobody has.
+	Space uuid.UUID
+}
+
+// NewMachine is what is made for an agent.
+type NewMachine string
+
+const (
+	NewContainer NewMachine = kindContainer
+	NewWorkspace NewMachine = kindKibotos
+)
+
+// GiveOwn gives an agent its main Space along with its first letter and in the same
+// transaction, which holds the installation. A machine that is made for it is called
+// what the agent is. Look comes after the transaction.
+func (m *Manager) GiveOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID, name string, own Own) error {
+	q, id := dbq.New(tx), own.Space
+	switch {
+	case own == Own{}:
 		return nil
+	case id != uuid.Nil:
+		if err := m.isFree(ctx, q, id); err != nil {
+			return fmt.Errorf("give Space %s with a letter: %w", id, err)
+		}
+		if err := q.ForgetConnectors(ctx, id); err != nil {
+			return err
+		}
+	case own.New == NewContainer && m.o.Keeper == nil:
+		return ErrNoContainers
+	case own.New == NewWorkspace:
+		if _, err := q.GetKibotosAccount(ctx); errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoAccount
+		} else if err != nil {
+			return err
+		}
 	}
+	if id == uuid.Nil {
+		id = uuid.New()
+		err := called(name, func(name string) (n int64, err error) {
+			if own.New == NewWorkspace {
+				return insertWorkspace(ctx, q, id, name, workspace{Size: UsualSize, Letter: agent}, m.o.Clock.Now())
+			}
+			return insertContainer(ctx, q, id, name, container{Letter: agent}, m.o.Clock.Now())
+		})
+		if err != nil {
+			return fmt.Errorf("make agent %s a machine: %w", agent, err)
+		}
+	}
+	return q.PutGrant(ctx, dbq.PutGrantParams{SpaceID: id, AgentID: agent, Mode: string(Exclusive), Main: true, Now: m.o.Clock.Now()})
+}
+
+// isFree locks a Space that an agent is to have to itself from now on, and makes sure
+// that nobody has it. What the user runs there would have to end first, and that asks
+// the machine, which no transaction waits for: so there has to be nothing (putGrant
+// ends it).
+func (m *Manager) isFree(ctx context.Context, q *dbq.Queries, id uuid.UUID) error {
+	if _, err := lockSpace(ctx, q, id); err != nil {
+		return err
+	}
+	have, err := q.ListGrantsOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(have) > 0 && Mode(have[0].Mode) == Exclusive {
+		return ErrExclusive
+	} else if len(have) > 0 {
+		return ErrNotAlone
+	}
+	terminals, err := q.ListTerminalsIn(ctx, id)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(terminals, func(t dbq.Terminal) bool { return t.MachineStoppedAt == nil }) {
+		return ErrTerminalLeft
+	}
+	runs, err := q.ListUserProcessesIn(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(runs) > 0 {
+		return ErrStillRunning
+	}
+	return nil
+}
+
+// RenameOwn calls the machine that was made for an agent's first letter what the agent
+// is now that the letter was written anew.
+func (m *Manager) RenameOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID, name string) error {
+	q := dbq.New(tx)
 	have, err := q.ListMachinesOfLetter(ctx, agent)
 	if err != nil {
 		return fmt.Errorf("look for the machine of agent %s: %w", agent, err)
 	}
-	id := uuid.New()
-	if len(have) > 0 {
-		id = have[0]
+	for _, id := range have {
+		err := called(name, func(name string) (int64, error) {
+			return q.RenameSpaceIfFree(ctx, dbq.RenameSpaceIfFreeParams{ID: id, Name: name})
+		})
+		if err != nil {
+			return fmt.Errorf("rename the machine of agent %s: %w", agent, err)
+		}
 	}
+	return nil
+}
+
+// called has a machine called what its agent is, or that with the first number behind
+// it that is free. try says how many rows it changed: none when the name is taken.
+func called(name string, try func(name string) (int64, error)) error {
 	name = strings.Join(strings.Fields(Clean(name)), " ")
 	for i := 1; ; i++ {
-		called := numbered(name, i)
-		var n int64
-		switch {
-		case len(have) > 0:
-			n, err = q.RenameSpaceIfFree(ctx, dbq.RenameSpaceIfFreeParams{ID: id, Name: called})
-		case first == kindKibotos:
-			n, err = insertWorkspace(ctx, q, id, called, workspace{Size: UsualSize, Letter: agent}, m.o.Clock.Now())
-		default:
-			n, err = insertContainer(ctx, q, id, called, container{Letter: agent}, m.o.Clock.Now())
-		}
-		if err != nil {
-			return fmt.Errorf("give agent %s a machine: %w", agent, err)
-		}
-		if n > 0 {
-			break
+		if n, err := try(numbered(name, i)); err != nil || n > 0 {
+			return err
 		}
 	}
-	if len(have) > 0 {
-		return nil
+}
+
+// FetchImage has the keeper fetch what containers are made of, in the background.
+// What is wrong with it shows once a container is to be made.
+func (m *Manager) FetchImage() {
+	select {
+	case m.fetching <- struct{}{}:
+	default:
 	}
-	others, err := q.HasExclusiveSpace(ctx, agent)
-	if err != nil {
-		return err
+}
+
+// runFetching does what FetchImage was asked for, until ctx ends.
+func (m *Manager) runFetching(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.fetching:
+		}
+		if m.o.Keeper == nil {
+			continue
+		}
+		if err := m.o.Keeper.Fetch(ctx); err != nil && ctx.Err() == nil {
+			m.o.Log.Warn("fetch the image of containers", "err", err)
+		}
 	}
-	return q.PutGrant(ctx, dbq.PutGrantParams{SpaceID: id, AgentID: agent, Mode: string(Exclusive), Main: !others, Now: m.o.Clock.Now()})
 }
 
 // numbered is a name with a number behind it from the second on, as long as a
@@ -184,8 +278,8 @@ func numbered(name string, n int) string {
 	return strings.TrimSpace(string(r[:min(len(r), maxName-len(end))])) + end
 }
 
-// TakeOwn takes back what GiveOwn gave, with a letter that nobody has read. A
-// machine the user has put to another use since stays theirs.
+// TakeOwn takes away the machine that GiveOwn had made, with a letter that nobody has
+// read. One the user has put to another use since stays theirs.
 func (m *Manager) TakeOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID) error {
 	q := dbq.New(tx)
 	have, err := q.ListMachinesOfLetter(ctx, agent)

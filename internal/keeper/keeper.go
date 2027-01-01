@@ -517,6 +517,14 @@ func (k *Keeper) connect(w http.ResponseWriter, r *http.Request, id uuid.UUID) e
 func (k *Keeper) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) { reply(w, struct{}{}) })
+	// Which image that is, the keeper knows alone.
+	mux.HandleFunc("POST /image", func(w http.ResponseWriter, r *http.Request) {
+		if err := k.image(r.Context(), false); err != nil {
+			k.fail(w, r, uuid.Nil, err)
+			return
+		}
+		reply(w, struct{}{})
+	})
 	one := func(pattern string, do func(w http.ResponseWriter, r *http.Request, id uuid.UUID) (any, error)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			id, err := uuid.Parse(r.PathValue("id"))

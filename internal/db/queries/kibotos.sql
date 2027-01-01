@@ -12,13 +12,6 @@ DELETE FROM kibotos_account;
 -- What needs the account: Spaces, and machines that are still to be deleted.
 SELECT (SELECT count(*) FROM spaces WHERE kind = 'kibotos') AS spaces, (SELECT count(*) FROM workspace_cleanups) AS leaving;
 
--- name: GetFirstMachine :one
--- A container until something else is chosen.
-SELECT COALESCE((SELECT first_machine FROM installation), 'container')::text;
-
--- name: SetFirstMachine :exec
-UPDATE installation SET first_machine = @first_machine;
-
 -- name: InsertKibotosSpace :execrows
 -- Nothing when the name is taken.
 INSERT INTO spaces (id, name, kind, config, used_at, created_at) VALUES (@id, @name, 'kibotos', @config, @now::timestamptz, @now::timestamptz)

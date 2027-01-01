@@ -18,6 +18,7 @@ import (
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/voices"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
@@ -85,23 +86,37 @@ func (s *agentService) WriteFirstLetter(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	own := target(req.Msg.GetModel())
-	if own != nil {
-		if err := s.Models.Tried(ctx, *own); err != nil {
+	model := target(req.Msg.GetModel())
+	if model != nil {
+		if err := s.Models.Tried(ctx, *model); err != nil {
 			return nil, modelError(err)
+		}
+	}
+	own := space.Own{New: newMachines[req.Msg.GetNewMachine()]}
+	if raw := req.Msg.GetSpaceId(); raw != "" {
+		if own.Space, err = uuid.Parse(raw); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
 	}
 	l := req.Msg.GetLetter()
 	err = s.Agents.Write(ctx, agents.First{
-		Agent: id, Model: own,
+		Agent: id, Model: model,
 		Letter: events.Letter{To: l.GetTo(), Text: l.GetText(), Sign: l.GetSign(), Place: l.GetPlace()},
 		About:  req.Msg.GetAbout(), Language: req.Msg.GetLanguage(), TZ: req.Msg.GetTimeZone(),
-		Machine: req.Msg.GetMachine(),
+		Own: own,
 	})
 	if err != nil {
+		if out := spaceError(err); connect.CodeOf(out) != connect.CodeUnknown {
+			return nil, out
+		}
 		return nil, agentError(err)
 	}
 	return connect.NewResponse(&letterativ1.WriteFirstLetterResponse{}), nil
+}
+
+var newMachines = map[letterativ1.NewMachine]space.NewMachine{
+	letterativ1.NewMachine_NEW_MACHINE_CONTAINER: space.NewContainer,
+	letterativ1.NewMachine_NEW_MACHINE_KIBOTOS:   space.NewWorkspace,
 }
 
 func (s *agentService) WithdrawLetter(ctx context.Context, req *connect.Request[letterativ1.WithdrawLetterRequest]) (*connect.Response[letterativ1.WithdrawLetterResponse], error) {

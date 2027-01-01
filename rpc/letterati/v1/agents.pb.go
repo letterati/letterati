@@ -22,6 +22,56 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type NewMachine int32
+
+const (
+	NewMachine_NEW_MACHINE_UNSPECIFIED NewMachine = 0
+	NewMachine_NEW_MACHINE_CONTAINER   NewMachine = 1
+	// In Kibotos Cloud, in the usual zone and of the usual size.
+	NewMachine_NEW_MACHINE_KIBOTOS NewMachine = 2
+)
+
+// Enum value maps for NewMachine.
+var (
+	NewMachine_name = map[int32]string{
+		0: "NEW_MACHINE_UNSPECIFIED",
+		1: "NEW_MACHINE_CONTAINER",
+		2: "NEW_MACHINE_KIBOTOS",
+	}
+	NewMachine_value = map[string]int32{
+		"NEW_MACHINE_UNSPECIFIED": 0,
+		"NEW_MACHINE_CONTAINER":   1,
+		"NEW_MACHINE_KIBOTOS":     2,
+	}
+)
+
+func (x NewMachine) Enum() *NewMachine {
+	p := new(NewMachine)
+	*p = x
+	return p
+}
+
+func (x NewMachine) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NewMachine) Descriptor() protoreflect.EnumDescriptor {
+	return file_letterati_v1_agents_proto_enumTypes[0].Descriptor()
+}
+
+func (NewMachine) Type() protoreflect.EnumType {
+	return &file_letterati_v1_agents_proto_enumTypes[0]
+}
+
+func (x NewMachine) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NewMachine.Descriptor instead.
+func (NewMachine) EnumDescriptor() ([]byte, []int) {
+	return file_letterati_v1_agents_proto_rawDescGZIP(), []int{0}
+}
+
 type TextPiece_Kind int32
 
 const (
@@ -58,11 +108,11 @@ func (x TextPiece_Kind) String() string {
 }
 
 func (TextPiece_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_agents_proto_enumTypes[0].Descriptor()
+	return file_letterati_v1_agents_proto_enumTypes[1].Descriptor()
 }
 
 func (TextPiece_Kind) Type() protoreflect.EnumType {
-	return &file_letterati_v1_agents_proto_enumTypes[0]
+	return &file_letterati_v1_agents_proto_enumTypes[1]
 }
 
 func (x TextPiece_Kind) Number() protoreflect.EnumNumber {
@@ -510,10 +560,14 @@ type WriteFirstLetterRequest struct {
 	// The model it talks with first. Behind it come the others of the default list. Without
 	// one it has that list.
 	Model *ChosenModel `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
-	// Whether it gets a container of its own to work in, named after it. Without
-	// anybody to make one it gets none. The letter does not wait for it, and one
-	// that comes with a letter that is taken back goes with it.
-	Machine       bool `protobuf:"varint,7,opt,name=machine,proto3" json:"machine,omitempty"`
+	// What it gets to work in, for itself alone; nothing when it is left out. The letter
+	// does not wait for it. Writing a letter again changes nothing about that.
+	//
+	// Types that are valid to be assigned to Own:
+	//
+	//	*WriteFirstLetterRequest_NewMachine
+	//	*WriteFirstLetterRequest_SpaceId
+	Own           isWriteFirstLetterRequest_Own `protobuf_oneof:"own"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -590,12 +644,49 @@ func (x *WriteFirstLetterRequest) GetModel() *ChosenModel {
 	return nil
 }
 
-func (x *WriteFirstLetterRequest) GetMachine() bool {
+func (x *WriteFirstLetterRequest) GetOwn() isWriteFirstLetterRequest_Own {
 	if x != nil {
-		return x.Machine
+		return x.Own
 	}
-	return false
+	return nil
 }
+
+func (x *WriteFirstLetterRequest) GetNewMachine() NewMachine {
+	if x != nil {
+		if x, ok := x.Own.(*WriteFirstLetterRequest_NewMachine); ok {
+			return x.NewMachine
+		}
+	}
+	return NewMachine_NEW_MACHINE_UNSPECIFIED
+}
+
+func (x *WriteFirstLetterRequest) GetSpaceId() string {
+	if x != nil {
+		if x, ok := x.Own.(*WriteFirstLetterRequest_SpaceId); ok {
+			return x.SpaceId
+		}
+	}
+	return ""
+}
+
+type isWriteFirstLetterRequest_Own interface {
+	isWriteFirstLetterRequest_Own()
+}
+
+type WriteFirstLetterRequest_NewMachine struct {
+	// A machine that is made for it and called what it is. It goes with a letter that
+	// is taken back.
+	NewMachine NewMachine `protobuf:"varint,8,opt,name=new_machine,json=newMachine,proto3,enum=letterati.v1.NewMachine,oneof"`
+}
+
+type WriteFirstLetterRequest_SpaceId struct {
+	// The id of a Space that nobody has. It stays when the letter is taken back.
+	SpaceId string `protobuf:"bytes,9,opt,name=space_id,json=spaceId,proto3,oneof"`
+}
+
+func (*WriteFirstLetterRequest_NewMachine) isWriteFirstLetterRequest_Own() {}
+
+func (*WriteFirstLetterRequest_SpaceId) isWriteFirstLetterRequest_Own() {}
 
 type WriteFirstLetterResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1897,15 +1988,18 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x02to\x18\x01 \x01(\tR\x02to\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x12\n" +
 	"\x04sign\x18\x03 \x01(\tR\x04sign\x12\x14\n" +
-	"\x05place\x18\x04 \x01(\tR\x05place\"\xfc\x01\n" +
+	"\x05place\x18\x04 \x01(\tR\x05place\"\xd2\x02\n" +
 	"\x17WriteFirstLetterRequest\x12,\n" +
 	"\x06letter\x18\x01 \x01(\v2\x14.letterati.v1.LetterR\x06letter\x12\x14\n" +
 	"\x05about\x18\x02 \x01(\tR\x05about\x12\x1a\n" +
 	"\blanguage\x18\x03 \x01(\tR\blanguage\x12\x1b\n" +
 	"\ttime_zone\x18\x04 \x01(\tR\btimeZone\x12\x19\n" +
 	"\bagent_id\x18\x05 \x01(\tR\aagentId\x12/\n" +
-	"\x05model\x18\x06 \x01(\v2\x19.letterati.v1.ChosenModelR\x05model\x12\x18\n" +
-	"\amachine\x18\a \x01(\bR\amachine\"\x1a\n" +
+	"\x05model\x18\x06 \x01(\v2\x19.letterati.v1.ChosenModelR\x05model\x12;\n" +
+	"\vnew_machine\x18\b \x01(\x0e2\x18.letterati.v1.NewMachineH\x00R\n" +
+	"newMachine\x12\x1b\n" +
+	"\bspace_id\x18\t \x01(\tH\x00R\aspaceIdB\x05\n" +
+	"\x03ownJ\x04\b\a\x10\bR\amachine\"\x1a\n" +
 	"\x18WriteFirstLetterResponse\"2\n" +
 	"\x15WithdrawLetterRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\x18\n" +
@@ -1969,7 +2063,12 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x04sees\x18\x02 \x01(\bR\x04sees\"\x1f\n" +
 	"\x1dSetSeesAgentlessRoomsResponse\"\x11\n" +
 	"\x0fTryAgainRequest\"\x12\n" +
-	"\x10TryAgainResponse2\x91\t\n" +
+	"\x10TryAgainResponse*]\n" +
+	"\n" +
+	"NewMachine\x12\x1b\n" +
+	"\x17NEW_MACHINE_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15NEW_MACHINE_CONTAINER\x10\x01\x12\x17\n" +
+	"\x13NEW_MACHINE_KIBOTOS\x10\x022\x91\t\n" +
 	"\fAgentService\x12a\n" +
 	"\x10WriteFirstLetter\x12%.letterati.v1.WriteFirstLetterRequest\x1a&.letterati.v1.WriteFirstLetterResponse\x12[\n" +
 	"\x0eWithdrawLetter\x12#.letterati.v1.WithdrawLetterRequest\x1a$.letterati.v1.WithdrawLetterResponse\x12C\n" +
@@ -2000,98 +2099,100 @@ func file_letterati_v1_agents_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_agents_proto_rawDescData
 }
 
-var file_letterati_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_letterati_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_letterati_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_letterati_v1_agents_proto_goTypes = []any{
-	(TextPiece_Kind)(0),                   // 0: letterati.v1.TextPiece.Kind
-	(*Agent)(nil),                         // 1: letterati.v1.Agent
-	(*AgentVersion)(nil),                  // 2: letterati.v1.AgentVersion
-	(*Letter)(nil),                        // 3: letterati.v1.Letter
-	(*WriteFirstLetterRequest)(nil),       // 4: letterati.v1.WriteFirstLetterRequest
-	(*WriteFirstLetterResponse)(nil),      // 5: letterati.v1.WriteFirstLetterResponse
-	(*WithdrawLetterRequest)(nil),         // 6: letterati.v1.WithdrawLetterRequest
-	(*WithdrawLetterResponse)(nil),        // 7: letterati.v1.WithdrawLetterResponse
-	(*ChangeRequest)(nil),                 // 8: letterati.v1.ChangeRequest
-	(*ChangeResponse)(nil),                // 9: letterati.v1.ChangeResponse
-	(*PauseRequest)(nil),                  // 10: letterati.v1.PauseRequest
-	(*PauseResponse)(nil),                 // 11: letterati.v1.PauseResponse
-	(*ResumeRequest)(nil),                 // 12: letterati.v1.ResumeRequest
-	(*ResumeResponse)(nil),                // 13: letterati.v1.ResumeResponse
-	(*SayGoodbyeRequest)(nil),             // 14: letterati.v1.SayGoodbyeRequest
-	(*SayGoodbyeResponse)(nil),            // 15: letterati.v1.SayGoodbyeResponse
-	(*MeetRequest)(nil),                   // 16: letterati.v1.MeetRequest
-	(*MeetResponse)(nil),                  // 17: letterati.v1.MeetResponse
-	(*ListVersionsRequest)(nil),           // 18: letterati.v1.ListVersionsRequest
-	(*ListVersionsResponse)(nil),          // 19: letterati.v1.ListVersionsResponse
-	(*CompareVersionRequest)(nil),         // 20: letterati.v1.CompareVersionRequest
-	(*CompareVersionResponse)(nil),        // 21: letterati.v1.CompareVersionResponse
-	(*TextPiece)(nil),                     // 22: letterati.v1.TextPiece
-	(*RestoreVersionRequest)(nil),         // 23: letterati.v1.RestoreVersionRequest
-	(*RestoreVersionResponse)(nil),        // 24: letterati.v1.RestoreVersionResponse
-	(*SetHueRequest)(nil),                 // 25: letterati.v1.SetHueRequest
-	(*SetHueResponse)(nil),                // 26: letterati.v1.SetHueResponse
-	(*SetLanguageRequest)(nil),            // 27: letterati.v1.SetLanguageRequest
-	(*SetLanguageResponse)(nil),           // 28: letterati.v1.SetLanguageResponse
-	(*SetSeesAgentlessRoomsRequest)(nil),  // 29: letterati.v1.SetSeesAgentlessRoomsRequest
-	(*SetSeesAgentlessRoomsResponse)(nil), // 30: letterati.v1.SetSeesAgentlessRoomsResponse
-	(*TryAgainRequest)(nil),               // 31: letterati.v1.TryAgainRequest
-	(*TryAgainResponse)(nil),              // 32: letterati.v1.TryAgainResponse
-	(*timestamppb.Timestamp)(nil),         // 33: google.protobuf.Timestamp
-	(*ModelProblem)(nil),                  // 34: letterati.v1.ModelProblem
-	(*ModelList)(nil),                     // 35: letterati.v1.ModelList
-	(*Voice)(nil),                         // 36: letterati.v1.Voice
-	(*ChosenModel)(nil),                   // 37: letterati.v1.ChosenModel
+	(NewMachine)(0),                       // 0: letterati.v1.NewMachine
+	(TextPiece_Kind)(0),                   // 1: letterati.v1.TextPiece.Kind
+	(*Agent)(nil),                         // 2: letterati.v1.Agent
+	(*AgentVersion)(nil),                  // 3: letterati.v1.AgentVersion
+	(*Letter)(nil),                        // 4: letterati.v1.Letter
+	(*WriteFirstLetterRequest)(nil),       // 5: letterati.v1.WriteFirstLetterRequest
+	(*WriteFirstLetterResponse)(nil),      // 6: letterati.v1.WriteFirstLetterResponse
+	(*WithdrawLetterRequest)(nil),         // 7: letterati.v1.WithdrawLetterRequest
+	(*WithdrawLetterResponse)(nil),        // 8: letterati.v1.WithdrawLetterResponse
+	(*ChangeRequest)(nil),                 // 9: letterati.v1.ChangeRequest
+	(*ChangeResponse)(nil),                // 10: letterati.v1.ChangeResponse
+	(*PauseRequest)(nil),                  // 11: letterati.v1.PauseRequest
+	(*PauseResponse)(nil),                 // 12: letterati.v1.PauseResponse
+	(*ResumeRequest)(nil),                 // 13: letterati.v1.ResumeRequest
+	(*ResumeResponse)(nil),                // 14: letterati.v1.ResumeResponse
+	(*SayGoodbyeRequest)(nil),             // 15: letterati.v1.SayGoodbyeRequest
+	(*SayGoodbyeResponse)(nil),            // 16: letterati.v1.SayGoodbyeResponse
+	(*MeetRequest)(nil),                   // 17: letterati.v1.MeetRequest
+	(*MeetResponse)(nil),                  // 18: letterati.v1.MeetResponse
+	(*ListVersionsRequest)(nil),           // 19: letterati.v1.ListVersionsRequest
+	(*ListVersionsResponse)(nil),          // 20: letterati.v1.ListVersionsResponse
+	(*CompareVersionRequest)(nil),         // 21: letterati.v1.CompareVersionRequest
+	(*CompareVersionResponse)(nil),        // 22: letterati.v1.CompareVersionResponse
+	(*TextPiece)(nil),                     // 23: letterati.v1.TextPiece
+	(*RestoreVersionRequest)(nil),         // 24: letterati.v1.RestoreVersionRequest
+	(*RestoreVersionResponse)(nil),        // 25: letterati.v1.RestoreVersionResponse
+	(*SetHueRequest)(nil),                 // 26: letterati.v1.SetHueRequest
+	(*SetHueResponse)(nil),                // 27: letterati.v1.SetHueResponse
+	(*SetLanguageRequest)(nil),            // 28: letterati.v1.SetLanguageRequest
+	(*SetLanguageResponse)(nil),           // 29: letterati.v1.SetLanguageResponse
+	(*SetSeesAgentlessRoomsRequest)(nil),  // 30: letterati.v1.SetSeesAgentlessRoomsRequest
+	(*SetSeesAgentlessRoomsResponse)(nil), // 31: letterati.v1.SetSeesAgentlessRoomsResponse
+	(*TryAgainRequest)(nil),               // 32: letterati.v1.TryAgainRequest
+	(*TryAgainResponse)(nil),              // 33: letterati.v1.TryAgainResponse
+	(*timestamppb.Timestamp)(nil),         // 34: google.protobuf.Timestamp
+	(*ModelProblem)(nil),                  // 35: letterati.v1.ModelProblem
+	(*ModelList)(nil),                     // 36: letterati.v1.ModelList
+	(*Voice)(nil),                         // 37: letterati.v1.Voice
+	(*ChosenModel)(nil),                   // 38: letterati.v1.ChosenModel
 }
 var file_letterati_v1_agents_proto_depIdxs = []int32{
-	33, // 0: letterati.v1.Agent.working_since:type_name -> google.protobuf.Timestamp
-	34, // 1: letterati.v1.Agent.problem:type_name -> letterati.v1.ModelProblem
-	33, // 2: letterati.v1.Agent.dormant_since:type_name -> google.protobuf.Timestamp
-	33, // 3: letterati.v1.Agent.goodbye_at:type_name -> google.protobuf.Timestamp
-	35, // 4: letterati.v1.Agent.chat:type_name -> letterati.v1.ModelList
-	35, // 5: letterati.v1.Agent.search:type_name -> letterati.v1.ModelList
-	35, // 6: letterati.v1.Agent.outside:type_name -> letterati.v1.ModelList
-	36, // 7: letterati.v1.Agent.voices:type_name -> letterati.v1.Voice
-	35, // 8: letterati.v1.Agent.draw:type_name -> letterati.v1.ModelList
-	35, // 9: letterati.v1.Agent.background:type_name -> letterati.v1.ModelList
-	33, // 10: letterati.v1.AgentVersion.at:type_name -> google.protobuf.Timestamp
-	3,  // 11: letterati.v1.WriteFirstLetterRequest.letter:type_name -> letterati.v1.Letter
-	37, // 12: letterati.v1.WriteFirstLetterRequest.model:type_name -> letterati.v1.ChosenModel
-	2,  // 13: letterati.v1.ListVersionsResponse.versions:type_name -> letterati.v1.AgentVersion
-	22, // 14: letterati.v1.CompareVersionResponse.about:type_name -> letterati.v1.TextPiece
-	0,  // 15: letterati.v1.TextPiece.kind:type_name -> letterati.v1.TextPiece.Kind
-	4,  // 16: letterati.v1.AgentService.WriteFirstLetter:input_type -> letterati.v1.WriteFirstLetterRequest
-	6,  // 17: letterati.v1.AgentService.WithdrawLetter:input_type -> letterati.v1.WithdrawLetterRequest
-	8,  // 18: letterati.v1.AgentService.Change:input_type -> letterati.v1.ChangeRequest
-	18, // 19: letterati.v1.AgentService.ListVersions:input_type -> letterati.v1.ListVersionsRequest
-	20, // 20: letterati.v1.AgentService.CompareVersion:input_type -> letterati.v1.CompareVersionRequest
-	23, // 21: letterati.v1.AgentService.RestoreVersion:input_type -> letterati.v1.RestoreVersionRequest
-	25, // 22: letterati.v1.AgentService.SetHue:input_type -> letterati.v1.SetHueRequest
-	10, // 23: letterati.v1.AgentService.Pause:input_type -> letterati.v1.PauseRequest
-	12, // 24: letterati.v1.AgentService.Resume:input_type -> letterati.v1.ResumeRequest
-	14, // 25: letterati.v1.AgentService.SayGoodbye:input_type -> letterati.v1.SayGoodbyeRequest
-	16, // 26: letterati.v1.AgentService.Meet:input_type -> letterati.v1.MeetRequest
-	27, // 27: letterati.v1.AgentService.SetLanguage:input_type -> letterati.v1.SetLanguageRequest
-	29, // 28: letterati.v1.AgentService.SetSeesAgentlessRooms:input_type -> letterati.v1.SetSeesAgentlessRoomsRequest
-	31, // 29: letterati.v1.AgentService.TryAgain:input_type -> letterati.v1.TryAgainRequest
-	5,  // 30: letterati.v1.AgentService.WriteFirstLetter:output_type -> letterati.v1.WriteFirstLetterResponse
-	7,  // 31: letterati.v1.AgentService.WithdrawLetter:output_type -> letterati.v1.WithdrawLetterResponse
-	9,  // 32: letterati.v1.AgentService.Change:output_type -> letterati.v1.ChangeResponse
-	19, // 33: letterati.v1.AgentService.ListVersions:output_type -> letterati.v1.ListVersionsResponse
-	21, // 34: letterati.v1.AgentService.CompareVersion:output_type -> letterati.v1.CompareVersionResponse
-	24, // 35: letterati.v1.AgentService.RestoreVersion:output_type -> letterati.v1.RestoreVersionResponse
-	26, // 36: letterati.v1.AgentService.SetHue:output_type -> letterati.v1.SetHueResponse
-	11, // 37: letterati.v1.AgentService.Pause:output_type -> letterati.v1.PauseResponse
-	13, // 38: letterati.v1.AgentService.Resume:output_type -> letterati.v1.ResumeResponse
-	15, // 39: letterati.v1.AgentService.SayGoodbye:output_type -> letterati.v1.SayGoodbyeResponse
-	17, // 40: letterati.v1.AgentService.Meet:output_type -> letterati.v1.MeetResponse
-	28, // 41: letterati.v1.AgentService.SetLanguage:output_type -> letterati.v1.SetLanguageResponse
-	30, // 42: letterati.v1.AgentService.SetSeesAgentlessRooms:output_type -> letterati.v1.SetSeesAgentlessRoomsResponse
-	32, // 43: letterati.v1.AgentService.TryAgain:output_type -> letterati.v1.TryAgainResponse
-	30, // [30:44] is the sub-list for method output_type
-	16, // [16:30] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	34, // 0: letterati.v1.Agent.working_since:type_name -> google.protobuf.Timestamp
+	35, // 1: letterati.v1.Agent.problem:type_name -> letterati.v1.ModelProblem
+	34, // 2: letterati.v1.Agent.dormant_since:type_name -> google.protobuf.Timestamp
+	34, // 3: letterati.v1.Agent.goodbye_at:type_name -> google.protobuf.Timestamp
+	36, // 4: letterati.v1.Agent.chat:type_name -> letterati.v1.ModelList
+	36, // 5: letterati.v1.Agent.search:type_name -> letterati.v1.ModelList
+	36, // 6: letterati.v1.Agent.outside:type_name -> letterati.v1.ModelList
+	37, // 7: letterati.v1.Agent.voices:type_name -> letterati.v1.Voice
+	36, // 8: letterati.v1.Agent.draw:type_name -> letterati.v1.ModelList
+	36, // 9: letterati.v1.Agent.background:type_name -> letterati.v1.ModelList
+	34, // 10: letterati.v1.AgentVersion.at:type_name -> google.protobuf.Timestamp
+	4,  // 11: letterati.v1.WriteFirstLetterRequest.letter:type_name -> letterati.v1.Letter
+	38, // 12: letterati.v1.WriteFirstLetterRequest.model:type_name -> letterati.v1.ChosenModel
+	0,  // 13: letterati.v1.WriteFirstLetterRequest.new_machine:type_name -> letterati.v1.NewMachine
+	3,  // 14: letterati.v1.ListVersionsResponse.versions:type_name -> letterati.v1.AgentVersion
+	23, // 15: letterati.v1.CompareVersionResponse.about:type_name -> letterati.v1.TextPiece
+	1,  // 16: letterati.v1.TextPiece.kind:type_name -> letterati.v1.TextPiece.Kind
+	5,  // 17: letterati.v1.AgentService.WriteFirstLetter:input_type -> letterati.v1.WriteFirstLetterRequest
+	7,  // 18: letterati.v1.AgentService.WithdrawLetter:input_type -> letterati.v1.WithdrawLetterRequest
+	9,  // 19: letterati.v1.AgentService.Change:input_type -> letterati.v1.ChangeRequest
+	19, // 20: letterati.v1.AgentService.ListVersions:input_type -> letterati.v1.ListVersionsRequest
+	21, // 21: letterati.v1.AgentService.CompareVersion:input_type -> letterati.v1.CompareVersionRequest
+	24, // 22: letterati.v1.AgentService.RestoreVersion:input_type -> letterati.v1.RestoreVersionRequest
+	26, // 23: letterati.v1.AgentService.SetHue:input_type -> letterati.v1.SetHueRequest
+	11, // 24: letterati.v1.AgentService.Pause:input_type -> letterati.v1.PauseRequest
+	13, // 25: letterati.v1.AgentService.Resume:input_type -> letterati.v1.ResumeRequest
+	15, // 26: letterati.v1.AgentService.SayGoodbye:input_type -> letterati.v1.SayGoodbyeRequest
+	17, // 27: letterati.v1.AgentService.Meet:input_type -> letterati.v1.MeetRequest
+	28, // 28: letterati.v1.AgentService.SetLanguage:input_type -> letterati.v1.SetLanguageRequest
+	30, // 29: letterati.v1.AgentService.SetSeesAgentlessRooms:input_type -> letterati.v1.SetSeesAgentlessRoomsRequest
+	32, // 30: letterati.v1.AgentService.TryAgain:input_type -> letterati.v1.TryAgainRequest
+	6,  // 31: letterati.v1.AgentService.WriteFirstLetter:output_type -> letterati.v1.WriteFirstLetterResponse
+	8,  // 32: letterati.v1.AgentService.WithdrawLetter:output_type -> letterati.v1.WithdrawLetterResponse
+	10, // 33: letterati.v1.AgentService.Change:output_type -> letterati.v1.ChangeResponse
+	20, // 34: letterati.v1.AgentService.ListVersions:output_type -> letterati.v1.ListVersionsResponse
+	22, // 35: letterati.v1.AgentService.CompareVersion:output_type -> letterati.v1.CompareVersionResponse
+	25, // 36: letterati.v1.AgentService.RestoreVersion:output_type -> letterati.v1.RestoreVersionResponse
+	27, // 37: letterati.v1.AgentService.SetHue:output_type -> letterati.v1.SetHueResponse
+	12, // 38: letterati.v1.AgentService.Pause:output_type -> letterati.v1.PauseResponse
+	14, // 39: letterati.v1.AgentService.Resume:output_type -> letterati.v1.ResumeResponse
+	16, // 40: letterati.v1.AgentService.SayGoodbye:output_type -> letterati.v1.SayGoodbyeResponse
+	18, // 41: letterati.v1.AgentService.Meet:output_type -> letterati.v1.MeetResponse
+	29, // 42: letterati.v1.AgentService.SetLanguage:output_type -> letterati.v1.SetLanguageResponse
+	31, // 43: letterati.v1.AgentService.SetSeesAgentlessRooms:output_type -> letterati.v1.SetSeesAgentlessRoomsResponse
+	33, // 44: letterati.v1.AgentService.TryAgain:output_type -> letterati.v1.TryAgainResponse
+	31, // [31:45] is the sub-list for method output_type
+	17, // [17:31] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_agents_proto_init() }
@@ -2102,6 +2203,10 @@ func file_letterati_v1_agents_proto_init() {
 	file_letterati_v1_models_proto_init()
 	file_letterati_v1_voices_proto_init()
 	file_letterati_v1_agents_proto_msgTypes[0].OneofWrappers = []any{}
+	file_letterati_v1_agents_proto_msgTypes[3].OneofWrappers = []any{
+		(*WriteFirstLetterRequest_NewMachine)(nil),
+		(*WriteFirstLetterRequest_SpaceId)(nil),
+	}
 	file_letterati_v1_agents_proto_msgTypes[7].OneofWrappers = []any{}
 	file_letterati_v1_agents_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
@@ -2109,7 +2214,7 @@ func file_letterati_v1_agents_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_agents_proto_rawDesc), len(file_letterati_v1_agents_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   1,

@@ -369,12 +369,11 @@ type ImStickerFile struct {
 }
 
 type Installation struct {
-	Singleton    bool
-	InstallID    uuid.UUID
-	CreatedAt    time.Time
-	ClaimedAt    *time.Time
-	FirstMachine string
-	AwayMinutes  int32
+	Singleton   bool
+	InstallID   uuid.UUID
+	CreatedAt   time.Time
+	ClaimedAt   *time.Time
+	AwayMinutes int32
 }
 
 type KibotosAccount struct {

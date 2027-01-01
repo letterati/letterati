@@ -67,9 +67,8 @@ const (
 	// SpaceServiceReplaceSpaceMachineProcedure is the fully-qualified name of the SpaceService's
 	// ReplaceSpaceMachine RPC.
 	SpaceServiceReplaceSpaceMachineProcedure = "/letterati.v1.SpaceService/ReplaceSpaceMachine"
-	// SpaceServiceSetFirstMachineProcedure is the fully-qualified name of the SpaceService's
-	// SetFirstMachine RPC.
-	SpaceServiceSetFirstMachineProcedure = "/letterati.v1.SpaceService/SetFirstMachine"
+	// SpaceServiceFetchImageProcedure is the fully-qualified name of the SpaceService's FetchImage RPC.
+	SpaceServiceFetchImageProcedure = "/letterati.v1.SpaceService/FetchImage"
 	// SpaceServiceUpdateSpaceProcedure is the fully-qualified name of the SpaceService's UpdateSpace
 	// RPC.
 	SpaceServiceUpdateSpaceProcedure = "/letterati.v1.SpaceService/UpdateSpace"
@@ -144,9 +143,9 @@ type SpaceServiceClient interface {
 	// ReplaceSpaceMachine has another machine made for a Space whose problem is
 	// KIND_GONE. The files are lost, and the agents that have it are told.
 	ReplaceSpaceMachine(context.Context, *connect.Request[v1.ReplaceSpaceMachineRequest]) (*connect.Response[v1.ReplaceSpaceMachineResponse], error)
-	// SetFirstMachine chooses what an agent's machine is that comes with its first
-	// letter.
-	SetFirstMachine(context.Context, *connect.Request[v1.SetFirstMachineRequest]) (*connect.Response[v1.SetFirstMachineResponse], error)
+	// FetchImage has what containers are made of fetched now, so that the first one does
+	// not have to wait for it. The call does not wait either.
+	FetchImage(context.Context, *connect.Request[v1.FetchImageRequest]) (*connect.Response[v1.FetchImageResponse], error)
 	// UpdateSpace changes the name and the place; of a machine that the core has made only the name. At another host or port the
 	// host's key has to be confirmed again. A command that runs at the place
 	// before goes on there.
@@ -275,10 +274,10 @@ func NewSpaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(spaceServiceMethods.ByName("ReplaceSpaceMachine")),
 			connect.WithClientOptions(opts...),
 		),
-		setFirstMachine: connect.NewClient[v1.SetFirstMachineRequest, v1.SetFirstMachineResponse](
+		fetchImage: connect.NewClient[v1.FetchImageRequest, v1.FetchImageResponse](
 			httpClient,
-			baseURL+SpaceServiceSetFirstMachineProcedure,
-			connect.WithSchema(spaceServiceMethods.ByName("SetFirstMachine")),
+			baseURL+SpaceServiceFetchImageProcedure,
+			connect.WithSchema(spaceServiceMethods.ByName("FetchImage")),
 			connect.WithClientOptions(opts...),
 		),
 		updateSpace: connect.NewClient[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse](
@@ -376,7 +375,7 @@ type spaceServiceClient struct {
 	startSpace           *connect.Client[v1.StartSpaceRequest, v1.StartSpaceResponse]
 	setSpaceAlwaysOn     *connect.Client[v1.SetSpaceAlwaysOnRequest, v1.SetSpaceAlwaysOnResponse]
 	replaceSpaceMachine  *connect.Client[v1.ReplaceSpaceMachineRequest, v1.ReplaceSpaceMachineResponse]
-	setFirstMachine      *connect.Client[v1.SetFirstMachineRequest, v1.SetFirstMachineResponse]
+	fetchImage           *connect.Client[v1.FetchImageRequest, v1.FetchImageResponse]
 	updateSpace          *connect.Client[v1.UpdateSpaceRequest, v1.UpdateSpaceResponse]
 	confirmHostKey       *connect.Client[v1.ConfirmHostKeyRequest, v1.ConfirmHostKeyResponse]
 	setSpaceEnabled      *connect.Client[v1.SetSpaceEnabledRequest, v1.SetSpaceEnabledResponse]
@@ -452,9 +451,9 @@ func (c *spaceServiceClient) ReplaceSpaceMachine(ctx context.Context, req *conne
 	return c.replaceSpaceMachine.CallUnary(ctx, req)
 }
 
-// SetFirstMachine calls letterati.v1.SpaceService.SetFirstMachine.
-func (c *spaceServiceClient) SetFirstMachine(ctx context.Context, req *connect.Request[v1.SetFirstMachineRequest]) (*connect.Response[v1.SetFirstMachineResponse], error) {
-	return c.setFirstMachine.CallUnary(ctx, req)
+// FetchImage calls letterati.v1.SpaceService.FetchImage.
+func (c *spaceServiceClient) FetchImage(ctx context.Context, req *connect.Request[v1.FetchImageRequest]) (*connect.Response[v1.FetchImageResponse], error) {
+	return c.fetchImage.CallUnary(ctx, req)
 }
 
 // UpdateSpace calls letterati.v1.SpaceService.UpdateSpace.
@@ -557,9 +556,9 @@ type SpaceServiceHandler interface {
 	// ReplaceSpaceMachine has another machine made for a Space whose problem is
 	// KIND_GONE. The files are lost, and the agents that have it are told.
 	ReplaceSpaceMachine(context.Context, *connect.Request[v1.ReplaceSpaceMachineRequest]) (*connect.Response[v1.ReplaceSpaceMachineResponse], error)
-	// SetFirstMachine chooses what an agent's machine is that comes with its first
-	// letter.
-	SetFirstMachine(context.Context, *connect.Request[v1.SetFirstMachineRequest]) (*connect.Response[v1.SetFirstMachineResponse], error)
+	// FetchImage has what containers are made of fetched now, so that the first one does
+	// not have to wait for it. The call does not wait either.
+	FetchImage(context.Context, *connect.Request[v1.FetchImageRequest]) (*connect.Response[v1.FetchImageResponse], error)
 	// UpdateSpace changes the name and the place; of a machine that the core has made only the name. At another host or port the
 	// host's key has to be confirmed again. A command that runs at the place
 	// before goes on there.
@@ -684,10 +683,10 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(spaceServiceMethods.ByName("ReplaceSpaceMachine")),
 		connect.WithHandlerOptions(opts...),
 	)
-	spaceServiceSetFirstMachineHandler := connect.NewUnaryHandler(
-		SpaceServiceSetFirstMachineProcedure,
-		svc.SetFirstMachine,
-		connect.WithSchema(spaceServiceMethods.ByName("SetFirstMachine")),
+	spaceServiceFetchImageHandler := connect.NewUnaryHandler(
+		SpaceServiceFetchImageProcedure,
+		svc.FetchImage,
+		connect.WithSchema(spaceServiceMethods.ByName("FetchImage")),
 		connect.WithHandlerOptions(opts...),
 	)
 	spaceServiceUpdateSpaceHandler := connect.NewUnaryHandler(
@@ -794,8 +793,8 @@ func NewSpaceServiceHandler(svc SpaceServiceHandler, opts ...connect.HandlerOpti
 			spaceServiceSetSpaceAlwaysOnHandler.ServeHTTP(w, r)
 		case SpaceServiceReplaceSpaceMachineProcedure:
 			spaceServiceReplaceSpaceMachineHandler.ServeHTTP(w, r)
-		case SpaceServiceSetFirstMachineProcedure:
-			spaceServiceSetFirstMachineHandler.ServeHTTP(w, r)
+		case SpaceServiceFetchImageProcedure:
+			spaceServiceFetchImageHandler.ServeHTTP(w, r)
 		case SpaceServiceUpdateSpaceProcedure:
 			spaceServiceUpdateSpaceHandler.ServeHTTP(w, r)
 		case SpaceServiceConfirmHostKeyProcedure:
@@ -879,8 +878,8 @@ func (UnimplementedSpaceServiceHandler) ReplaceSpaceMachine(context.Context, *co
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.ReplaceSpaceMachine is not implemented"))
 }
 
-func (UnimplementedSpaceServiceHandler) SetFirstMachine(context.Context, *connect.Request[v1.SetFirstMachineRequest]) (*connect.Response[v1.SetFirstMachineResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.SetFirstMachine is not implemented"))
+func (UnimplementedSpaceServiceHandler) FetchImage(context.Context, *connect.Request[v1.FetchImageRequest]) (*connect.Response[v1.FetchImageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.SpaceService.FetchImage is not implemented"))
 }
 
 func (UnimplementedSpaceServiceHandler) UpdateSpace(context.Context, *connect.Request[v1.UpdateSpaceRequest]) (*connect.Response[v1.UpdateSpaceResponse], error) {

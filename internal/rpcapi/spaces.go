@@ -26,14 +26,7 @@ func (s *spaceService) ListSpaces(ctx context.Context, _ *connect.Request[letter
 	if err != nil {
 		return nil, err
 	}
-	first, err := s.Spaces.FirstInCloud(ctx)
-	if err != nil {
-		return nil, err
-	}
-	res := &letterativ1.ListSpacesResponse{Containers: s.Spaces.MakesContainers(), Kibotos: !account.Since.IsZero(), FirstMachine: letterativ1.FirstMachine_FIRST_MACHINE_CONTAINER}
-	if first {
-		res.FirstMachine = letterativ1.FirstMachine_FIRST_MACHINE_KIBOTOS
-	}
+	res := &letterativ1.ListSpacesResponse{Containers: s.Spaces.MakesContainers(), Kibotos: !account.Since.IsZero()}
 	for _, one := range all {
 		res.Spaces = append(res.Spaces, spaceOut(one))
 	}
@@ -110,12 +103,9 @@ func (s *spaceService) ReplaceSpaceMachine(ctx context.Context, req *connect.Req
 	return answer(&letterativ1.ReplaceSpaceMachineResponse{}, s.Spaces.Replace(ctx, ids[0]))
 }
 
-func (s *spaceService) SetFirstMachine(ctx context.Context, req *connect.Request[letterativ1.SetFirstMachineRequest]) (*connect.Response[letterativ1.SetFirstMachineResponse], error) {
-	first := req.Msg.GetFirstMachine()
-	if first != letterativ1.FirstMachine_FIRST_MACHINE_CONTAINER && first != letterativ1.FirstMachine_FIRST_MACHINE_KIBOTOS {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("no such machine"))
-	}
-	return answer(&letterativ1.SetFirstMachineResponse{}, s.Spaces.SetFirstInCloud(ctx, first == letterativ1.FirstMachine_FIRST_MACHINE_KIBOTOS))
+func (s *spaceService) FetchImage(context.Context, *connect.Request[letterativ1.FetchImageRequest]) (*connect.Response[letterativ1.FetchImageResponse], error) {
+	s.Spaces.FetchImage()
+	return connect.NewResponse(&letterativ1.FetchImageResponse{}), nil
 }
 
 func (s *spaceService) UpdateSpace(ctx context.Context, req *connect.Request[letterativ1.UpdateSpaceRequest]) (*connect.Response[letterativ1.UpdateSpaceResponse], error) {

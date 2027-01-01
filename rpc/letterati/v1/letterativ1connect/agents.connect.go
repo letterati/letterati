@@ -80,7 +80,8 @@ type AgentServiceClient interface {
 	// FailedPrecondition when the agent has read its letter or is
 	// reading it, so a letter that is sent twice makes one agent. A model whose
 	// provider is not connected fails as in ModelService.SetModels, with a
-	// ModelProblem.
+	// ModelProblem, and what it cannot get to work in as in SpaceService, with a
+	// SpaceError.
 	WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error)
 	// WithdrawLetter takes back a letter that no model could be reached for,
 	// and with it the agent. It does nothing when there is no such agent, and
@@ -336,7 +337,8 @@ type AgentServiceHandler interface {
 	// FailedPrecondition when the agent has read its letter or is
 	// reading it, so a letter that is sent twice makes one agent. A model whose
 	// provider is not connected fails as in ModelService.SetModels, with a
-	// ModelProblem.
+	// ModelProblem, and what it cannot get to work in as in SpaceService, with a
+	// SpaceError.
 	WriteFirstLetter(context.Context, *connect.Request[v1.WriteFirstLetterRequest]) (*connect.Response[v1.WriteFirstLetterResponse], error)
 	// WithdrawLetter takes back a letter that no model could be reached for,
 	// and with it the agent. It does nothing when there is no such agent, and
