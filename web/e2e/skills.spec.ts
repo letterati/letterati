@@ -16,8 +16,8 @@ const command = (script: string): [string, object] => [
     directory: null,
     input: null,
     keep_input: null,
-    timeout: null,
-    wait: 100,
+    timeout_seconds: null,
+    wait_seconds: 100,
     space: null,
   },
 ]
