@@ -17,6 +17,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/space"
+	"github.com/letterati/letterati/internal/timeline"
 )
 
 const (
@@ -132,6 +133,63 @@ func ReadAttachment(ctx context.Context, store *files.Store, f events.File, star
 		return told(Result{Say: "file_storage", Refused: true}), nil
 	}
 	return told(res), err
+}
+
+// begun is how many characters there are of a text that is too long for Begin: enough to see
+// what it is and how it is laid out.
+const begun = 500
+
+// Begin reads a text that was sent in a conversation for an agent that did not ask for it: all
+// of it when it has at most so many characters, and otherwise how it begins. It is nil for a
+// file that is no text, or has nothing in it.
+func Begin(ctx context.Context, store *files.Store, f events.File, most int) (*timeline.FileText, error) {
+	body, err := store.Open(ctx, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = body.Close() }()
+	in := bufio.NewReaderSize(body, 64<<10)
+	first, err := in.Peek(sniffed)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	if len(first) == 0 || !isText(first) {
+		return nil, nil
+	}
+	room := max(most, begun) * utf8.UTFMax
+	kept, err := io.ReadAll(io.LimitReader(in, int64(room)+1))
+	if err != nil {
+		return nil, err
+	}
+	text := strings.TrimSuffix(space.Clean(string(kept)), "\n")
+	// A few words are there in full, even where there is no room for more.
+	if r := []rune(text); len(kept) > room || len(r) > max(most, begun) {
+		return &timeline.FileText{Text: string(r[:begun]) + "…", Lines: ends(kept, in), Shown: begun}, nil
+	}
+	return &timeline.FileText{Text: text, Lines: strings.Count(text, "\n") + 1}, nil
+}
+
+// ends counts the lines of a file, of which the beginning was read before; 0 when it is too
+// long, or the rest of it cannot be had.
+func ends(read []byte, rest io.Reader) int {
+	n, scanned := 0, 0
+	part := make([]byte, 64<<10)
+	for over := false; ; {
+		n, scanned = n+bytes.Count(read, []byte("\n")), scanned+len(read)
+		if len(read) > 0 {
+			over = bytes.HasSuffix(read, []byte("\n"))
+		}
+		took, err := rest.Read(part)
+		switch read = part[:took]; {
+		case took > 0 && scanned < maxScan: // what came with an error counts, which comes again
+		case errors.Is(err, io.EOF) && over:
+			return n
+		case errors.Is(err, io.EOF):
+			return n + 1
+		case err != nil || scanned >= maxScan:
+			return 0
+		}
+	}
 }
 
 // readText reads lines of a file, wherever it is, and refuses one that is no text.

@@ -7,6 +7,7 @@ import (
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/timeline"
 )
 
 // What an agent is told of what was said and of what happened stands within a tag, which
@@ -133,6 +134,14 @@ func (w words) Enclosed() []line {
 		out = append(out, one.Gives("unfetched_file"))
 	}
 	return out
+}
+
+// Contents is what the agent is shown of a file that came along; nil for nothing.
+func (w words) Contents(f events.File) *timeline.FileText {
+	if t, ok := w.Texts[f.Number]; ok {
+		return &t
+	}
+	return nil
 }
 
 // Attrs writes what a text has as attributes.

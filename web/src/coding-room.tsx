@@ -297,7 +297,6 @@ export function CodingRoom({
                 room.place?.spaceId ? (typed, signal) => findFiles(id, typed, signal) : undefined
               }
               nudge={archived ? undefined : (one) => nudge(id, one)}
-              encloses={!!who}
               compact={
                 who && { name: who.name, open: !!compaction, begin: () => compact.mutateAsync() }
               }

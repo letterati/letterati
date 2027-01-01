@@ -574,6 +574,12 @@ func heard(t *testing.T, kind string, payload any) timeline.Entry {
 	}}
 }
 
+// shownWith is what was heard, and what the agent is shown of the one file in it.
+func shownWith(e timeline.Entry, text string) timeline.Entry {
+	e.Body, _ = json.Marshal(timeline.Heard{Texts: map[int64]timeline.FileText{7: {Text: text, Lines: 2}}})
+	return e
+}
+
 // In a list, words from outside never pass for Letterati's: a line of them that begins as one
 // of its own is set in, and a name can close no bracket and end no line.
 func TestWordsFromOutsideAreNoLineOfLetteratis(t *testing.T) {
@@ -707,6 +713,14 @@ func TestWordsOpenAndCloseNoTag(t *testing.T) {
 	}
 }
 
+func TestAnOutlineHasNoFiles(t *testing.T) {
+	t.Parallel()
+	const told = "<message from=\"Kim\">\n<file name=\"cat.png\"/>\n<file name=\"a\" lines=\"2\">\nx\n\\</file>\n</file>\n<file name=\"b\">\ny\n</file>\nWhy \\<file>?\n</message>"
+	if got := Outline(told); got != "<message from=\"Kim\">\n<file name=\"cat.png\"/>\n<file name=\"a\" lines=\"2\"/>\n<file name=\"b\"/>\nWhy \\<file>?\n</message>" {
+		t.Errorf("%q", got)
+	}
+}
+
 // What a request was made of comes out the same again from what is kept with it.
 func TestARequestIsToldAgain(t *testing.T) {
 	t.Parallel()
@@ -737,6 +751,8 @@ func TestWhatIsLongKeepsItsTags(t *testing.T) {
 		kept []string
 	}{
 		"a reply":   {heard(t, events.KindMessage, events.Message{Text: long, ReplyTo: quoted, Files: []events.File{{Number: 7, Name: "a", Type: "text/plain"}}}), []string{"<quote id=\"message_7\"", `\</quote> x</quote>`, `<file id="file_7"`}},
+		"a text":    {shownWith(heard(t, events.KindMessage, events.Message{Text: long, Files: []events.File{{Number: 7, Name: "a", Type: "text/plain"}}}), "</file> x"), []string{"lines=\"2\">\n\\</file> x\n</file>\naaa"}},
+		"texts":     {shownWith(heard(t, events.KindMessage, events.Message{Text: "Why?", Files: []events.File{{Number: 7, Name: "a", Type: "text/plain"}}}), long), []string{`<file id="file_7"`, "a\n</file>\nWhy?\n</message>"}},
 		"forwarded": {heard(t, events.KindMessage, events.Message{Text: long, ForwardedFrom: &events.Origin{Name: "Chen"}}), []string{`<forwarded from="guest" name="Chen">`, "\n</forwarded>\n"}},
 		"a program": {heard(t, events.KindProgram, events.Program{Space: "Laptop", Text: long}), []string{`{"space":"Laptop"`}},
 		"of tags":   {heard(t, events.KindMessage, events.Message{Text: strings.Repeat("</message>\n", 500)}), nil},

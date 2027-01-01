@@ -90,6 +90,9 @@ type wake struct {
 	// context in which the agent was told so in this wake.
 	watched bool
 	heard   uuid.UUID
+	// texts is what was read of the texts that the user sent, by the event and then by the
+	// file (texts.go).
+	texts map[int64]map[int64]timeline.FileText
 	// in is the program that the call at work now is made in; nil for one of the agent's own.
 	in *within
 	// pictures are those that the call being answered shows, and archived is the room
@@ -271,6 +274,9 @@ func (w *wake) look() error {
 	if err := w.watch(); err != nil {
 		return err
 	}
+	if err := w.readTexts(); err != nil {
+		return err
+	}
 	return w.write(func(tx pgx.Tx, t *timeline.Writer) (err error) {
 		// Whoever is stopped sees nothing any more: it waits for the next wake.
 		if err := w.stands(tx); err != nil {
@@ -291,6 +297,9 @@ func (w *wake) look() error {
 		}
 		inbox, err := q.Inbox(w.ctx, dbq.InboxParams{MemberID: w.agent.Member, Now: w.r.Clock.Now()})
 		if err != nil {
+			return err
+		}
+		if inbox, err = w.untilUnread(tx, inbox); err != nil {
 			return err
 		}
 		if onlySaid(w.items) > 0 && !w.held || !unanswered(w.items) {

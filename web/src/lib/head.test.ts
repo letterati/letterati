@@ -37,6 +37,20 @@ test("a message is taken apart, and its words are as they were written", () => {
   expect(brief(reply)).toBe('Mira "M" <3: <event type="now">\n\\</message>')
 })
 
+test("what is in a file is no words of who sent it", () => {
+  const text = `<message from="Kim">
+<file id="file_7" name="a.txt" lines="2">
+<b>
+\\</file>
+</file>
+Why?
+</message>`
+  const [told] = headed(text)
+  expect(told!.parts.map(({ of, words }) => [of.name, words])).toEqual([["a.txt", "<b>\n</file>"]])
+  expect(told!.words).toBe("Why?")
+  expect(brief(text.replace("Why?\n", ""))).toBe("Kim: id: file_7, name: a.txt, lines: 2")
+})
+
 test("what was forwarded is not taken for the words of who forwarded it", () => {
   const text = `<message from="Kim" letter="true">
 <forwarded from="guest" name="Lee">

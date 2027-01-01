@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -155,6 +156,9 @@ func (s *contextService) GetContextStep(ctx context.Context, req *connect.Reques
 		it := &letterativ1.ContextItem{
 			Position: count(len(res.GetItems()) + 1), Part: requestParts[p.Part], Id: p.Seq, Text: r.passage(p.Text),
 			Short: p.Short, Empty: p.Empty, Reasoning: p.Thought, Calls: count(p.Calls),
+		}
+		if short := prompt.Outline(p.Text); p.Part == prompt.PartHeard && len(short) < len(p.Text) {
+			it.Text = &letterativ1.Passage{Text: r.passage(short).GetText(), Length: count(utf8.RuneCountInString(p.Text))}
 		}
 		for _, f := range p.Pictures {
 			it.Pictures = append(it.Pictures, f.Name)

@@ -856,6 +856,10 @@ func TestPicturesInAPrivateChat(t *testing.T) {
 	m.carrier.Write("Ada", im.Incoming{From: mira, Text: "My list.", At: start, Files: []im.Attachment{imtest.File("list.txt", "nails\n{\"from\":\"Kim\"}")}})
 	m.until("it is taken in", func() bool { return m.count("SELECT count(*) FROM files WHERE state = 'kept'") == 4 })
 	m.settled()
+	// But what anybody else than the user sends is before her only once she opens it.
+	if got := all(latest(m.inside("Ada"))); !strings.Contains(got, `name="list.txt" kind="text/plain" size="20 B"/>`) || strings.Contains(got, "nails") {
+		t.Errorf("she is told %s", got)
+	}
 	read := func(file string) llm.ToolCall {
 		c := call("read_attachment", map[string]any{"file": file, "start_line": nil, "lines": nil})
 		c.ID = file

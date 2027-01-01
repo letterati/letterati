@@ -43,6 +43,18 @@ type Heard struct {
 	// Own are the names by which its library had the stickers and custom emoji in it when it
 	// was told, by events.File.Key: what they are called later must not change a context.
 	Own map[string]string `json:"own,omitempty"`
+	// Texts is what it was shown of the texts that the user sent with it, by the numbers of
+	// these files.
+	Texts map[int64]FileText `json:"texts,omitempty"`
+}
+
+// FileText is what stands before an agent of a file without its having opened that.
+type FileText struct {
+	Text string `json:"text"`
+	// Lines is how many the file has; 0 when it was too long to count them.
+	Lines int `json:"lines,omitempty"`
+	// Shown is how many characters of it these are, where that is not all.
+	Shown int `json:"shown,omitempty"`
 }
 
 // Step is what one model call wrote. Its text is thought: nobody is told.
