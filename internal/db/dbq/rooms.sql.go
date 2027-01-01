@@ -960,7 +960,7 @@ func (q *Queries) Unseen(ctx context.Context, ids []uuid.UUID) ([]UnseenRow, err
 }
 
 const untitledRoom = `-- name: UntitledRoom :one
-SELECT COALESCE(e.payload->>'text', '')::text AS text, COALESCE((SELECT a.language FROM agents a WHERE a.person_id = $1::uuid), '')::text AS language
+SELECT e.payload, COALESCE((SELECT a.language FROM agents a WHERE a.person_id = $1::uuid), '')::text AS language
 FROM events e
 WHERE e.conversation_id = $2 AND e.request_id = $3::text
   AND NOT EXISTS (SELECT FROM events r WHERE r.conversation_id = e.conversation_id AND r.kind = 'renamed')
@@ -973,7 +973,7 @@ type UntitledRoomParams struct {
 }
 
 type UntitledRoomRow struct {
-	Text     string
+	Payload  []byte
 	Language string
 }
 
@@ -982,7 +982,7 @@ type UntitledRoomRow struct {
 func (q *Queries) UntitledRoom(ctx context.Context, arg UntitledRoomParams) (UntitledRoomRow, error) {
 	row := q.db.QueryRow(ctx, untitledRoom, arg.AgentID, arg.ID, arg.RequestID)
 	var i UntitledRoomRow
-	err := row.Scan(&i.Text, &i.Language)
+	err := row.Scan(&i.Payload, &i.Language)
 	return i, err
 }
 

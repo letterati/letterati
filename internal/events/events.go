@@ -115,6 +115,9 @@ type Letter struct {
 // Message is something said in a conversation: words, files, or both.
 type Message struct {
 	Text string `json:"text"`
+	// Marks are the parts of the text that stand for something. JSON has them in the text,
+	// as tags (Words).
+	Marks []Mark `json:"-"`
 	// Files are in the order they were given. What is in them is with
 	// internal/files.
 	Files []File `json:"files,omitempty"`

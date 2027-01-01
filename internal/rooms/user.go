@@ -53,7 +53,10 @@ type Said struct {
 	// ID is the page's own for it. It counts once, however often it comes.
 	ID   uuid.UUID
 	Text string
-	TZ   string
+	// Marks are where the page found the names of some of those it is for, each by their own
+	// id as in To, or by Nil for everybody. Of anybody else they do not count.
+	Marks []events.Mark
+	TZ    string
 	// To are the agents and coding agents it is for, by their own ids. With none it
 	// is for whoever the user speaks to there, unless All says that it is for
 	// everybody.
@@ -91,9 +94,13 @@ type Said struct {
 }
 
 func (m *Said) clean() error {
+	typed := m.Text
 	m.Text, m.TZ = events.Clean(m.Text), events.Zone(m.TZ)
 	if m.Via == nil {
 		m.Text = events.Untagged(m.Text) // a page has no custom emoji to give
+	}
+	if m.Text != typed {
+		m.Marks = nil // they are somewhere else now, and it says the same without them
 	}
 	if m.Text == "" && len(m.Files)+len(m.Named) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText || m.Quote != nil && !m.Quote.Clean() {
 		return ErrInvalid
@@ -195,6 +202,14 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 	// and none of them is ever to find it.
 	if len(p.others()) > 1 || len(named) > 0 || p.group {
 		msg.To, msg.All = w.to, w.all
+		for _, one := range m.Marks {
+			if one.Member != uuid.Nil {
+				if one.Member = p.of(one.Member); one.Member == uuid.Nil {
+					continue // or it would name everybody
+				}
+			}
+			msg.Marks = append(msg.Marks, one)
+		}
 	}
 	n := events.New{
 		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: w.by,

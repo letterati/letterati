@@ -270,7 +270,7 @@ WHERE c.id = ANY(@ids::uuid[]) AND outside(c.id) = '' AND NOT EXISTS (SELECT FRO
 -- name: UntitledRoom :one
 -- What the user said first in a room they opened, as long as nobody has given it a name, and
 -- the language of an agent, if there is one with that id.
-SELECT COALESCE(e.payload->>'text', '')::text AS text, COALESCE((SELECT a.language FROM agents a WHERE a.person_id = @agent_id::uuid), '')::text AS language
+SELECT e.payload, COALESCE((SELECT a.language FROM agents a WHERE a.person_id = @agent_id::uuid), '')::text AS language
 FROM events e
 WHERE e.conversation_id = @id AND e.request_id = @request_id::text
   AND NOT EXISTS (SELECT FROM events r WHERE r.conversation_id = e.conversation_id AND r.kind = 'renamed');

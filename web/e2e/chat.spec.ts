@@ -164,7 +164,12 @@ test("parts of a long message are quoted, each with an answer, and go as one", a
   await expect(log(page).getByText("Then it stays.")).toBeVisible()
   const all =
     "> Shall the old letters be moved?\n\nNo, leave them.\n\n> Does the garden keep its name?\n\nYes, it does."
-  expect(await log(page).locator(".lt-message--own .message p").last().innerText()).toContain(all)
+  // As it is copied.
+  await log(page)
+    .locator(".lt-message--own .message p")
+    .last()
+    .evaluate((words) => getSelection()!.selectAllChildren(words))
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe(all)
   expect(provider.shown()).toContain(JSON.stringify(all).slice(1, -1))
   provider.close()
 })

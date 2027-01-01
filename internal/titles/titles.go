@@ -8,6 +8,7 @@ package titles
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/jobs"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/prompt"
@@ -58,7 +60,11 @@ func ask(ctx context.Context, db dbq.DBTX, j jobs.Job) (*llm.Request, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the room to give a title: %w", err)
 	}
-	text := []rune(of.Text)
+	var said events.Message
+	if err := json.Unmarshal(of.Payload, &said); err != nil {
+		return nil, fmt.Errorf("read the room to give a title: %w", err)
+	}
+	text := []rune(said.Text)
 	req := prompt.Title(of.Language, string(text[:min(len(text), shown)]))
 	return &req, nil
 }

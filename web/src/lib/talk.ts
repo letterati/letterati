@@ -18,6 +18,7 @@ import { locale } from "./look"
 import type { Kept } from "./files"
 import type { Joining } from "./joining"
 import { joined, readOutbox, type Sent } from "./lines"
+import { type Mark, sentMark } from "./marks"
 import { keep, recall } from "./preference"
 import { putBackQuote, type Quote } from "./quote"
 import {
@@ -249,9 +250,11 @@ export const isGone = (error: unknown) => ConnectError.from(error).code === Code
 /** As the core counts it. */
 const longest = 50_000
 
-/** What words are about, the line of a file and the message they are a reply to, and
- * who comes into the room with them. */
+/** What words are about, the line of a file and the message they are a reply to, where they
+ * name those they are for, without the space around them, and who comes into the room with
+ * them. */
 export interface About {
+  marks?: Mark[]
   quote?: Quote
   reply?: Reply
   joining?: Joining
@@ -266,12 +269,12 @@ export function say(
   to: string[],
   files: Kept[],
   toAll = false,
-  { quote, reply, joining }: About = {},
+  { marks, quote, reply, joining }: About = {},
 ) {
   const text = words.trim()
   if ([...text].length > longest) return false
   const at = Date.now()
-  const about = { quote, reply, joining }
+  const about = { marks, quote, reply, joining }
   void send({ id: uuid(), conversationId, text, files, to, toAll, ...about, at, failed: false })
   return true
 }
@@ -282,8 +285,9 @@ export async function send(s: Sent) {
   const others = outbox.get().filter((o) => o.id !== s.id)
   put([...others, { ...s, failed: false }])
   try {
-    const { conversationId, id, text, to, toAll, quote, reply, joining } = s
+    const { conversationId, id, text, to, toAll, marks, quote, reply, joining } = s
     const about = {
+      marks: marks?.map(sentMark),
       quote,
       replyTo: BigInt(reply?.event ?? 0),
       joiningAgentIds: joining?.agents,

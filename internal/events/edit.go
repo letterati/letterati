@@ -33,6 +33,7 @@ type Edited struct {
 
 // In is a message with what this says it has now.
 func (e Edited) In(m Message) Message {
+	m.Marks = nil // nothing said on a platform has any
 	m.Text, m.Files, m.Emoji, m.Named = e.Text, e.Files, e.Emoji, e.Named
 	return m
 }

@@ -1710,3 +1710,19 @@ func TestAReplyIsForWhomeverItAnswers(t *testing.T) {
 		}
 	}
 }
+
+// A page may say of any words that they name somebody. They do only where the message is for
+// that one, and nobody reads a tag in it.
+func TestOnlyWhoHearsItIsNamed(t *testing.T) {
+	w := newWorld(t, "Ada", "Bob")
+	room := w.open("Hello, both.", "Ada", "Bob")
+	w.rest()
+	marks := []events.Mark{{Start: 0, End: 4, Member: w.ids["Ada"]}, {Start: 9, End: 13, Member: w.ids["Bob"]}, {Start: 14, End: 17, Member: uuid.New()}, {Start: 14, End: 17}}
+	w.must(w.people.Say(t.Context(), rooms.Said{Conversation: room, ID: uuid.New(), Text: "@Ada, as @Bob all", TZ: "UTC", To: w.of("Ada"), Marks: marks}))
+	w.want("it is kept", fmt.Sprint(w.count("SELECT count(*) FROM events WHERE conversation_id = $1 AND payload->>'text' ~ '^<mention id=\"[0-9a-f-]{36}\">@Ada</mention>, as @Bob all$'", room)), "1")
+	for _, name := range []string{"Ada", "Bob"} {
+		if said := strings.Join(w.lines(name, room), "\n"); !strings.Contains(said, "@Ada, as @Bob all") || strings.Contains(said, "mention") {
+			t.Errorf("%s reads %q", name, said)
+		}
+	}
+}

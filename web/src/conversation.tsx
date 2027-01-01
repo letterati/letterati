@@ -52,7 +52,8 @@ import {
 import { LiveKind, useLiveTurn } from "@/lib/live"
 import { named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
-import { type Lines, signed } from "@/lib/marked-lines"
+import { pieces, signed } from "@/lib/marked-lines"
+import { placed } from "@/lib/marks"
 import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
@@ -1106,36 +1107,60 @@ function Row({
   )
 }
 
-/** What somebody typed, as it is. In the user's words a quote is paler, and what does not fit
- * on a line of it or of a list goes on below its text and not below its sign. */
-function Words({ line: { own, sent, text = "", emoji } }: { line: Line }) {
+/** What somebody typed, as it is. In the user's words a quote is paler, code is set as such and
+ * the names of those who hear it stand out, and what does not fit on a line of a quote or of a
+ * list goes on below its text and not below its sign. */
+function Words({ line }: { line: Line }) {
+  const { own, sent, text = "", emoji } = line
+  if (!own)
+    return (
+      <p className="whitespace-pre-wrap">
+        <Typed text={text} emoji={emoji} />
+      </p>
+    )
+  const called = placed(text, line.marks)
   return (
     <p className="whitespace-pre-wrap">
-      {(own ? signed(text) : [{ text } as Lines]).map(({ sign, quoted, text: words }, i) => (
-        <span
-          // oxlint-disable-next-line react/no-array-index-key -- they never change places
-          key={i}
-          className={cn(
-            "block",
-            quoted && "text-muted-foreground",
-            // An empty line at the end is seen only with something behind it, which is not
-            // to be copied with the words.
-            !sign && words.endsWith("\n") && "after:content-['_']",
-          )}
-          style={sign ? { paddingLeft: widthOf(sign) } : undefined}
-        >
-          {sign && (
-            <span
-              className="inline-block"
-              style={{ minWidth: widthOf(sign), marginLeft: `-${widthOf(sign)}` }}
-            >
-              {sign}
-            </span>
-          )}
-          {sent ? words : <Typed text={words} emoji={emoji} />}
-          {!sign && !words && <br />}
-        </span>
-      ))}
+      {signed(text).map((block) =>
+        block.code ? (
+          <code key={block.at} className="code my-1 block bg-muted px-3 py-2">
+            {block.text}
+          </code>
+        ) : (
+          <span
+            key={block.at}
+            className={cn("block", block.quoted && "text-muted-foreground")}
+            style={block.sign ? { paddingLeft: widthOf(block.sign) } : undefined}
+          >
+            {block.sign && (
+              <span
+                className="inline-block"
+                style={{ minWidth: widthOf(block.sign), marginLeft: `-${widthOf(block.sign)}` }}
+              >
+                {block.sign}
+              </span>
+            )}
+            {pieces(block, called).map((one, i) =>
+              one.is === "code" ? (
+                // oxlint-disable-next-line react/no-array-index-key -- they never change places
+                <code key={i} className="code bg-muted box-decoration-clone px-1 py-0.5">
+                  {one.text}
+                </code>
+              ) : one.is === "name" ? (
+                // oxlint-disable-next-line react/no-array-index-key -- as above
+                <strong key={i}>{one.text}</strong>
+              ) : sent ? (
+                one.text
+              ) : (
+                // oxlint-disable-next-line react/no-array-index-key -- as above
+                <Typed key={i} text={one.text} emoji={emoji} />
+              ),
+            )}
+            {/* An empty line at the end is seen, and copied, only with another behind it. */}
+            {(block.text.endsWith("\n") || !(block.sign || block.text)) && "\n"}
+          </span>
+        ),
+      )}
     </p>
   )
 }

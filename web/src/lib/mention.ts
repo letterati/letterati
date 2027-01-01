@@ -3,7 +3,8 @@ import type { ReactNode } from "react"
 import { m } from "@/paraglide/messages"
 import { locales } from "@/paraglide/runtime"
 
-import { unquoted } from "./marked-lines"
+import { spoken } from "./marked-lines"
+import { counted, type Mark } from "./marks"
 
 /** Somebody who can be named. */
 export interface Person {
@@ -38,7 +39,8 @@ const signs = (text: string, at: number) =>
 export function mention(text: string, cursor: number, people: Person[]) {
   const before = text.slice(0, cursor)
   const from = Math.max(before.lastIndexOf("@"), before.lastIndexOf("＠"))
-  if (from < 0 || !signs(unquoted(text), from)) return undefined
+  // Of a block of code that is being written the end is not there yet.
+  if (from < 0 || !signs(spoken(text), from) || !signs(spoken(before, true), from)) return undefined
   const typed = before.slice(from + 1).toLowerCase()
   const found = people.filter((p) => called(p).some((name) => name.startsWith(typed)))
   return found.length > 0 ? { from, found } : undefined
@@ -48,11 +50,11 @@ export function mention(text: string, cursor: number, people: Person[]) {
 const ends = (text: string, at: number) =>
   !(wordy.test(text.charAt(at - 1)) && wordy.test(text.charAt(at)))
 
-/** Whom a message names with an @ anywhere in it but in what it quotes, by name or by handle. This alone
- * decides whom it goes to and what the page shows of that. The names may have spaces within, and in
+/** Whom a message names with an @ anywhere in it but in what it quotes and in code, by name or by
+ * handle. This alone decides whom it goes to and what the page shows of that. The names may have spaces within, and in
  * Chinese the words follow without one. An @ before anything else is only a sign. */
 export function named(written: string, people: Person[]) {
-  const text = unquoted(written)
+  const text = spoken(written)
   // It may have been written while the page was in another language.
   const everybody = locales.map((locale) => ({
     name: m.room_everyone({}, { locale }),
@@ -63,6 +65,7 @@ export function named(written: string, people: Person[]) {
     ...everybody,
   ]
   const to = new Set<Person>()
+  const marks: Mark[] = []
   let all = false
   let rest = ""
   let at = 0
@@ -82,6 +85,7 @@ export function named(written: string, people: Person[]) {
     }
     if (found.who) to.add(found.who)
     else all = true
+    marks.push({ start: at, end: start + found.name.length, who: found.who?.id })
     at = start + found.name.length
   }
   return {
@@ -90,6 +94,11 @@ export function named(written: string, people: Person[]) {
     /** Those who come with it, which is for them in any case. */
     joins: [...to].filter((p) => p.joins),
     all,
+    /** Where it names those it is for. Whoever it names besides everybody is one of all. */
+    marks: counted(
+      written,
+      marks.filter(({ who }) => !all || who === undefined),
+    ),
     /** It says nothing but the names. */
     bare: text === written && (all || to.size > 0) && /^[\s,，、]*$/.test(rest),
   }

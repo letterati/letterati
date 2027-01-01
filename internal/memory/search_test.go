@@ -296,3 +296,15 @@ func TestNobodyFindsWhatWasSaidToAnother(t *testing.T) {
 	says(t, w.read("a note", 1), "memory_no_note", `"notes":[]`)
 	w.is("", "- Can’t have peanuts", 1)
 }
+
+// Names that the user wrote after an @ are kept as tags, and are found as they were typed.
+func TestNamesAreFoundWithoutTheirTags(t *testing.T) {
+	w := newWorld(t)
+	w.gets(w.me, day(20, 9, 0), events.Message{Text: "Ask @Ada about pears", To: []uuid.UUID{w.me.Member}, Marks: []events.Mark{{Start: 4, End: 8, Member: w.me.Member}}}, false)
+	if got := told(w.search("@Ada about", "", "")); !strings.Contains(got, "Ask @Ada about pears") {
+		t.Errorf("it is found as %q", got)
+	}
+	if got := told(w.search("mention", "", "")); strings.Contains(got, "pears") {
+		t.Errorf("its tag is found: %q", got)
+	}
+}

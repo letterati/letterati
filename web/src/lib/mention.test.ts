@@ -25,6 +25,8 @@ test("an @ finds the names that begin with what follows it", () => {
   expect(mention("Well @bea", 4, people)).toBeUndefined()
   for (const text of ["bea@", "write to bea@be", "@5", "2 @ 3", "@Rousseau", "@Beat it"])
     expect(at(text)).toBeUndefined()
+  // A block of code that is being written has no end yet.
+  expect(at("```\n@be")).toBeUndefined()
 })
 
 /** Those a message is for, "*" for all, and nothing when it names nobody. */
@@ -57,6 +59,9 @@ test("not every @ names somebody", () => {
     "@everyones",
     "@Ada",
     "2 @ 3",
+    "`@Bea`",
+    "```\n@Bea\n```",
+    "> @Bea",
   ])
     expect(whom(text)).toEqual([])
 })
