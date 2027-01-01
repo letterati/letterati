@@ -569,6 +569,10 @@ func (g *agy) read(a *agent, file string) {
 		u.end("failed", "no such file", nil)
 		return
 	}
+	if kind := picture(b); kind != "" {
+		u.end("completed", "Showing binary file of type "+kind, nil)
+		return
+	}
 	u.end("completed", string(b), nil)
 }
 

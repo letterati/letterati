@@ -1,7 +1,7 @@
 import { fromJson, type JsonValue } from "@bufbuild/protobuf"
 import { useMemo } from "react"
 
-import { FileSchema } from "@rpc/letterati/v1/conversations_pb"
+import { FileSchema } from "@rpc/letterati/v1/files_pb"
 
 import { listen } from "./core"
 import { isKept, type Kept, keptOf } from "./files"

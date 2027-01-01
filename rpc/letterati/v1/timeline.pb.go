@@ -2215,7 +2215,7 @@ var File_letterati_v1_timeline_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_timeline_proto_rawDesc = "" +
 	"\n" +
-	"\x1bletterati/v1/timeline.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/conversations.proto\x1a\x19letterati/v1/models.proto\"\x83\x02\n" +
+	"\x1bletterati/v1/timeline.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/conversations.proto\x1a\x18letterati/v1/files.proto\x1a\x19letterati/v1/models.proto\"\x83\x02\n" +
 	"\x10ListWakesRequest\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12+\n" +
@@ -2530,6 +2530,7 @@ func file_letterati_v1_timeline_proto_init() {
 		return
 	}
 	file_letterati_v1_conversations_proto_init()
+	file_letterati_v1_files_proto_init()
 	file_letterati_v1_models_proto_init()
 	file_letterati_v1_timeline_proto_msgTypes[0].OneofWrappers = []any{
 		(*ListWakesRequest_Before)(nil),

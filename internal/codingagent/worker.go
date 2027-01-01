@@ -281,6 +281,9 @@ type change struct {
 type happened struct {
 	driver.Happening
 	settings driver.Settings
+	// pictures are those of a step that were kept, and unkept is how many were not.
+	pictures []events.File
+	unkept   int
 }
 
 func (c *change) add(r driver.Result, s driver.Settings) {
@@ -288,7 +291,7 @@ func (c *change) add(r driver.Result, s driver.Settings) {
 	c.live = append(c.live, r.Live...)
 	c.run = append(c.run, r.Run...)
 	for _, h := range r.What {
-		c.what = append(c.what, happened{h, s})
+		c.what = append(c.what, happened{Happening: h, settings: s})
 	}
 }
 
@@ -1121,6 +1124,7 @@ func (w *worker) applyLive(ch change) {
 }
 
 func (w *worker) write(ctx context.Context, ch change, process string, f *finished) error {
+	w.keepPictures(ctx, ch)
 	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		// Whoever says something in a room holds this first and then the row.

@@ -2,7 +2,7 @@ import { fromJson, type JsonValue } from "@bufbuild/protobuf"
 import { Code, ConnectError, createClient } from "@connectrpc/connect"
 
 import { AvatarService } from "@rpc/letterati/v1/avatars_pb"
-import { FileSchema } from "@rpc/letterati/v1/conversations_pb"
+import { FileSchema } from "@rpc/letterati/v1/files_pb"
 
 import { known } from "./agents"
 import { transport } from "./core"

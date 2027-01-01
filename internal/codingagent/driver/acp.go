@@ -942,6 +942,9 @@ func (s *acpSession) made(t *acpTool) Step {
 		New  string  `json:"newText"`
 	}
 	_ = understood(t.Content, &parts)
+	var all content
+	_ = understood(t.Content, &all)
+	step.Pictures = all.pictures()
 	var text []string
 	for _, p := range parts {
 		switch {

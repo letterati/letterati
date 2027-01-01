@@ -583,7 +583,7 @@ var File_letterati_v1_stickers_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_stickers_proto_rawDesc = "" +
 	"\n" +
-	"\x1bletterati/v1/stickers.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a letterati/v1/conversations.proto\"\xde\x03\n" +
+	"\x1bletterati/v1/stickers.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18letterati/v1/files.proto\"\xde\x03\n" +
 	"\x10CollectedSticker\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12&\n" +
 	"\x04file\x18\x02 \x01(\v2\x12.letterati.v1.FileR\x04file\x12\x12\n" +
@@ -691,7 +691,7 @@ func file_letterati_v1_stickers_proto_init() {
 	if File_letterati_v1_stickers_proto != nil {
 		return
 	}
-	file_letterati_v1_conversations_proto_init()
+	file_letterati_v1_files_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

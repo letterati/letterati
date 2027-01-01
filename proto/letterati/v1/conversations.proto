@@ -5,6 +5,7 @@ package letterati.v1;
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/agents.proto";
 import "letterati/v1/coding_agents.proto";
+import "letterati/v1/files.proto";
 import "letterati/v1/models.proto";
 
 // ConversationService is about what is said.
@@ -149,47 +150,6 @@ message Quote {
   string text = 3;
   // The line was in the file before it was changed, and line counts there.
   bool removed = 4;
-}
-
-// File is one that is part of a message. It is served at /files/ and its id.
-message File {
-  string id = 1;
-  string name = 2;
-  // What its first bytes say that it is, as image/png.
-  string type = 3;
-  int64 size = 4;
-  // Of a picture that a page can show, as it is seen; 0 for everything else.
-  int32 width = 5;
-  int32 height = 6;
-  // Whether /files/ and its id, with ?small behind it, is a smaller copy of it.
-  bool small = 7;
-  // What became of a voice message of the user's: "heard" when the message has its
-  // words, or else why it has none, as "silent", "long", "not_connected" or anything
-  // else that was in the way; "said" for one of an agent's, which speaks the words. Empty
-  // for every other file. /files/ and its id, with ?play behind it, plays it.
-  string voice = 8;
-  // What it is as a sticker or a custom emoji; not there for any other file. It is shown as
-  // one then, and small is a still picture of one that moves.
-  Sticker sticker = 9;
-}
-
-message Sticker {
-  enum Format {
-    FORMAT_UNSPECIFIED = 0;
-    // A picture.
-    FORMAT_STATIC = 1;
-    // A gzipped Lottie document.
-    FORMAT_ANIMATED = 2;
-    // A WebM without sound.
-    FORMAT_VIDEO = 3;
-  }
-  Format format = 1;
-  // The emoji that it stands for.
-  string emoji = 2;
-  // A custom emoji's id; empty for a sticker.
-  string emoji_id = 3;
-  // What an agent called it when it sent it.
-  string name = 4;
 }
 
 // Heard is the answer of /files/hear, where a page sends a recording of the user's

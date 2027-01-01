@@ -4,6 +4,7 @@ package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
 import "letterati/v1/conversations.proto";
+import "letterati/v1/files.proto";
 import "letterati/v1/models.proto";
 
 // TimelineService shows what an agent went through: what it heard, thought, did

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup as html } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 
-import { Sticker_Format as Format } from "@rpc/letterati/v1/conversations_pb"
+import { Sticker_Format as Format } from "@rpc/letterati/v1/files_pb"
 
 const mine = "b5c7db7d-10fe-4db8-a110-1ad9d1a60fe6"
 vi.mock("@/lib/rooms", () => ({

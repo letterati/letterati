@@ -171,6 +171,9 @@ var agyProblems = []struct {
 var (
 	// agyHead stands before what a command printed.
 	agyHead = regexp.MustCompile(`^(?:Duration: [^\n]*\n)?Command (?:exited with code -?\d+\.|was terminated[^\n]*)(?:\n+(?:Command output:\n|No output from the command\.\n?)|\n*$)`)
+	// agyPicture is all it says of a picture that it read. The picture itself is for its
+	// model alone.
+	agyPicture = regexp.MustCompile(`^Showing binary file of type image/`)
 	// agyCut stands before that when it is long. The middle is left out then.
 	agyCut = regexp.MustCompile(`^The tool's output was truncated[^\n]*? in a file at (\S+?)\.?\n+(?:Here is a preview[^\n]*\n+)?`)
 )
@@ -205,6 +208,9 @@ func agyRefine(t *acpTool, room string, step *Step) {
 	if name, ok := strings.CutPrefix(t.Name, "mcp_"+room+"_"); ok && room != "" {
 		step.Name = name
 		return
+	}
+	if step.Kind == Look && step.State == Done && len(step.Pictures) == 0 && agyPicture.MatchString(step.Output) {
+		step.Pictures = []Picture{{Path: step.Detail}}
 	}
 	switch t.Name {
 	case "run_command":

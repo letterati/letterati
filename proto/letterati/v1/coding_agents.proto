@@ -3,6 +3,7 @@ syntax = "proto3";
 package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
+import "letterati/v1/files.proto";
 
 // CodingAgentService is about programs such as Codex, Claude Code,
 // Antigravity and Pi that work in a Space together with the user, each in a
@@ -569,6 +570,10 @@ message CodingStep {
   CodingRequest request = 20;
   // The vendor's name for this step within its turn, matching LiveItem.key.
   string key = 21;
+  // The pictures that its model was shown there, in a list too, and how many more there
+  // were that could not be kept.
+  repeated File pictures = 22;
+  int32 pictures_unkept = 23;
 }
 
 message CodingFile {

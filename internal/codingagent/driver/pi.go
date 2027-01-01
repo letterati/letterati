@@ -345,9 +345,7 @@ type piLine struct {
 }
 
 type piResult struct {
-	Content []struct {
-		Text string `json:"text"`
-	} `json:"content"`
+	Content content `json:"content"`
 	Details struct {
 		Patch string `json:"patch"`
 		More  string `json:"fullOutputPath"`
@@ -402,11 +400,7 @@ func (s *piSession) Line(line []byte) Result {
 		s.start(open{Turn: s.Turn, Step: s.made(l.Call, l.Name, l.Args)})
 	case "tool_execution_update":
 		if o := s.step(l.Call); o != nil && o.Step.Kind == Command && l.PartialResult != nil {
-			var texts []string
-			for _, c := range l.PartialResult.Content {
-				texts = append(texts, c.Text)
-			}
-			if out := strings.Join(texts, "\n"); out != "" {
+			if out := l.PartialResult.Content.text(); out != "" {
 				s.live(Live{Turn: o.Turn, Key: l.Call, Kind: LiveOutput, Text: out, Replace: true})
 			}
 		}
@@ -795,11 +789,8 @@ func (s *piSession) used(l *piLine) {
 		state = Failed
 	}
 	s.end(l.Call, state, func(step *Step) {
-		var texts []string
-		for _, c := range l.Result.Content {
-			texts = append(texts, c.Text)
-		}
-		output := strings.Join(texts, "\n")
+		output := l.Result.Content.text()
+		step.Pictures = l.Result.Content.pictures()
 		switch step.Kind {
 		case Command:
 			step.Output, step.More = output, l.Result.Details.More

@@ -1,4 +1,4 @@
-import type { File as Told } from "@rpc/letterati/v1/conversations_pb"
+import type { File as Told } from "@rpc/letterati/v1/files_pb"
 
 import type { Stuck } from "./stickers"
 
