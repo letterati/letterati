@@ -479,7 +479,8 @@ function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
   const { step: loaded, error } = useStep(brief)
   const liveOutput = useLiveOutput(
     turnId,
-    brief.kind === Kind.COMMAND && brief.state === State.RUNNING ? brief.key : "",
+    // One in the background is over for the turn, and goes on.
+    brief.kind === Kind.COMMAND ? brief.key : "",
   )
   // Keep the live text on screen while GetStep fetches right after a streaming Thought/Words commits.
   const [kept, setKept] = useState("")
@@ -499,13 +500,12 @@ function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
       </p>
     ) : null
   const { kind, state, text, detail, name, output, outputCut } = step
-  const shownOutput =
-    kind === Kind.COMMAND && state === State.RUNNING ? liveOutput || output : output
+  const shownOutput = liveOutput || output
   const printed = (title?: string) => (
     <Block title={title} code={shownOutput} fromEnd>
       {!shownOutput && state !== State.RUNNING
         ? m.step_no_output()
-        : outputCut && m.step_output_cut()}
+        : outputCut && !liveOutput && m.step_output_cut()}
     </Block>
   )
   switch (kind) {

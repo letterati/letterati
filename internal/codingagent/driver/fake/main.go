@@ -121,6 +121,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -350,10 +351,16 @@ func shell(ctx context.Context, command string, more ...string) (output string, 
 
 // begin starts a command as shell does, and gives back what waits for its end.
 func begin(ctx context.Context, command string, more ...string) func() (output string, code int) {
+	return beginTo(ctx, io.Discard, command, more...)
+}
+
+// beginTo is begin for a command whose output goes to a file as well, while it runs.
+func beginTo(ctx context.Context, file io.Writer, command string, more ...string) func() (output string, code int) {
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, "bash", "-c", command) //nolint:gosec // it is told to
 	cmd.Env = append(os.Environ(), more...)
-	cmd.Stdout, cmd.Stderr = &out, &out
+	both := io.MultiWriter(&out, file) // one for both, so that they do not write at once
+	cmd.Stdout, cmd.Stderr = both, both
 	cmd.WaitDelay = 100 * time.Millisecond
 	if err := cmd.Start(); err != nil {
 		return func() (string, int) { return err.Error(), 127 }

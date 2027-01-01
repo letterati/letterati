@@ -159,6 +159,9 @@ type Session interface {
 
 	// Tasks are what goes on beside the turn, or after it.
 	Tasks() []Task
+	// Printing are the commands that run now and print to a file, of a program that says
+	// what they printed only once they have ended.
+	Printing() []Printing
 	// End ends one of Tasks, by its Key, and nothing else but what that has begun
 	// itself. Did follows once it has ended, or Resisted. It needs no turn that
 	// runs, and the program is told of it. It is safe to repeat.
@@ -251,6 +254,14 @@ type Task struct {
 	Turn, Key string
 	// CanEnd says that there is a way to end this one alone.
 	CanEnd bool
+}
+
+// Printing is a command that prints to a file while it runs. Turn, Parent and Key are
+// those of its step.
+type Printing struct {
+	Turn, Parent, Key string
+	// Find is a command for the Space's shell that says where the file is.
+	Find string
 }
 
 // Happening is one of the types below.

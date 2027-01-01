@@ -83,12 +83,12 @@ func (a Agent) OpenFile(ctx context.Context, space uuid.UUID, path string, offse
 // to get at no more than that: the file has to be there, in another worktree of
 // the same repository, or among the machine's temporary files (ErrOutside). Where
 // it really is counts, whatever links lead to it. A path is relative to the
-// directory.
-func (a Agent) OpenInProject(ctx context.Context, space uuid.UUID, project, path string) (File, io.ReadCloser, error) {
+// directory, and offset and limit are as with OpenFile.
+func (a Agent) OpenInProject(ctx context.Context, space uuid.UUID, project, path string, offset, limit int64) (File, io.ReadCloser, error) {
 	if project == "" {
 		return File{}, nil, errors.New("no project directory")
 	}
-	return a.open(ctx, space, &spacev1.ReadFileRequest{Path: path, Project: project})
+	return a.open(ctx, space, &spacev1.ReadFileRequest{Path: path, Project: project, Offset: offset, Limit: limit})
 }
 
 func (a Agent) open(ctx context.Context, space uuid.UUID, req *spacev1.ReadFileRequest) (File, io.ReadCloser, error) {

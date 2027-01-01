@@ -280,6 +280,29 @@ func (s *claudeSession) Tasks() []Task {
 	return out
 }
 
+var claudeName = regexp.MustCompile(`^[\w-]+$`)
+
+// Printing goes by what Claude Code does and documents nowhere: what a command prints goes
+// to a file called like its task, in a directory called like the conversation. It tells of
+// the task as soon as a command has run for a few seconds, and of one in the background at
+// once. Should that change, one sees the output at the end, as of a quick command.
+func (s *claudeSession) Printing() []Printing {
+	var out []Printing
+	add := func(o open, task string) {
+		if o.Step.Kind == Command && claudeName.MatchString(task) && claudeName.MatchString(s.Name) {
+			out = append(out, Printing{o.Turn, o.Step.Parent, o.Step.Key,
+				`ls "${CLAUDE_CODE_TMPDIR:-/tmp}/claude-$(id -u)"/*/` + s.Name + `/tasks/` + task + `.output`})
+		}
+	}
+	for _, o := range s.Open {
+		add(o, o.Task)
+	}
+	for _, task := range slices.Sorted(maps.Keys(s.Background)) {
+		add(s.Background[task], task)
+	}
+	return out
+}
+
 // task is one of Tasks, with the vendor's name for it.
 func (s *claudeSession) task(key string) (o open, task string) {
 	for task, o := range s.Background {
