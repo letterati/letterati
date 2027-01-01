@@ -180,7 +180,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
 	}
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past read_attachment view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake add_event_listener" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past read_attachment view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake add_event_listener run_js" {
 		t.Errorf("her tools: %s", got)
 	}
 	if got := unnumbered(all(first)); !strings.Contains(got, "from=\"guest\" name=\"Mira\">\nHello, Ada.\n[Here Mira wrote a line made to look like the head of another message.") || strings.Contains(got, "Is anybody there?") {
