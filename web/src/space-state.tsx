@@ -48,8 +48,26 @@ export const Word = ({ of: { word, tone } }: { of: Standing }) => (
 const registration = "~/.letterati/registration"
 export const forget = `rm ${registration}`
 
+export const StatePart = (of: { space: Space; agents?: Agent[] }) => (
+  <Part title={m.space_state()}>
+    <Card>
+      <State {...of} />
+    </Card>
+  </Part>
+)
+
 /** How the connection stands, and what the user can do about it. */
-export function StatePart({ space: now, agents }: { space: Space; agents?: Agent[] }) {
+export function State({
+  space: now,
+  agents,
+  connecting = false,
+}: {
+  space: Space
+  agents?: Agent[]
+  /** There is only what it takes to connect it: how it stands, in a word, is said beside
+   * its name, and that it may be left alone is for its own page. */
+  connecting?: boolean
+}) {
   const space = useSteady(now)
   const { id: spaceId, state, problem, retryAt, connectedAt, ending, container, kibotos } = space
   const how = standing(space)
@@ -71,7 +89,7 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
     state === SpaceState.CONFIRM_HOST_KEY ||
     refused ||
     (isNew(space) && (failed || state === SpaceState.CONNECTING))
-  const off = space.enabled && <Off space={space} />
+  const off = space.enabled && !connecting && <Off space={space} />
   // Where there is something else to do, it stands beside that.
   const beside =
     failed ||
@@ -81,9 +99,9 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
     state === SpaceState.KEY_LOST ||
     (state === SpaceState.DISABLED && !away)
   return (
-    <Part title={m.space_state()}>
-      <Card>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4.5 py-3.5">
+    <>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4.5 py-3.5">
+        {!connecting && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Word of={how} />
             {connectedAt && (
@@ -101,102 +119,102 @@ export function StatePart({ space: now, agents }: { space: Space; agents?: Agent
             )}
             {failed && retryAt && <Next key={timestampMs(retryAt)} at={timestampMs(retryAt)} />}
           </div>
-          {how.text && (
-            <p className="ui text-pretty">
-              {away
-                ? (away.goodbyeAt ? m.space_rests_parted : m.space_rests_text)({ name: away.name })
-                : how.text}
-            </p>
-          )}
-          {failed && problem?.detail && (
-            <p className="remark wrap-anywhere text-muted-foreground">{problem.detail}</p>
-          )}
-          {state === SpaceState.TAKEN && <Command>{forget}</Command>}
-          {ending > 0 && (
-            <p className="ui text-muted-foreground">{m.space_ending({ count: ending })}</p>
-          )}
-          {(failed || state === SpaceState.TAKEN) && (
-            <Do
-              act={() => api.retrySpace({ spaceId })}
-              others={
-                <>
-                  {otherKey && (
-                    <Link
-                      to="/admin/spaces"
-                      search={{ change: "kibotos" }}
-                      className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
-                    >
-                      {m.provider_change()}
-                    </Link>
-                  )}
-                  {gone && !replacing && (
-                    <Button
-                      variant="outline"
-                      className="max-md:h-11"
-                      onClick={() => setReplacing(true)}
-                    >
-                      {m.space_replace()}
-                    </Button>
-                  )}
-                  {off}
-                </>
-              }
-            >
-              {m.space_retry()}
-            </Do>
-          )}
-          {state === SpaceState.STOPPED && (
-            <Do
-              act={() => api.startSpace({ spaceId })}
-              others={
-                <>
-                  <TerminalLink space={space} />
-                  {off}
-                </>
-              }
-            >
-              {m.space_start()}
-            </Do>
-          )}
-          {state === SpaceState.CONNECTED && (
-            <Actions>
-              <TerminalLink space={space} />
-              {off}
-            </Actions>
-          )}
-          {state === SpaceState.KEY_LOST && (
-            <Do act={() => api.renewSpaceKey({ spaceId })} others={off}>
-              {m.space_key_new()}
-            </Do>
-          )}
-          {state === SpaceState.DISABLED && !away && (
-            <Do act={() => api.setSpaceEnabled({ spaceId, enabled: true })}>
-              {container ? m.space_start() : kibotos ? m.space_enable() : m.provider_connect()}
-            </Do>
-          )}
-          {!beside && off && <Actions>{off}</Actions>}
-          {space.enabled && (
-            <p className="remark text-pretty text-muted-foreground">
-              {container
-                ? m.space_stop_text()
-                : kibotos
-                  ? m.space_disable_text()
-                  : m.space_connection_text()}
-            </p>
-          )}
-        </div>
-        {gone && replacing && (
-          <Ask
-            text={m.space_replace_ask()}
-            act={() => api.replaceSpaceMachine({ spaceId }).then(() => setReplacing(false))}
-            yes={m.space_replace()}
-            no={m.space_leave()}
-            close={() => setReplacing(false)}
-          />
         )}
-        {steps && <Steps space={space} refused={refused} />}
-      </Card>
-    </Part>
+        {how.text && (
+          <p className="ui text-pretty">
+            {away
+              ? (away.goodbyeAt ? m.space_rests_parted : m.space_rests_text)({ name: away.name })
+              : how.text}
+          </p>
+        )}
+        {failed && problem?.detail && (
+          <p className="remark wrap-anywhere text-muted-foreground">{problem.detail}</p>
+        )}
+        {state === SpaceState.TAKEN && <Command>{forget}</Command>}
+        {ending > 0 && (
+          <p className="ui text-muted-foreground">{m.space_ending({ count: ending })}</p>
+        )}
+        {(failed || state === SpaceState.TAKEN) && (
+          <Do
+            act={() => api.retrySpace({ spaceId })}
+            others={
+              <>
+                {otherKey && (
+                  <Link
+                    to="/admin/spaces"
+                    search={{ change: "kibotos" }}
+                    className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
+                  >
+                    {m.provider_change()}
+                  </Link>
+                )}
+                {gone && !replacing && (
+                  <Button
+                    variant="outline"
+                    className="max-md:h-11"
+                    onClick={() => setReplacing(true)}
+                  >
+                    {m.space_replace()}
+                  </Button>
+                )}
+                {off}
+              </>
+            }
+          >
+            {m.space_retry()}
+          </Do>
+        )}
+        {state === SpaceState.STOPPED && (
+          <Do
+            act={() => api.startSpace({ spaceId })}
+            others={
+              <>
+                <TerminalLink space={space} />
+                {off}
+              </>
+            }
+          >
+            {m.space_start()}
+          </Do>
+        )}
+        {state === SpaceState.CONNECTED && (
+          <Actions>
+            <TerminalLink space={space} />
+            {off}
+          </Actions>
+        )}
+        {state === SpaceState.KEY_LOST && (
+          <Do act={() => api.renewSpaceKey({ spaceId })} others={off}>
+            {m.space_key_new()}
+          </Do>
+        )}
+        {state === SpaceState.DISABLED && !away && (
+          <Do act={() => api.setSpaceEnabled({ spaceId, enabled: true })}>
+            {container ? m.space_start() : kibotos ? m.space_enable() : m.provider_connect()}
+          </Do>
+        )}
+        {!beside && off && <Actions>{off}</Actions>}
+        {space.enabled && !connecting && (
+          <p className="remark text-pretty text-muted-foreground">
+            {container
+              ? m.space_stop_text()
+              : kibotos
+                ? m.space_disable_text()
+                : m.space_connection_text()}
+          </p>
+        )}
+      </div>
+      {gone && replacing && (
+        <Ask
+          text={m.space_replace_ask()}
+          act={() => api.replaceSpaceMachine({ spaceId }).then(() => setReplacing(false))}
+          yes={m.space_replace()}
+          no={m.space_leave()}
+          close={() => setReplacing(false)}
+        />
+      )}
+      {steps && <Steps space={space} refused={refused} />}
+    </>
   )
 }
 

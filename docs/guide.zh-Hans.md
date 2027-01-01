@@ -59,7 +59,7 @@ Agent 会在那里重新得到容器，里面是空的；容器里的东西和�
 
 ## 模型
 
-写第一封信时就能连接服务商，也可以到“设置 → 管理后台 → 服务商”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 或 Anthropic Messages API 的服务，比如 Ollama、vLLM 或 DeepSeek，选了哪一种之后不能更改。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。这一页还会写明每个服务商怎样计费、用在哪里。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
+第一次打开 Letterati，写第一封信之前就能连接服务商，也可以到“设置 → 管理后台 → 服务商”里连接：可以用 ChatGPT 订阅，可以填 Anthropic、OpenAI、Gemini 或 OpenRouter 的 API 密钥，也可以填地址连接任何兼容 OpenAI Chat Completions API 或 Anthropic Messages API 的服务，比如 Ollama、vLLM 或 DeepSeek，选了哪一种之后不能更改。服务就在同一台电脑上时，地址里的 `localhost` 要写成 `host.docker.internal`，并且让它不只监听 127.0.0.1。它的模型必须会调用工具。这一页还会写明每个服务商怎样计费、用在哪里。填进去的内容会加密保存，加密用的钥匙在 `core-data` 卷里，和数据库分开放。钥匙丢了，别的数据都还在，只要重新连接模型。
 
 在“模型与用途”里，每种用途有一个列表，最多六个模型，顺序由你定：按住序号拖动，或者用箭头。没有列出的模型，什么都收不到。
 
@@ -100,7 +100,7 @@ Agent 也能发语音消息，只要在它的页面的“音色”里给它选�
 
 ## 机器
 
-Agent 会随第一封信得到一台自己的机器，不想给可以关掉：它是这台电脑上的一个容器，常用的工具都装好了，Agent 在里面想做什么都行。到“设置 → 管理后台 → Space”里可以再新建，也可以通过 SSH 连接 Linux 机器，或者在 [Kibotos Cloud](#kibotos-cloud) 里新建。把哪些交给一个 Agent，在它的页面上设置，点对话上方它的名字就能打开。容器会一直用创建时的镜像，直到你在“Space”里重建它。想用新的镜像，先在 [`letterati.toml`](../letterati.toml) 的 `[machines]` 下写上新的版本号，再执行 `docker compose restart keeper`。
+Agent 有了机器，才能运行程序、存放文件。只聊天用不着，所以你说要给，它才会有：第一个 Agent 在写信之前选，后来的在信的下方选。可以在 [Kibotos Cloud](#kibotos-cloud) 里新建一台 Linux 机器，可以通过 SSH 连接一台你自己的，也可以用这台电脑上的一个容器，常用的工具都装好了。这台机器归 Agent 独占，它在里面想做什么都行。以后随时可以到“设置 → 管理后台 → Space”里再添加。把哪些交给一个 Agent，在它的页面上设置，点对话上方它的名字就能打开。容器会一直用创建时的镜像，直到你在“Space”里重建它。想用新的镜像，先在 [`letterati.toml`](../letterati.toml) 的 `[machines]` 下写上新的版本号，再执行 `docker compose restart keeper`。
 
 - 拿到 Docker 的 socket 就等于拿到这台电脑的 root。只有一个很小的服务 `keeper` 有它，Letterati 的其他部分没有。不想要容器，就从 [`compose.yaml`](../compose.yaml) 里去掉这个服务，再执行 `docker compose up -d --remove-orphans` 和 `docker compose restart core`，其他功能不受影响。
 - 容器和这台电脑共用内核，隔离不如虚拟机。它连不到 Letterati 和数据库，但能上网，也可能连到你的局域网。想隔得更远，就连接一台放在别处的机器。
@@ -120,7 +120,7 @@ docker network rm $name
 
 1. 在 [Kibotos 的控制台](https://dash.kibo.to)里新建一把 API 密钥。它只需要一项权限：Workspace，选“读和写”，其他的可以去掉。如果只勾选了部分可用区，用它就找不到别的可用区里的机器。密钥会过期，默认 90 天。怎样新建和轮换，见 [Kibotos 的文档](https://docs.kibo.to/zh/docs/docs/authentication/)。
 2. 到“设置 → 管理后台 → Space”里填上密钥。它和模型的密钥一样加密保存，Agent 和机器都看不到。过期后，在同一个地方换上同一个组织的新密钥，原来的机器会接着用。
-3. 在那里新建机器，只要起个名字。点开“更多选项”，可以选可用区和规格，以后不能再改。新的 Agent 自己的机器是这里的容器还是那边的机器，也在同一个地方选。
+3. 在那里新建机器，只要起个名字。点开“更多选项”，可以选可用区和规格，以后不能再改。
 
 机器运行的时候计费。半小时没人用，它就会停止；Agent 的命令或 Coding Agent 还在上面工作，或者[终端](#coding-agent)里有输入输出时，不会停。再用到时它会自动启动，要等一小会儿。打开“持续运行”，它就不再停止，也会一直计费。万一 Letterati 自己不在了，机器会在一小时内自己停下。机器没能停止或删除时，“设置 → 管理后台 → 系统消息”里会写明，Letterati 会继续重试。停止的机器还收哪些费用，比如磁盘，以 Kibotos 的说明为准。
 

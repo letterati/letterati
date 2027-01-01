@@ -572,6 +572,7 @@ export function ModelPicker({
   unset,
   only,
   instead,
+  more,
   label,
   children,
 }: {
@@ -588,6 +589,8 @@ export function ModelPicker({
   only?(model: Model): boolean
   /** Which a provider has for this, where that is not what it lists. */
   instead?(provider: string): Model[] | undefined
+  /** Stands last among them, and opens something in place of choosing one. */
+  more?: { label: string; open(): void }
   label: ReactNode
   /** Stands behind it. */
   children?: ReactNode
@@ -626,6 +629,8 @@ export function ModelPicker({
     })
     .filter((g) => g.items.length)
   if (none) groups.unshift({ value: "", items: [none] })
+  const further = more && model("", "more", more.label)
+  if (further) groups.push({ value: "more", items: [further] })
   const now = choose.isPending ? asked : chosen ? named(chosen) : none
 
   return (
@@ -638,7 +643,10 @@ export function ModelPicker({
               items={groups}
               value={now ?? null}
               // Emptying the field is how one starts to search, not a choice.
-              onValueChange={(next: Model | null) => next && choose.mutate({ to: next })}
+              onValueChange={(next: Model | null) => {
+                if (next && next.value === further?.value) return more?.open()
+                if (next) choose.mutate({ to: next })
+              }}
               inputValue={text ?? now?.label ?? ""}
               onInputValueChange={(next, { reason: why }) =>
                 setText(why === "input-change" || why === "input-clear" ? next : undefined)
@@ -662,8 +670,14 @@ export function ModelPicker({
                 </ComboboxEmpty>
                 <ComboboxList>
                   {(group: (typeof groups)[number]) => (
-                    <ComboboxGroup key={group.value} items={group.items}>
-                      {group.value && <ComboboxLabel>{providerName(group.value)}</ComboboxLabel>}
+                    <ComboboxGroup
+                      key={group.value}
+                      items={group.items}
+                      className={cn(group.value === further?.id && "mt-1 border-t pt-1")}
+                    >
+                      {group.value && group.value !== further?.id && (
+                        <ComboboxLabel>{providerName(group.value)}</ComboboxLabel>
+                      )}
                       <ComboboxCollection>
                         {(item: Model) => (
                           <ComboboxItem key={item.value} value={item} className="max-md:min-h-11">

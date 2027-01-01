@@ -1,9 +1,9 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Code, ConnectError } from "@connectrpc/connect"
-import { Light, Logo, Seal, Switch } from "@letterati/react"
-import { Link } from "@tanstack/react-router"
+import { Light, Logo, Seal } from "@letterati/react"
+import { Link, Navigate, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowLeft, Settings, Undo2, UserRound } from "lucide-react"
+import { ArrowLeft, ChevronDown, Settings, Undo2, UserRound } from "lucide-react"
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -15,9 +15,8 @@ import {
 } from "react"
 
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import { FirstMachine } from "@rpc/letterati/v1/spaces_pb"
-
-import { FirstModel, useOwnModel } from "@/first-model"
+import { machineName, MachineRow, type OwnMachine, useOwnMachine } from "@/first-machine"
+import { ModelRow, type OwnModel, useByDefault, useOwnModel } from "@/first-model"
 import { Composer } from "@/composer"
 import { Slow } from "@/elapsed"
 import { Files } from "@/files"
@@ -28,9 +27,9 @@ import { type Kept, keptOf } from "@/lib/files"
 import { locale, touch } from "@/lib/look"
 import { explain, type Reason, reason } from "@/lib/models"
 import { portraitOf } from "@/lib/portrait"
-import { isMade, useSpaces } from "@/lib/spaces"
+import { refusal } from "@/lib/spaces"
 import { say, useTalk, zone } from "@/lib/talk"
-import { Why } from "@/models"
+import { useNamed, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { useSeen } from "@/read"
 import { Button, buttonVariants } from "@/ui/button"
@@ -50,6 +49,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
   const letter: Sheet | undefined =
     sent ?? (draft && !isBlank(draft) ? { ...draft, to: draft.name } : undefined)
   const returned = !!agent?.problem && !agent.awake
+  const unprepared = useUnprepared(agents.length === 0, draft)
   const lost = returned && !draft
   // This browser may not be the one it was written in.
   useEffect(() => {
@@ -59,13 +59,15 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
     pen(id, { name, text, sign, place, about, model: chat?.models[0] })
   }, [lost, sent, id, agent])
 
-  if (lost) return null
+  if (lost || unprepared === undefined) return null
+  if (unprepared) return <Navigate to="/" replace />
   if (!agent || returned)
     return (
       <Page
         alone={alone}
         name={draft?.name.trim() ?? ""}
         state="writing"
+        back={agents.length === 0}
         status={returned && <span className="text-stuck">{m.first_failed()}</span>}
       >
         {() => (
@@ -156,6 +158,18 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
   )
 }
 
+/** Whether what the first agent needs is still to be seen to, which has a page of its own
+ * before this one. Once the letter is being written, nobody is led away from it. */
+function useUnprepared(first: boolean, draft?: Draft) {
+  const model = useOwnModel(undefined, false)
+  const machine = useOwnMachine(draft ?? empty)
+  const [writing, setWriting] = useState(!first)
+  const ready = model.ready && machine.ready
+  if (ready && !writing) setWriting(true)
+  if (writing || ready) return false
+  return model.known && machine.known ? true : undefined
+}
+
 interface Spoken {
   /** Its event. */
   key: string
@@ -204,18 +218,14 @@ function Writing({
   alone: boolean
   trouble?: Reason
 }) {
+  const navigate = useNavigate()
   const draft = useDraft(id) ?? empty
-  // The only agent has the default, which is chosen here. Another's model is
-  // its own affair, and nobody else's changes.
-  const own = useOwnModel(draft.model, !alone || !!agent?.chat)
-  const { data: spaces, isPending: looking } = useSpaces()
-  // One that came with a letter that came back is still there.
-  const has = !!spaces?.spaces.some((s) => isMade(s) && s.grants.some((g) => g.agentId === id))
-  const inCloud = spaces?.firstMachine === FirstMachine.KIBOTOS
-  const possible = spaces?.containers || inCloud
-  const machine = possible ? (draft.machine ?? (!agent || has)) : has
-  const ready = own.ready && !looking
-  const [held, setHeld] = useState(false)
+  // The only agent has the default, which was chosen before the letter. Another's model
+  // is its own affair, and nobody else's changes.
+  const model = useOwnModel(draft.model, !alone || !!agent?.chat)
+  const machine = useOwnMachine(draft)
+  const first = alone && !agent
+  const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<Reason>()
   const [incomplete, setIncomplete] = useState(false)
@@ -232,8 +242,11 @@ function Writing({
       ;(name ? body : top).current?.focus()
       return
     }
-    if (!ready) return setHeld(true)
-    setHeld(false)
+    // A machine that was connected before may well be away for a moment now, and the
+    // letter does not wait for it.
+    if (first && !(model.ready && (machine.own || machine.ready))) return navigate({ to: "/" })
+    if (!model.ready || (!agent && !machine.ready)) return setMissing(true)
+    setMissing(false)
     setBusy(true)
     setFailed(undefined)
     try {
@@ -241,26 +254,26 @@ function Writing({
         agentId: id,
         letter: { to: name, text: draft.text, sign: draft.sign, place: draft.place },
         about: draft.about,
-        model: own.model,
-        machine,
+        model: model.model,
+        own: machine.own,
         language: locale.get(),
         timeZone: zone,
       })
     } catch (error) {
       const { code } = ConnectError.from(error)
       const why = reason(error)
+      const space = refusal(error)
+      if (why || space.kind) setFailed(why ?? space)
       // Sent from another page, it is on its way, and this one will show it.
-      if (why || code !== Code.FailedPrecondition)
-        setFailed(
-          why ?? {
-            text:
-              code === Code.InvalidArgument
-                ? m.first_too_long()
-                : code === Code.AlreadyExists
-                  ? m.agent_taken()
-                  : m.models_failed(),
-          },
-        )
+      else if (code !== Code.FailedPrecondition)
+        setFailed({
+          text:
+            code === Code.InvalidArgument
+              ? m.first_too_long()
+              : code === Code.AlreadyExists
+                ? m.agent_taken()
+                : m.models_failed(),
+        })
     }
     setBusy(false)
   }
@@ -278,16 +291,6 @@ function Writing({
     }
   }
 
-  // The letter lay ready, so it goes as soon as there is a model, and as it is
-  // known what the switch below stands at.
-  const now = useRef(send)
-  useEffect(() => {
-    now.current = send
-  })
-  useEffect(() => {
-    if (held && ready) void now.current()
-  }, [held, ready])
-
   return (
     <div className="mt-7 w-full max-w-150">
       <Write
@@ -297,33 +300,41 @@ function Writing({
         body={body}
         nameless={incomplete && !name}
         wordless={incomplete && wordless}
-        busy={busy}
+        busy={busy || !model.known || !machine.known}
         send={() => void send()}
       />
-      {failed && <Why reason={failed} />}
-      <FirstModel
-        own={own}
-        choose={(model) => pen(id, { model })}
-        held={held && !own.ready}
-        trouble={trouble}
-        again={() => void send()}
-        busy={busy}
-      />
-      {possible && (
+      {failed && (
         <div className="mt-3">
-          <Switch
-            label={m.first_machine()}
-            detail={inCloud ? m.first_machine_kibotos() : m.first_machine_container()}
-            checked={machine}
-            disabled={busy}
-            onChange={(on) => pen(id, { machine: on })}
-          />
+          <Why reason={failed} />
         </div>
+      )}
+      {agent ? (
+        <div className="mt-7">
+          <ModelRow
+            own={model}
+            choose={(to) => pen(id, { model: to })}
+            wanted={missing}
+            trouble={trouble}
+          >
+            {trouble && model.ready && (
+              <Button
+                variant="outline"
+                className="max-md:h-11"
+                disabled={busy}
+                onClick={() => void send()}
+              >
+                {m.first_again()}
+              </Button>
+            )}
+          </ModelRow>
+        </div>
+      ) : (
+        !first && <Needs id={id} model={model} machine={machine} missing={missing} />
       )}
       {agent && !alone && (
         <Button
           variant="ghost"
-          className="mt-3 -ml-2.5 text-muted-foreground max-md:h-11"
+          className="-ml-2.5 text-muted-foreground max-md:h-11"
           disabled={busy}
           onClick={() => void withdraw()}
         >
@@ -335,6 +346,49 @@ function Writing({
   )
 }
 
+/** What a later agent gets, which is its own affair. Most letters go without a look at it,
+ * so it is one line until somebody wants it otherwise, or something is missing. */
+function Needs({
+  id,
+  model,
+  machine,
+  missing,
+}: {
+  id: string
+  model: OwnModel
+  machine: OwnMachine
+  /** The letter was to go, and cannot. */
+  missing: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const named = useNamed()
+  const byDefault = useByDefault()
+  if (!model.known || !machine.known) return null
+  if (!open && !missing)
+    return (
+      <Button
+        variant="ghost"
+        className="mt-3 -ml-2.5 max-w-full min-w-0 text-muted-foreground max-md:h-11"
+        aria-expanded={false}
+        onClick={() => setOpen(true)}
+      >
+        <span className="truncate">
+          {m.first_needs({
+            model: model.model ? named(model.model).label : byDefault,
+            machine: machineName(machine),
+          })}
+        </span>
+        <ChevronDown />
+      </Button>
+    )
+  return (
+    <div className="mt-7">
+      <ModelRow own={model} choose={(to) => pen(id, { model: to })} wanted={missing} />
+      <MachineRow machine={machine} choose={(to) => pen(id, to)} wanted={missing} />
+    </div>
+  )
+}
+
 const empty: Draft = { name: "", text: "", sign: "", place: "", about: "" }
 
 type Place = RefObject<HTMLElement | null>
@@ -342,13 +396,15 @@ type Place = RefObject<HTMLElement | null>
 /** The portrait with its light, which stays while the rest changes. Before
  * the agent wakes nobody is there, so the light is only engraved. Then it
  * falls on the letter, and the portrait moves to the middle. */
-function Page({
+export function Page({
   alone,
   name,
   hue,
   avatarFileId,
   state,
   status,
+  back,
+  corner,
   children,
 }: {
   /** There is no other agent, and no list beside it. */
@@ -356,8 +412,12 @@ function Page({
   name: string
   hue?: number
   avatarFileId?: string
-  state: "writing" | "reading" | "met"
+  state: "before" | "writing" | "reading" | "met"
   status: ReactNode
+  /** What was seen to before the letter can be seen to again. */
+  back?: boolean
+  /** Stands beside the way to the settings, where there is no list beside the page. */
+  corner?: ReactNode
   children(at: {
     portrait: Place
     box: RefObject<HTMLDivElement | null>
@@ -369,7 +429,8 @@ function Page({
   const words = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const writing = state === "writing"
+  const before = state === "before"
+  const writing = before || state === "writing"
 
   // A long letter is sent from its end, and the portrait is above it.
   useEffect(() => {
@@ -384,7 +445,8 @@ function Page({
         <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-dvh">
           <Light
             source={portrait}
-            clear={[title, words]}
+            // Above a letter that nobody has sent there is nothing to keep clear of.
+            clear={status || state !== "writing" ? [title, words] : words}
             into={box}
             name={name}
             hue={hue}
@@ -393,21 +455,36 @@ function Page({
           />
         </div>
         {alone && writing && (
-          <div className="absolute top-6 left-7 max-md:top-4.5 max-md:left-4">
+          <div className="absolute top-5 left-7 z-10 flex h-8 items-center gap-2 max-md:top-2 max-md:left-4 max-md:h-11">
+            {back && (
+              <Link
+                to="/"
+                aria-label={m.first_back()}
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "icon" }),
+                  "-ml-2 text-muted-foreground max-md:size-11",
+                )}
+              >
+                <ArrowLeft />
+              </Link>
+            )}
             <Logo kind="lockup" height={24} dot={false} />
           </div>
         )}
         {alone ? (
-          <Link
-            to="/settings"
-            className={cn(
-              buttonVariants({ variant: "ghost" }),
-              "absolute top-5 right-5 z-10 text-muted-foreground max-md:top-2 max-md:right-2 max-md:h-11",
-            )}
-          >
-            <Settings />
-            {m.nav_settings()}
-          </Link>
+          <div className="absolute top-5 right-5 z-10 flex items-center gap-1 max-md:top-2 max-md:right-2">
+            {corner}
+            <Link
+              to="/settings"
+              className={cn(
+                buttonVariants({ variant: "ghost" }),
+                "text-muted-foreground max-md:h-11",
+              )}
+            >
+              <Settings />
+              {m.nav_settings()}
+            </Link>
+          </div>
         ) : (
           <Link
             to="/"
@@ -436,10 +513,14 @@ function Page({
                 className="duration-1000"
               />
             ) : (
-              <span className="size-25 rounded-full border border-dashed border-input" />
+              <span
+                ref={portrait}
+                className="size-25 rounded-full border border-dashed border-input"
+              />
             )}
           </div>
           <div ref={title} className="mt-3 grid max-w-150 justify-items-center text-center">
+            {before && <h1 className="heading-2">{m.first_before()}</h1>}
             {!writing && <h1 className="heading-2">{name}</h1>}
             <output className="ui text-muted-foreground">{status}</output>
           </div>

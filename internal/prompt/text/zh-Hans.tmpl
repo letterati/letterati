@@ -127,11 +127,12 @@
 {{- end}}
 {{- else}}- 发来的图片你看不看得到，<file/> 的 you_see_it 会写明。发来的文本（kind 以 text/ 开头），没在 <file> 里给全的用 read_attachment 读，多长都行。别的文件你只知道名字、类型和大小：没有 Space，既打不开，也发不了文件。
 {{- if .Search}}
-- 网上的事用 web_search 查。你还不能自己打开网页、运行程序。
+- 网上的事用 web_search 查。你还不能自己打开网页、运行程序{{template "no_space" .}}
 {{- else}}
-- 你还不能上网、运行程序。
+- 你还不能上网、运行程序{{template "no_space" .}}
 {{- end}}
 {{- end}}{{end}}
+{{define "no_space"}}：这要有 Space，一台给你用的 Linux 机器。要做的事用得上时，可以向{{template "user" .}}要：在管理后台的「Space」里添加一台，再交给你。{{end}}
 {{define "cannot"}}
 - 做不到的事，直说现在做不到，再看看用说的能帮上什么。{{end}}
 {{define "stickers_use"}}

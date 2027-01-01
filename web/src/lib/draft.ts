@@ -8,9 +8,14 @@ const blank = { name: "", text: "", sign: "", place: "", about: "" }
 export type Draft = typeof blank & {
   /** A model for this agent alone. Without one it has the default. */
   model?: { provider: string; model: string }
-  /** Whether it gets a machine of its own, once that was said. */
-  machine?: boolean
+  /** Where its machine is to come from. Without it there is to be none. */
+  machine?: Source
+  /** The Space it gets, when that is one over SSH. */
+  space?: string
 }
+
+export const sources = ["kibotos", "ssh", "container"] as const
+export type Source = (typeof sources)[number]
 
 export interface Drafts {
   /** The id of the new letter, which its agent will have. There is always one,
@@ -45,7 +50,9 @@ function toDraft(found: Record<string, unknown>): Draft {
   const draft: Draft = { ...words }
   const { provider, model } = (found.model ?? {}) as Record<string, unknown>
   if (typeof provider === "string" && typeof model === "string") draft.model = { provider, model }
-  if (typeof found.machine === "boolean") draft.machine = found.machine
+  const machine = sources.find((s) => s === found.machine)
+  if (machine) draft.machine = machine
+  if (typeof found.space === "string") draft.space = found.space
   return draft
 }
 

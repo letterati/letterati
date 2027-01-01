@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react"
-import { KeyRound } from "lucide-react"
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react"
 
+import { Head, Pick, Row } from "@/first-row"
 import type { Draft } from "@/lib/draft"
 import {
   chooseChat,
@@ -18,16 +18,17 @@ import { ModelPicker, Offers, useNamed, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { ChatGPT, Compatible, Key } from "@/providers"
 import { Button } from "@/ui/button"
-import { FieldLabel } from "@/ui/field"
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
+import { Field, FieldLabel } from "@/ui/field"
 
-interface OwnModel {
+export interface OwnModel {
   /** Whether the agent may have a model of its own; what is chosen is everyone's
    * otherwise. */
   allowed: boolean
   model?: Draft["model"]
   /** There is a model to wake the agent with. */
   ready: boolean
+  /** The core has said which there are. */
+  known: boolean
 }
 
 /** The model a letter goes with, as far as it still can: its provider may be
@@ -36,46 +37,55 @@ export function useOwnModel(chosen: Draft["model"], allowed: boolean): OwnModel 
   const { data } = useModels()
   const there = !!chosen && modelProviders(data).includes(chosen.provider)
   const model = allowed && there ? chosen : undefined
-  return { allowed, model, ready: !!model || !!firstOf(data) }
+  return { allowed, model, ready: !!model || !!firstOf(data), known: !!data }
 }
 
-/** The model, under the first letter. It is worded as plainly as the settings
- * are: a formality, not part of the letter. It may be seen to before the
- * letter, after it, or when the letter is sent. */
-export function FirstModel({
+/** What an agent without a model of its own has. */
+export function useByDefault() {
+  const { data } = useModels()
+  const named = useNamed()
+  const first = firstOf(data)
+  if (first) return m.models_default_is({ model: named(first).label })
+  return listOf(data, "chat").length > 0
+    ? m.models_default_is({ model: m.why_not_connected() })
+    : m.models_default_none()
+}
+
+type Way = "login" | "key"
+
+/** What an agent thinks with. With nothing connected yet that comes first, in place. */
+export function ModelRow({
   own,
   choose,
-  held,
+  wanted,
   trouble,
-  again,
-  busy,
+  children,
 }: {
   own: OwnModel
-  /** Chooses one for this letter; the default without any. */
+  /** Chooses one for this agent alone; the default without any. */
   choose(model: Draft["model"]): void
-  /** The letter waits for a model. */
-  held: boolean
+  /** The letter cannot go without one. */
+  wanted?: boolean
   /** Why the letter came back. */
   trouble?: Reason
-  again(): void
-  busy: boolean
+  /** Stands behind the model. */
+  children?: ReactNode
 }) {
   const id = useId()
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLElement>(null)
   const { data, error } = useModels()
-  const [way, setWay] = useState<"login" | "key" | "compatible">()
+  const [way, setWay] = useState<Way>()
   const [other, setOther] = useState(false)
   const [naming, setNaming] = useState(false)
   const { allowed, ready } = own
-  const named = useNamed()
-  const byDefault = firstOf(data)
-  const wants = !!trouble || (held && !ready)
+  const byDefault = useByDefault()
+  const wants = !!trouble || (!!wanted && !ready)
   const connected = modelProviders(data)
-  const offering = !!data && (connected.length === 0 || other)
+  const some = connected.length > 0
 
   useEffect(() => {
-    if (held && !ready) box.current?.querySelector("button")?.focus()
-  }, [held, ready])
+    if (wanted && !ready) box.current?.querySelector("button")?.focus()
+  }, [wanted, ready])
 
   // The letter may fill the screen, and why it came back stands below it.
   const returned = !!trouble
@@ -83,7 +93,6 @@ export function FirstModel({
     if (returned) box.current?.scrollIntoView({ block: "nearest" })
   }, [returned])
 
-  const close = useCallback(() => setWay(undefined), [])
   // One is connected here to be used, whatever was used before.
   const chooses = useRef(choose)
   useEffect(() => {
@@ -108,92 +117,95 @@ export function FirstModel({
     setNaming(true)
   }
   useEffect(() => {
-    if (naming) box.current?.querySelector("input")?.focus()
-  }, [naming])
+    if (naming && some) box.current?.querySelector("input")?.focus()
+  }, [naming, some])
 
+  const ways = [
+    ...(connected.includes("chatgpt") ? [] : [["login", m.provider_chatgpt()] as const]),
+    ["key", m.first_api()] as const,
+  ]
+  const pick = (
+    <Pick
+      label={m.key_whose()}
+      value={way}
+      of={ways}
+      set={(next) => {
+        setWay(next)
+        setNaming(false)
+      }}
+    />
+  )
+  const label = (
+    <span className="grid gap-0.5">
+      {some ? (
+        <label htmlFor={id} className={wants ? "text-waiting" : ""}>
+          {m.models_model()}
+        </label>
+      ) : (
+        <span className={wants ? "text-waiting" : ""}>{m.models_model()}</span>
+      )}
+      {wanted && !ready ? (
+        <span className="remark text-waiting">{m.first_model_wanted()}</span>
+      ) : (
+        some &&
+        !allowed &&
+        !trouble && (
+          <span className="remark text-done">
+            {m.first_connected({ name: connected.map(providerName).join(m.list_separator()) })}
+          </span>
+        )
+      )}
+    </span>
+  )
   return (
-    <section
-      ref={box}
-      aria-label={m.models_model()}
-      className={`mt-7 grid grid-cols-[minmax(0,1fr)] gap-3 border-t pt-4 ${wants ? "border-waiting" : ""}`}
-    >
+    <Row label={m.models_model()} ref={box}>
       {trouble && <Why reason={trouble} />}
       {error && !data && <p className="ui text-stuck">{m.models_failed()}</p>}
-      <ModelPicker
-        id={id}
-        chosen={allowed ? own.model : byDefault}
-        unset={
-          allowed
-            ? byDefault
-              ? m.models_default_is({ model: named(byDefault).label })
-              : listOf(data, "chat").length > 0
-                ? m.models_default_is({ model: m.why_not_connected() })
-                : m.models_default_none()
-            : undefined
-        }
-        choose={async (to) => {
-          if (!allowed) return to && chooseChat(to)
-          if (to) await tryModel(to)
-          choose(to)
-        }}
-        label={
-          connected.length > 0 ? (
-            <label htmlFor={id} className={wants ? "text-waiting" : "text-muted-foreground"}>
-              {m.models_model()}
-            </label>
-          ) : (
-            <span className={wants ? "text-waiting" : "text-muted-foreground"}>
-              {held ? m.first_held() : m.models_model()}
-            </span>
-          )
-        }
-      >
-        {trouble && ready && (
-          <Button variant="outline" className="max-md:h-11" disabled={busy} onClick={again}>
-            {m.first_again()}
-          </Button>
-        )}
-      </ModelPicker>
-      <Offers />
-      {connected.length > 0 && !other && (
-        <Button
-          variant="ghost"
-          className="-ml-2.5 justify-self-start text-muted-foreground max-md:h-11"
-          onClick={() => setOther(true)}
+      {some ? (
+        <ModelPicker
+          id={id}
+          chosen={allowed ? own.model : firstOf(data)}
+          unset={allowed ? byDefault : undefined}
+          choose={async (to) => {
+            if (!allowed) return to && chooseChat(to)
+            if (to) await tryModel(to)
+            choose(to)
+          }}
+          more={{
+            label: m.first_other_model(),
+            open() {
+              setOther(true)
+              if (ways.length === 1) setWay("key")
+            },
+          }}
+          label={label}
         >
-          {m.first_other_model()}
-        </Button>
+          {children}
+        </ModelPicker>
+      ) : (
+        <Head label={label}>{data && pick}</Head>
       )}
-      {offering && !way && (
-        <div className="grid gap-2">
-          <div className="flex flex-wrap gap-2">
-            {!connected.includes("chatgpt") && (
-              <Button variant="outline" className="max-md:h-11" onClick={() => setWay("login")}>
-                {m.first_chatgpt()}
-              </Button>
-            )}
-            <Button variant="outline" className="max-md:h-11" onClick={() => setWay("key")}>
-              <KeyRound />
-              {m.key_label()}
-            </Button>
+      <Offers />
+      {some && other && (
+        <Head label={m.first_other_model()}>
+          <span className="flex flex-wrap items-center gap-2">
+            {ways.length > 1 && pick}
             <Button
-              variant="outline"
+              variant="ghost"
               className="max-md:h-11"
               onClick={() => {
-                setWay("compatible")
-                setNaming(false)
+                setOther(false)
+                setWay(undefined)
               }}
             >
-              {m.compatible_new()}
+              {m.provider_not_now()}
             </Button>
-          </div>
-          <p className="label text-pretty text-muted-foreground">{m.first_key_note()}</p>
-        </div>
+          </span>
+        </Head>
       )}
-      {way === "login" && <ChatGPT close={close} connected={useLogin} />}
-      {way === "key" && <AnyKey close={close} connected={use} />}
-      {way === "compatible" && <Compatible close={close} connected={name} />}
-    </section>
+      {way === "login" && <ChatGPT connected={useLogin} />}
+      {way === "key" && <ByKey connected={use} named={name} />}
+    </Row>
   )
 }
 
@@ -205,43 +217,49 @@ const beginnings = [
   ["sk-", "openai"],
 ] as const
 
-function AnyKey({ close, connected }: { close(): void; connected(provider: string): void }) {
-  const id = useId()
+function ByKey({
+  connected,
+  named,
+}: {
+  connected(provider: string): void
+  /** One that is compatible is connected, under a name of its own. */
+  named(): void
+}) {
   const { data } = useModels()
   const [whose, setWhose] = useState("anthropic")
   const all =
     data?.providers.filter((p) => p.id !== "chatgpt" && !p.compatible && !p.onlySpeaks) ?? []
   const provider = all.find((p) => p.id === whose)
-  if (!provider) return null
   return (
-    <div className="grid gap-3">
-      <div className="grid gap-2">
-        <FieldLabel id={id}>{m.key_whose()}</FieldLabel>
-        <ToggleGroup
-          aria-labelledby={id}
-          variant="outline"
-          className="flex-wrap"
-          value={[whose]}
+    <div className="grid gap-4">
+      <Field>
+        <FieldLabel>{m.key_whose()}</FieldLabel>
+        <Pick
+          label={m.key_whose()}
+          value={whose}
+          of={[
+            ...all.map((p) => [p.id, providerName(p.id)] as const),
+            ["other", m.first_other()] as const,
+          ]}
           // Pressing the chosen one again would leave none.
-          onValueChange={([next]) => next && setWhose(next)}
-        >
-          {all.map((p) => (
-            <ToggleGroupItem key={p.id} value={p.id} className="max-md:h-11">
-              {providerName(p.id)}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
-      <Key
-        brief
-        provider={provider}
-        close={close}
-        connected={() => connected(whose)}
-        onKey={(key) => {
-          const found = beginnings.find(([start]) => key.startsWith(start))
-          if (found) setWhose(found[1])
-        }}
-      />
+          set={(next) => next && setWhose(next)}
+        />
+      </Field>
+      {provider ? (
+        <Key
+          provider={provider}
+          connected={() => connected(whose)}
+          onKey={(key) => {
+            const found = beginnings.find(([start]) => key.startsWith(start))
+            if (found) setWhose(found[1])
+          }}
+        />
+      ) : (
+        <>
+          <p className="remark -mt-1 text-pretty text-muted-foreground">{m.first_other_note()}</p>
+          <Compatible connected={named} />
+        </>
+      )}
     </div>
   )
 }

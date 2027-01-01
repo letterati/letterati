@@ -21,13 +21,11 @@ test("a second letter is written, comes back, is taken back, and wakes one agent
   const letter = page.getByRole("textbox", { name: "Letter" })
   await letter.fill("Is it you?")
   await page.getByLabel("Its name").fill("Voltaire")
+  // What it gets is out of the way until it is asked for.
+  await page.getByRole("button", { name: "Model: Default (swift-1) · Machine: None" }).click()
   await expect(model(page, "Model")).toHaveValue("Default (swift-1)")
   await model(page, "Model").fill("2")
   await page.getByRole("option", { name: "swift-2" }).click()
-
-  const machine = page.getByRole("switch", { name: "Give it a machine of its own" })
-  await expect(machine).toBeChecked()
-  await page.getByText("Give it a machine of its own").click()
 
   // Going elsewhere loses nothing, on either page.
   await row(page, "Ferney").click()
@@ -39,8 +37,7 @@ test("a second letter is written, comes back, is taken back, and wakes one agent
   await page.reload()
   await expect(page).toHaveURL(written)
   await expect(letter).toHaveValue("Is it you?")
-  await expect(model(page, "Model")).toHaveValue("swift-2")
-  await expect(machine).not.toBeChecked()
+  await expect(page.getByRole("button", { name: "Model: swift-2 · Machine: None" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Take the letter back" })).toBeHidden()
 
   provider.willAs("birds/swift-2", { status: 402, message: "Insufficient credits" })
@@ -57,7 +54,7 @@ test("a second letter is written, comes back, is taken back, and wakes one agent
   await expect(page).not.toHaveURL(written)
   await expect(page.getByLabel("Its name")).toHaveValue("Voltaire")
   await expect(letter).toHaveValue("Is it you?")
-  await expect(model(page, "Model")).toHaveValue("swift-2")
+  await expect(page.getByRole("button", { name: "Model: swift-2" })).toBeVisible()
 
   // Pressed twice, with the first answer lost, it is still one letter.
   const read = Promise.withResolvers<void>()

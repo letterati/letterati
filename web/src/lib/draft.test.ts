@@ -15,8 +15,9 @@ test("drafts from another version, or broken ones, are read as far as they go", 
         next: "b",
         letters: {
           a: { name: "Ferney", text: 7, face: "x" },
-          b: { model, machine: false },
-          c: { model: 1, machine: "no" },
+          b: { model, machine: "ssh", space: "s" },
+          // Once it was only whether there is one.
+          c: { model: 1, machine: true, space: 2 },
           d: 1,
         },
       }),
@@ -25,7 +26,7 @@ test("drafts from another version, or broken ones, are read as far as they go", 
     next: "b",
     letters: {
       a: ferney,
-      b: { ...words, name: "", model, machine: false },
+      b: { ...words, name: "", model, machine: "ssh", space: "s" },
       c: { ...words, name: "" },
     },
   })

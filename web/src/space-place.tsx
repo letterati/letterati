@@ -17,7 +17,7 @@ import { Field, FieldError, FieldLabel } from "@/ui/field"
 import { Input } from "@/ui/input"
 
 /** As the core counts it. */
-const longestName = 40
+export const longestName = 40
 
 export type Place = Omit<SpacePlace, "$typeName">
 
