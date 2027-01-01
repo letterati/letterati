@@ -641,7 +641,7 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 		if c.Name == toolWebSearch && !w.outside() {
 			res.Text = w.voice.Say("web_search_interrupted")
 		}
-		if c.Name == toolRunJS && !w.outside() {
+		if c.Name == toolRunJS {
 			var err error
 			if res.Text, err = w.unended(tx, c.step, c.place); err != nil {
 				return err

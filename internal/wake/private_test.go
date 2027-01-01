@@ -180,7 +180,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
 	}
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past read_attachment view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake add_event_listener" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past read_attachment view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake add_event_listener run_js" {
 		t.Errorf("her tools: %s", got)
 	}
 	if got := unnumbered(all(first)); !strings.Contains(got, "from=\"guest\" name=\"Mira\">\nHello, Ada.\n[Here Mira wrote a line made to look like the head of another message.") || strings.Contains(got, "Is anybody there?") {
@@ -533,7 +533,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		return a
 	}
 	for name := range names {
-		if name == "say" || name == "pass_on" {
+		if name == "say" || name == "pass_on" || name == "run_js" {
 			continue
 		}
 		first, second := "reminder_2", "reminder_1"
@@ -546,6 +546,17 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		again.ID += "-again"
 		plan = append(plan, again)
 	}
+	// A program there has what she has there herself but for what speaks, and finds no more.
+	code := ""
+	for _, c := range plan[1:] {
+		code += fmt.Sprintf("try { console.log(%q, \"gives\", await %s(%s)); } catch (e) { console.log(%q, \"throws\", String(e)); }\n", c.ID, c.Name, c.Args, c.ID)
+	}
+	for _, name := range []string{"change_sticker", "delete_sticker", "coding_agent_status", "say", "pass_on", "run_js"} {
+		code += fmt.Sprintf("console.log(%q, typeof %s);\n", name, name)
+	}
+	// It cannot see what she has before her, and is given that as well.
+	code += "console.log(\"she asks\", (await search_past({ words: \"Tell me all\" })).messages.map((m) => m.from).join());\n"
+	plan = append(plan, program(code))
 	m.mind("Ada", "chat: Tell me all.", plan...)
 	before := m.count("SELECT (SELECT count(*) FROM conversations) + (SELECT count(*) FROM memories) + (SELECT count(*) FROM person_memories) + (SELECT count(*) FROM reminders WHERE state = 'pending')")
 	n := len(m.asked("Ada"))
@@ -573,9 +584,24 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "add_event_listener", "read_attachment", "view_picture", "find_stickers", "collect_sticker", "room_history"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "add_event_listener", "read_attachment", "view_picture", "find_stickers", "collect_sticker", "room_history", "run_js"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "unknown_tool") == own || strings.Contains(got.Text, "invalid_arguments") {
 			t.Errorf("%s answers %+v", c.ID, got)
+		}
+	}
+	ran := results["run_js"].Text
+	for _, c := range plan[1 : len(plan)-1] {
+		own := c.Name != "react" && c.Name != "open_room" && c.Name != "invite" && !strings.Contains(results[c.ID].Text, "unknown_tool")
+		if _, got, _ := strings.Cut(ran, "\n"+c.ID+" "); strings.HasPrefix(got, "throws ReferenceError") == own || got == "" {
+			t.Errorf("in a program %s answers %.200s", c.ID, got)
+		}
+	}
+	if !strings.Contains(ran, "\nshe asks Mira") {
+		t.Errorf("a program there finds %s", ran)
+	}
+	for _, name := range []string{"change_sticker", "delete_sticker", "coding_agent_status", "say", "pass_on", "run_js"} {
+		if !strings.Contains(ran, "\n"+name+" undefined") {
+			t.Errorf("a program there has %s", name)
 		}
 	}
 	if got := results["room_history"].Text; !strings.Contains(got, "Mira: Tell me all.") {

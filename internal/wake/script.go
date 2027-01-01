@@ -88,7 +88,8 @@ type within struct {
 }
 
 // functions are the tools as a program has them. The definitions say no more than their
-// names and parameters: what they give back stands in the text of run_js.
+// names and parameters: what they give back stands in the text of run_js. Where people from
+// outside speak it has those of that conversation and no others.
 func (w *wake) functions() []llm.Tool {
 	only := func(name string, params ...string) llm.Tool {
 		has := map[string]struct{}{}
@@ -99,6 +100,9 @@ func (w *wake) functions() []llm.Tool {
 		return llm.Tool{Name: name, Parameters: all}
 	}
 	out := slices.DeleteFunc(slices.Clone(w.tools), func(t llm.Tool) bool { return t.Name == toolRunJS || slices.Contains(spoken, t.Name) })
+	if w.outside() {
+		return out
+	}
 	out = append(out, only(toolChangeSticker, "name", "new_name", "note", "favorite"), only(toolDeleteSticker, "name"))
 	if w.voice.MeetsCoders {
 		out = append(out, only(toolCodingStatus))
