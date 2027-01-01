@@ -11,7 +11,18 @@ import {
   CodingStepSchema,
 } from "@rpc/letterati/v1/coding_agents_pb"
 
-import { byParent, outermost, type Heard, outcome, runs, took, words } from "./steps"
+import {
+  byParent,
+  current,
+  final,
+  type Heard,
+  outcome,
+  outermost,
+  parts,
+  runs,
+  took,
+  words,
+} from "./steps"
 
 const step = (init: MessageInitShape<typeof CodingStepSchema>) =>
   create(CodingStepSchema, { state: State.DONE, ...init })
@@ -133,4 +144,34 @@ test("what a subagent did leads to the one that the coding agent sent out", () =
     step({ id: 4n }),
   ]
   expect([3n, 1n, 4n, 9n].map((id) => outermost(all, id)?.id)).toEqual([1n, 1n, 4n, undefined])
+})
+
+test("what it did stands under what it had said before", () => {
+  const all = parts([
+    step({ id: 1n, kind: LOOK }),
+    step({ id: 2n, kind: WORDS }),
+    step({ id: 3n, kind: EDIT }),
+    step({ id: 4n, kind: COMMAND }),
+    step({ id: 5n, kind: WORDS }),
+  ])
+  expect(all.map((p) => [p.words?.id, ...p.steps.map((s) => s.id)])).toEqual([
+    [undefined, 1n],
+    [2n, 3n, 4n],
+    [5n],
+  ])
+})
+
+test("what it is at is what it does itself, and what it came to has something to show", () => {
+  const [tests, agent, told] = [
+    step({ id: 1n, kind: COMMAND, state: State.RUNNING }),
+    step({ id: 2n, kind: AGENT, state: State.RUNNING }),
+    step({ id: 3n, kind: WORDS }),
+  ]
+  expect(current([tests, agent, told])?.id).toBe(1n)
+  expect(current([agent, told])?.id).toBe(2n)
+  expect(current([step({ id: 1n, kind: COMMAND }), told])?.id).toBe(3n)
+  expect(final([step({ id: 1n, kind: COMMAND }), told])?.id).toBe(1n)
+  expect(final([told])?.id).toBe(3n)
+  expect(current([told, step({ id: 4n, kind: HEARD })])?.id).toBe(3n)
+  expect(current([])).toBeUndefined()
 })

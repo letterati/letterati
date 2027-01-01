@@ -297,7 +297,7 @@ function Among({
               onClick={() => go(s)}
               className="label flex min-h-7 max-w-56 min-w-0 items-center gap-1.5 px-2 text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:bg-muted aria-[current]:text-foreground pointer-coarse:min-h-11"
             >
-              <Dot {...s} />
+              <Dot state={s.state} />
               <span className="truncate">{taskOf(s)}</span>
             </button>
           ))}

@@ -20,6 +20,7 @@ export function Doing({
   left,
   stops = false,
   more,
+  show,
   children,
 }: {
   room: string
@@ -30,12 +31,26 @@ export function Doing({
   stops?: boolean
   /** What else is going on. */
   more?: ReactNode
+  /** Shows what there is to see of it. */
+  show?(): void
   children: ReactNode
 }) {
   const stop = useMutation({ mutationFn: () => api.stop({ roomId: room }) })
   return (
     <div className={line}>
-      <output className="min-w-0 flex-1 truncate">{children}</output>
+      <output className="min-w-0 flex-1 truncate">
+        {show ? (
+          <button
+            type="button"
+            onClick={show}
+            className="block w-full truncate rounded-sm text-left outline-none hover:underline hover:underline-offset-3 focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11 pointer-coarse:min-h-11"
+          >
+            {children}
+          </button>
+        ) : (
+          children
+        )}
+      </output>
       {stop.error && (
         <span role="alert" className="label shrink-0 text-stuck">
           {m.models_failed()}

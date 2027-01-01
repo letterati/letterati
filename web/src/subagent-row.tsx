@@ -1,9 +1,8 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { cn } from "cn"
-import { createContext, useContext, useEffect, useRef } from "react"
+import { createContext, useContext } from "react"
 
 import { Elapsed, span } from "@/elapsed"
-import { wanted } from "@/lib/aside"
 import { type StepAt, taskOf, took } from "@/lib/steps"
 import { m } from "@/paraglide/messages"
 import { CodingState as State, type CodingStep } from "@rpc/letterati/v1/coding_agents_pb"
@@ -34,7 +33,7 @@ export const stateOf = ({ state }: CodingStep) =>
 
 /** Whether it is at work, at a glance. How it ended is said in words, and none of them
  * stands out: whoever sent it out deals with that. */
-export const Dot = ({ state }: CodingStep) => (
+export const Dot = ({ state }: { state: State }) => (
   <span
     aria-hidden
     className={cn(
@@ -54,17 +53,8 @@ export function Worked({ step }: { step: CodingStep }) {
 /** A subagent where it was sent out: one quiet line, which opens its page. */
 export function SubagentRow({ turnId, step }: { turnId: string; step: CodingStep }) {
   const pages = useContext(SubagentPages)
-  const button = useRef<HTMLButtonElement>(null)
-  const sought = wanted.use()?.stepId === step.id
-  useEffect(() => {
-    if (!sought) return
-    button.current?.scrollIntoView({ block: "center" })
-    button.current?.focus({ preventScroll: true })
-    wanted.set(undefined)
-  }, [sought])
   return (
     <button
-      ref={button}
       type="button"
       title={taskOf(step)}
       aria-expanded={pages?.opened?.stepId === step.id}
@@ -72,7 +62,7 @@ export function SubagentRow({ turnId, step }: { turnId: string; step: CodingStep
       className="ui flex min-h-8 w-full min-w-0 items-center gap-2 px-1 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-expanded:bg-muted pointer-coarse:min-h-11"
     >
       <span className="flex size-4 shrink-0 items-center justify-center">
-        <Dot {...step} />
+        <Dot state={step.state} />
       </span>
       <span className="min-w-0 truncate">{taskOf(step)}</span>
       <span className="label mr-auto shrink-0 text-muted-foreground">{stateOf(step)}</span>

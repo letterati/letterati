@@ -1083,6 +1083,14 @@
   "step_input": "Input",
   "step_no_output": "It printed nothing.",
   "step_output_cut": "Something was left out.",
+  "steps_none": "No steps yet.",
+  "steps_now": "Back to the current step",
+  "steps_back": "Back to the steps",
+  "step_whole": "The step",
+  "step_lost": "This step could not be found.",
+  "step_newest": "Latest output",
+  "step_said_after": "What it said next",
+  "step_thought_after": "What it thought next",
   "step_pictures_unkept": [
     {
       "declarations": ["input count", "local n = count: plural"],
@@ -1668,6 +1676,7 @@
   "aside_title": "Side pane",
   "aside_back": "Back to the conversation",
   "aside_width": "Resize the side pane",
+  "aside_steps": "Steps",
   "aside_changes": "Changes",
   "aside_edits": "Edits",
   "aside_files": "Files",

@@ -20,9 +20,10 @@ import { flushSync } from "react-dom"
 import { Changes } from "@/aside-changes"
 import { Details } from "@/aside-details"
 import { Files } from "@/aside-files"
+import { type Of, StepsOf } from "@/aside-steps"
 import { Terminals } from "@/aside-terminal"
 import { useWork, Work } from "@/aside-work"
-import { besides, fitting, kept, look, narrowest, type Tab, useView, wanted } from "@/lib/aside"
+import { besides, fitting, kept, look, narrowest, atStep, type Tab, useView } from "@/lib/aside"
 import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
 import type { Place } from "@/lib/marks"
@@ -390,6 +391,7 @@ export function Aside({
   agents,
   pane,
   turns,
+  steps,
 }: {
   room: Room
   archived: boolean
@@ -398,6 +400,8 @@ export function Aside({
   pane: Pane
   /** What the coding agent did. */
   turns?: Turns
+  /** Its steps, where there is or was one. */
+  steps?: Of
 }) {
   const { id: roomId, codingAgent: coding } = room
   const { covers, close, leave, talk } = pane
@@ -418,6 +422,7 @@ export function Aside({
   // Without a repository there are only the edits of a coding agent to show.
   const hasChanges = !!coding || !!work.place?.repository
   const tabs: [Tab, string][] = [
+    ...(steps ? [["steps", m.aside_steps()] satisfies [Tab, string]] : []),
     ...(hasChanges
       ? [["changes", bare ? m.aside_edits() : m.aside_changes()] satisfies [Tab, string]]
       : []),
@@ -429,24 +434,26 @@ export function Aside({
   // there is, nothing is chosen.
   const known = work.sight !== undefined || !!work.error
   const seen = bare || !hasChanges ? "files" : "changes"
-  const first = !hasFiles ? "details" : known ? seen : null
+  const first = steps ? "steps" : !hasFiles ? "details" : known ? seen : null
   const tab = tabs.some(([one]) => one === view.tab) ? view.tab! : first
 
   const head = "flex h-14 shrink-0 items-center gap-1 border-b px-3 max-md:px-1.5"
+  // Where the step lies over the list and both over the conversation, one goes back to
+  // each in its turn.
+  const overList = tab === "steps" && view.front
   const back = covers && (
     <Button
       data-back
       variant="ghost"
       size="icon"
-      aria-label={m.aside_back()}
+      aria-label={overList ? m.steps_back() : m.aside_back()}
       className="size-11"
-      onClick={close}
+      onClick={overList ? () => look(roomId, { front: false }) : close}
     >
       <ArrowLeft />
     </Button>
   )
-  const toStep = ({ turnId, stepId }: StepPlace) =>
-    leave(() => wanted.set({ room: roomId, turnId, stepId }))
+  const toStep = (place: StepPlace) => look(roomId, { ...atStep(place), tab: "steps" })
   const details = (
     <Details
       room={room}
@@ -506,6 +513,17 @@ export function Aside({
           ))}
         </Tabs.List>
       </div>
+      {steps && (
+        <Tabs.Panel value="steps" keepMounted className={panel}>
+          <StepsOf
+            room={roomId}
+            turns={turns}
+            shown={shown && tab === "steps"}
+            covers={covers}
+            {...steps}
+          />
+        </Tabs.Panel>
+      )}
       <Work value={on}>
         {hasChanges && (
           <Tabs.Panel value="changes" keepMounted className={panel}>

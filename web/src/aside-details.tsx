@@ -69,7 +69,7 @@ export function Details({
   people: Person[]
   agents: Agent[]
   shown: boolean
-  /** Goes to a step in the conversation. */
+  /** Shows a step among the others of its turn. */
   toStep(place: StepAt): void
   toAgent(place: StepAt): void
 }) {
