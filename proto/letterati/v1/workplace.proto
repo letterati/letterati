@@ -26,6 +26,9 @@ service WorkplaceService {
   // ListEdits returns what the coding agent did to a file with its tools.
   rpc ListEdits(ListEditsRequest) returns (ListEditsResponse);
   rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  // FindFiles finds files of the directory by a part of their paths, and none that git
+  // ignores. It starts no machine.
+  rpc FindFiles(FindFilesRequest) returns (FindFilesResponse);
   rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
 }
 
@@ -165,6 +168,18 @@ message ListFilesResponse {
   // Directories first, each part by name.
   repeated TreeEntry files = 1;
   bool more = 2;
+}
+
+message FindFilesRequest {
+  string room_id = 1;
+  // What somebody has typed of it. Small and capital letters are the same.
+  string words = 2;
+}
+
+message FindFilesResponse {
+  // The best first, and no more than 20. One whose name is no text is not among them, since
+  // nobody could write it.
+  repeated string paths = 1;
 }
 
 message TreeEntry {

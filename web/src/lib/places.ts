@@ -7,8 +7,8 @@ import type { Quote } from "./quote"
 import { addQuote } from "./quoting"
 import { setWords, useWords } from "./words"
 
-/** What stands for it in the text. */
-const wordsOf = ({ path, line }: Place) => (line ? `${path}:${line}` : path)
+/** What stands for it in the text. All of a file is chosen after an @. */
+const wordsOf = ({ path, line }: Place) => (line ? `${path}:${line}` : `@${path}`)
 
 /** How it may be written: the number of a line that was removed counts in an older file, and
  * that is said behind it, in the language the page was in then. */
@@ -31,7 +31,9 @@ export function pointed(written: string, places: Place[]): Mark[] {
       const to = from + form.length
       const start = from + form.indexOf(words)
       const end = start + words.length
-      if (/[\w./\\-]/.test(text.charAt(start - 1)) || /\d/.test(text.charAt(end))) continue
+      // It may be a part of another path, or of a longer number.
+      if (/[\w./\\-]/.test(text.charAt(start - 1)) || /^(?:[\w/-]|\.\w)/.test(text.slice(end)))
+        continue
       if (found.some((one) => one.start < to && from < one.to)) continue
       found.push({ start, end, to, file })
     }

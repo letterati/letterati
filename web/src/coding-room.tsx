@@ -22,6 +22,7 @@ import { useSpaces } from "@/lib/spaces"
 import { words } from "@/lib/steps"
 import { nudge, say, saidAt } from "@/lib/talk"
 import { useTurns } from "@/lib/turns"
+import { findFiles } from "@/lib/workplace"
 import { Note } from "@/note"
 import { m } from "@/paraglide/messages"
 import { Present } from "@/present"
@@ -267,6 +268,9 @@ export function CodingRoom({
               people={people}
               recipient={speaksTo?.id}
               speakTo={(one) => speakTo(id, one)}
+              find={
+                room.place?.spaceId ? (typed, signal) => findFiles(id, typed, signal) : undefined
+              }
               nudge={archived ? undefined : (one) => nudge(id, one)}
               encloses={!!who}
               compact={

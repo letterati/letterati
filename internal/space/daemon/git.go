@@ -23,10 +23,11 @@ import (
 // Git is asked here in a repository that whoever works there can configure, and
 // outside of whatever holds them back. Git runs programs for many a setting, such as
 // a filter for the files of some name, and also writes when it only compares. So the
-// repository itself is asked for nothing but commits and a few settings. The files
-// are compared in a repository of the daemon's own, made for each call (shadow): it
-// has a copy of the index, borrows the objects, and none of the settings that could
-// run anything are in it. The user's own settings are read as always.
+// repository itself is asked for nothing but commits, the names of its files and a few
+// settings. The files are compared in a repository of the daemon's own, made for each
+// call (shadow): it has a copy of the index, borrows the objects, and none of the
+// settings that could run anything are in it. The user's own settings are read as
+// always.
 
 const (
 	// gitWait is how long one command may take, and gitTotal all of a call.
@@ -382,6 +383,20 @@ func (s *service) ignored(ctx context.Context, t *tree, path string, entries []o
 		all[filepath.Base(one)] = true
 	}
 	return all
+}
+
+// names are the files in the tree that git knows, and those that it does not ignore. Some
+// may not be there any more, or twice. Only the index and the directories are read for that,
+// and no file, which is where a setting could have a program run.
+func (s *service) names(ctx context.Context, t *tree) ([]string, error) {
+	g, err := s.newGit(t)
+	if err != nil {
+		return nil, err
+	}
+	// Or a setting could have it list another directory.
+	g.env = append(g.env, "GIT_WORK_TREE="+t.top)
+	out, _, err := g.run(ctx, nil, maxPrinted, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	return terminated(out), told(err)
 }
 
 // diff compares the tree with a commit, in a form that no setting changes. Of a

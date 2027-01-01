@@ -4,7 +4,7 @@ import { m } from "@/paraglide/messages"
 import { locales } from "@/paraglide/runtime"
 
 import { spoken } from "./marked-lines"
-import { counted, type Mark } from "./marks"
+import { counted, type Mark, placed } from "./marks"
 
 /** Somebody who can be named. */
 export interface Person {
@@ -34,27 +34,30 @@ const called = ({ name, handle }: Person) =>
 const signs = (text: string, at: number) =>
   /[@＠]/.test(text.charAt(at)) && !wordy.test(text.charAt(at - 1))
 
-/** The @ that is being written before the cursor, and those whose names or
- * handles begin with what follows it. */
-export function mention(text: string, cursor: number, people: Person[]) {
+/** The @ that is being written before the cursor, and what follows it. */
+export function begun(text: string, cursor: number) {
   const before = text.slice(0, cursor)
   const from = Math.max(before.lastIndexOf("@"), before.lastIndexOf("＠"))
   // Of a block of code that is being written the end is not there yet.
   if (from < 0 || !signs(spoken(text), from) || !signs(spoken(before, true), from)) return undefined
-  const typed = before.slice(from + 1).toLowerCase()
-  const found = people.filter((p) => called(p).some((name) => name.startsWith(typed)))
-  return found.length > 0 ? { from, found } : undefined
+  return { from, typed: before.slice(from + 1) }
 }
+
+/** Those whose names or handles begin with what follows an @. */
+export const beginning = (typed: string, people: Person[]) =>
+  people.filter((p) => called(p).some((name) => name.startsWith(typed.toLowerCase())))
 
 /** Whether a word ends there: Bea is not meant by Beatrix. */
 const ends = (text: string, at: number) =>
   !(wordy.test(text.charAt(at - 1)) && wordy.test(text.charAt(at)))
 
 /** Whom a message names with an @ anywhere in it but in what it quotes and in code, by name or by
- * handle. This alone decides whom it goes to and what the page shows of that. The names may have spaces within, and in
+ * handle. Nobody is named where a file is, whose path may begin as somebody is called. This alone decides whom it goes to and what the page shows of that. The names may have spaces within, and in
  * Chinese the words follow without one. An @ before anything else is only a sign. */
-export function named(written: string, people: Person[]) {
-  const text = spoken(written)
+export function named(written: string, people: Person[], files: Mark[] = []) {
+  let text = spoken(written)
+  for (const { from, to } of placed(written, files))
+    text = text.slice(0, from) + " ".repeat(to - from) + text.slice(to)
   // It may have been written while the page was in another language.
   const everybody = locales.map((locale) => ({
     name: m.room_everyone({}, { locale }),

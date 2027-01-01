@@ -122,6 +122,10 @@ const (
 	// their diffs all together.
 	maxEdits     = 100
 	maxEditDiffs = 2 << 20
+	// maxFound is how many files are offered to somebody who types, and maxSought how long
+	// what they typed may be, in bytes.
+	maxFound  = 20
+	maxSought = 1000
 )
 
 // workplace is where a room works, and what the user may do there.
@@ -379,6 +383,20 @@ func (h *Host) Browse(ctx context.Context, room uuid.UUID, tree, dir string, ign
 		return nil, false, err
 	}
 	return w.as.Browse(ctx, w.Space, space.Within{Project: w.Directory, Tree: tree}, dir, ignored)
+}
+
+// FindFiles finds files of the directory by what the user has typed of their paths.
+func (h *Host) FindFiles(ctx context.Context, room uuid.UUID, words string) ([]string, error) {
+	if words == "" || len(words) > maxSought {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, callWithin)
+	defer cancel()
+	w, err := h.workplace(ctx, room)
+	if err != nil {
+		return nil, err
+	}
+	return w.as.Find(ctx, w.Space, space.Within{Project: w.Directory}, words, maxFound)
 }
 
 // See reads a file in one of the trees. With edited it is one that the coding agent

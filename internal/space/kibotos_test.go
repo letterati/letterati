@@ -314,6 +314,9 @@ func TestStopsUnused(t *testing.T) {
 	if _, err := f.me().Quietly().Stat(ctx, f.ID, "~"); !errors.Is(err, space.ErrNotConnected) {
 		t.Errorf("the core looks at it: %v", err)
 	}
+	if _, err := f.me().Quietly().Find(ctx, f.ID, space.Within{Project: "~"}, "kept", 20); !errors.Is(err, space.ErrNotConnected) {
+		t.Errorf("somebody types there: %v", err)
+	}
 	f.Core(1)
 	f.Await(space.StateStopped)
 	f.Pass(2 * time.Hour)

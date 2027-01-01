@@ -138,6 +138,14 @@ export function useDirectory(
   })
 }
 
+/** Files of the directory of a room, by what somebody has typed of their paths. None where the
+ * machine cannot be asked. */
+export const findFiles = (room: string, words: string, signal: AbortSignal) =>
+  api.findFiles({ roomId: room, words }, { signal }).then(
+    ({ paths }) => paths,
+    () => [],
+  )
+
 /** A file, by its path in a tree or as the edits name it. */
 export interface Asked {
   tree: string

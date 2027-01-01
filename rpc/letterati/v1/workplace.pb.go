@@ -192,7 +192,7 @@ func (x TreeEntry_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TreeEntry_Kind.Descriptor instead.
 func (TreeEntry_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{15, 0}
+	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{17, 0}
 }
 
 type GetWorkplaceRequest struct {
@@ -1152,6 +1152,105 @@ func (x *ListFilesResponse) GetMore() bool {
 	return false
 }
 
+type FindFilesRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	RoomId string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	// What somebody has typed of it. Small and capital letters are the same.
+	Words         string `protobuf:"bytes,2,opt,name=words,proto3" json:"words,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FindFilesRequest) Reset() {
+	*x = FindFilesRequest{}
+	mi := &file_letterati_v1_workplace_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FindFilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FindFilesRequest) ProtoMessage() {}
+
+func (x *FindFilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_workplace_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FindFilesRequest.ProtoReflect.Descriptor instead.
+func (*FindFilesRequest) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *FindFilesRequest) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
+}
+
+func (x *FindFilesRequest) GetWords() string {
+	if x != nil {
+		return x.Words
+	}
+	return ""
+}
+
+type FindFilesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The best first, and no more than 20. One whose name is no text is not among them, since
+	// nobody could write it.
+	Paths         []string `protobuf:"bytes,1,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FindFilesResponse) Reset() {
+	*x = FindFilesResponse{}
+	mi := &file_letterati_v1_workplace_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FindFilesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FindFilesResponse) ProtoMessage() {}
+
+func (x *FindFilesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_workplace_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FindFilesResponse.ProtoReflect.Descriptor instead.
+func (*FindFilesResponse) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *FindFilesResponse) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
 type TreeEntry struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  []byte                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -1166,7 +1265,7 @@ type TreeEntry struct {
 
 func (x *TreeEntry) Reset() {
 	*x = TreeEntry{}
-	mi := &file_letterati_v1_workplace_proto_msgTypes[15]
+	mi := &file_letterati_v1_workplace_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1178,7 +1277,7 @@ func (x *TreeEntry) String() string {
 func (*TreeEntry) ProtoMessage() {}
 
 func (x *TreeEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_workplace_proto_msgTypes[15]
+	mi := &file_letterati_v1_workplace_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1191,7 +1290,7 @@ func (x *TreeEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TreeEntry.ProtoReflect.Descriptor instead.
 func (*TreeEntry) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{15}
+	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *TreeEntry) GetName() []byte {
@@ -1242,7 +1341,7 @@ type ReadFileRequest struct {
 
 func (x *ReadFileRequest) Reset() {
 	*x = ReadFileRequest{}
-	mi := &file_letterati_v1_workplace_proto_msgTypes[16]
+	mi := &file_letterati_v1_workplace_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1254,7 +1353,7 @@ func (x *ReadFileRequest) String() string {
 func (*ReadFileRequest) ProtoMessage() {}
 
 func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_workplace_proto_msgTypes[16]
+	mi := &file_letterati_v1_workplace_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1267,7 +1366,7 @@ func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileRequest.ProtoReflect.Descriptor instead.
 func (*ReadFileRequest) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{16}
+	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ReadFileRequest) GetRoomId() string {
@@ -1319,7 +1418,7 @@ type ReadFileResponse struct {
 
 func (x *ReadFileResponse) Reset() {
 	*x = ReadFileResponse{}
-	mi := &file_letterati_v1_workplace_proto_msgTypes[17]
+	mi := &file_letterati_v1_workplace_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1331,7 +1430,7 @@ func (x *ReadFileResponse) String() string {
 func (*ReadFileResponse) ProtoMessage() {}
 
 func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_workplace_proto_msgTypes[17]
+	mi := &file_letterati_v1_workplace_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1344,7 +1443,7 @@ func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileResponse.ProtoReflect.Descriptor instead.
 func (*ReadFileResponse) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{17}
+	return file_letterati_v1_workplace_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ReadFileResponse) GetContent() isReadFileResponse_Content {
@@ -1504,7 +1603,12 @@ const file_letterati_v1_workplace_proto_rawDesc = "" +
 	"\aignored\x18\x04 \x01(\bR\aignored\"V\n" +
 	"\x11ListFilesResponse\x12-\n" +
 	"\x05files\x18\x01 \x03(\v2\x17.letterati.v1.TreeEntryR\x05files\x12\x12\n" +
-	"\x04more\x18\x02 \x01(\bR\x04more\"\xf7\x01\n" +
+	"\x04more\x18\x02 \x01(\bR\x04more\"A\n" +
+	"\x10FindFilesRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
+	"\x05words\x18\x02 \x01(\tR\x05words\")\n" +
+	"\x11FindFilesResponse\x12\x14\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\"\xf7\x01\n" +
 	"\tTreeEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\fR\x04name\x120\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1c.letterati.v1.TreeEntry.KindR\x04kind\x12\x12\n" +
@@ -1530,13 +1634,14 @@ const file_letterati_v1_workplace_proto_rawDesc = "" +
 	"\x04size\x18\x04 \x01(\x03R\x04size\x12\x12\n" +
 	"\x04more\x18\x05 \x01(\bR\x04more\x123\n" +
 	"\aread_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x06readAtB\t\n" +
-	"\acontent2\xf2\x03\n" +
+	"\acontent2\xc0\x04\n" +
 	"\x10WorkplaceService\x12U\n" +
 	"\fGetWorkplace\x12!.letterati.v1.GetWorkplaceRequest\x1a\".letterati.v1.GetWorkplaceResponse\x12R\n" +
 	"\vListChanges\x12 .letterati.v1.ListChangesRequest\x1a!.letterati.v1.ListChangesResponse\x12L\n" +
 	"\tGetChange\x12\x1e.letterati.v1.GetChangeRequest\x1a\x1f.letterati.v1.GetChangeResponse\x12L\n" +
 	"\tListEdits\x12\x1e.letterati.v1.ListEditsRequest\x1a\x1f.letterati.v1.ListEditsResponse\x12L\n" +
-	"\tListFiles\x12\x1e.letterati.v1.ListFilesRequest\x1a\x1f.letterati.v1.ListFilesResponse\x12I\n" +
+	"\tListFiles\x12\x1e.letterati.v1.ListFilesRequest\x1a\x1f.letterati.v1.ListFilesResponse\x12L\n" +
+	"\tFindFiles\x12\x1e.letterati.v1.FindFilesRequest\x1a\x1f.letterati.v1.FindFilesResponse\x12I\n" +
 	"\bReadFile\x12\x1d.letterati.v1.ReadFileRequest\x1a\x1e.letterati.v1.ReadFileResponseB\xb0\x01\n" +
 	"\x10com.letterati.v1B\x0eWorkplaceProtoP\x01Z;github.com/letterati/letterati/rpc/letterati/v1;letterativ1\xa2\x02\x03LXX\xaa\x02\fLetterati.V1\xca\x02\fLetterati\\V1\xe2\x02\x18Letterati\\V1\\GPBMetadata\xea\x02\rLetterati::V1b\x06proto3"
 
@@ -1553,7 +1658,7 @@ func file_letterati_v1_workplace_proto_rawDescGZIP() []byte {
 }
 
 var file_letterati_v1_workplace_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_letterati_v1_workplace_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_letterati_v1_workplace_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_letterati_v1_workplace_proto_goTypes = []any{
 	(GetWorkplaceResponse_Sight)(0), // 0: letterati.v1.GetWorkplaceResponse.Sight
 	(ChangedFile_Kind)(0),           // 1: letterati.v1.ChangedFile.Kind
@@ -1573,44 +1678,48 @@ var file_letterati_v1_workplace_proto_goTypes = []any{
 	(*FileEdit)(nil),                // 15: letterati.v1.FileEdit
 	(*ListFilesRequest)(nil),        // 16: letterati.v1.ListFilesRequest
 	(*ListFilesResponse)(nil),       // 17: letterati.v1.ListFilesResponse
-	(*TreeEntry)(nil),               // 18: letterati.v1.TreeEntry
-	(*ReadFileRequest)(nil),         // 19: letterati.v1.ReadFileRequest
-	(*ReadFileResponse)(nil),        // 20: letterati.v1.ReadFileResponse
-	(*timestamppb.Timestamp)(nil),   // 21: google.protobuf.Timestamp
-	(CodingFile_Kind)(0),            // 22: letterati.v1.CodingFile.Kind
-	(*CodingFile)(nil),              // 23: letterati.v1.CodingFile
+	(*FindFilesRequest)(nil),        // 18: letterati.v1.FindFilesRequest
+	(*FindFilesResponse)(nil),       // 19: letterati.v1.FindFilesResponse
+	(*TreeEntry)(nil),               // 20: letterati.v1.TreeEntry
+	(*ReadFileRequest)(nil),         // 21: letterati.v1.ReadFileRequest
+	(*ReadFileResponse)(nil),        // 22: letterati.v1.ReadFileResponse
+	(*timestamppb.Timestamp)(nil),   // 23: google.protobuf.Timestamp
+	(CodingFile_Kind)(0),            // 24: letterati.v1.CodingFile.Kind
+	(*CodingFile)(nil),              // 25: letterati.v1.CodingFile
 }
 var file_letterati_v1_workplace_proto_depIdxs = []int32{
 	0,  // 0: letterati.v1.GetWorkplaceResponse.sight:type_name -> letterati.v1.GetWorkplaceResponse.Sight
 	5,  // 1: letterati.v1.GetWorkplaceResponse.trees:type_name -> letterati.v1.Worktree
 	9,  // 2: letterati.v1.ListChangesResponse.files:type_name -> letterati.v1.ChangedFile
 	10, // 3: letterati.v1.ListChangesResponse.edited:type_name -> letterati.v1.EditedFile
-	21, // 4: letterati.v1.ListChangesResponse.read_at:type_name -> google.protobuf.Timestamp
+	23, // 4: letterati.v1.ListChangesResponse.read_at:type_name -> google.protobuf.Timestamp
 	1,  // 5: letterati.v1.ChangedFile.kind:type_name -> letterati.v1.ChangedFile.Kind
 	8,  // 6: letterati.v1.ChangedFile.step:type_name -> letterati.v1.StepPlace
-	22, // 7: letterati.v1.EditedFile.kind:type_name -> letterati.v1.CodingFile.Kind
+	24, // 7: letterati.v1.EditedFile.kind:type_name -> letterati.v1.CodingFile.Kind
 	8,  // 8: letterati.v1.EditedFile.step:type_name -> letterati.v1.StepPlace
 	15, // 9: letterati.v1.ListEditsResponse.edits:type_name -> letterati.v1.FileEdit
-	21, // 10: letterati.v1.FileEdit.at:type_name -> google.protobuf.Timestamp
+	23, // 10: letterati.v1.FileEdit.at:type_name -> google.protobuf.Timestamp
 	8,  // 11: letterati.v1.FileEdit.step:type_name -> letterati.v1.StepPlace
-	23, // 12: letterati.v1.FileEdit.file:type_name -> letterati.v1.CodingFile
-	18, // 13: letterati.v1.ListFilesResponse.files:type_name -> letterati.v1.TreeEntry
+	25, // 12: letterati.v1.FileEdit.file:type_name -> letterati.v1.CodingFile
+	20, // 13: letterati.v1.ListFilesResponse.files:type_name -> letterati.v1.TreeEntry
 	2,  // 14: letterati.v1.TreeEntry.kind:type_name -> letterati.v1.TreeEntry.Kind
-	21, // 15: letterati.v1.ReadFileResponse.read_at:type_name -> google.protobuf.Timestamp
+	23, // 15: letterati.v1.ReadFileResponse.read_at:type_name -> google.protobuf.Timestamp
 	3,  // 16: letterati.v1.WorkplaceService.GetWorkplace:input_type -> letterati.v1.GetWorkplaceRequest
 	6,  // 17: letterati.v1.WorkplaceService.ListChanges:input_type -> letterati.v1.ListChangesRequest
 	11, // 18: letterati.v1.WorkplaceService.GetChange:input_type -> letterati.v1.GetChangeRequest
 	13, // 19: letterati.v1.WorkplaceService.ListEdits:input_type -> letterati.v1.ListEditsRequest
 	16, // 20: letterati.v1.WorkplaceService.ListFiles:input_type -> letterati.v1.ListFilesRequest
-	19, // 21: letterati.v1.WorkplaceService.ReadFile:input_type -> letterati.v1.ReadFileRequest
-	4,  // 22: letterati.v1.WorkplaceService.GetWorkplace:output_type -> letterati.v1.GetWorkplaceResponse
-	7,  // 23: letterati.v1.WorkplaceService.ListChanges:output_type -> letterati.v1.ListChangesResponse
-	12, // 24: letterati.v1.WorkplaceService.GetChange:output_type -> letterati.v1.GetChangeResponse
-	14, // 25: letterati.v1.WorkplaceService.ListEdits:output_type -> letterati.v1.ListEditsResponse
-	17, // 26: letterati.v1.WorkplaceService.ListFiles:output_type -> letterati.v1.ListFilesResponse
-	20, // 27: letterati.v1.WorkplaceService.ReadFile:output_type -> letterati.v1.ReadFileResponse
-	22, // [22:28] is the sub-list for method output_type
-	16, // [16:22] is the sub-list for method input_type
+	18, // 21: letterati.v1.WorkplaceService.FindFiles:input_type -> letterati.v1.FindFilesRequest
+	21, // 22: letterati.v1.WorkplaceService.ReadFile:input_type -> letterati.v1.ReadFileRequest
+	4,  // 23: letterati.v1.WorkplaceService.GetWorkplace:output_type -> letterati.v1.GetWorkplaceResponse
+	7,  // 24: letterati.v1.WorkplaceService.ListChanges:output_type -> letterati.v1.ListChangesResponse
+	12, // 25: letterati.v1.WorkplaceService.GetChange:output_type -> letterati.v1.GetChangeResponse
+	14, // 26: letterati.v1.WorkplaceService.ListEdits:output_type -> letterati.v1.ListEditsResponse
+	17, // 27: letterati.v1.WorkplaceService.ListFiles:output_type -> letterati.v1.ListFilesResponse
+	19, // 28: letterati.v1.WorkplaceService.FindFiles:output_type -> letterati.v1.FindFilesResponse
+	22, // 29: letterati.v1.WorkplaceService.ReadFile:output_type -> letterati.v1.ReadFileResponse
+	23, // [23:30] is the sub-list for method output_type
+	16, // [16:23] is the sub-list for method input_type
 	16, // [16:16] is the sub-list for extension type_name
 	16, // [16:16] is the sub-list for extension extendee
 	0,  // [0:16] is the sub-list for field type_name
@@ -1622,7 +1731,7 @@ func file_letterati_v1_workplace_proto_init() {
 		return
 	}
 	file_letterati_v1_coding_agents_proto_init()
-	file_letterati_v1_workplace_proto_msgTypes[17].OneofWrappers = []any{
+	file_letterati_v1_workplace_proto_msgTypes[19].OneofWrappers = []any{
 		(*ReadFileResponse_Text)(nil),
 		(*ReadFileResponse_Picture)(nil),
 	}
@@ -1632,7 +1741,7 @@ func file_letterati_v1_workplace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_workplace_proto_rawDesc), len(file_letterati_v1_workplace_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   18,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

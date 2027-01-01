@@ -2,7 +2,7 @@ import { Popover } from "@base-ui/react/popover"
 import { Code, ConnectError } from "@connectrpc/connect"
 import { Composer as Box, Seal } from "@letterati/react"
 import { cn } from "cn"
-import { AtSign, Users, X } from "lucide-react"
+import { AtSign, File as FileIcon, Users, X } from "lucide-react"
 import {
   type ClipboardEvent,
   type ComponentProps,
@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -22,15 +23,16 @@ import { compactCommand } from "@/lib/compact-command"
 import { asFile, type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
 import { goesOn } from "@/lib/marked-lines"
-import { mention, named, type Person } from "@/lib/mention"
+import { begun, beginning, named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
 import { insert } from "@/lib/speech"
 import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
-import { clearPlaces, pointed, usePlaces } from "@/lib/places"
+import { addPlaces, clearPlaces, pointed, usePlaces } from "@/lib/places"
 import { setReply, useReply } from "@/lib/reply"
 import type { About } from "@/lib/talk"
 import { type Back, setCameBack, setWords, useCameBack, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
+import { Path } from "@/quoted"
 import { Recipient } from "@/recipient"
 import { Replied, saidBy } from "@/replied"
 import { Microphone, Recorded, useSpeaking } from "@/speak"
@@ -58,6 +60,35 @@ type Hitch =
   | "carries"
   | "nothing"
 
+/** How many are offered after an @. */
+const most = 20
+
+/** The files that are offered for what was typed after an @. Until there is an answer, those
+ * found before stay as far as they still have it. */
+function useFiles(find: Finding | undefined, typed: string | undefined) {
+  const [now, setNow] = useState<{ typed: string; files: string[] }>()
+  const ask = useEffectEvent((words: string, signal: AbortSignal) => find?.(words, signal))
+  // Where an @ and a word without a space are not, nobody looks for a file.
+  const words = find && typed && !/\s/.test(typed) ? typed : undefined
+  useEffect(() => {
+    if (words === undefined) return
+    const stop = new AbortController()
+    const later = setTimeout(async () => {
+      const files = (await ask(words, stop.signal)) ?? []
+      if (!stop.signal.aborted) setNow({ typed: words, files })
+    }, 120)
+    return () => {
+      clearTimeout(later)
+      stop.abort()
+    }
+  }, [words])
+  if (words === undefined || !now) return []
+  if (now.typed === words) return now.files
+  return now.files.filter((path) => path.toLowerCase().includes(words.toLowerCase()))
+}
+
+type Finding = (words: string, signal: AbortSignal) => Promise<string[]>
+
 /** Where one writes to an agent, or to a room. The words and the files that go
  * along stay in this browser until they are sent, whichever page they were
  * begun on. */
@@ -76,6 +107,7 @@ export function Composer({
   compact,
   whispers = false,
   encloses = false,
+  find,
   tall = false,
   placeholder,
   from,
@@ -116,6 +148,9 @@ export function Composer({
   /** Whether many words that are pasted go along as a file. That is only for a coding agent,
    * which has the file on its machine: an agent without a Space could not read it. */
   encloses?: boolean
+  /** Finds files where the room works, by a part of their paths. Left out where it has no
+   * such place. */
+  find?: Finding
   /** Whether there is room for some lines from the start. */
   tall?: boolean
   placeholder: string
@@ -138,13 +173,13 @@ export function Composer({
   const text = useWords(draft)
   const several = people.length > 1
   const known = comers ? [...people, ...comers.who] : people
-  const mentioned = named(text, known)
+  const places = usePlaces(draft)
+  const mentioned = named(text, known, pointed(text, places))
   // With one alone there is nobody to tell apart, and an @ is only a sign.
   const { to, all, bare, joins } = several || mentioned.joins.length > 0 ? mentioned : unnamed
   const speaksTo = people.find((p) => p.id === recipient)
   const back = useCameBack(draft)
   const uploads = useUploads(draft)
-  const places = usePlaces(draft)
   const reply = useReply(draft)
   // A reply is for whoever said what it answers, as if it named them.
   const answered = several ? people.find((p) => p.id === reply?.who) : undefined
@@ -173,8 +208,14 @@ export function Composer({
   /** The @ that is to stay one. */
   const [left, setLeft] = useState<number>()
   const composing = useRef(false)
-  const found = nameable.length > 0 ? mention(text, cursor, nameable) : undefined
-  const open = found && found.from !== left ? found : undefined
+  const typed = nameable.length > 0 || find ? begun(text, cursor) : undefined
+  const typing = typed && typed.from !== left ? typed : undefined
+  const there = useFiles(find, typing?.typed)
+  const offered = typing && [
+    ...beginning(typing.typed, nameable).map((who) => ({ key: who.id, who, path: undefined })),
+    ...there.map((path) => ({ key: `/${path}`, who: undefined, path })),
+  ]
+  const open = offered?.length ? { from: typing!.from, found: offered.slice(0, most) } : undefined
   const at = open ? Math.min(marked, open.found.length - 1) : 0
 
   useEffect(() => {
@@ -200,17 +241,19 @@ export function Composer({
     next.current = place
     setCursor(place)
   }
-  /** Writes out the name of somebody after the @. */
-  function choose(who: Person) {
+  /** Writes out the name of somebody after the @, or where a file is. */
+  function choose({ who, path }: { who?: Person; path?: string }) {
     if (!open) return
     const behind = text.slice(cursor)
-    const before = `${text.slice(0, open.from)}@${who.name}${/^\s/.test(behind) ? "" : " "}`
+    const words = who ? who.name : path!
+    const before = `${text.slice(0, open.from)}@${words}${/^\s/.test(behind) ? "" : " "}`
+    if (path) addPlaces(draft, [{ path, line: 0, removed: false }])
     put(before + behind, before.length)
     setMarked(0)
   }
   function wrote(value: string) {
     const place = field.current?.selectionStart ?? value.length
-    if (!mention(value, place, nameable)) setLeft(undefined)
+    if (begun(value, place)?.from !== left) setLeft(undefined)
     setCursor(place)
     setMarked(0)
     put(value)
@@ -273,7 +316,8 @@ export function Composer({
       const those = names || !several ? whom : [speaksTo ?? []].flat()
       const files = uploads.flatMap((u) => u.kept ?? [])
       const said = words.trim()
-      const marks = [...(names ? named(said, known).marks : []), ...pointed(said, places)]
+      const paths = pointed(said, places)
+      const marks = [...(names ? named(said, known, paths).marks : []), ...paths]
       const coming = joining?.coding
       if (coming) {
         // It has an id of its own only from now on.
@@ -416,13 +460,16 @@ export function Composer({
               finalFocus={false}
               id={list}
               role="listbox"
-              aria-label={m.room_name_whom()}
-              className="max-h-60 w-64 overflow-y-auto bg-popover p-1 text-popover-foreground shadow-md outline-none"
+              aria-label={find ? m.name_or_file_which() : m.room_name_whom()}
+              className={cn(
+                "max-h-60 max-w-(--available-width) overflow-y-auto bg-popover p-1 text-popover-foreground shadow-md outline-none",
+                find ? "w-96" : "w-64", // a path is longer than a name
+              )}
             >
-              {open?.found.map((who, i) => (
+              {open?.found.map(({ key, who, path }, i) => (
                 // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- the field has the keys
                 <div
-                  key={who.id}
+                  key={key}
                   id={`${list}-${i}`}
                   role="option"
                   aria-selected={i === at}
@@ -434,14 +481,23 @@ export function Composer({
                   onPointerMove={() => setMarked(i)}
                   // On a phone the keyboard stays too.
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => choose(who)}
+                  onClick={() => choose({ who, path })}
                 >
-                  <Seal {...portraitOf(who)} size={22} />
-                  <span className="truncate">{who.name}</span>
-                  {who.joins && (
-                    <span className="label ml-auto shrink-0 text-muted-foreground">
-                      {m.room_joining()}
-                    </span>
+                  {who ? (
+                    <>
+                      <Seal {...portraitOf(who)} size={22} />
+                      <span className="truncate">{who.name}</span>
+                      {who.joins && (
+                        <span className="label ml-auto shrink-0 text-muted-foreground">
+                          {m.room_joining()}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <FileIcon aria-hidden className="mx-0.75 size-4 shrink-0 opacity-70" />
+                      <Path className="code">{path!}</Path>
+                    </>
                   )}
                 </div>
               ))}
@@ -507,11 +563,11 @@ export function Composer({
           <>
             <Attach chosen={attach} />
             <Microphone of={speaking} />
-            {nameable.length > 0 && (
+            {(nameable.length > 0 || find) && (
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={m.room_name_somebody()}
+                aria-label={find ? m.name_or_file() : m.room_name_somebody()}
                 className="max-md:size-11 pointer-coarse:size-11"
                 onClick={begin}
               >

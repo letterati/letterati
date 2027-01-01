@@ -16,6 +16,7 @@ import { wasLeft } from "@/lib/archived"
 import type { Person } from "@/lib/mention"
 import { speakTo } from "@/lib/rooms"
 import { nudge, say } from "@/lib/talk"
+import { findFiles } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
 import { Present } from "@/present"
 
@@ -173,6 +174,7 @@ export function RoomTalk({
           people={people}
           recipient={speaksTo?.id}
           speakTo={(one) => speakTo(id, one)}
+          find={room.place?.spaceId ? (typed, signal) => findFiles(id, typed, signal) : undefined}
           nudge={archived ? undefined : (one) => nudge(id, one)}
           placeholder={
             working.length > 0 && !several

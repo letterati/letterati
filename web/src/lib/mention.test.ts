@@ -8,13 +8,18 @@ vi.mock("@/paraglide/messages", () => ({
       locale === "en" ? "everyone" : "所有人",
   },
 }))
-const { mention, named } = await import("./mention")
+const { beginning, begun, named } = await import("./mention")
 type Person = import("./mention").Person
 
 const person = (name: string): Person => ({ id: name, name })
 const people = ["Bea", "Beatrix", "Ada Byron", "伏尔泰"].map(person)
 
-const at = (text: string) => mention(text, text.length, people)?.found.map((p) => p.name)
+/** Who is offered with the cursor at the end. */
+const offered = (text: string, from: Person[]) => {
+  const sign = begun(text, text.length)
+  return sign ? beginning(sign.typed, from).map((p) => p.name) : []
+}
+const at = (text: string) => offered(text, people)
 
 test("an @ finds the names that begin with what follows it", () => {
   expect(at("@")).toEqual(people.map((p) => p.name))
@@ -22,11 +27,11 @@ test("an @ finds the names that begin with what follows it", () => {
   expect(at("问问＠伏")).toEqual(["伏尔泰"])
   expect(at("@ada b")).toEqual(["Ada Byron"])
   // The cursor is before it.
-  expect(mention("Well @bea", 4, people)).toBeUndefined()
+  expect(begun("Well @bea", 4)).toBeUndefined()
   for (const text of ["bea@", "write to bea@be", "@5", "2 @ 3", "@Rousseau", "@Beat it"])
-    expect(at(text)).toBeUndefined()
+    expect(at(text)).toEqual([])
   // A block of code that is being written has no end yet.
-  expect(at("```\n@be")).toBeUndefined()
+  expect(at("```\n@be")).toEqual([])
 })
 
 /** Those a message is for, "*" for all, and nothing when it names nobody. */
@@ -75,9 +80,8 @@ test("a message may be nothing but names", () => {
 
 test("a handle names as well as the name does", () => {
   const some = [{ id: "a", name: "小满", handle: "xiaoman" }, person("Xiaoman Li"), person("Bea")]
-  const begun = (text: string) => mention(text, text.length, some)?.found.map((p) => p.name)
-  expect(begun("@Xiao")).toEqual(["小满", "Xiaoman Li"])
-  expect(begun("@小")).toEqual(["小满"])
+  expect(offered("@Xiao", some)).toEqual(["小满", "Xiaoman Li"])
+  expect(offered("@小", some)).toEqual(["小满"])
   const to = (text: string) => named(text, some).to.map((p) => p.name)
   expect(to("@XIAOMAN，在吗")).toEqual(["小满"])
   expect(to("@小满在吗")).toEqual(["小满"])

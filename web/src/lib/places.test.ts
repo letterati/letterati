@@ -16,6 +16,7 @@ vi.mock("./words", () => ({
 }))
 const { addLine, pointed, readPlaces } = await import("./places")
 const { found } = await import("./aside")
+const { named } = await import("./mention")
 
 const at = (path: string, line: number, removed = false) => ({ path, line, removed })
 /** What is marked in a text, as it stands there. */
@@ -48,6 +49,16 @@ test("only the very words of a place are one", () => {
     expect(marked(other, now)).toEqual([])
   expect(marked("a.ts:1", then)).toEqual([])
   expect(readPlaces("{")).toEqual([])
+})
+
+test("a file after an @ names nobody, whatever its path begins with", () => {
+  const people = [{ id: "c", name: "Codex" }]
+  const places = [at("codex/a.ts", 0), at("codex/a", 0)]
+  const text = "@codex/a.ts，@codex/a. @codex/a.tsx"
+  expect(marked(text, ...places).map(([words]) => words)).toEqual(["@codex/a.ts", "@codex/a"])
+  const whom = (written: string) => named(written, people, pointed(written, places)).to.length
+  expect(whom("@codex/a.ts @codex/a")).toBe(0)
+  expect(whom("@codex/a.ts @Codex")).toBe(1)
 })
 
 test("a place is in the tree that it names", () => {

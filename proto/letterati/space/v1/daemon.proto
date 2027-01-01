@@ -73,6 +73,10 @@ service DaemonService {
   rpc ListChanges(ListChangesRequest) returns (ListChangesResponse);
   rpc GetChange(GetChangeRequest) returns (GetChangeResponse);
   rpc ListProjectFiles(ListProjectFilesRequest) returns (ListProjectFilesResponse);
+  // FindProjectFiles finds files of a tree by a part of their paths, and none that git
+  // ignores. Without a repository it looks at no more than it can in a short time, and
+  // into no directory whose name begins with a dot.
+  rpc FindProjectFiles(FindProjectFilesRequest) returns (FindProjectFilesResponse);
   rpc ReadProjectFile(ReadProjectFileRequest) returns (ReadProjectFileResponse);
 
   // The user's terminals. Each is held by a process of its own that outlives the
@@ -473,6 +477,19 @@ message ListProjectFilesRequest {
 message ListProjectFilesResponse {
   repeated ProjectFile files = 1;
   bool truncated = 2;
+}
+
+message FindProjectFilesRequest {
+  Tree tree = 1;
+  // Small and capital letters are the same.
+  string words = 2;
+  int32 limit = 3;
+}
+
+message FindProjectFilesResponse {
+  // First those whose names begin with the words, then those whose names have them, then
+  // the others.
+  repeated bytes paths = 1;
 }
 
 message ProjectFile {

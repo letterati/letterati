@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"unicode"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -185,6 +186,27 @@ func (a Agent) Browse(ctx context.Context, space uuid.UUID, in Within, dir strin
 		})
 	}
 	return files, res.Msg.GetTruncated() || len(res.Msg.GetFiles()) > maxEntries, nil
+}
+
+// Find finds files in a place of a project by a part of their paths, the best first, and none
+// that git ignores. One whose name is no text, or not on one line, is not among them.
+func (a Agent) Find(ctx context.Context, space uuid.UUID, in Within, words string, most int) ([]string, error) {
+	c, used, err := a.connection(ctx, space, "")
+	if err != nil {
+		return nil, err
+	}
+	defer used()
+	res, err := c.client.FindProjectFiles(ctx, connect.NewRequest(&spacev1.FindProjectFilesRequest{Tree: in.tree(), Words: words, Limit: int32(min(most, maxEntries))})) //nolint:gosec // it fits
+	if err != nil {
+		return nil, c.failed(err)
+	}
+	var files []string
+	for _, b := range res.Msg.GetPaths()[:min(len(res.Msg.GetPaths()), most)] {
+		if name := path(b); name != "." && fs.ValidPath(name) && !strings.ContainsFunc(name, unicode.IsControl) {
+			files = append(files, name)
+		}
+	}
+	return files, nil
 }
 
 // Read reads the beginning of a file in a place of a project, at most limit bytes,

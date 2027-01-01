@@ -445,6 +445,8 @@
   "room_name_somebody": "指定对谁说",
   "room_name_whom": "对谁说",
   "room_joins": "{names}加入",
+  "name_or_file": "提及成员或文件",
+  "name_or_file_which": "成员或文件",
   "room_joining": "加入",
   "room_to": "致",
   "room_speaks_to": "现在对{name}说",
