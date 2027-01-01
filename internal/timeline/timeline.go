@@ -53,10 +53,8 @@ type FileText struct {
 	Text string `json:"text"`
 	// Lines is how many the file has; 0 when it was too long to count them.
 	Lines int `json:"lines,omitempty"`
-	// Where that is not all of it, Shown is how many lines of it these are, or Chars how many
-	// characters, when the last of them is not whole.
+	// Shown is how many characters of it these are, where that is not all.
 	Shown int `json:"shown,omitempty"`
-	Chars int `json:"chars,omitempty"`
 }
 
 // Step is what one model call wrote. Its text is thought: nobody is told.

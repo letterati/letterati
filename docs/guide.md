@@ -94,7 +94,7 @@ An agent can answer with voice messages, once you give it a voice on its page un
 
 ## Files
 
-What is in a text file that you send, an agent sees together with your message: all of it when the files of one message have no more than 10,000 characters together, and otherwise the first lines of a longer one, of which it reads the rest by itself. Of a file from anybody else it knows the name and the size until it opens it. More than 2,000 characters or 30 lines that you paste at once go along as a text file. Paste with `Ctrl` + `Shift` + `V`, or `Cmd` + `Shift` + `V` on a Mac, to have them stay in the box.
+What is in a text file that you send, an agent sees together with your message: all of it when the files of one message have no more than 10,000 characters together, and otherwise the first 500 of a longer one, of which it reads the rest by itself. Of a file from anybody else it knows the name and the size until it opens it. More than 2,000 characters or 30 lines that you paste at once go along as a text file. Paste with `Ctrl` + `Shift` + `V`, or `Cmd` + `Shift` + `V` on a Mac, to have them stay in the box.
 
 What you and your agents send each other is kept in an object storage that Compose starts as well, on the `storage-data` volume; the database on `postgres-data` knows only which files there are. One file may have 1 GB. Under `[storage]` in [`letterati.toml`](../letterati.toml) you change that, or name another storage that speaks S3; what is there, you back up there.
 

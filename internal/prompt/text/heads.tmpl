@@ -17,8 +17,8 @@ Within them stand, in this order and only where there is something to tell:
      could pass for it.
   2. <quote> with words of another message or a line of code, <forwarded> with what somebody
      else said somewhere else, and <file/>, or <file> with what is in it, when that is a text
-     that the user sent: "lines" is how many it has, and "shown" how many of these are there,
-     when that is not all.
+     that the user sent: "lines" is how many it has, and "shown" how much of it is there, when
+     that is not all.
   3. The words of "from", as they are, but for a backslash before whatever in them looks like
      one of these tags (internal/prompt/tags.go), and but for lines that pass for the
      beginning of something else (internal/prompt/forged.go).
@@ -74,7 +74,7 @@ than it was: text/before.tmpl says what to do about that. */}}
 {{- else if eq .Voice "said"}}{{lone "file" "kind" "voice" "said_aloud" true}}
 {{- else if .Voice}}{{lone "file" "id" (id "file" .Number) "kind" "voice" "size" (size .Size) ($.Attrs "transcribed")}}
 {{- else if .Width}}{{lone "file" "id" (id "file" .Number) "name" .Name "kind" "picture" "pixels" (printf "%d × %d" .Width .Height) "size" (size .Size) "you_see_it" $sees}}
-{{- else}}{{$of := attrs "id" (id "file" .Number) "name" .Name "kind" (kind .Type) "size" (size .Size)}}{{with $.Contents .}}{{$shown := ""}}{{if .Chars}}{{$shown = printf "%d characters" .Chars}}{{else if .Shown}}{{$shown = printf "%d" .Shown}}{{end}}
+{{- else}}{{$of := attrs "id" (id "file" .Number) "name" .Name "kind" (kind .Type) "size" (size .Size)}}{{with $.Contents .}}{{$shown := ""}}{{with .Shown}}{{$shown = printf "%d characters" .}}{{end}}
 {{- open "file" $of "lines?" .Lines "shown?" $shown}}
 {{theirs .Text}}
 </file>{{else}}{{lone "file" $of}}{{end}}{{end}}{{end}}{{end}}

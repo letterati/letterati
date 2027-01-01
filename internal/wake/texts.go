@@ -3,6 +3,7 @@ package wake
 import (
 	"context"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -62,8 +63,8 @@ func (w *wake) readTexts() error {
 			if text == nil {
 				continue
 			}
-			if text.Shown == 0 && text.Chars == 0 {
-				left -= len([]rune(text.Text))
+			if text.Shown == 0 {
+				left = max(left-utf8.RuneCountInString(text.Text), 0)
 			}
 			read[f.Number] = *text
 		}

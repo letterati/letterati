@@ -135,12 +135,9 @@ func ReadAttachment(ctx context.Context, store *files.Store, f events.File, star
 	return told(res), err
 }
 
-const (
-	// Of a text that is too long for Begin there are so many lines, and no more than so many
-	// characters: enough to see what it is and how it is laid out.
-	begunLines = 5
-	begunText  = 500
-)
+// begun is how many characters there are of a text that is too long for Begin: enough to see
+// what it is and how it is laid out.
+const begun = 500
 
 // Begin reads a text that was sent in a conversation for an agent that did not ask for it: all
 // of it when it has at most so many characters, and otherwise how it begins. It is nil for a
@@ -159,23 +156,17 @@ func Begin(ctx context.Context, store *files.Store, f events.File, most int) (*t
 	if len(first) == 0 || !isText(first) {
 		return nil, nil
 	}
-	room := max(most, begunText) * utf8.UTFMax
+	room := max(most, begun) * utf8.UTFMax
 	kept, err := io.ReadAll(io.LimitReader(in, int64(room)+1))
 	if err != nil {
 		return nil, err
 	}
 	text := strings.TrimSuffix(space.Clean(string(kept)), "\n")
-	if len(kept) <= room && utf8.RuneCountInString(text) <= most {
-		return &timeline.FileText{Text: text, Lines: strings.Count(text, "\n") + 1}, nil
+	// A few words are there in full, even where there is no room for more.
+	if r := []rune(text); len(kept) > room || len(r) > max(most, begun) {
+		return &timeline.FileText{Text: string(r[:begun]) + "…", Lines: ends(kept, in), Shown: begun}, nil
 	}
-	out := timeline.FileText{Lines: ends(kept, in)}
-	some := strings.SplitAfterN(text, "\n", begunLines+1)
-	some = some[:min(len(some), begunLines)]
-	out.Text, out.Shown = strings.TrimSuffix(strings.Join(some, ""), "\n"), len(some)
-	if r := []rune(out.Text); len(r) > begunText {
-		out.Text, out.Shown, out.Chars = string(r[:begunText])+"…", 0, begunText
-	}
-	return &out, nil
+	return &timeline.FileText{Text: text, Lines: strings.Count(text, "\n") + 1}, nil
 }
 
 // ends counts the lines of a file, of which the beginning was read before; 0 when it is too

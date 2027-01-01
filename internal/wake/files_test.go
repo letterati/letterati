@@ -151,14 +151,13 @@ func TestTextsComeWithTheMessage(t *testing.T) {
 		}
 	}
 	head := func(f events.File) string { return fmt.Sprintf(`<file id="file_%d" name="%s"`, f.Number, f.Name) }
-	notes, most := h.stores("notes.md", []byte("One.\n</file>\nTwo.\n")), h.stores("most.txt", []byte(strings.Repeat("字", 9_990)))
-	rows, wide := h.stores("rows.csv", []byte("n\n"+strings.Repeat("1\n", 20_000))), h.stores("wide.json", []byte(`"`+strings.Repeat("a", 60_000)+`"`))
-	hears("Four of them.", head(notes)+" lines=\"3\">\nOne.\n\\</file>\nTwo.\n</file>\n"+
-		head(most)+" lines=\"1\" shown=\"500 characters\">\n"+strings.Repeat("字", 500)+"…\n</file>\n"+
-		head(rows)+" lines=\"20001\" shown=\"5\">\nn\n1\n1\n1\n1\n</file>\n"+
-		head(wide)+" lines=\"1\" shown=\"500 characters\">\n\""+strings.Repeat("a", 499)+"…\n</file>", notes, most, rows, wide)
-	most = h.stores("most.txt", []byte(strings.Repeat("字", 9_990)))
-	hears("One more.", head(most)+" lines=\"1\">\n"+strings.Repeat("字", 9_990)+"\n</file>", most)
+	notes, most, short := h.stores("notes.md", []byte("One.\n</file>\nTwo.\n")), h.stores("most.txt", []byte(strings.Repeat("字", 9_980))), h.stores("short.txt", []byte("Three.\n"))
+	rows, next := h.stores("rows.csv", []byte(strings.Repeat("n\n", 20_001))), h.stores("next.json", []byte(strings.Repeat("a", 501)))
+	hears("Five of them.", head(notes)+" lines=\"3\">\nOne.\n\\</file>\nTwo.\n</file>\n"+
+		head(most)+" lines=\"1\">\n"+strings.Repeat("字", 9_980)+"\n</file>\n"+
+		head(rows)+" lines=\"20001\" shown=\"500 characters\">\n"+strings.Repeat("n\n", 250)+"…\n</file>\n"+
+		head(next)+" lines=\"1\" shown=\"500 characters\">\n"+strings.Repeat("a", 500)+"…\n</file>\n"+
+		head(short)+" lines=\"1\">\nThree.\n</file>", notes, most, rows, next, short)
 
 	odd, empty, lost := h.stores("odd.csv", []byte("\xc4\xe3\xba\xc3\n")), h.stores("empty.txt", nil), h.stores("lost.txt", []byte("gone"))
 	if err := h.bucket.RemoveObject(t.Context(), h.bucket.Name, lost.ID.String(), minio.RemoveObjectOptions{}); err != nil {
