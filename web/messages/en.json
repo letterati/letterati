@@ -445,6 +445,8 @@
   "room_name_somebody": "Say it to somebody",
   "room_name_whom": "Whom it is for",
   "room_joins": "{names} will join",
+  "name_or_file": "Name somebody or a file",
+  "name_or_file_which": "Somebody or a file",
   "room_joining": "joins",
   "room_to": "To",
   "room_speaks_to": "Speaking to {name}",

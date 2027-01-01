@@ -140,6 +140,18 @@ func (s *workplaceService) ListFiles(ctx context.Context, req *connect.Request[l
 	return connect.NewResponse(res), nil
 }
 
+func (s *workplaceService) FindFiles(ctx context.Context, req *connect.Request[letterativ1.FindFilesRequest]) (*connect.Response[letterativ1.FindFilesResponse], error) {
+	room, err := parse(req.Msg.GetRoomId())
+	if err != nil {
+		return nil, err
+	}
+	paths, err := s.Coding.FindFiles(ctx, room[0], req.Msg.GetWords())
+	if err != nil {
+		return nil, workplaceError(err)
+	}
+	return connect.NewResponse(&letterativ1.FindFilesResponse{Paths: paths}), nil
+}
+
 func (s *workplaceService) ReadFile(ctx context.Context, req *connect.Request[letterativ1.ReadFileRequest]) (*connect.Response[letterativ1.ReadFileResponse], error) {
 	room, err := parse(req.Msg.GetRoomId())
 	if err != nil {

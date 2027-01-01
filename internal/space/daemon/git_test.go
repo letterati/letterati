@@ -137,6 +137,19 @@ func (l *looker) list(project, tree, path string, ignored bool) ([]string, error
 	return out, nil
 }
 
+func (l *looker) find(project, words string) []string {
+	l.t.Helper()
+	res, err := l.c.FindProjectFiles(l.t.Context(), connect.NewRequest(&spacev1.FindProjectFilesRequest{Tree: l.tree(project, ""), Words: words, Limit: 20}))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	var out []string
+	for _, path := range res.Msg.GetPaths() {
+		out = append(out, string(path))
+	}
+	return out
+}
+
 func (l *looker) read(req *spacev1.ReadProjectFileRequest) (string, error) {
 	req.Limit = 1000
 	res, err := l.c.ReadProjectFile(l.t.Context(), connect.NewRequest(req))
@@ -326,6 +339,9 @@ add "new.y" +1 -0
 		t.Error(err)
 	}
 	l.look("work")
+	if got := l.find("work", ".x"); !slices.Equal(got, []string{"b.x", "c.x"}) {
+		t.Errorf("found %q", got)
+	}
 	// Nor are missing objects fetched.
 	l.run(`cd work; rm -f ../ran; rm .git/objects/$(git rev-parse HEAD:a | sed 's/^../&\//'); rm -f ../ran; rm a`)
 	_, _ = l.c.ListChanges(t.Context(), connect.NewRequest(&spacev1.ListChangesRequest{Tree: l.tree("work", "")}))
@@ -463,6 +479,31 @@ func TestProjectFiles(t *testing.T) {
 		_, err := edited(path)
 		isCode(t, "outside: "+path, err, connect.CodeOutOfRange)
 	}
+}
+
+// Nothing outside of a directory is found in it, whatever git or a link says, and nothing
+// that git ignores.
+func TestFindingFiles(t *testing.T) {
+	t.Parallel()
+	l := newLooker(t)
+	l.run(`
+		mkdir -p away/deep; echo f >away/Found; echo f >away/deep/found
+		git init -q work; cd work; mkdir -p sub/found moved out; echo '/out' >.gitignore
+		for f in found.go sub/Found sub/refound sub/found/x sub/gone-found moved/found out/found; do echo f >$f; done
+		ci one; rm sub/gone-found; rm -r moved; ln -s ../away moved; ln -s ../away/Found link-found; echo f >sub/found.new
+		cd ..; git init -q led; git -C led config core.worktree "$HOME/away"
+		mkdir -p plain/sub plain/.cache; cd plain; touch found sub/found .cache/found; ln -s ../away found-link
+	`)
+	for project, want := range map[string][]string{
+		"work": {"found.go", "sub/Found", "sub/found.new", "sub/refound", "sub/found/x"}, "work/sub": {"Found", "found.new", "refound", "found/x"},
+		"led": nil, "plain": {"found", "sub/found"},
+	} {
+		if got := l.find(project, "FOUND"); !slices.Equal(got, want) {
+			t.Errorf("in %s: %q, not %q", project, got, want)
+		}
+	}
+	_, err := l.c.FindProjectFiles(t.Context(), connect.NewRequest(&spacev1.FindProjectFilesRequest{Tree: l.tree("work", "away"), Words: "found", Limit: 20}))
+	isCode(t, "elsewhere", err, connect.CodeOutOfRange)
 }
 
 func TestBoundsOfAProject(t *testing.T) {

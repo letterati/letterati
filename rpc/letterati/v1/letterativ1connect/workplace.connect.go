@@ -48,6 +48,9 @@ const (
 	// WorkplaceServiceListFilesProcedure is the fully-qualified name of the WorkplaceService's
 	// ListFiles RPC.
 	WorkplaceServiceListFilesProcedure = "/letterati.v1.WorkplaceService/ListFiles"
+	// WorkplaceServiceFindFilesProcedure is the fully-qualified name of the WorkplaceService's
+	// FindFiles RPC.
+	WorkplaceServiceFindFilesProcedure = "/letterati.v1.WorkplaceService/FindFiles"
 	// WorkplaceServiceReadFileProcedure is the fully-qualified name of the WorkplaceService's ReadFile
 	// RPC.
 	WorkplaceServiceReadFileProcedure = "/letterati.v1.WorkplaceService/ReadFile"
@@ -64,6 +67,9 @@ type WorkplaceServiceClient interface {
 	// ListEdits returns what the coding agent did to a file with its tools.
 	ListEdits(context.Context, *connect.Request[v1.ListEditsRequest]) (*connect.Response[v1.ListEditsResponse], error)
 	ListFiles(context.Context, *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error)
+	// FindFiles finds files of the directory by a part of their paths, and none that git
+	// ignores. It starts no machine.
+	FindFiles(context.Context, *connect.Request[v1.FindFilesRequest]) (*connect.Response[v1.FindFilesResponse], error)
 	ReadFile(context.Context, *connect.Request[v1.ReadFileRequest]) (*connect.Response[v1.ReadFileResponse], error)
 }
 
@@ -108,6 +114,12 @@ func NewWorkplaceServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(workplaceServiceMethods.ByName("ListFiles")),
 			connect.WithClientOptions(opts...),
 		),
+		findFiles: connect.NewClient[v1.FindFilesRequest, v1.FindFilesResponse](
+			httpClient,
+			baseURL+WorkplaceServiceFindFilesProcedure,
+			connect.WithSchema(workplaceServiceMethods.ByName("FindFiles")),
+			connect.WithClientOptions(opts...),
+		),
 		readFile: connect.NewClient[v1.ReadFileRequest, v1.ReadFileResponse](
 			httpClient,
 			baseURL+WorkplaceServiceReadFileProcedure,
@@ -124,6 +136,7 @@ type workplaceServiceClient struct {
 	getChange    *connect.Client[v1.GetChangeRequest, v1.GetChangeResponse]
 	listEdits    *connect.Client[v1.ListEditsRequest, v1.ListEditsResponse]
 	listFiles    *connect.Client[v1.ListFilesRequest, v1.ListFilesResponse]
+	findFiles    *connect.Client[v1.FindFilesRequest, v1.FindFilesResponse]
 	readFile     *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
 }
 
@@ -152,6 +165,11 @@ func (c *workplaceServiceClient) ListFiles(ctx context.Context, req *connect.Req
 	return c.listFiles.CallUnary(ctx, req)
 }
 
+// FindFiles calls letterati.v1.WorkplaceService.FindFiles.
+func (c *workplaceServiceClient) FindFiles(ctx context.Context, req *connect.Request[v1.FindFilesRequest]) (*connect.Response[v1.FindFilesResponse], error) {
+	return c.findFiles.CallUnary(ctx, req)
+}
+
 // ReadFile calls letterati.v1.WorkplaceService.ReadFile.
 func (c *workplaceServiceClient) ReadFile(ctx context.Context, req *connect.Request[v1.ReadFileRequest]) (*connect.Response[v1.ReadFileResponse], error) {
 	return c.readFile.CallUnary(ctx, req)
@@ -168,6 +186,9 @@ type WorkplaceServiceHandler interface {
 	// ListEdits returns what the coding agent did to a file with its tools.
 	ListEdits(context.Context, *connect.Request[v1.ListEditsRequest]) (*connect.Response[v1.ListEditsResponse], error)
 	ListFiles(context.Context, *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error)
+	// FindFiles finds files of the directory by a part of their paths, and none that git
+	// ignores. It starts no machine.
+	FindFiles(context.Context, *connect.Request[v1.FindFilesRequest]) (*connect.Response[v1.FindFilesResponse], error)
 	ReadFile(context.Context, *connect.Request[v1.ReadFileRequest]) (*connect.Response[v1.ReadFileResponse], error)
 }
 
@@ -208,6 +229,12 @@ func NewWorkplaceServiceHandler(svc WorkplaceServiceHandler, opts ...connect.Han
 		connect.WithSchema(workplaceServiceMethods.ByName("ListFiles")),
 		connect.WithHandlerOptions(opts...),
 	)
+	workplaceServiceFindFilesHandler := connect.NewUnaryHandler(
+		WorkplaceServiceFindFilesProcedure,
+		svc.FindFiles,
+		connect.WithSchema(workplaceServiceMethods.ByName("FindFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	workplaceServiceReadFileHandler := connect.NewUnaryHandler(
 		WorkplaceServiceReadFileProcedure,
 		svc.ReadFile,
@@ -226,6 +253,8 @@ func NewWorkplaceServiceHandler(svc WorkplaceServiceHandler, opts ...connect.Han
 			workplaceServiceListEditsHandler.ServeHTTP(w, r)
 		case WorkplaceServiceListFilesProcedure:
 			workplaceServiceListFilesHandler.ServeHTTP(w, r)
+		case WorkplaceServiceFindFilesProcedure:
+			workplaceServiceFindFilesHandler.ServeHTTP(w, r)
 		case WorkplaceServiceReadFileProcedure:
 			workplaceServiceReadFileHandler.ServeHTTP(w, r)
 		default:
@@ -255,6 +284,10 @@ func (UnimplementedWorkplaceServiceHandler) ListEdits(context.Context, *connect.
 
 func (UnimplementedWorkplaceServiceHandler) ListFiles(context.Context, *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.WorkplaceService.ListFiles is not implemented"))
+}
+
+func (UnimplementedWorkplaceServiceHandler) FindFiles(context.Context, *connect.Request[v1.FindFilesRequest]) (*connect.Response[v1.FindFilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.WorkplaceService.FindFiles is not implemented"))
 }
 
 func (UnimplementedWorkplaceServiceHandler) ReadFile(context.Context, *connect.Request[v1.ReadFileRequest]) (*connect.Response[v1.ReadFileResponse], error) {

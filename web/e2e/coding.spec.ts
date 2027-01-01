@@ -463,6 +463,23 @@ test("lines of a file are put among the words, and lead back to it", async ({ pa
   await expect(aside.panel(page).getByText("rose 3", { exact: true })).toBeInViewport()
 })
 
+test("a file is found after an @, and the message leads to it", async ({ page }) => {
+  await open(page, "Codex", "~/code/garden", "say Ready.")
+  await expect(log(page).getByText("Ready.", { exact: true })).toBeVisible()
+  await box(page).focus()
+  await page.keyboard.type("say Water @ROSES")
+  await expect(option(page, "beds/roses.txt")).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Enter")
+  await expect(box(page)).toHaveValue("say Water @beds/roses.txt ")
+  await page.keyboard.type("today")
+  await page.keyboard.press("Enter")
+  await expect(log(page).getByText("Water @beds/roses.txt today", { exact: true })).toBeVisible()
+
+  await page.reload()
+  await log(page).getByRole("button", { name: "@beds/roses.txt", exact: true }).click()
+  await expect(aside.panel(page).getByText("rose 3", { exact: true })).toBeVisible()
+})
+
 test("an agent brings one into its own Space, where it asks nobody", async ({ page }) => {
   const provider = await connected(page)
   const will = (tool: string, args: object) =>

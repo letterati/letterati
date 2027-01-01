@@ -158,6 +158,10 @@ func TestWhereItWorks(t *testing.T) {
 		t.Errorf("there are %v %v", names, err)
 	}
 
+	if found, err := d.host.FindFiles(ctx, d.room, "AFT"); err != nil || !slices.Equal(found, []string{"after"}) {
+		t.Errorf("found %q %v", found, err)
+	}
+
 	// It is told which line the user means.
 	if err := pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
 		return rooms.Say(ctx, tx, rooms.Said{Conversation: d.room, ID: uuid.New(), Text: "> a:2\n> `b`\n\nWhy?", Marks: []events.Mark{{Start: 2, End: 5, File: &events.Place{Path: "a", Line: 2}}}}, d.clock.Now())
@@ -226,6 +230,9 @@ func TestWhereItWorksWithoutARepository(t *testing.T) {
 	// Nor can it be seen any more once the Space is somebody's own.
 	d.Give(d.ID, d.Agent, space.Exclusive)
 	d.sees(codingagent.SightShut)
+	if found, err := d.host.FindFiles(t.Context(), d.room, "notes"); !errors.Is(err, space.ErrNotFound) {
+		t.Errorf("found %q there: %v", found, err)
+	}
 }
 
 func terminals(d *desk) error {

@@ -91,6 +91,9 @@ const (
 	// DaemonServiceListProjectFilesProcedure is the fully-qualified name of the DaemonService's
 	// ListProjectFiles RPC.
 	DaemonServiceListProjectFilesProcedure = "/letterati.space.v1.DaemonService/ListProjectFiles"
+	// DaemonServiceFindProjectFilesProcedure is the fully-qualified name of the DaemonService's
+	// FindProjectFiles RPC.
+	DaemonServiceFindProjectFilesProcedure = "/letterati.space.v1.DaemonService/FindProjectFiles"
 	// DaemonServiceReadProjectFileProcedure is the fully-qualified name of the DaemonService's
 	// ReadProjectFile RPC.
 	DaemonServiceReadProjectFileProcedure = "/letterati.space.v1.DaemonService/ReadProjectFile"
@@ -175,6 +178,10 @@ type DaemonServiceClient interface {
 	ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error)
 	GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error)
 	ListProjectFiles(context.Context, *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error)
+	// FindProjectFiles finds files of a tree by a part of their paths, and none that git
+	// ignores. Without a repository it looks at no more than it can in a short time, and
+	// into no directory whose name begins with a dot.
+	FindProjectFiles(context.Context, *connect.Request[v1.FindProjectFilesRequest]) (*connect.Response[v1.FindProjectFilesResponse], error)
 	ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error)
 	// The user's terminals. Each is held by a process of its own that outlives the
 	// daemon and every connection, so that one there may be older than the daemon. What
@@ -334,6 +341,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("ListProjectFiles")),
 			connect.WithClientOptions(opts...),
 		),
+		findProjectFiles: connect.NewClient[v1.FindProjectFilesRequest, v1.FindProjectFilesResponse](
+			httpClient,
+			baseURL+DaemonServiceFindProjectFilesProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("FindProjectFiles")),
+			connect.WithClientOptions(opts...),
+		),
 		readProjectFile: connect.NewClient[v1.ReadProjectFileRequest, v1.ReadProjectFileResponse](
 			httpClient,
 			baseURL+DaemonServiceReadProjectFileProcedure,
@@ -407,6 +420,7 @@ type daemonServiceClient struct {
 	listChanges         *connect.Client[v1.ListChangesRequest, v1.ListChangesResponse]
 	getChange           *connect.Client[v1.GetChangeRequest, v1.GetChangeResponse]
 	listProjectFiles    *connect.Client[v1.ListProjectFilesRequest, v1.ListProjectFilesResponse]
+	findProjectFiles    *connect.Client[v1.FindProjectFilesRequest, v1.FindProjectFilesResponse]
 	readProjectFile     *connect.Client[v1.ReadProjectFileRequest, v1.ReadProjectFileResponse]
 	openTerminal        *connect.Client[v1.OpenTerminalRequest, v1.OpenTerminalResponse]
 	listTerminals       *connect.Client[v1.ListTerminalsRequest, v1.ListTerminalsResponse]
@@ -517,6 +531,11 @@ func (c *daemonServiceClient) ListProjectFiles(ctx context.Context, req *connect
 	return c.listProjectFiles.CallUnary(ctx, req)
 }
 
+// FindProjectFiles calls letterati.space.v1.DaemonService.FindProjectFiles.
+func (c *daemonServiceClient) FindProjectFiles(ctx context.Context, req *connect.Request[v1.FindProjectFilesRequest]) (*connect.Response[v1.FindProjectFilesResponse], error) {
+	return c.findProjectFiles.CallUnary(ctx, req)
+}
+
 // ReadProjectFile calls letterati.space.v1.DaemonService.ReadProjectFile.
 func (c *daemonServiceClient) ReadProjectFile(ctx context.Context, req *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error) {
 	return c.readProjectFile.CallUnary(ctx, req)
@@ -615,6 +634,10 @@ type DaemonServiceHandler interface {
 	ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error)
 	GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error)
 	ListProjectFiles(context.Context, *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error)
+	// FindProjectFiles finds files of a tree by a part of their paths, and none that git
+	// ignores. Without a repository it looks at no more than it can in a short time, and
+	// into no directory whose name begins with a dot.
+	FindProjectFiles(context.Context, *connect.Request[v1.FindProjectFilesRequest]) (*connect.Response[v1.FindProjectFilesResponse], error)
 	ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error)
 	// The user's terminals. Each is held by a process of its own that outlives the
 	// daemon and every connection, so that one there may be older than the daemon. What
@@ -770,6 +793,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("ListProjectFiles")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceFindProjectFilesHandler := connect.NewUnaryHandler(
+		DaemonServiceFindProjectFilesProcedure,
+		svc.FindProjectFiles,
+		connect.WithSchema(daemonServiceMethods.ByName("FindProjectFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceReadProjectFileHandler := connect.NewUnaryHandler(
 		DaemonServiceReadProjectFileProcedure,
 		svc.ReadProjectFile,
@@ -860,6 +889,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceGetChangeHandler.ServeHTTP(w, r)
 		case DaemonServiceListProjectFilesProcedure:
 			daemonServiceListProjectFilesHandler.ServeHTTP(w, r)
+		case DaemonServiceFindProjectFilesProcedure:
+			daemonServiceFindProjectFilesHandler.ServeHTTP(w, r)
 		case DaemonServiceReadProjectFileProcedure:
 			daemonServiceReadProjectFileHandler.ServeHTTP(w, r)
 		case DaemonServiceOpenTerminalProcedure:
@@ -963,6 +994,10 @@ func (UnimplementedDaemonServiceHandler) GetChange(context.Context, *connect.Req
 
 func (UnimplementedDaemonServiceHandler) ListProjectFiles(context.Context, *connect.Request[v1.ListProjectFilesRequest]) (*connect.Response[v1.ListProjectFilesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ListProjectFiles is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) FindProjectFiles(context.Context, *connect.Request[v1.FindProjectFilesRequest]) (*connect.Response[v1.FindProjectFilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.FindProjectFiles is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ReadProjectFile(context.Context, *connect.Request[v1.ReadProjectFileRequest]) (*connect.Response[v1.ReadProjectFileResponse], error) {

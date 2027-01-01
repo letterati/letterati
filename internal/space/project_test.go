@@ -36,7 +36,8 @@ func TestAProjectOnAnOldDaemon(t *testing.T) {
 	_, _, diff := a.Diff(t.Context(), f.ID, in, "a", "")
 	_, _, list := a.Browse(t.Context(), f.ID, in, "", false)
 	_, _, read := a.Read(t.Context(), f.ID, in, "a", 10)
-	for what, err := range map[string]error{"look": look, "changes": changes, "diff": diff, "list": list, "read": read} {
+	_, find := a.Find(t.Context(), f.ID, in, "a", 20)
+	for what, err := range map[string]error{"find": find, "look": look, "changes": changes, "diff": diff, "list": list, "read": read} {
 		if said, ok := errors.AsType[*space.InvalidError](err); !ok || !strings.Contains(said.Reason, "another version") {
 			t.Errorf("%s: %v", what, err)
 		}
@@ -85,6 +86,14 @@ func (liar) ListProjectFiles(context.Context, *connect.Request[spacev1.ListProje
 	return connect.NewResponse(res), nil
 }
 
+func (liar) FindProjectFiles(context.Context, *connect.Request[spacev1.FindProjectFilesRequest]) (*connect.Response[spacev1.FindProjectFilesResponse], error) {
+	res := &spacev1.FindProjectFilesResponse{}
+	for _, name := range []string{"", ".", "../a", "/a", "a\xff", "a\nb", "a//b", "fine", "fine", "fine"} {
+		res.Paths = append(res.Paths, []byte(name))
+	}
+	return connect.NewResponse(res), nil
+}
+
 func (liar) ReadProjectFile(context.Context, *connect.Request[spacev1.ReadProjectFileRequest]) (*connect.Response[spacev1.ReadProjectFileResponse], error) {
 	return connect.NewResponse(&spacev1.ReadProjectFileResponse{Data: []byte("0123456789"), Size: -4}), nil
 }
@@ -109,6 +118,9 @@ func TestAProjectOnADaemonThatLies(t *testing.T) {
 	}
 	if files, _, err := a.Browse(ctx, f.ID, in, "", false); err != nil || len(files) != 1 || files[0].Name != "fine" || files[0].Size != 0 {
 		t.Errorf("files %+v: %v", files, err)
+	}
+	if files, err := a.Find(ctx, f.ID, in, "a", 9); err != nil || len(files) != 2 || files[0] != "fine" {
+		t.Errorf("found %q: %v", files, err)
 	}
 	if data, size, err := a.Read(ctx, f.ID, in, "a", 4); err != nil || string(data) != "0123" || size < 4 {
 		t.Errorf("read %q of %d: %v", data, size, err)
