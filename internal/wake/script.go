@@ -91,8 +91,12 @@ type within struct {
 // names and parameters: what they give back stands in the text of run_js.
 func (w *wake) functions() []llm.Tool {
 	only := func(name string, params ...string) llm.Tool {
-		all, _ := json.Marshal(append([]string{}, params...)) // texts always encode
-		return llm.Tool{Name: name, Parameters: json.RawMessage(`{"required":` + string(all) + `}`)}
+		has := map[string]struct{}{}
+		for _, p := range params {
+			has[p] = struct{}{}
+		}
+		all, _ := json.Marshal(map[string]any{"properties": has, "required": append([]string{}, params...)}) // texts always encode
+		return llm.Tool{Name: name, Parameters: all}
 	}
 	out := slices.DeleteFunc(slices.Clone(w.tools), func(t llm.Tool) bool { return t.Name == toolRunJS || slices.Contains(spoken, t.Name) })
 	out = append(out, only(toolChangeSticker, "name", "new_name", "note", "favorite"), only(toolDeleteSticker, "name"))

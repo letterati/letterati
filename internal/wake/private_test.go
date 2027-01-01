@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -511,15 +512,23 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			t.Errorf("she has no %s at all", name)
 		}
 	}
-	args := func(more map[string]any) map[string]any {
+	// What a tool there does not take is refused at once, so it gets only what it does.
+	takes := map[string][]string{}
+	for _, tool := range latest(m.inside("Ada")).Tools {
+		var s struct{ Required []string }
+		m.must(json.Unmarshal(tool.Parameters, &s))
+		takes[tool.Name] = s.Required
+	}
+	args := func(name string, more map[string]any) map[string]any {
 		a := map[string]any{
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "about": "Noor", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
 			"command": "cat harbour.txt", "path": "harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "space": nil, "old_text": "nothing like it", "new_text": "x",
 			"message": 1, "emoji": "👍",
 		}
-		for k, v := range more {
-			a[k] = v
+		maps.Copy(a, more)
+		if those, there := takes[name]; there {
+			maps.DeleteFunc(a, func(k string, _ any) bool { return !slices.Contains(those, k) })
 		}
 		return a
 	}
@@ -532,8 +541,8 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			first = fmt.Sprintf("file_%d", picture.Number)
 			second = fmt.Sprint(picture.Number)
 		}
-		plan = append(plan, call(name, args(map[string]any{"id": first})))
-		again := call(name, args(map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "id": second, "from": "2026-12-01", "name": nil}))
+		plan = append(plan, call(name, args(name, map[string]any{"id": first})))
+		again := call(name, args(name, map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "id": second, "from": "2026-12-01", "name": nil}))
 		again.ID += "-again"
 		plan = append(plan, again)
 	}
@@ -565,7 +574,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	}
 	for _, c := range plan {
 		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "add_event_listener", "view_picture", "find_stickers", "collect_sticker", "room_history"}, c.Name)
-		if got.Text == "" || strings.Contains(got.Text, "unknown_tool") == own {
+		if got.Text == "" || strings.Contains(got.Text, "unknown_tool") == own || strings.Contains(got.Text, "invalid_arguments") {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}
 	}
@@ -811,7 +820,7 @@ func TestPicturesInAPrivateChat(t *testing.T) {
 	m.writes(mira, "Ada", "Do you remember?")
 	m.settled()
 	got := all(latest(m.inside("Ada")))
-	if !strings.Contains(got, `{"error":"file_not_found","file":"file_1"}`) || !strings.Contains(got, "{\"ok\":true}\nfile_2: me.png") || strings.Contains(got, "home.png") {
+	if !strings.Contains(got, `{"error":"file_not_found","file":"file_1"}`) || !strings.Contains(got, "{\"ok\":true,\"file\":\"file_2\"}\nfile_2: me.png") || strings.Contains(got, "home.png") {
 		t.Errorf("she sees %s", got)
 	}
 }

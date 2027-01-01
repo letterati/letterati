@@ -837,9 +837,9 @@ func saysNothing(c llm.ToolCall) bool {
 // sayWords is what a call of say was to say, with its files and its sticker; empty for nothing at all.
 func sayWords(c llm.ToolCall) string {
 	var args struct {
-		Text    texts    `json:"text"`
-		Files   []string `json:"files"`
-		Sticker string   `json:"sticker"`
+		Text    texts  `json:"text"`
+		Files   texts  `json:"files"`
+		Sticker string `json:"sticker"`
 	}
 	if c.Raw != "" || json.Unmarshal(c.Args, &args) != nil {
 		return "\x00" // nobody can tell

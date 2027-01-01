@@ -193,10 +193,14 @@ func TestCommands(t *testing.T) {
 		utf8.RuneCountInString(c.Output+long.End) > 10_000 {
 		t.Errorf("a long output: %+v", long)
 	}
+	bar := `printf '1%%\r50%%\r100%%\r\nbuilt\r\n9%%\r'`
+	if got := b.run(bar, nil); got.Command.Output != "100%\r\nbuilt\r\n9%" || got.Command.Cut {
+		t.Errorf("lines that were written over: %+v", got)
+	}
 	for say, a := range map[string]args{
 		"command_empty":  {"command": " "},
 		"input_too_long": {"command": "cat", "input": strings.Repeat("x", 1<<20+1)},
-		"bad_arguments":  {"command": "true", "wait_seconds": -1},
+		"negative":       {"command": "true", "wait_seconds": -1},
 	} {
 		if got := b.make(b.call(spacetools.RunCommand, a)); got.Say != say || !got.Refused {
 			t.Errorf("want %s: %+v", say, got)

@@ -44,8 +44,10 @@ func (t *Tools) run(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{}, no(Result{Say: "command_empty"})
 	case len(a.Input) > maxInput:
 		return Result{}, no(Result{Say: "input_too_long"})
-	case a.Timeout < 0 || a.Wait != nil && *a.Wait < 0:
-		return Result{}, no(Result{Say: "bad_arguments"})
+	case a.Timeout < 0:
+		return Result{}, no(Result{Say: "negative", Field: "timeout_seconds"})
+	case a.Wait != nil && *a.Wait < 0:
+		return Result{}, no(Result{Say: "negative", Field: "wait_seconds"})
 	}
 	h, err := t.at(ctx, c, a.Space)
 	if err != nil {
@@ -162,7 +164,7 @@ func (h here) tell(ctx context.Context, p space.Process) (events.Command, string
 		return c, ""
 	}
 	c.Size = max(c.Size, int64(len(head)))
-	begins := []rune(text(head))
+	begins := []rune(h.printed(head))
 	if len(head) < most && len(begins) <= shown {
 		c.Output = trimmed(string(begins))
 		return c, ""
@@ -171,7 +173,7 @@ func (h here) tell(ctx context.Context, p space.Process) (events.Command, string
 	if err != nil {
 		return c, ""
 	}
-	ends := []rune(text(tail))
+	ends := []rune(h.printed(tail))
 	c.Cut, c.Output = true, string(begins[:min(len(begins), shown/2)])
 	return c, trimmed(string(ends[max(0, len(ends)-shown/2):]))
 }
@@ -188,7 +190,7 @@ func (h here) end(ctx context.Context, p space.Process) (events.Command, error) 
 	if err != nil {
 		return c, err
 	}
-	ends := []rune(text(tail))
+	ends := []rune(h.printed(tail))
 	c.Cut = c.Size > int64(len(tail)) || len(ends) > lastOutput
 	c.Output = string(ends[max(0, len(ends)-lastOutput):])
 	if _, rest, ok := strings.Cut(c.Output, "\n"); ok && c.Cut && len(rest) > len(c.Output)/2 {
@@ -207,6 +209,24 @@ func text(b []byte) string {
 		b = b[1:]
 	}
 	return space.Clean(string(b))
+}
+
+// printed is what a command printed, as a terminal would show it in the end: of a line that
+// was written over, such as a progress bar, the last that stood there. The file has all of
+// it, and so has a program, which may go by what is between.
+func (h here) printed(b []byte) string {
+	all := text(b)
+	if h.code || !strings.Contains(all, "\r") {
+		return all
+	}
+	lines := strings.Split(all, "\n")
+	for i, l := range lines {
+		shown := strings.TrimRight(l, "\r")
+		if at := strings.LastIndexByte(shown, '\r'); at >= 0 {
+			lines[i] = l[at+1:]
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // trimmed is an output without the line breaks at its end, unless it has

@@ -48,6 +48,9 @@ var fields = map[string]string{
 	"place": Room, "about": Room,
 }
 
+// Takes reports whether a parameter takes an id.
+func Takes(field string) bool { return fields[field] != "" }
+
 // ID writes an id with its kind, unless it has that already.
 func ID(kind, id string) string {
 	if strings.HasPrefix(id, kind+"_") {

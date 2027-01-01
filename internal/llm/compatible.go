@@ -35,12 +35,7 @@ func compatibleBody(t Target, req Request, turns []turn) object {
 	var parts []object
 	pictured := false
 	say := func(text string, pictures []Picture) {
-		if text != "" {
-			parts = append(parts, object{"type": "text", "text": text})
-		}
-		for _, p := range pictures {
-			parts, pictured = append(parts, object{"type": "image_url", "image_url": object{"url": p.url()}}), true
-		}
+		parts, pictured = append(parts, chatParts(text, pictures)...), pictured || len(pictures) > 0
 	}
 	said := func() {
 		if len(parts) == 0 {
@@ -57,7 +52,7 @@ func compatibleBody(t Target, req Request, turns []turn) object {
 		msgs = append(msgs, object{"role": "user", "content": content})
 		parts, pictured = nil, false
 	}
-	var shown []Picture // by the results so far
+	var shown []turn // the results so far that have pictures
 	for i, m := range turns {
 		switch m.Role {
 		case RoleUser:
@@ -74,9 +69,13 @@ func compatibleBody(t Target, req Request, turns []turn) object {
 		case RoleTool:
 			said()
 			msgs = append(msgs, object{"role": "tool", "tool_call_id": m.Result.CallID, "content": m.Result.Text})
-			shown = append(shown, m.Pictures...)
+			if len(m.Pictures) > 0 {
+				shown = append(shown, m)
+			}
 			if len(shown) > 0 && (i+1 == len(turns) || turns[i+1].Role != RoleTool) {
-				say(req.PicturesLead, shown)
+				for _, p := range apart(req.PicturesLead, shown) {
+					say(p.Text, p.Pictures)
+				}
 				shown = nil
 			}
 		}
