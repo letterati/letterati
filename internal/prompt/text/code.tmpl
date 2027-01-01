@@ -34,7 +34,7 @@ and a size is in bytes. */}}
 {{define "code/search_none"}}{{json "found" 0 "zone?" "" "messages" list}}{{end}}
 {{define "code/past"}}{{with index .Memory.Found.Entries 0}}{{$kind := "message"}}{{$by := "you"}}
 {{- if .Edited}}{{$kind = "edited"}}{{end}}
-{{- if .Passed}}{{$kind = "pass"}}{{else if .Called}}{{$by = .Called}}{{else if .ByExternal}}{{$by = .Room}}{{else if eq .Kind "heard"}}{{$by = $.Who .By}}{{else if eq .Kind "summary"}}{{$kind = "summary"}}{{end}}
+{{- if .Passed}}{{$kind = "pass"}}{{else if .Called}}{{$by = .Called}}{{else if .ByExternal}}{{$by = .Room}}{{if $.Private}}{{$by = $.Who $.Private.Person}}{{end}}{{else if eq .Kind "heard"}}{{$by = $.Who .By}}{{else if eq .Kind "summary"}}{{$kind = "summary"}}{{end}}
 {{- json "message?" (known "message" .Number) "kind" $kind "at" ($.Time .At $.Memory.Found.Zone) (account $by) "text" .Text "files" ($.GivenFiles .Files .Named) "whisper" .Whisper "room?" (roomID .In) "topic?" .Room}}{{end}}{{end}}
 
 {{/* list_rooms */}}
@@ -51,7 +51,9 @@ and a size is in bytes. */}}
 {{define "code/wakes_listed"}}{{$reminders := list}}{{range .Reminder.Listed}}{{$reminders = push $reminders (($.Of .).Gives "reminder_given")}}{{end}}
 {{- $listeners := list}}{{range .Room.Listeners}}{{$place := ""}}{{if .Main}}{{$place = "main"}}{{else if .ID}}{{$place = id "room" .ID}}{{end}}
 {{- $listeners = push $listeners (json "listener" (id "listener" .Number) "event" .On "place?" $place "once" .Once "text" .Text "filter?" .Filter)}}{{end}}
-{{- json "reminders" $reminders "listeners" $listeners (.Gives "rules_given")}}{{end}}
+{{- json "reminders" $reminders "listeners" $listeners (.Gives "rules_known")}}{{end}}
+{{/* Among people from outside it is told nothing of its rules, which an empty list would deny. */}}
+{{define "code/rules_known"}}{{if or .Private .Group}}{{json}}{{else}}{{.Gives "rules_given"}}{{end}}{{end}}
 {{define "code/reminder_given"}}{{$zone := .Reminder.Zone}}{{with .Reminder.One}}{{if .Zone}}{{$zone = .Zone}}{{end}}{{$room := ""}}{{if .Room}}{{$room = roomID .Conversation}}{{end}}
 {{- json "reminder" (id "reminder" .Number) "time" ($.Time .Due $zone) "zone" $zone "repeat?" .Repeat "until?" .Until "text" .Text "preset" .Preset "room?" $room}}{{end}}{{end}}
 {{define "code/rules_given"}}{{$own := list}}{{range .Room.Rules.Own}}{{$place := .Place}}{{if .ID}}{{$place = id "room" .ID}}{{end}}

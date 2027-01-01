@@ -47,6 +47,7 @@ func (w *wake) outsideTools() []llm.Tool {
 	}, w.reminderTools(), []llm.Tool{ // it listens to nothing but this conversation, where no coding agent is
 		w.tool(toolListen, param{"event", `"string","enum":["` + events.OnMessage + `","` + events.OnReaction + `"]`}, param{"filter", typeTextOrNull},
 			param{"once", typeYesOrNull}, param{"text", typeText}),
+		w.tool(toolRunJS, param{"code", typeText}),
 	})
 }
 
@@ -58,6 +59,9 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 	}
 	if c.Name == toolReadAttachment && w.offered(c.Name) && c.Raw == "" {
 		return w.readAttachment(c)
+	}
+	if c.Name == toolRunJS && w.offered(c.Name) && c.Raw == "" {
+		return w.runJS(step, i, c)
 	}
 	var args struct {
 		Text    texts  `json:"text"`
@@ -161,7 +165,7 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 				return no("bad_arguments")
 			}
 			return w.search(tx, memory.Search{
-				Agent: w.agent.ID, Only: w.agent.Member, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone,
+				Agent: w.agent.ID, Only: w.agent.Member, Here: w.agent.Conversation, Context: w.now.ID, Words: args.Words, From: args.From, To: to, Zone: w.zone, Code: w.in != nil,
 			})
 		case toolSetReminder:
 			return w.remind(tx, reminders.New{Time: args.Time, Text: text, Repeat: args.Repeat, Until: args.Until})
