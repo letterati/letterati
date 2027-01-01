@@ -286,6 +286,19 @@
   "memory_version": "Version {version}",
   "all_versions": "All versions",
   "memory_blank": "No text.",
+  "drive_title": "Drive",
+  "drive_none": "There are no files yet. What the agent wants to keep is stored here and does not depend on its Spaces.",
+  "drive_total": [
+    {
+      "declarations": ["input count", "input size", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} file, {size} in all",
+        "n=other": "{count} files, {size} in all"
+      }
+    }
+  ],
+  "drive_modified": "Modified {when}",
   "skills_title": "Skills",
   "skills_none": "There are no Skills yet. The ways of doing things that the agent works out are kept here.",
   "skills_kept": "Accepted",
@@ -547,6 +560,7 @@
   "space_leave": "Leave it",
   "space_no_name": "A name has 1 to 40 characters, in one line.",
   "space_name_taken": "Another Space has this name.",
+  "space_name_reserved": "“drive” is what the Drive of an agent is called. Choose another name.",
   "space_no_host": "Only a name or an address, without https://, a user or a port.",
   "space_no_port": "A port is between 1 and 65535.",
   "space_no_user": "This can’t be empty or have spaces in it.",

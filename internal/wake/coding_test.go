@@ -191,7 +191,7 @@ func TestAnAgentGoesOnInARoomOfItsOwn(t *testing.T) {
 	archive := call("archive_room", map[string]any{"room": nil})
 	w.mind("Ada", "home: Fix the door.", openWith("The door", "Look at the hinges.", nil, "work"), say("I go there."))
 	w.mind("Ada", "room: Look at the hinges.", command("pwd > here", nil),
-		call("read_file", map[string]any{"path": "here", "from": nil, "lines": nil, "space": nil}), archive, sayTo("They creak.", "Kim"))
+		call("read_file", map[string]any{"path": "here", "from": nil, "lines": nil, "space": "Test"}), archive, sayTo("They creak.", "Kim"))
 	home := w.home("Ada").Conversation
 	w.tells(home, "Fix the door.")
 	w.coded()

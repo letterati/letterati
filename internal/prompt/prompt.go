@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/letterati/letterati/internal/drive"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/forward"
@@ -74,6 +75,7 @@ var functions = template.FuncMap{
 	"span":           func(ms int64) string { return notation.Length(time.Duration(ms) * time.Millisecond) },
 	"length":         notation.Length,
 	"id":             identify,
+	"maxDrivePath":   func() int { return drive.MaxPath },
 	"maxQuestion":    func() int { return MaxQuestion },
 	"maxCalls":       func() int { return MaxCalls },
 	"maxSearches":    func() int { return MaxSearches },
@@ -208,6 +210,8 @@ type Voice struct {
 	Others []rooms.Person
 	// Spaces are those the agent has.
 	Spaces []spacetools.Place
+	// Drive says that the tools reach its Drive from here.
+	Drive bool
 	// Works is where the room works, if that was said. Its Space has a name when the
 	// agent has it, too: then its tools begin there.
 	Works rooms.Place
@@ -256,7 +260,7 @@ type Voice struct {
 	Longest int
 }
 
-// Home is the Space an agent has to itself and works in unless it says otherwise. Its
+// Home is the Space an agent has to itself that is its main one. Its
 // Skills are there, and without one it hears nothing of them.
 func (v Voice) Home() (spacetools.Place, bool) {
 	i := slices.IndexFunc(v.Spaces, func(p spacetools.Place) bool { return p.Own && p.Default })
@@ -264,14 +268,6 @@ func (v Voice) Home() (spacetools.Place, bool) {
 		return spacetools.Place{}, false
 	}
 	return v.Spaces[i], true
-}
-
-// Begins reports whether the agent's tools work in a Space when it names none.
-func (v Voice) Begins(p spacetools.Place) bool {
-	if v.Works.Name != "" {
-		return p.ID == v.Works.Space
-	}
-	return p.Default
 }
 
 // Shows reports whether the agent sees a picture.

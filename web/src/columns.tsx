@@ -62,6 +62,15 @@ export const WithPast = ({ head, children }: { head?: ReactNode; children: React
   </Under>
 )
 
+/** A page to read one of the things there are: these, and what is in the one. */
+export const WithList = ({ head, children }: { head?: ReactNode; children: ReactNode }) => (
+  <Under head={head}>
+    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[clamp(16rem,17vw,20rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-0">
+      {children}
+    </div>
+  </Under>
+)
+
 /** A page to look over many things, which need the room, with what belongs beside them: one
  * of them closely, or what of them is over. */
 export const Beside = ({
@@ -218,7 +227,8 @@ export const ringed =
 let held: ReturnType<typeof setTimeout> | undefined
 
 /** The arrows go from line to line of the list they are pressed in, which are those with a
- * `data-line`, and choose the one they come to where one sees at once what is in it. While
+ * `data-line`, and choose the one they come to where one sees at once what is in it, but for
+ * one that opens and closes. While
  * a key is held down only the last of them is chosen: each may ask the core for something,
  * and a browser takes only so many addresses in a while. */
 export function walk(event: KeyboardEvent, choose: boolean) {
@@ -234,7 +244,7 @@ export function walk(event: KeyboardEvent, choose: boolean) {
   if (!next) return
   next.focus()
   clearTimeout(held)
-  if (!choose) return
+  if (!choose || next.ariaExpanded !== null) return
   if (event.repeat) held = setTimeout(() => next.click(), 150)
   else next.click()
 }

@@ -67,14 +67,14 @@ func (b *bench) in(id uuid.UUID) (string, string) {
 
 func TestFilesLeaveASpace(t *testing.T) {
 	b := newBench(t)
-	if ids, res := b.send("", "a"); res.Say != "space_none" || !res.Refused || ids != nil {
+	if ids, res := b.send("Test", "a"); res.Say != "space_unknown" || !res.Refused || ids != nil {
 		t.Errorf("without a Space: %+v", res)
 	}
 	b.Connect()
 	home := b.Machine.Home
 	b.run("mkdir -p out; echo one > out/a.txt; echo two > 'b c.txt'; ln -s out/a.txt link.md; mkfifo pipe; head -c 1048577 /dev/zero > big; echo no > shut; chmod 0 shut; : > empty", nil)
 
-	ids, res := b.send("", "out/a.txt", home+"/b c.txt", "~/link.md", "empty")
+	ids, res := b.send("Test", "out/a.txt", home+"/b c.txt", "~/link.md", "empty")
 	if res.Refused || len(ids) != 4 {
 		t.Fatalf("sent %v: %+v", ids, res)
 	}
@@ -98,7 +98,7 @@ func TestFilesLeaveASpace(t *testing.T) {
 		{[]string{" "}, "file_no_path", "", ""},
 		{strings.Split(strings.Repeat("empty ", events.MaxFiles+1), " ")[:events.MaxFiles+1], "files_many", "", ""},
 	} {
-		ids, res := b.send("", c.paths...)
+		ids, res := b.send("Test", c.paths...)
 		if ids != nil || !res.Refused || res.Say != c.say || !strings.HasSuffix(c.at, res.File.Path) || !strings.Contains(res.Reason, c.reason) {
 			t.Errorf("%v: %v %+v", c.paths, ids, res)
 		}

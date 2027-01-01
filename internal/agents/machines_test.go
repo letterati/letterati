@@ -95,7 +95,13 @@ func TestALetterWithAMachine(t *testing.T) {
 		t.Fatalf("the others have %+v, %+v", b, c)
 	}
 
-	// Written anew, it keeps the machine, which is called what the agent is.
+	// Written anew, it keeps the machine, which is called what the agent is, but for what
+	// its tools take for the Drive.
+	fail(first)
+	write(first, "Drive", space.Own{})
+	if now := has(first); now == nil || now.ID != a.ID || now.Name != "Drive 2" {
+		t.Errorf("then the first has %+v", now)
+	}
 	fail(first)
 	write(first, "Vera", space.Own{})
 	if now := has(first); now == nil || now.ID != a.ID || now.Name != "Vera" {

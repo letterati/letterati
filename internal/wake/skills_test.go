@@ -186,7 +186,7 @@ func TestSkillsAfterAGoodbye(t *testing.T) {
 	}
 	next, m := w.AttachAnother("Next")
 	w.Give(next.ID, w.ids["Ada"], space.Exclusive)
-	w.mind("Ada", "home: Look.", command("tail -qn1 ~/skills/*/SKILL.md", 100), say("Yes."))
+	w.mind("Ada", "home: Look.", commandIn("Next", "tail -qn1 ~/skills/*/SKILL.md", 100), say("Yes."))
 	w.tells(home, "Look.")
 	w.passed()
 	if got := w.sees("Ada", ""); !strings.Contains(got, "The whole of bake-bread.\nThe whole of water-plants.") ||
@@ -214,7 +214,7 @@ func TestSkillsOnAMachineThatStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.gives("Ada", space.Exclusive)
-	w.mind("Ada", "home: Bake.", command(writesSkill("bake-bread", "How to bake bread."), 100), say("Baked."))
+	w.mind("Ada", "home: Bake.", commandIn("Cloud", writesSkill("bake-bread", "How to bake bread."), 100), say("Baked."))
 	w.tells(home, "Bake.")
 	w.passed()
 	if n := w.count("SELECT count(*) FROM skills"); n != 1 {
@@ -244,7 +244,7 @@ func TestSkillsOnAMachineThatStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Give(next, w.ids["Ada"], space.Exclusive)
-	w.mind("Ada", "home: Look.", command("tail -n1 ~/skills/bake-bread/SKILL.md", 100), say("Yes."))
+	w.mind("Ada", "home: Look.", commandIn("Next", "tail -n1 ~/skills/bake-bread/SKILL.md", 100), say("Yes."))
 	w.tells(home, "Look.")
 	w.passed()
 	if got := w.sees("Ada", ""); !strings.Contains(got, "}\nThe whole of bake-bread.") || strings.Count(got, "Your main Space is another machine now.") != 1 {

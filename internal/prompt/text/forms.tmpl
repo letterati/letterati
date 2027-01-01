@@ -117,6 +117,8 @@ one by one. */}}
 “{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .From}}{{if or .Main .ID}}; opened from {{if .Main}}your main conversation{{else}}the room “{{plain .Topic}}” ({{id "room" .ID}}){{end}}{{end}}{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{if .Here}}; the one you are in now{{end}}{{end}}{{end}}
 {{define "agentless_rows"}}{{range .Room.Agentless}}
 “{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{end}}{{end}}
+{{define "listed_rows"}}{{range .Space.Listed}}
+- {{plain .Name}}{{if .Dir}}/{{else if .Link}}, a link{{else}}, {{size .Size}}{{end}}, {{$.Time .Modified $.Space.Zone}}{{end}}{{end}}
 {{define "private_one"}}“{{plain .Topic}}” ({{id "room" .ID}}, {{template "platform" .Platform}}{{with .Handle}}, account @{{plain .}}{{end}}){{end}}
 {{define "private_rows"}}{{range .Room.Private}}
 {{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Noted}}; you keep something about them{{end}}{{end}}{{end}}
@@ -152,8 +154,10 @@ read_memory: { text, next: 120 } // next: the line to read on from, or null
 list_wakes: { reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text{{if not $here}}, room{{end}} }], listeners: [{ listener: "listener_3", event{{if not $here}}, place{{end}}, once: false, text, filter }]{{if not $here}}, rules: [{ event, speaker, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h"{{end}} }
 find_stickers: { stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set{{if not $here}}, note{{end}}, favorite: false, file: "file_9" }] } // kind: or custom_emoji{{if and .Search (not $here)}}
 web_search: { text, sources: [{ title, url }] }{{end}}{{if and .Spaces (not $here)}}
-run_command: { state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "/path", process: "process_abcdefgh" } // state: running when it goes on in the background
-read_file: { text, first: 1, last: 80, next: null } // text: without line numbers{{end}}
+run_command: { state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "/path", process: "process_abcdefgh" } // state: running when it goes on in the background{{end}}{{if .Drive}}
+read_file: { text, first: 1, last: 80, next: null } // text: without line numbers; of a directory: { entries: [{ name: "plan.md", directory: false, bytes: 1200, modified: "2027-01-18T09:00:00+08:00" }], next: null }
+move_file({ space: "drive", path, new_path, replace }): { ok: true } // only here, and only in the Drive
+delete_file({ space: "drive", path }): { ok: true } // likewise{{end}}
 read_attachment: { text, first: 1, last: 80, next: 81 } // text: without line numbers; next: the line to read on from, or null at the end
 view_picture: { ok: true } // shown to you once the program has ended, up to {{maxPictures}}{{if not $here}}
 change_sticker({ name, new_name, note, favorite }): { ok: true } // only here; null for what stays

@@ -9,6 +9,7 @@ export const agentPages = [
   { to: "/admin/agents/$agentId/calls", name: m.calls_title },
   { to: "/admin/agents/$agentId/reminders", name: m.reminders_title },
   { to: "/admin/agents/$agentId/memory", name: m.memory_title },
+  { to: "/admin/agents/$agentId/drive", name: m.drive_title },
   { to: "/admin/agents/$agentId/skills", name: m.skills_title },
   { to: "/admin/agents/$agentId/stickers", name: m.stickers_title },
 ] as const

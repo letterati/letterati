@@ -267,6 +267,9 @@ func (s *Store) Withdraw(ctx context.Context, agent uuid.UUID) error {
 		if err := q.GiveUpSkillFiles(ctx, agent); err != nil {
 			return err
 		}
+		if err := q.GiveUpDriveFiles(ctx, agent); err != nil {
+			return err
+		}
 		return q.DeleteAgent(ctx, agent)
 	})
 	if err != nil {

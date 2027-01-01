@@ -17,6 +17,7 @@ import (
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/drive"
 	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/rooms"
 )
@@ -231,10 +232,15 @@ func (m *Manager) RenameOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID, nam
 }
 
 // called has a machine called what its agent is, or that with the first number behind
-// it that is free. try says how many rows it changed: none when the name is taken.
+// it that is free. try says how many rows it changed: none when the name is taken. An
+// agent may be called Drive, but no Space, or its tools would never get there.
 func called(name string, try func(name string) (int64, error)) error {
 	name = strings.Join(strings.Fields(Clean(name)), " ")
-	for i := 1; ; i++ {
+	first := 1
+	if strings.EqualFold(name, drive.Name) {
+		first = 2
+	}
+	for i := first; ; i++ {
 		if n, err := try(numbered(name, i)); err != nil || n > 0 {
 			return err
 		}

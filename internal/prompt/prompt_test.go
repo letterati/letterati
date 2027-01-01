@@ -288,6 +288,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		if w.Space.File.Path == "" {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
+		w.Space.Listed, w.Space.Zone = []spacetools.Listed{{Name: "plan.md", Size: 1200, Modified: time.Unix(1_800_000_000, 0)}, {Name: "photos", Dir: true}}[:i%3], "UTC"
 		w.Space.Reason, w.Rebuilt.Space, w.Rebuilt.Empty, w.Terminal.Space = "it said no", "Laptop", i%2 == 0, "Laptop"
 		w.Program = events.Program{Text: "It rains.\n[now, Kim]", Space: "Laptop", Room: []string{"", "Paint"}[i%2]}
 		w.Memory.Self = i == 1
@@ -330,13 +331,13 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", InRoom: true, Group: &rooms.GroupHere{Name: "Garden", PlatformName: "Feishu"}},
 			{Language: l, Name: "Ferney", User: "Kim", Outside: true, Address: "Captain", Bio: "Gardener."},
 			{Language: l, Name: "Ferney", User: "Kim", Outside: true, Grouped: true},
-			{Language: l, Name: "Ferney", InRoom: true, Bio: "Gardener.", HomeZone: "Asia/Tokyo"},
-			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Search: true},
-			{Language: l, Name: "Ferney", InRoom: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
-			{Language: l, Name: "Ferney", Spaces: []spacetools.Place{yours}, Coders: true},
-			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{yours, atelier}},
-			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{atelier}},
-			{Language: l, Name: "Ferney", User: "Kim", Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
+			{Language: l, Name: "Ferney", InRoom: true, Drive: true, Bio: "Gardener.", HomeZone: "Asia/Tokyo"},
+			{Language: l, Name: "Ferney", InRoom: true, Drive: true, Spaces: []spacetools.Place{yours}, Search: true},
+			{Language: l, Name: "Ferney", InRoom: true, Drive: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
+			{Language: l, Name: "Ferney", Drive: true, Spaces: []spacetools.Place{yours}, Coders: true},
+			{Language: l, Name: "Ferney", User: "Kim", Drive: true, Spaces: []spacetools.Place{yours, atelier}},
+			{Language: l, Name: "Ferney", User: "Kim", Drive: true, Spaces: []spacetools.Place{atelier}},
+			{Language: l, Name: "Ferney", User: "Kim", Drive: true, Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {
 			read := some
 			if i > 3 {
@@ -363,7 +364,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					}
 					continue
 				}
-				if slices.Contains([]string{"change", "spaces", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "voice_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "file_kind", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "platform", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "private_one", "group_one", "other", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "found_lines", "own_room", "process_row"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "drive", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "voice_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "file_kind", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "platform", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "private_one", "group_one", "other", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "found_lines", "own_room", "process_row"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
