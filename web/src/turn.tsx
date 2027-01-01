@@ -34,7 +34,7 @@ import {
   words,
 } from "@/lib/steps"
 import { useStep, useSteps } from "@/lib/turns"
-import { when } from "@/lib/when"
+import { timeOf } from "@/lib/when"
 import { Article } from "@/markdown"
 import { m } from "@/paraglide/messages"
 import { OfTurn, SubagentRow, useSubagentPage } from "@/subagent-row"
@@ -206,7 +206,7 @@ export function Turn({
         {totalSteps > 0 && <Turned open={open} />}
         {endedAt && (
           <span className="caption ml-auto shrink-0 pl-2 tabular-nums">
-            {when(timestampMs(endedAt))}
+            {timeOf(timestampMs(endedAt))}
           </span>
         )}
       </div>

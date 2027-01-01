@@ -62,8 +62,8 @@ import { addQuote } from "@/lib/quoting"
 import { begins, By, pictured, setReply, sought, stickerOf } from "@/lib/reply"
 import { discard, older, react, send, useOutbox, useReactions, useTalk } from "@/lib/talk"
 import { firstUnread, hasUnread, isNews } from "@/lib/unread"
-import { behind, type Turns, weave } from "@/lib/weave"
-import { clockIn, when } from "@/lib/when"
+import { behind, days, type Turns, weave } from "@/lib/weave"
+import { clockIn, dayNamed, dayOf, timeOf, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { useNamed, Why } from "@/models"
 import { Nudge } from "@/nudge"
@@ -141,7 +141,6 @@ export function Conversation({
   people,
   between,
   group,
-  pair = !room && !between,
   back,
   head,
   status,
@@ -170,8 +169,6 @@ export function Conversation({
   farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
-  /** Nobody is there but the user and one other. */
-  pair?: boolean
   /** What is being done stands in the box one writes in. */
   told?: boolean
   nudge?: Nudges
@@ -281,7 +278,6 @@ export function Conversation({
         who={who}
         working={since ? present : nobody}
         room={room}
-        pair={pair}
         nudge={nudge}
         between={between}
         group={group}
@@ -401,7 +397,6 @@ function Said({
   who,
   working,
   room,
-  pair,
   nudge,
   between,
   group,
@@ -420,7 +415,6 @@ function Said({
   /** The agents that are at work. */
   working: readonly Person[]
   room: boolean
-  pair: boolean
   nudge?: Nudges
   between?: Between
   group?: { several: boolean }
@@ -446,6 +440,7 @@ function Said({
   const { opened: isOpen, from, waits } = useUnread(id, known, unread, !!talk && worked, talk?.more)
   const said = isOpen ? known : []
   const rows = weave(said, !!talk?.more, work?.turns ?? { turns: [], more: false })
+  const begun = days(rows)
   const all = rows.flatMap((row) => row.line ?? [])
   const undelivered = useUndelivered(
     id,
@@ -560,7 +555,7 @@ function Said({
     if (turn) {
       const running = turn.state === CodingState.RUNNING
       const end = rows[at + 1]?.line
-      const to = end && turnOf(end) === turn.id ? names(end, who, pair) : undefined
+      const to = end && turnOf(end) === turn.id ? names(end, who) : undefined
       return (
         <div key={turn.id} className={cn("min-w-0", marks, markOf(at))}>
           {work!.draw(
@@ -641,7 +636,6 @@ function Said({
         face={!line.own && !follows && face(who(line.by), line.key)}
         who={who}
         room={room || !!work}
-        pair={pair}
         among={between ? "external" : group && "group"}
         several={group?.several}
         agent={agent}
@@ -683,9 +677,14 @@ function Said({
           {talk?.more && state === "failed" && (
             <p className="label text-center text-muted-foreground">{m.chat_older_failed()}</p>
           )}
-          {rows.flatMap((row, i) =>
-            i === cut ? [<FromHere key="new" />, drawn(row, i)] : [drawn(row, i)],
-          )}
+          {rows.flatMap((row, i) => {
+            const day = begun.get(i)
+            return [
+              ...(day === undefined ? [] : [<Day key={`day:${dayOf(day)}`} at={day} />]),
+              ...(i === cut ? [<FromHere key="new" />] : []),
+              drawn(row, i),
+            ]
+          })}
           {silent.map((one) => (
             <Message key={one.id} from={portraitOf(one)} unnamed={!room} portraitRef={live(one.id)}>
               {/* Its line, so that the page does not move when the words come. */}
@@ -781,6 +780,11 @@ const FromHere = () => (
     {m.chat_new()}
     <span className="h-px flex-1 bg-primary/30" />
   </div>
+)
+
+/** Stands over the first thing of a day. */
+const Day = ({ at }: { at: number }) => (
+  <p className="label text-center text-muted-foreground">{dayNamed(at)}</p>
 )
 
 /** Something nobody said: who came and went, what the room is about now or an
@@ -947,21 +951,22 @@ const Answer = ({ to }: { to(): void }) => (
 const isBare = ({ text, files, quote, reply, lacks }: Line) =>
   !text && !quote && !reply && lacks.length === 0 && files.every((f) => f.sticker)
 
-/** Whom a message is for, as it is written to the user. With one alone there is nobody
- * else it could be for. */
-const names = ({ to, toAll, toUser }: Line, who: (id: string) => Person, pair: boolean) => [
-  ...(toAll ? [m.room_everyone()] : []),
-  ...to.map((id) => who(id).name),
-  ...(toUser && !pair ? [m.room_you()] : []),
-]
+/** Whom a message is for, as it is written to the user. That it is for them alone goes
+ * without saying: it stands over nearly every one, and hides the few for somebody else. */
+function names({ to, toAll, toUser }: Line, who: (id: string) => Person) {
+  if (toAll) return [m.room_everyone(), ...to.map((id) => who(id).name)]
+  return to.length > 0 && toUser
+    ? [...to.map((id) => who(id).name), m.room_you()]
+    : to.map((id) => who(id).name)
+}
 
 function Row({
   line,
   face,
   who,
   room,
-  pair,
   among,
+  timeOf: timed = timeOf,
   several = false,
   agent,
   live,
@@ -976,8 +981,9 @@ function Row({
   face?: ReactNode
   who(id: string): Person
   room: boolean
-  pair: boolean
   among?: Among
+  /** How its time is written. By itself where a line above says which day it is. */
+  timeOf?(at: number): string
   /** Whether a group ever had several agents. */
   several?: boolean
   agent: string
@@ -1002,7 +1008,7 @@ function Row({
   // where there is one agent.
   const plainly = among === "group" && (own ? !several : line.whisper)
   const to =
-    answers || plainly || (says && (says.all || says.to.length > 0)) ? [] : names(line, who, pair)
+    answers || plainly || (says && (says.all || says.to.length > 0)) ? [] : names(line, who)
   const spoken = isSpoken(line.files)
   const origin = originOf(line)
   const edited = isEdited(line)
@@ -1024,7 +1030,7 @@ function Row({
         whisper={line.whisper || (own && (among === "external" || (among === "group" && !!sent)))}
         date={
           dated
-            ? [edited && m.message_edited(), when(line.at)].filter(Boolean).join(" · ")
+            ? [edited && m.message_edited(), timed(line.at)].filter(Boolean).join(" · ")
             : undefined
         }
         // The page of a group says itself which platform it is on.
@@ -1195,7 +1201,7 @@ export function Excerpt({
             line={line}
             who={who}
             room={!!place}
-            pair={!place}
+            timeOf={when}
             among={among}
             agent={agent}
           />

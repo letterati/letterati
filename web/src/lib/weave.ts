@@ -3,6 +3,7 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 import type { CodingCompaction, CodingTurn } from "@rpc/letterati/v1/coding_agents_pb"
 
 import { type Line, turnOf } from "./lines"
+import { sameDay } from "./when"
 
 export interface Turns {
   /** The oldest first. */
@@ -94,6 +95,28 @@ function isBefore({ line, turn, compaction }: Row, { afterEvent, beganAt }: Codi
   if (turn.afterEvent !== afterEvent) return !!turn.afterEvent && turn.afterEvent < afterEvent
   // Neither is followed by words, so the time decides.
   return !!turn.startedAt && !!beganAt && timestampMs(turn.startedAt) <= timestampMs(beganAt)
+}
+
+/** When a row is from: a turn from when it ended, which is what its line says. */
+const atOf = ({ line, turn, compaction }: Row) => {
+  if (line) return line.at
+  const at = turn ? (turn.endedAt ?? turn.startedAt) : compaction.beganAt
+  return at && timestampMs(at)
+}
+
+/** Which rows a new day begins with, and a moment of it. The times of the messages leave
+ * the day out. Above the first row there is one only for another day than today. */
+export function days(rows: Row[], now = Date.now()): Map<number, number> {
+  const all = new Map<number, number>()
+  let last: number | undefined
+  rows.forEach((row, i) => {
+    const at = atOf(row)
+    // Nothing goes back to a day that is over.
+    if (at === undefined || (last !== undefined && at < last)) return
+    if (!sameDay(at, last ?? now)) all.set(i, at)
+    last = at
+  })
+  return all
 }
 
 /** Whether there are turns to ask for, to go with the words that are there. */
