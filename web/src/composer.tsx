@@ -4,6 +4,7 @@ import { Composer as Box, Seal } from "@letterati/react"
 import { cn } from "cn"
 import { AtSign, Users, X } from "lucide-react"
 import {
+  type ClipboardEvent,
   type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
@@ -18,7 +19,7 @@ import {
 import { Attach, Attached, useDrop } from "@/attach"
 import type { Comers } from "@/joining"
 import { compactCommand } from "@/lib/compact-command"
-import { type Kept, pasted } from "@/lib/files"
+import { asFile, type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
 import { mention, named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
@@ -74,6 +75,7 @@ export function Composer({
   nudge,
   compact,
   whispers = false,
+  encloses = false,
   tall = false,
   placeholder,
   from,
@@ -111,6 +113,9 @@ export function Composer({
   compact?: { name: string; open: boolean; begin(): Promise<unknown> }
   /** Whether nobody but one agent sees what is written. */
   whispers?: boolean
+  /** Whether many words that are pasted go along as a file. That is only for a coding agent,
+   * which has the file on its machine: an agent without a Space could not read it. */
+  encloses?: boolean
   /** Whether there is room for some lines from the start. */
   tall?: boolean
   placeholder: string
@@ -214,6 +219,21 @@ export function Composer({
     setTried(add(draft, uploads.length, files, folders) ? undefined : "many")
     if (!touch) field.current?.focus({ preventScroll: true })
   }
+  /** Whether what is being pasted is to stay words, which Shift asks for. */
+  const asWords = useRef(false)
+  /** Takes what is pasted for files, unless it is words that belong where one writes. */
+  function paste(event: ClipboardEvent) {
+    const files = pasted(event.clipboardData)
+    // Where no more files can go along, words are not to be lost.
+    if (files.length === 0 && encloses && !asWords.current && uploads.length < mostFiles) {
+      const taken = uploads.map((u) => u.name)
+      const file = asFile(event.clipboardData.getData("text/plain"), taken)
+      if (file) files.push(file)
+    }
+    if (files.length === 0) return
+    event.preventDefault()
+    attach(files)
+  }
   const dropping = useDrop(attach)
   /** Until somebody was in the field, the cursor is behind the words. */
   const entered = useRef(false)
@@ -293,6 +313,7 @@ export function Composer({
   }
 
   function keys(event: KeyboardEvent) {
+    asWords.current = event.shiftKey && event.key.toLowerCase() === "v"
     if (event.nativeEvent.isComposing) return
     if (!open) {
       if (event.key === "Escape" && reply) setReply(draft)
@@ -324,12 +345,10 @@ export function Composer({
       ref={around}
       className={cn("relative w-full", tall ? "[&_textarea]:min-h-19.5!" : "[&_textarea]:min-h-7!")}
       onKeyDownCapture={keys}
-      onPaste={(event) => {
-        const files = pasted(event.clipboardData)
-        if (files.length === 0) return
-        event.preventDefault()
-        attach(files)
+      onKeyUpCapture={() => {
+        asWords.current = false
       }}
+      onPaste={paste}
       onFocus={() => {
         if (document.activeElement === field.current) entered.current = true
       }}

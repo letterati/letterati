@@ -226,6 +226,8 @@ Codex, Claude Code, Antigravity and Pi run as they are, under your own account w
 
 Or name whoever is to come with an @ in your message, and they come in with it, an agent as well as a coding agent. The Space and the directory belong to the room: they can be set once and not changed, unless that Space is deleted. Under Details you can also take a coding agent out again. What it is doing stops, and what it said and did stays; the next one works in the same directory.
 
+More than 2,000 characters or 30 lines that you paste to a coding agent go along as a text file. Paste with `Ctrl` + `Shift` + `V`, or `Cmd` + `Shift` + `V` on a Mac, to have them stay in the box.
+
 You choose its model, how hard it thinks and whether it asks first when you open the room, and later under Details in the side pane. What you change there applies from its next turn on, not to the one that is running. The line over the box you write in says what is being done just now, and the button there stops everybody in the room. Details also shows how much is left of the account’s quota and when that starts anew; Pi has none that could be asked for.
 
 The side pane also shows what it works on, only to be read:
