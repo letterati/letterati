@@ -149,7 +149,6 @@ export function RoomTalk({
         present={present}
         since={working[0]?.workingSince}
         room
-        pair={people.length === 1}
         told
         nudge={nudging}
         people={people}

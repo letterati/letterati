@@ -14,6 +14,7 @@ import { type Mark, marksOf, toldMark } from "./marks"
 import type { Quote } from "./quote"
 import { type Reply, replyOf, toldReply } from "./reply"
 import { type Stuck, stickerWord } from "./stickers"
+import { sameDay } from "./same-day"
 
 /** Something the user said that the core has not shown yet. */
 export interface Sent {
@@ -108,7 +109,7 @@ export interface Line {
   lacks: string[]
   /** The one before it is by the same and for the same, which stands above it,
    * went to the same place, and nobody spoke in between. All of a run were said
-   * within a few minutes, since only its last one shows when. */
+   * within a few minutes of one day, since only its last one shows when. */
   follows: boolean
   /** None follows it, so it shows when it was said and where it went. */
   last: boolean
@@ -226,7 +227,8 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       // Where it went stands beside the time, once for all that follow.
       viaOf(line) === viaOf(before) &&
       topicOf(line) === topicOf(before) &&
-      line.at - began <= runFor
+      line.at - began <= runFor &&
+      sameDay(line.at, before.at)
     if (!joins) began = line.at
     return joins
   })
