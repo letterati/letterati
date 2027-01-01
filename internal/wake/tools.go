@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/drive"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
@@ -66,6 +67,18 @@ const (
 	typeYesOrNull    = `["boolean","null"]`
 )
 
+// oneOf is a parameter that is one of some names, whatever those are, and orNull one that may
+// be null as well.
+func oneOf(names []string) string {
+	all, _ := json.Marshal(names) // texts always encode
+	return `"string","enum":` + string(all)
+}
+
+func orNull(names []string) string {
+	all, _ := json.Marshal(names) // texts always encode
+	return `["string","null"],"enum":` + strings.TrimSuffix(string(all), "]") + `,null]`
+}
+
 // oneOrNull is a parameter that is one of a few words, or null.
 func oneOrNull(of []string) string {
 	return `["string","null"],"enum":["` + strings.Join(of, `","`) + `",null]`
@@ -109,25 +122,36 @@ func (w *wake) definitions() []llm.Tool {
 		return w.outsideTools()
 	}
 	tool := w.tool
-	inSpace := func(name string, params ...param) llm.Tool {
-		return tool(name, append(params, param{"space", typeTextOrNull})...)
-	}
 	say := w.sayParams()
 	if w.agent.Room {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
 	var there []llm.Tool
-	if len(w.voice.Spaces) > 0 {
-		say = append(say, param{"files", typeTextsOrNull}, param{"space", typeTextOrNull})
+	var spaces []string
+	for _, p := range w.voice.Spaces {
+		spaces = append(spaces, p.Name)
+	}
+	if len(spaces) > 0 {
 		there = []llm.Tool{
-			inSpace(spacetools.RunCommand, param{"command", typeText}, param{"directory", typeTextOrNull}, param{"input", typeTextOrNull},
+			tool(spacetools.RunCommand, param{"space", oneOf(spaces)}, param{"command", typeText}, param{"directory", typeTextOrNull}, param{"input", typeTextOrNull},
 				param{"keep_input", typeYesOrNull}, param{"timeout_seconds", typeNumberOrNull}, param{"wait_seconds", typeNumberOrNull}),
 			tool(spacetools.ReadOutput, param{"process", typeText}),
 			tool(spacetools.WriteInput, param{"process", typeText}, param{"text", typeTextOrNull}, param{"end_input", typeYesOrNull}),
 			tool(spacetools.StopProcess, param{"process", typeText}),
-			inSpace(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
-			inSpace(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
-			inSpace(spacetools.SaveAttachment, param{"file", typeText}, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
+		}
+	}
+	if w.voice.Drive {
+		places := append(slices.Clone(spaces), drive.Name)
+		where := param{"space", oneOf(places)}
+		say = append(say, param{"files", typeTextsOrNull}, param{"space", orNull(places)})
+		there = append(there,
+			tool(spacetools.ReadFile, where, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
+			tool(spacetools.EditFile, where, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
+			tool(spacetools.SaveAttachment, param{"file", typeText}, where, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
+		)
+		if len(spaces) > 0 {
+			there = append(there, tool(spacetools.CopyFile, param{"from_space", oneOf(places)}, param{"from_path", typeText},
+				param{"to_space", oneOf(places)}, param{"to_path", typeText}, param{"replace", typeYesOrNull}))
 		}
 	}
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
@@ -205,7 +229,7 @@ func (w *wake) definitions() []llm.Tool {
 
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
-// Space, or fetched from one, is different (space.go), what has to be asked there
+// Space or the Drive, or fetched from there, is different (space.go), what has to be asked there
 // (coding.go), what is searched on the web (search.go), what is said aloud (aloud.go),
 // pictures and stickers (stickers.go), what was sent (attachment.go), and a program, whose calls come here one by one
 // (script.go). What is called where

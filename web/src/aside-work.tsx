@@ -321,7 +321,7 @@ export function Content({
   quote,
   line,
 }: {
-  of: ReadFileResponse
+  of: Pick<ReadFileResponse, "content" | "type" | "size" | "more">
   name: string
   quote?(row: Row): void
   /** The one to go to. */

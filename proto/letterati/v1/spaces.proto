@@ -381,6 +381,8 @@ message SpaceError {
     // A terminal of the user's there could not be ended, or may still run on a machine
     // that is not connected, so nobody got or lost the Space.
     KIND_TERMINAL_LEFT = 23;
+    // It is what the Drive of an agent is called.
+    KIND_NAME_RESERVED = 24;
   }
   Kind kind = 1;
 }

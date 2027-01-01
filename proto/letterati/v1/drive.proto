@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package letterati.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// DriveService shows the files that the agents keep apart from any machine. Only they
+// change them, so there is no call that does.
+service DriveService {
+  // ListDriveFiles returns all that an agent keeps, by their paths.
+  rpc ListDriveFiles(ListDriveFilesRequest) returns (ListDriveFilesResponse);
+}
+
+message ListDriveFilesRequest {
+  string agent_id = 1;
+}
+
+message ListDriveFilesResponse {
+  repeated DriveFile files = 1;
+}
+
+message DriveFile {
+  // From the top on, without a slash before it.
+  string path = 1;
+  int64 size = 2;
+  // What its first bytes say that it is.
+  string type = 3;
+  google.protobuf.Timestamp modified_at = 4;
+  // It can be had at /files/ under this. A file that is changed has another one.
+  string file_id = 5;
+}

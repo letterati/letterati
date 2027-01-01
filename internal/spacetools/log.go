@@ -122,11 +122,14 @@ func (h here) write(ctx context.Context, c Call, path string, data io.Reader, cr
 	f, err := h.WriteFile(ctx, h.id, path, data, 0, create)
 	end := dbq.EndActionParams{ID: id, State: StateUnknown}
 	bad, refused := errors.AsType[*space.InvalidError](err)
+	_, unread := errors.AsType[*readingError](err)
 	switch {
 	case err == nil:
 		whole, _ := beginning(f.Path)
 		end.State, end.What = StateDone, &whole
 	case ctx.Err() != nil:
+	case unread: // what was to be in it
+		end.State = string(space.ProcessFailed)
 	case refused:
 		end.State, end.Reason = string(space.ProcessFailed), bad.Reason
 	case errors.Is(err, space.ErrNotFound), errors.Is(err, files.ErrStorage): // nothing was sent, or not all of it

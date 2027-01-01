@@ -15,7 +15,7 @@ import (
 
 func (w *wake) spaceCall(step int64, i int, c llm.ToolCall) spacetools.Call {
 	return spacetools.Call{
-		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args, Code: w.in != nil,
+		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args, Code: w.in != nil, Zone: w.zone,
 		At: func(space string) {
 			w.r.goesTo(w.agent.Member, space)
 			// The machine is there, and nothing was done on it yet: one that was away
@@ -29,7 +29,7 @@ func (w *wake) spaceCall(step int64, i int, c llm.ToolCall) spacetools.Call {
 	}
 }
 
-// fetch takes the files of a message out of a Space, before the message is said
+// fetch takes the files of a message out of a Space or the Drive, before the message is said
 // and without a transaction, as actInSpace does. When one of them cannot be had,
 // the call is answered with why, and done is true.
 func (w *wake) fetch(step int64, i int, c llm.ToolCall) (ids []uuid.UUID, done bool, err error) {
@@ -37,7 +37,7 @@ func (w *wake) fetch(step int64, i int, c llm.ToolCall) (ids []uuid.UUID, done b
 		Files texts  `json:"files"`
 		Space string `json:"space"`
 	}
-	if c.Name != toolSay || len(w.voice.Spaces) == 0 || c.Raw != "" || json.Unmarshal(c.Args, &args) != nil || len(args.Files) == 0 {
+	if c.Name != toolSay || !w.voice.Drive || c.Raw != "" || json.Unmarshal(c.Args, &args) != nil || len(args.Files) == 0 {
 		return nil, false, nil
 	}
 	if err := w.stands(w.r.Pool); err != nil {
@@ -53,7 +53,7 @@ func (w *wake) fetch(step int64, i int, c llm.ToolCall) (ids []uuid.UUID, done b
 	})
 }
 
-// actInSpace runs one call that works in a Space. A machine takes its time, so
+// actInSpace runs one call that works in a Space or the Drive. A machine takes its time, so
 // the work comes first, without a transaction, and its result after it, with
 // what has to be true together with that. When there is no result, because the
 // core stops or the user stopped the agent, closeCalls tells the agent what is known

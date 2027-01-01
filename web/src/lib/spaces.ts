@@ -104,6 +104,7 @@ export function refusal(error: unknown): { kind?: Refusal; text: string } {
     [Refusal.USER]: m.space_no_user,
     [Refusal.NOTE]: m.space_no_note,
     [Refusal.NAME_TAKEN]: m.space_name_taken,
+    [Refusal.NAME_RESERVED]: m.space_name_reserved,
     [Refusal.FINGERPRINT]: m.space_no_fingerprint,
     [Refusal.NOT_ALONE]: m.space_not_alone,
     [Refusal.EXCLUSIVE]: m.space_exclusive_already,

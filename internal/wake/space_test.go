@@ -40,8 +40,10 @@ func (w *workshop) gives(name string, mode space.Mode) {
 	w.Give(w.ID, w.ids[name], mode)
 }
 
-func command(line string, wait any) llm.ToolCall {
-	return call("run_command", map[string]any{"command": line, "directory": nil, "input": nil, "keep_input": nil, "timeout_seconds": nil, "wait_seconds": wait, "space": nil})
+func command(line string, wait any) llm.ToolCall { return commandIn("Test", line, wait) }
+
+func commandIn(space, line string, wait any) llm.ToolCall {
+	return call("run_command", map[string]any{"command": line, "directory": nil, "input": nil, "keep_input": nil, "timeout_seconds": nil, "wait_seconds": wait, "space": space})
 }
 
 // has waits for a file in the Space.
@@ -82,14 +84,14 @@ func TestACallWithWrongArgumentsDoesNothingAndSaysWhatIsWrong(t *testing.T) {
 		return c
 	}
 	w.mind("Ada", "home: Work.",
-		given("edit_file", "one", map[string]any{"path": "made", "old_string": "a", "new_string": "b", "space": nil}),
-		given("read_file", "two", map[string]any{"path": "made", "start_line": "two", "lines": nil, "space": nil, "encoding": nil}),
+		given("edit_file", "one", map[string]any{"path": "made", "old_string": "a", "new_string": "b", "space": "Test"}),
+		given("read_file", "two", map[string]any{"path": "made", "start_line": "two", "lines": nil, "space": "Test", "encoding": nil}),
 		llm.ToolCall{ID: "three", Name: "run_command", Raw: `{"command": touch made}`})
 	w.tells(w.home("Ada").Conversation, "Work.")
 	w.passed()
 	got := all(latest(w.asked("Ada")))
 	for _, want := range []string{
-		`{"error":"invalid_arguments","unknown":["new_string","old_string"],"allowed":["path","old_text","new_text","space"]}`,
+		`{"error":"invalid_arguments","unknown":["new_string","old_string"],"allowed":["space","path","old_text","new_text"]}`,
 		`{"error":"invalid_arguments","expected":{"start_line":["integer","null"]}}`,
 		`{"error":"invalid_arguments","reason":"not_a_json_object"}`,
 	} {
@@ -104,8 +106,8 @@ func TestACallWithWrongArgumentsDoesNothingAndSaysWhatIsWrong(t *testing.T) {
 
 func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w := newWorkshop(t, "Ada", "Bea")
-	tools := " run_command read_output write_input stop_process read_file edit_file save_attachment run_js"
-	if got := latest(w.asked("Ada")); strings.Contains(toolNames(got), tools) || !strings.Contains(got.System, "without a Space you can neither open it nor send a file") || !strings.Contains(got.System, "cannot yet go online or run programs") {
+	tools := " run_command read_output write_input stop_process read_file edit_file save_attachment copy_file run_js"
+	if got := latest(w.asked("Ada")); strings.Contains(toolNames(got), tools) || !strings.Contains(got.System, "you cannot open it without a Space") || !strings.Contains(got.System, "cannot yet go online or run programs") {
 		t.Errorf("without a Space she can %s, and is told %s", toolNames(got), got.System)
 	}
 	w.Attach()
@@ -123,7 +125,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w.touch("built")
 	w.passed()
 	ada := latest(w.asked("Ada"))
-	if !strings.HasSuffix(toolNames(ada), tools) || !strings.Contains(ada.System, "“Test”: your own, and the one you work in") || strings.Contains(ada.System, "you are a guest") {
+	if !strings.HasSuffix(toolNames(ada), tools) || !strings.Contains(ada.System, "“Test”: your own.") || strings.Contains(ada.System, "you are a guest") {
 		t.Errorf("she can %s, and is told %s", toolNames(ada), ada.System)
 	}
 	if got := all(ada); !strings.Contains(got, `{"state":"exited","exit_code":0,`) || !strings.Contains(got, "}\nwent") {

@@ -1,13 +1,5 @@
 import { cn } from "cn"
-import {
-  ArrowLeft,
-  ChevronRight,
-  Eye,
-  File as Icon,
-  Folder,
-  Maximize2,
-  RefreshCw,
-} from "lucide-react"
+import { ArrowLeft, Eye, Maximize2, RefreshCw } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import {
@@ -29,6 +21,7 @@ import { plain } from "@/lib/plain"
 import { Kind, readAgain, useChanges, useDirectory, useFile } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
 import { Path } from "@/quoted"
+import { Branch, indented, Leaf, row } from "@/tree"
 import { ChangedFile_Kind as Did } from "@rpc/letterati/v1/workplace_pb"
 import { Button } from "@/ui/button"
 
@@ -68,8 +61,8 @@ export function Files({ shown }: { shown: boolean }) {
   useEffect(() => {
     if (file !== undefined) from.current = file
     else if (from.current !== undefined) {
-      const row = [...(list.current?.querySelectorAll<HTMLElement>("[data-path]") ?? [])]
-      row.find((r) => r.dataset.path === from.current)?.focus({ preventScroll: true })
+      const rows = [...(list.current?.querySelectorAll<HTMLElement>("[data-path]") ?? [])]
+      rows.find((r) => r.dataset.path === from.current)?.focus({ preventScroll: true })
       from.current = undefined
     }
   }, [file])
@@ -114,8 +107,6 @@ export function Files({ shown }: { shown: boolean }) {
   )
 }
 
-const row =
-  "flex min-h-8 w-full items-center gap-2 pr-4 text-left max-md:min-h-11 pointer-coarse:min-h-11"
 const pressed =
   "outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 
@@ -137,7 +128,7 @@ function Directory({
   const asked = useDirectory(room, tree, path, ignored, shown)
   const { data, error } = asked
   // As deep as the names of the files are.
-  const style = { paddingLeft: 12 + depth * 18 }
+  const style = indented(depth)
   if (!data)
     return error ? (
       <Failed error={error} gone={m.work_directory_gone()} again={() => void asked.refetch()} />
@@ -156,19 +147,14 @@ function Directory({
           const open = directories.includes(key)
           return (
             <li key={name}>
-              <button
-                type="button"
-                aria-expanded={open}
+              <Branch
+                depth={depth}
+                open={open}
                 onClick={() =>
                   look(room, (now) => ({ directories: toggled(now.directories, key) }))
                 }
-                style={style}
-                className={cn(row, pressed)}
+                className={pressed}
               >
-                <ChevronRight
-                  className={cn("size-4 shrink-0 text-muted-foreground", open && "rotate-90")}
-                />
-                <Folder className="size-4 shrink-0 text-muted-foreground" />
                 <code className={cn(type, "flex-1")}>{shownAs}</code>
                 {left && <span className="sr-only">{m.work_is_ignored()}</span>}
                 {mark && !open && (
@@ -176,7 +162,7 @@ function Directory({
                     <span className="sr-only">{m.work_has_changes()}</span>
                   </span>
                 )}
-              </button>
+              </Branch>
               {open && (
                 <Directory tree={tree} path={here} depth={depth + 1} marks={marks} shown={shown} />
               )}
@@ -184,9 +170,7 @@ function Directory({
           )
         }
         const inside = (
-          <>
-            <span className="w-4 shrink-0" />
-            <Icon className="size-4 shrink-0 text-muted-foreground" />
+          <Leaf>
             <code className={cn(type, kind !== Kind.LINK && "flex-1")}>{shownAs}</code>
             {left && <span className="sr-only">{m.work_is_ignored()}</span>}
             {kind === Kind.LINK && (
@@ -211,7 +195,7 @@ function Directory({
                     : m.work_changed()}
               </span>
             )}
-          </>
+          </Leaf>
         )
         return (
           <li key={name}>

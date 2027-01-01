@@ -62,7 +62,7 @@ export function PlaceForm({
     host: at(Refusal.HOST),
     port: at(Refusal.PORT),
     user: at(Refusal.USER),
-    name: at(Refusal.NAME, Refusal.NAME_TAKEN),
+    name: at(Refusal.NAME, Refusal.NAME_TAKEN, Refusal.NAME_RESERVED),
   }
   const typed = (set: (value: string) => void) => (value: string) => {
     set(value)

@@ -40,6 +40,7 @@ import (
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/db"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/drive"
 	"github.com/letterati/letterati/internal/keeper"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/vault"
@@ -53,9 +54,11 @@ var ErrNotFound = errors.New("no such Space")
 var (
 	ErrName      = errors.New("the name is empty, longer than 40 characters or has a line break")
 	ErrNameTaken = errors.New("another Space has this name")
-	ErrHost      = errors.New("the host is a name or an address, without a scheme, a user or a port")
-	ErrPort      = errors.New("the port is between 1 and 65535")
-	ErrUser      = errors.New("the user is empty or has a space in it")
+	// ErrReserved means that the name says something else where an agent says which Space.
+	ErrReserved = errors.New("this is what the Drive of an agent is called")
+	ErrHost     = errors.New("the host is a name or an address, without a scheme, a user or a port")
+	ErrPort     = errors.New("the port is between 1 and 65535")
+	ErrUser     = errors.New("the user is empty or has a space in it")
 	// ErrFingerprint means that the host answers with another key by now.
 	ErrFingerprint = errors.New("this is not the key the host answers with")
 )
@@ -79,6 +82,9 @@ func checkName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || Clean(name) != name || utf8.RuneCountInString(name) > maxName || strings.ContainsAny(name, "\t\r\n") {
 		return name, ErrName
+	}
+	if strings.EqualFold(name, drive.Name) {
+		return name, ErrReserved
 	}
 	return name, nil
 }

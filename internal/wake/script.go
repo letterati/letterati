@@ -60,7 +60,7 @@ var together = []string{toolWebSearch, toolCodingStatus, toolReadAttachment, spa
 
 // uncertain are those whose work is done before it is written down, since it takes long or is
 // done elsewhere. That they begin is written down first.
-var uncertain = []string{spacetools.RunCommand, spacetools.WriteInput, spacetools.StopProcess, spacetools.EditFile, spacetools.SaveAttachment, toolWebSearch}
+var uncertain = []string{spacetools.RunCommand, spacetools.WriteInput, spacetools.StopProcess, spacetools.EditFile, spacetools.SaveAttachment, spacetools.CopyFile, toolWebSearch}
 
 // program is one that is running.
 type program struct {
@@ -104,6 +104,9 @@ func (w *wake) functions() []llm.Tool {
 		return out
 	}
 	out = append(out, only(toolChangeSticker, "name", "new_name", "note", "favorite"), only(toolDeleteSticker, "name"))
+	if w.voice.Drive {
+		out = append(out, only(spacetools.MoveFile, "space", "path", "new_path", "replace"), only(spacetools.DeleteFile, "space", "path"))
+	}
 	if w.voice.MeetsCoders {
 		out = append(out, only(toolCodingStatus))
 	}

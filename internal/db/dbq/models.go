@@ -233,6 +233,14 @@ type Delivery struct {
 	GapSeconds   *int32
 }
 
+type DriveFile struct {
+	AgentID        uuid.UUID
+	ConversationID *uuid.UUID
+	Path           string
+	FileID         uuid.UUID
+	ModifiedAt     time.Time
+}
+
 type Event struct {
 	ID             int64
 	RequestID      string

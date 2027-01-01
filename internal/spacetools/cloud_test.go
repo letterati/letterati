@@ -44,7 +44,7 @@ func (b *bench) sleeps() {
 // not.
 func TestAMachineThatStops(t *testing.T) {
 	b := newCloudBench(t)
-	if got := b.run("echo kept > ~/kept", nil); got.Refused || got.Command.State != "exited" {
+	if got := b.run("echo kept > ~/kept", args{"space": "Cloud"}); got.Refused || got.Command.State != "exited" {
 		t.Fatalf("it ran %+v", got)
 	}
 	stops := func() bool {
@@ -62,7 +62,7 @@ func TestAMachineThatStops(t *testing.T) {
 	if n, runs := b.runs(); runs || n != 1 {
 		t.Errorf("a look at it started it: %d", n)
 	}
-	if got := b.run("cat ~/kept", nil); got.Refused || got.Command.Output != "kept" {
+	if got := b.run("cat ~/kept", args{"space": "Cloud"}); got.Refused || got.Command.Output != "kept" {
 		t.Errorf("after it stopped it ran %+v", got)
 	}
 	if n, runs := b.runs(); !runs || n != 2 {
@@ -73,7 +73,7 @@ func TestAMachineThatStops(t *testing.T) {
 	b.sleeps()
 	letGo := b.Cloud.Hold(kibotos.WorkspaceStatusStarting)
 	done := make(chan spacetools.Result, 1)
-	go func() { done <- b.run("touch ~/never", nil) }()
+	go func() { done <- b.run("touch ~/never", args{"space": "Cloud"}) }()
 	b.until("it starts", func() bool { return b.Cloud.All()[0].Status == kibotos.WorkspaceStatusStarting })
 	for len(done) == 0 {
 		b.clock.Advance(5 * time.Second)
@@ -84,7 +84,7 @@ func TestAMachineThatStops(t *testing.T) {
 	}
 	letGo()
 	b.Await(space.StateConnected)
-	if got := b.run("ls ~", nil); got.Command.Output != "kept" {
+	if got := b.run("ls ~", args{"space": "Cloud"}); got.Command.Output != "kept" {
 		t.Errorf("then there is %q", got.Command.Output)
 	}
 	if err := b.SetAlways(t.Context(), b.ID, true); err != nil {
@@ -99,7 +99,7 @@ func TestAMachineThatStops(t *testing.T) {
 // stops all the same, since there was no core, the agent is told.
 func TestACommandKeepsTheMachine(t *testing.T) {
 	b := newCloudBench(t)
-	id := b.run("sleep 6000", args{"wait_seconds": 0}).Command.ID
+	id := b.run("sleep 6000", args{"space": "Cloud", "wait_seconds": 0}).Command.ID
 	b.Pass(3 * time.Hour)
 	if n, runs := b.runs(); !runs || n != 1 {
 		t.Fatalf("with a command it runs: %v, and was started %d times", runs, n)

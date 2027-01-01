@@ -430,6 +430,7 @@ var spaceErrors = []struct {
 	{space.ErrUser, letterativ1.SpaceError_KIND_USER, connect.CodeInvalidArgument},
 	{space.ErrNote, letterativ1.SpaceError_KIND_NOTE, connect.CodeInvalidArgument},
 	{space.ErrNameTaken, letterativ1.SpaceError_KIND_NAME_TAKEN, connect.CodeAlreadyExists},
+	{space.ErrReserved, letterativ1.SpaceError_KIND_NAME_RESERVED, connect.CodeInvalidArgument},
 	{space.ErrFingerprint, letterativ1.SpaceError_KIND_FINGERPRINT, connect.CodeFailedPrecondition},
 	{space.ErrNotAlone, letterativ1.SpaceError_KIND_NOT_ALONE, connect.CodeFailedPrecondition},
 	{space.ErrExclusive, letterativ1.SpaceError_KIND_EXCLUSIVE, connect.CodeFailedPrecondition},
