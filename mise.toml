@@ -145,9 +145,10 @@ depends = ["build", "test-db", "test-s3", "test-ssh", "test-machine"]
 run = '''
 set -e
 # All runs on a machine share these, whichever worktree they are from, and a second one
-# would take them from the first. So it waits. What is started below does not hold the lock.
+# would take them from the first. So it waits, at a path that is the same for every session,
+# whatever its TMPDIR. What is started below does not hold the lock.
 if command -v flock >/dev/null; then
-  exec 9>"${TMPDIR:-/tmp}/letterati-browser-tests.lock"
+  exec 9>/tmp/letterati-browser-tests.lock
   flock -n 9 || { echo "Waiting for the browser tests that run already."; flock 9; }
 fi
 CGO_ENABLED=0 go build -o bin/fake-coding ./internal/codingagent/driver/fake
