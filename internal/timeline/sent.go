@@ -25,6 +25,9 @@ type Sent struct {
 	Blind   bool        `json:"blind,omitempty"`
 	Hidden  []uuid.UUID `json:"hidden,omitempty"`
 	Longest int         `json:"longest,omitempty"`
+	// Nonce is what was on the tags around what Letterati did not write; empty from before
+	// there were any.
+	Nonce string `json:"nonce,omitempty"`
 	// Most is how many tokens the context could have before the agent summed it up.
 	Most int `json:"most,omitempty"`
 	// Digest is of the request but for the note at its end, and Before of the part of it

@@ -47,6 +47,9 @@ func (w *world) retold(a agents.Agent, asked []llm.Request) []contexts.Call {
 				told = append(told, p.Text)
 			}
 		}
+		for j, text := range told { // as the requests are kept here
+			told[j] = bare(w.t, prompt.NonceIn(strings.Join(system, "\n\n")), text)
+		}
 		for _, m := range asked[i].Messages {
 			text := m.Text
 			if m.Result != nil {

@@ -496,7 +496,6 @@ func (w *wake) moved(inbox []dbq.InboxRow) (moves, error) {
 // open reads the context in use. When there is none, or it has other
 // instructions than those of now, another begins that shows the same.
 func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
-	system := w.voice.Say("system")
 	c, found, err := timeline.Open(w.ctx, tx, w.agent.Member)
 	if err != nil {
 		return err
@@ -506,7 +505,8 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 		if w.items, err = timeline.Items(w.ctx, tx, c.ID); err != nil {
 			return err
 		}
-		same := c.System == system && sameTools(c.Tools, w.tools)
+		w.voice.Nonce = prompt.NonceIn(c.System)
+		same := c.System == w.voice.Say("system") && sameTools(c.Tools, w.tools)
 		if same && w.outside() {
 			// To add what changed would leave before it, among strangers, the line that was
 			// taken back. Elsewhere it is told, or made the change itself.
@@ -524,7 +524,8 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 			seqs = append(seqs, it.Seq)
 		}
 	}
-	return w.begin(tx, t, system, w.tools, seqs)
+	w.voice.Nonce = prompt.NewNonce()
+	return w.begin(tx, t, w.voice.Say("system"), w.tools, seqs)
 }
 
 // begin opens a context that shows some entries. In a room it tells of that as

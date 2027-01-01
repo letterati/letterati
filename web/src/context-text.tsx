@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react"
 import { Fragment, useMemo, useState } from "react"
 
 import { Block } from "@/code"
-import { brief, type Facts, headed, inline, type Value } from "@/lib/head"
+import { brief, type Facts, headed, inline, untagged, type Value } from "@/lib/head"
 import { plain, pretty } from "@/lib/plain"
 import { languageOf } from "@/lib/script"
 import { pressable } from "@/page"
@@ -75,8 +75,8 @@ function answered(text: string): { facts?: Facts; rest: string } {
   const end = text.indexOf("\n")
   const facts = object(end < 0 ? text : text.slice(0, end))
   return facts && Object.keys(facts).length > 0
-    ? { facts, rest: end < 0 ? "" : text.slice(end + 1) }
-    : { rest: text }
+    ? { facts, rest: end < 0 ? "" : untagged(text.slice(end + 1)) }
+    : { rest: untagged(text) }
 }
 
 const oneLine = (text: string) => plain(text).trim().replaceAll(/\s+/g, " ")

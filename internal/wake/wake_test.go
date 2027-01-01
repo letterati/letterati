@@ -30,6 +30,7 @@ import (
 	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/notices"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/push"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/skills"
@@ -120,6 +121,7 @@ type world struct {
 }
 
 func (w *world) Generate(ctx context.Context, t llm.Target, req llm.Request) (llm.Result, error) {
+	req = untagged(w.t, req)
 	w.mu.Lock()
 	if other := w.others[t.Model]; other != nil {
 		w.mu.Unlock()
@@ -135,6 +137,33 @@ func (w *world) Generate(ctx context.Context, t llm.Target, req llm.Request) (ll
 	w.script = w.script[1:]
 	w.mu.Unlock()
 	return next(ctx, req)
+}
+
+// untagged is a request without the tags around what Letterati did not write, which only
+// TestTags of internal/prompt is about. Here they have to be those that the agent was told of.
+func untagged(t *testing.T, req llm.Request) llm.Request {
+	mark := prompt.NonceIn(req.System)
+	if mark == "" {
+		return req // a question to the web, which is no agent's
+	}
+	req.Messages = slices.Clone(req.Messages)
+	for i, m := range req.Messages {
+		if req.Messages[i].Text = bare(t, mark, m.Text); m.Result != nil {
+			r := *m.Result
+			r.Text = bare(t, mark, r.Text)
+			req.Messages[i].Result = &r
+		}
+	}
+	return req
+}
+
+func bare(t *testing.T, mark, text string) string {
+	pair := regexp.MustCompile(`(?s)^(\{[^\n]*\n)?<(message|file|output|result)-` + mark + `>\n(.*)\n</(message|file|output|result)-` + mark + `>$`)
+	text = pair.ReplaceAllString(text, "$1$3")
+	if strings.Contains(text, "-"+mark+">") {
+		t.Errorf("tags that no pair makes: %s", text)
+	}
+	return text
 }
 
 func newWorld(t *testing.T, script ...reply) *world {

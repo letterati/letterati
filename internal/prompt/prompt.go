@@ -231,6 +231,10 @@ type Voice struct {
 	// something is about (stickers.Own).
 	Own map[string]string
 
+	// Nonce is on the tags around what Letterati did not write (tags.go). Each context has its
+	// own; one from before there were any has none, and no tags.
+	Nonce string
+
 	// MaxFile is how big a file may be that is sent, in bytes.
 	MaxFile int64
 	// Blind says that the model takes no pictures, and Hidden are those that
@@ -1012,9 +1016,22 @@ func empty(m llm.Message) bool { return m.Text == "" && len(m.ToolCalls) == 0 &&
 // message is an entry as a model is shown it.
 func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 	m, err := v.whole(it)
-	if err != nil || v.Longest == 0 {
+	if err != nil {
 		return m, err
 	}
+	if v.Longest > 0 {
+		m = v.shortened(m)
+	}
+	if m.Result != nil {
+		m.Result.Text = v.tagged(m.Result.Text, tagOf(it))
+	} else {
+		m.Text = v.tagged(m.Text, tagOf(it))
+	}
+	return m, nil
+}
+
+// shortened is a message of which no text is longer than Longest.
+func (v Voice) shortened(m llm.Message) llm.Message {
 	m.Text = v.shorten(m.Text)
 	if m.Result != nil {
 		m.Result.Text = v.shorten(m.Result.Text)
@@ -1028,7 +1045,7 @@ func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 	if slices.ContainsFunc(m.Reasoning, func(r llm.Reasoning) bool { return len(r.Data) > v.Longest }) {
 		m.Reasoning = nil
 	}
-	return m, nil
+	return m
 }
 
 // shorten leaves out the middle of a text that is too long, but nothing of the first line,

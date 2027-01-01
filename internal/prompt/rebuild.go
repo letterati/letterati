@@ -156,7 +156,7 @@ var ids = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 // again. before is how many of them the last request in the context had; 0 for none.
 func (v Voice) Put(c timeline.Context, items []timeline.Entry, before int) (timeline.Sent, error) {
 	s := timeline.Sent{
-		Language: v.Language, Name: v.Name, User: v.User, RoomsAt: v.RoomsAt, Spaces: len(v.Spaces) > 0, Blind: v.Blind, Longest: v.Longest,
+		Language: v.Language, Name: v.Name, User: v.User, RoomsAt: v.RoomsAt, Spaces: len(v.Spaces) > 0, Blind: v.Blind, Longest: v.Longest, Nonce: v.Nonce,
 		Names: map[uuid.UUID]string{},
 	}
 	for id := range v.Hidden {
@@ -200,7 +200,7 @@ func (v Voice) Put(c timeline.Context, items []timeline.Entry, before int) (time
 
 // As is the voice as it was when a request was made.
 func (v Voice) As(s timeline.Sent) Voice {
-	v.Language, v.Name, v.User, v.RoomsAt, v.Blind, v.Longest = s.Language, s.Name, s.User, s.RoomsAt, s.Blind, s.Longest
+	v.Language, v.Name, v.User, v.RoomsAt, v.Blind, v.Longest, v.Nonce = s.Language, s.Name, s.User, s.RoomsAt, s.Blind, s.Longest, s.Nonce
 	v.Spaces, v.Hidden, v.Names = nil, map[uuid.UUID]bool{}, make(map[uuid.UUID]rooms.Called, len(s.Names))
 	for id, name := range s.Names {
 		v.Names[id] = rooms.Called{Name: name, Guest: slices.Contains(s.Guests, id)}
