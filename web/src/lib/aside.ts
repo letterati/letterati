@@ -74,6 +74,10 @@ export interface View {
   step?: Chosen
   /** Of the pictures that the step has, the one that is shown. */
   picture?: string
+  /** Only what was edited in that turn is listed among the changes, and not all there are. */
+  one: boolean
+  /** Of the changes, the one that is seen beside the list, by what it is remembered by. */
+  picked?: string
   /** Where there is no room for both, the step lies over the list. */
   front: boolean
 }
@@ -89,6 +93,7 @@ const fresh: View = {
   whole: [],
   directories: [],
   ignored: false,
+  one: false,
   front: false,
 }
 const views = store<Readonly<Record<string, View>>>({})

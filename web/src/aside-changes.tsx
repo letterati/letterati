@@ -1,14 +1,29 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
-import { type ReactNode, useEffect, useId, useMemo, useRef } from "react"
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { createPortal } from "react-dom"
 
+import type { Of } from "@/aside-steps"
 import { Bar, Content, Say, Until, useOn, useQuoting, useUnseen } from "@/aside-work"
 import { look, toggled, useView } from "@/lib/aside"
 import { legible } from "@/lib/bytes"
 import { byDirectory, permissions, rowsOf } from "@/lib/diff"
 import { last, within } from "@/lib/path"
 import { plain } from "@/lib/plain"
+import { type EditedIn, editsOf, type StepAt } from "@/lib/steps"
+import { useStep, useSteps } from "@/lib/turns"
+import type { Turns } from "@/lib/weave"
 import { when } from "@/lib/when"
 import {
   type Change,
@@ -22,14 +37,185 @@ import {
 import { m } from "@/paraglide/messages"
 import { Rows } from "@/rows"
 import { Lines, Sentence } from "@/turn"
-import { CodingFile_Kind as Did } from "@rpc/letterati/v1/coding_agents_pb"
+import { CodingFile_Kind as Did, type CodingStep } from "@rpc/letterati/v1/coding_agents_pb"
 import { ChangedFile_Kind as Kind } from "@rpc/letterati/v1/workplace_pb"
 import { Button } from "@/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
+/** Where the list and what is chosen in it fit beside each other, in pixels. */
+const two = 800
+
+/** The place beside the list, where there is one, and whose change is there. */
+const Besides = createContext<{ place: HTMLElement | null; picked?: string } | undefined>(undefined)
+
 /** What changed in a tree since it left the default branch, or where there is no
- * repository, what the coding agent edited. */
-export function Changes({ shown }: { shown: boolean }) {
+ * repository, what the coding agent edited; or only what it edited in one turn. */
+export function Changes({
+  shown,
+  turns,
+  steps,
+}: {
+  shown: boolean
+  turns?: Turns
+  /** Of the coding agent, where there is or was one. */
+  steps?: Of
+}) {
+  const { one, turn } = useView(useOn().room)
+  const turnId = turn ?? turns?.turns.at(-1)?.id
+  return one && steps && turnId ? (
+    <OfTurn key={turnId} turnId={turnId} turns={turns} steps={steps} shown={shown} />
+  ) : (
+    <All shown={shown} />
+  )
+}
+
+/** The list, and beside it what is chosen in it, or the first there is. Where there is no
+ * room for that, each opens below its line. */
+function Listed({ marks, children }: { marks: string[]; children: ReactNode }) {
+  const { room } = useOn()
+  const { picked } = useView(room)
+  const box = useRef<HTMLDivElement>(null)
+  const [wide, setWide] = useState(false)
+  const [place, setPlace] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const el = box.current!
+    const measure = () => setWide(el.clientWidth >= two)
+    measure()
+    const seen = new ResizeObserver(measure)
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [])
+  const now = picked !== undefined && marks.includes(picked) ? picked : marks[0]
+  const besides = useMemo(() => (wide ? { place, picked: now } : undefined), [wide, place, now])
+  const scrolls = "min-h-0 overflow-y-auto overscroll-contain"
+  return (
+    <div
+      ref={box}
+      className={cn(
+        "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]",
+        wide ? "grid-cols-[19rem_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]",
+      )}
+    >
+      <div className={cn(scrolls, "relative")}>
+        <Besides value={besides}>{children}</Besides>
+      </div>
+      {wide && <div key={now} ref={setPlace} className={cn(scrolls, "border-l")} />}
+    </div>
+  )
+}
+
+/** What the coding agent edited in one turn with its tools, each file once. */
+function OfTurn({
+  turnId,
+  turns,
+  steps: { revision, place },
+  shown,
+}: {
+  turnId: string
+  turns?: Turns
+  steps: Of
+  shown: boolean
+}) {
+  const { room } = useOn()
+  const turn = turns?.turns.find((t) => t.id === turnId)
+  const { steps, error, retry } = useSteps({ id: turnId }, revision(turn), shown)
+  const files = useMemo(() => editsOf(steps ?? [], place.directory), [steps, place.directory])
+  const groups = useMemo(() => byDirectory(files), [files])
+  const sum = (of: "added" | "removed") => files.reduce((n, f) => n + f[of], 0)
+  const head = (
+    <div className="label flex min-h-10 shrink-0 items-center gap-2 border-b px-4 text-muted-foreground max-md:min-h-11">
+      <span className="min-w-0 flex-1 truncate">
+        {files.length > 0
+          ? m.work_turn({ files: m.turn_files({ count: files.length }) })
+          : steps && m.work_turn_none()}
+        {files.length > 0 && <Lines added={sum("added")} removed={sum("removed")} />}
+      </span>
+      {turn?.startedAt && (
+        <span className="caption shrink-0 tabular-nums">{when(timestampMs(turn.startedAt))}</span>
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-mr-2 shrink-0 max-md:h-11 pointer-coarse:h-11"
+        onClick={() => look(room, { one: false })}
+      >
+        {m.work_all()}
+      </Button>
+    </div>
+  )
+  if (!steps)
+    return (
+      <>
+        {head}
+        <Until of={{ error, refetch: retry }} />
+      </>
+    )
+  return (
+    <>
+      {head}
+      <Listed marks={groups.flatMap((g) => g.files.map((f) => `turn\n${f.path}`))}>
+        {groups.map(({ directory: at, files: some }) => (
+          <Group key={at} title={plain(at) || m.work_top()} code={!!at}>
+            {some.map((file) => (
+              <EditedThen key={file.path} turnId={turnId} file={file} />
+            ))}
+          </Group>
+        ))}
+        {/* What a command changed is not among its edits, and nobody knows of which turn it is. */}
+        {files.length > 0 && <Say className="label">{m.work_turn_only()}</Say>}
+      </Listed>
+    </>
+  )
+}
+
+/** A file as it was edited in that turn, and each time it was. */
+function EditedThen({ turnId, file }: { turnId: string; file: EditedIn }) {
+  const { path, kind, added, removed, steps } = file
+  return (
+    <Foldable
+      mark={`turn\n${path}`}
+      name={plain(last(path))}
+      title={plain(path)}
+      about={
+        <>
+          {kind === Did.CREATE && <span className="text-added">{m.file_created()}</span>}
+          {kind === Did.DELETE && <span className="text-removed">{m.file_deleted()}</span>}
+          <span>
+            <Lines added={added} removed={removed} />
+          </span>
+        </>
+      }
+    >
+      {steps.map((step) => (
+        <section key={step.id} className="pb-2">
+          <div className="caption flex min-h-8 items-center gap-2 px-4 text-muted-foreground">
+            <span className="flex-1 tabular-nums">
+              {step.startedAt && when(timestampMs(step.startedAt))}
+            </span>
+            <ToStep of={{ turnId, stepId: step.id }} />
+          </div>
+          <Then step={step} names={file.names} path={path} />
+        </section>
+      ))}
+    </Foldable>
+  )
+}
+
+function Then({ step: brief, names, path }: { step: CodingStep; names: string[]; path: string }) {
+  const { step, error } = useStep(brief)
+  if (!step)
+    return error ? (
+      <p role="alert" className="ui px-4 text-stuck">
+        {m.step_failed_load()}
+      </p>
+    ) : null
+  return step.files
+    .filter((f) => names.includes(f.path))
+    .map((f) => <Edit key={f.path} diff={f.diff} path={path} />)
+}
+
+/** All there is. */
+function All({ shown }: { shown: boolean }) {
   const { room, name, place, tree, open, directory } = useOn()
   const asked = useChanges(room, tree, shown && open)
   const { data } = asked
@@ -81,7 +267,12 @@ export function Changes({ shown }: { shown: boolean }) {
       </Bar>
       {unseen.text}
       {asked.error && !unseen.text && <Until of={asked} />}
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <Listed
+        marks={[
+          ...groups.flatMap((g) => g.files.map((f) => `${tree}\n${f.path}`)),
+          ...edited.map((f) => `edited\n${f.path}`),
+        ]}
+      >
         {more && <Say>{m.work_more()}</Say>}
         {groups.map(({ directory: at, files }) => (
           <Group key={at} title={plain(legible(at)) || m.work_top()} code={!!at}>
@@ -105,7 +296,7 @@ export function Changes({ shown }: { shown: boolean }) {
             <Others edited={edited} shown={shown && open} />
           ))}
         {!place?.repository && edited.length === 0 && <Say>{m.work_no_edits({ name })}</Say>}
-      </div>
+      </Listed>
     </>
   )
 }
@@ -131,7 +322,7 @@ const Group = ({
   )
 }
 
-/** The line of a file, which opens what stands below it. */
+/** The line of a file, which opens what stands below it, or beside the list. */
 function Foldable({
   mark,
   name,
@@ -148,6 +339,42 @@ function Foldable({
 }) {
   const { room } = useOn()
   const open = useView(room).open.includes(mark)
+  const besides = useContext(Besides)
+  if (besides) {
+    const chosen = besides.picked === mark
+    return (
+      <div>
+        <h4>
+          <button
+            type="button"
+            aria-current={chosen || undefined}
+            title={title}
+            onClick={() => look(room, { picked: mark })}
+            className="flex min-h-9 w-full items-center gap-2 px-4 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:bg-accent pointer-coarse:min-h-11"
+          >
+            <code className="code min-w-0 flex-1 truncate">{name}</code>
+            <span className="label flex shrink-0 gap-x-2 text-muted-foreground tabular-nums">
+              {about}
+            </span>
+          </button>
+        </h4>
+        {chosen &&
+          besides.place &&
+          createPortal(
+            <>
+              <h4 className="flex min-h-10 items-center gap-3 border-b px-4 py-1.5">
+                <code className="code min-w-0 flex-1 wrap-anywhere">{title}</code>
+                <span className="label flex shrink-0 gap-x-2 text-muted-foreground tabular-nums">
+                  {about}
+                </span>
+              </h4>
+              {children}
+            </>,
+            besides.place,
+          )}
+      </div>
+    )
+  }
   return (
     <div>
       <h4 className="sticky top-0 z-1 bg-background">
@@ -214,7 +441,7 @@ function Choices({
   )
 }
 
-function ToStep({ of }: { of: StepPlace }) {
+function ToStep({ of }: { of: StepAt }) {
   const { toStep } = useOn()
   return (
     <Button

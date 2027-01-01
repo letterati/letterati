@@ -14,7 +14,7 @@ import {
 } from "@rpc/letterati/v1/coding_agents_pb"
 import type { StepPlace } from "@rpc/letterati/v1/workplace_pb"
 
-import { last } from "./path"
+import { last, within } from "./path"
 import { firstLine, plain } from "./plain"
 
 /** What a step is, in the fewest true words. `what` is what it was done with,
@@ -307,4 +307,40 @@ export function nested(tasks: CodingTask[]) {
       ...under(task.step!.id, depth + 1),
     ])
   return under(0n, 0)
+}
+
+/** A file that was edited in a turn. */
+export interface EditedIn {
+  /** From where the work is done, if it is in there. */
+  path: string
+  /** What the steps call it. */
+  names: string[]
+  kind: Change
+  added: number
+  removed: number
+  /** Those in which it was, the first one first. */
+  steps: CodingStep[]
+}
+
+/** What was edited in a turn, by the coding agent or by its subagents, each file once. What
+ * did not come about has changed nothing. */
+export function editsOf(steps: CodingStep[], directory: string) {
+  const all = new Map<string, EditedIn>()
+  for (const step of steps) {
+    if (step.kind !== Kind.EDIT || step.state !== State.DONE) continue
+    for (const { path: name, kind, added, removed } of step.files) {
+      const path = within(directory, name)
+      const was = all.get(path)
+      all.set(path, {
+        path,
+        names: [...new Set([...(was?.names ?? []), name])],
+        // Made and changed in the same turn, it is new; gone in the end, it is gone.
+        kind: kind === Change.DELETE || !was ? kind : was.kind,
+        added: (was?.added ?? 0) + added,
+        removed: (was?.removed ?? 0) + removed,
+        steps: was?.steps.at(-1) === step ? was.steps : [...(was?.steps ?? []), step],
+      })
+    }
+  }
+  return [...all.values()]
 }
