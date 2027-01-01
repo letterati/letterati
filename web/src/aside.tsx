@@ -32,7 +32,7 @@ import type { Quote } from "@/lib/quote"
 import type { StepAt } from "@/lib/steps"
 import { isToggle } from "@/lib/terminal-page"
 import type { Turns } from "@/lib/weave"
-import { readAgain, type StepPlace } from "@/lib/workplace"
+import { readAgain } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
 import { Opening } from "@/place-name"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
@@ -453,7 +453,7 @@ export function Aside({
       <ArrowLeft />
     </Button>
   )
-  const toStep = (place: StepPlace) => look(roomId, { ...atStep(place), tab: "steps" })
+  const toStep = (place: StepAt) => look(roomId, { ...atStep(place), tab: "steps" })
   const details = (
     <Details
       room={room}
@@ -527,7 +527,7 @@ export function Aside({
       <Work value={on}>
         {hasChanges && (
           <Tabs.Panel value="changes" keepMounted className={panel}>
-            <Changes shown={shown && tab === "changes"} />
+            <Changes shown={shown && tab === "changes"} turns={turns} steps={steps} />
           </Tabs.Panel>
         )}
         {hasFiles && (

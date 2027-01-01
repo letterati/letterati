@@ -266,6 +266,13 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
   // That is not the same as its steps.
   await expect(turns(page)).toHaveAttribute("aria-expanded", "false")
 
+  // Of the turn first what it edited itself, and from there all there is.
+  await expect(pane.getByRole("heading").getByRole("button")).toHaveText([
+    /^notes.txt/,
+    /^ferns.txt/,
+  ])
+  await pane.getByRole("button", { name: "All", exact: true }).click()
+
   // What was committed since the branch began, what was not, and what is new.
   const file = (name: string | RegExp) => pane.getByRole("heading").getByRole("button", { name })
   const beds = pane.getByRole("region", { name: "beds" })

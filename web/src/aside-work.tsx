@@ -23,7 +23,8 @@ import { last } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import type { Quote } from "@/lib/quote"
 import { when } from "@/lib/when"
-import { isGone, readAgain, saidWhy, Sight, type StepPlace, useWorkplace } from "@/lib/workplace"
+import type { StepAt } from "@/lib/steps"
+import { isGone, readAgain, saidWhy, Sight, useWorkplace } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
 import { Path } from "@/quoted"
 import { Rows } from "@/rows"
@@ -89,7 +90,7 @@ export function useWork({ id: room, codingAgent: coding, place: at }: Room, show
 
 interface On extends At {
   quote(quote: Quote): void
-  toStep(step: StepPlace): void
+  toStep(step: StepAt): void
 }
 
 export const Work = createContext<On>(null!)

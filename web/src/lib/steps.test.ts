@@ -14,6 +14,7 @@ import {
 import {
   byParent,
   current,
+  editsOf,
   final,
   type Heard,
   outcome,
@@ -174,4 +175,22 @@ test("what it is at is what it does itself, and what it came to has something to
   expect(final([told])?.id).toBe(3n)
   expect(current([told, step({ id: 4n, kind: HEARD })])?.id).toBe(3n)
   expect(current([])).toBeUndefined()
+})
+
+test("each file that a turn edited is listed once, as the core counts them", () => {
+  const edit = (id: bigint, files: { path: string; kind: Change; added: number }[], more = {}) =>
+    step({ id, kind: EDIT, files, ...more })
+  const steps = [
+    edit(1n, [{ path: "/srv/site/a.go", kind: Change.CREATE, added: 3 }]),
+    edit(2n, [{ path: "/srv/site/a.go", kind: Change.CHANGE, added: 2 }], { parent: "task" }),
+    edit(3n, [{ path: "/srv/notes", kind: Change.CHANGE, added: 1 }]),
+    edit(4n, [{ path: "/srv/site/b.go", kind: Change.CREATE, added: 9 }], { state: State.FAILED }),
+    step({ id: 5n, kind: COMMAND, command: "make" }),
+  ]
+  expect(
+    editsOf(steps, "/srv/site").map((f) => [f.path, f.kind, f.added, f.steps.map((s) => s.id)]),
+  ).toEqual([
+    ["a.go", Change.CREATE, 5, [1n, 2n]],
+    ["/srv/notes", Change.CHANGE, 1, [3n]],
+  ])
 })

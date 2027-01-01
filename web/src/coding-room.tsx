@@ -96,10 +96,15 @@ export function CodingRoom({
   /** The turn whose steps are seen beside the conversation. */
   const opened =
     pane.tabs && !page && (view.tab ?? "steps") === "steps" ? (view.turn ?? last?.id) : undefined
+  // The one that runs is gone on with, also into the next.
+  const at = (of: CodingTurn) => ofTurn(of.id === turn?.id ? undefined : of.id)
   function show(of: CodingTurn) {
-    // The one that runs is gone on with, also into the next.
-    look(id, ofTurn(of.id === turn?.id ? undefined : of.id))
+    look(id, at(of))
     pane.open("steps")
+  }
+  function showFiles(of: CodingTurn) {
+    look(id, { ...at(of), one: true, picked: undefined })
+    pane.open("changes")
   }
   function showNow() {
     look(id, ofTurn(undefined, true))
@@ -123,7 +128,7 @@ export function CodingRoom({
         live={live}
         opened={opened === of.id}
         onOpen={() => show(of)}
-        onFiles={coding && (() => pane.open("changes"))}
+        onFiles={coding && (() => showFiles(of))}
         trouble={
           of.problem &&
           // While it lasts, it is told at the box one writes in.
