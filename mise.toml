@@ -142,14 +142,20 @@ depends = ["build", "test-db", "test-s3", "test-ssh", "test-machine"]
 # program that passes for the coding agents on the machine (web/e2e/coding.ts), one
 # that passes for Lark (web/e2e/lark.ts) and one for Kibotos Cloud
 # (web/e2e/kibotos.ts).
-run = [
-  "CGO_ENABLED=0 go build -o bin/fake-coding ./internal/codingagent/driver/fake",
-  "go build -o bin/fake-lark ./internal/im/lark/larktest/fake",
-  "go build -o bin/fake-kibotos ./internal/space/kibotostest/fake",
-  "docker exec letterati-test-postgres psql -q -U postgres -c 'DROP DATABASE IF EXISTS letterati_e2e WITH (FORCE)' -c 'CREATE DATABASE letterati_e2e'",
-  "docker exec letterati-test-s3 rm -rf /data/letterati-e2e",
-  "pnpm --dir web exec playwright install --only-shell chromium",
-  '''
+run = '''
+set -e
+# All runs on a machine share these, whichever worktree they are from, and a second one
+# would take them from the first. So it waits. What is started below does not hold the lock.
+if command -v flock >/dev/null; then
+  exec 9>"${TMPDIR:-/tmp}/letterati-browser-tests.lock"
+  flock -n 9 || { echo "Waiting for the browser tests that run already."; flock 9; }
+fi
+CGO_ENABLED=0 go build -o bin/fake-coding ./internal/codingagent/driver/fake
+go build -o bin/fake-lark ./internal/im/lark/larktest/fake
+go build -o bin/fake-kibotos ./internal/space/kibotostest/fake
+docker exec letterati-test-postgres psql -q -U postgres -c 'DROP DATABASE IF EXISTS letterati_e2e WITH (FORCE)' -c 'CREATE DATABASE letterati_e2e'
+docker exec letterati-test-s3 rm -rf /data/letterati-e2e
+pnpm --dir web exec playwright install --only-shell chromium
 # The containers too: a run that was cut off may have left some.
 clean() {
   of=label=letterati.keeper=letterati-test-machine-e2e
@@ -159,9 +165,8 @@ clean() {
 }
 clean
 trap clean EXIT
-pnpm --dir web test:e2e
-''',
-]
+9>&- pnpm --dir web test:e2e
+'''
 
 [tasks.test-e2e.env]
 LETTERATI_E2E_DATABASE_URL = "{{ env.LETTERATI_TEST_DATABASE_URL | default(value='postgres://postgres:test@127.0.0.1:56433/postgres?sslmode=disable') | replace(from='/postgres?', to='/letterati_e2e?') }}"
