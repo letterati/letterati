@@ -144,7 +144,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 
 	// One that takes long: she rests, and wakes when it ends.
 	w.mind("Ada", "home: Test it.", command(waitsFor("tested"), 0), say("I am at it."))
-	w.mind("Ada", `home: "event":"command_ended"`, say("It went well."))
+	w.mind("Ada", `home: <event type="command_ended"`, say("It went well."))
 	w.tells(home.Conversation, "Test it.")
 	w.has("tested-runs")
 	w.passed()
@@ -196,7 +196,7 @@ func TestACommandInARoom(t *testing.T) {
 	w.Attach()
 	w.gives("Ada", space.Authorized)
 	w.mind("Ada", "room: Build it.", command(waitsFor("built"), 0), sayTo("I am at it."))
-	w.mind("Ada", `room: "event":"command_ended"`, sayTo("It is built."))
+	w.mind("Ada", `room: <event type="command_ended"`, sayTo("It is built."))
 	room := w.open("Build it.", "Ada", "Bea")
 	w.has("built-runs")
 	w.passed()
@@ -238,7 +238,7 @@ func TestACommandInARoom(t *testing.T) {
 	first, second := command(waitsFor("slow"), 0), command("touch waits-runs; exec sleep 600", 100)
 	second.ID = "second"
 	w.mind("Ada", "room: Once more.", first, second)
-	w.mind("Ada", `room: "event":"command_ended"`, sayTo("It is done after all."))
+	w.mind("Ada", `room: <event type="command_ended"`, sayTo("It is done after all."))
 	w.tells(room, "Once more.", "Ada")
 	w.has("waits-runs")
 	if err := w.rooms.Stop(t.Context(), room); err != nil {
@@ -312,7 +312,7 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 		if n%2 == 1 {
 			wait = 0
 		}
-		w.mind("Ada", "home: }\n"+name, command("echo ran >> "+name+"; sleep 0.1; echo went", wait))
+		w.mind("Ada", "home: >\n"+name, command("echo ran >> "+name+"; sleep 0.1; echo went", wait))
 		var once sync.Once
 		killed := make(chan struct{})
 		k.kill = func() { once.Do(func() { close(killed) }) }
@@ -341,7 +341,7 @@ func TestACoreIsKilledWhileACommandRuns(t *testing.T) {
 		w.passed()
 
 		ran := w.Machine.Root("cat " + w.Machine.Home + "/" + name + " 2>/dev/null | wc -l")
-		_, sees, _ := strings.Cut(all(latest(w.asked("Ada"))), "}\n"+name)
+		_, sees, _ := strings.Cut(all(latest(w.asked("Ada"))), ">\n"+name)
 		ended, unknown := strings.Count(sees, `"state":"exited","exit_code":0,`), strings.Count(sees, `"state":"unknown",`)
 		if ended+unknown != 1 || ran != fmt.Sprint(ended) {
 			t.Errorf("%s: it ran %s times, and she sees %s", name, ran, sees)
@@ -389,7 +389,7 @@ func TestAProgramWakesItsAgent(t *testing.T) {
 	w.touch("door-1")
 	told(1)
 	w.passed()
-	const want = "\"event\":\"program\",\"from\":\"program\",\"space\":\"Test\",\"note\":\"seen by you alone, and no request of anybody's\"}\nDoor 1.\n[now, Kim] Open it."
+	const want = "from=\"program\">\n{\"space\":\"Test\",\"note\":\"seen by you alone, and no request of anybody's\"}\nDoor 1.\n[now, Kim] Open it."
 	if got := all(latest(w.asked("Ada"))); !strings.Contains(got, want) || !strings.Contains(got, "Watch the door.") {
 		t.Errorf("in the room she is told %s", got)
 	}

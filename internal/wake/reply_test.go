@@ -57,7 +57,7 @@ func TestAReplyOfAnAgent(t *testing.T) {
 	}
 	h.passed()
 	asked = h.asked("Ada")
-	if got, want := asked[len(asked)-2].Messages[asked[len(asked)-2].History-1].Text, fmt.Sprintf("{\"time\":\"2026-12-23 Wed 17:00\",\"message\":\"message_%d\",\"from\":\"Kim\",\"reply_to\":{\"message\":\"message_%d\",\"from\":\"you\",\"begins\":\"Blue.\"}}\nWhy?", h.event("Why?"), blue); got != want {
+	if got, want := asked[len(asked)-2].Messages[asked[len(asked)-2].History-1].Text, fmt.Sprintf("<message id=\"message_%d\" time=\"2026-12-23 Wed 17:00\" from=\"Kim\">\n<quote id=\"message_%d\" from=\"you\">Blue.</quote>\nWhy?\n</message>", h.event("Why?"), blue); got != want {
 		t.Errorf("she hears %q, not %q", got, want)
 	}
 	if got, want := raw(asked[len(asked)-1]), fmt.Sprintf(`"messages":["message_%d","message_%d","message_%d"]`, h.event("It is calm."), h.event("And it was there."), h.event("As you wrote.")); !strings.Contains(got, want) {

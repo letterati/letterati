@@ -151,6 +151,15 @@ var texts = func() map[string]*template.Template {
 	return out
 }()
 
+// textsBefore are the same with what was said before there were tags, for what was sent then.
+var textsBefore = func() map[string]*template.Template {
+	out := map[string]*template.Template{}
+	for _, l := range Languages {
+		out[l] = template.Must(template.Must(texts[l].Clone()).ParseFS(written, "text/before.tmpl"))
+	}
+	return out
+}()
+
 // codeTexts are the same for a program, in which every name is there whatever its value.
 var codeTexts = func() map[string]*template.Template {
 	out := map[string]*template.Template{}
@@ -238,6 +247,8 @@ type Voice struct {
 	// see them.
 	Blind  bool
 	Hidden map[uuid.UUID]bool
+	// Before says that this is told as it was before there were tags (text/before.tmpl).
+	Before bool
 	// Longest is how many characters of an entry the agent is shown, where not
 	// all of the context fits into its model; 0 for all.
 	Longest int
@@ -297,6 +308,7 @@ func (v Voice) Who(id uuid.UUID) string {
 type words struct {
 	Voice
 	When, Text, To, Sign, Place string
+	Tag                         string // as somebody other than Letterati wrote it
 	Memory                      memory.Result
 	Room                        rooms.Result
 	Line                        rooms.Line
@@ -332,9 +344,10 @@ type words struct {
 	ReplyBy  string
 	Answered Speaker
 	// Speaker is whose words something is told in, or who did it, and Words are what stands
-	// below the first line. Event is what happened, where Letterati itself tells of it.
-	Speaker      Speaker
-	Words, Event string
+	// beside all that Letterati tells of it. Event is what happened, and Whose the words
+	// are that stand with it, where they are not Letterati's.
+	Speaker             Speaker
+	Words, Event, Whose string
 	// WasDue is when a reminder should have come that is late.
 	WasDue string
 	// Number is that of a message, and Numbers those of what the agent just said.
@@ -936,6 +949,8 @@ func (v Voice) texts() *template.Template {
 	all := texts
 	if v.InCode {
 		all = codeTexts
+	} else if v.Before {
+		all = textsBefore
 	}
 	if t := all[v.Language]; t != nil {
 		return t
@@ -1015,7 +1030,11 @@ func (v Voice) message(it timeline.Entry) (llm.Message, error) {
 	if err != nil || v.Longest == 0 {
 		return m, err
 	}
-	m.Text = v.shorten(m.Text)
+	if m.Role == llm.RoleUser && !v.Before {
+		m.Text = v.shortenWithin(m.Text)
+	} else {
+		m.Text = v.shorten(m.Text)
+	}
 	if m.Result != nil {
 		m.Result.Text = v.shorten(m.Result.Text)
 	}
@@ -1144,6 +1163,9 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	switch e.Kind {
 	case events.KindCommand:
 		w.Command.Output = v.unforged(w.Command.Output, "a command")
+		if !v.Before {
+			w.Command.Output = theirs(w.Command.Output)
+		}
 	case events.KindProgram:
 		w.Words = v.unforged(w.Program.Text, "a program")
 	case events.KindReminder:

@@ -98,7 +98,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 	}
 	w.slept(1)
 	nap := w.asked[2]
-	if got := last(nap); !strings.Contains(got, `"event":"nap","from":"Letterati"}`) || !strings.Contains(got, "it has 0 characters now, and room for 8000") {
+	if got := last(nap); !strings.Contains(got, `<event type="nap"`) || !strings.Contains(got, "it has 0 characters now, and room for 8000") {
 		t.Errorf("told %s", got)
 	}
 	if nap.CacheKey != w.asked[0].CacheKey || nap.NoTools {
@@ -113,7 +113,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 	w.answered(6)
 	next := w.asked[4]
 	text := all(next)
-	for _, has := range []string{"# Your private memory", "- Kim sleeps badly", "The letter.", `"event":"summary","from":"you"`, "We said hello."} {
+	for _, has := range []string{"# Your private memory", "- Kim sleeps badly", "The letter.", `<event type="summary"`, "We said hello."} {
 		if strings.Count(text, has) != 1 {
 			t.Errorf("%q is there %d times: %s", has, strings.Count(text, has), text)
 		}
@@ -253,7 +253,7 @@ func TestWhoTakesNoNap(t *testing.T) {
 	w.clock.Advance(3 * time.Hour)
 	w.run()
 	w.answered(5)
-	if got := last(w.asked[3]); !strings.HasSuffix(got, "Are you there?") || w.count(naps) != 0 {
+	if got := last(w.asked[3]); !strings.Contains(got, "\nAre you there?\n") || w.count(naps) != 0 {
 		t.Errorf("%d naps, last heard %q", w.count(naps), got)
 	}
 

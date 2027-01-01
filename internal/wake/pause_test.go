@@ -155,10 +155,10 @@ func TestNothingWakesADormantAgent(t *testing.T) {
 	w.resumes("Ada")
 	w.coded()
 	w.passed()
-	w.once("Ada", "", "Fail now.", "On the page.", "From afar.", "Far away.", "}\nKim wants tea.", "}\nWater the plants.", `"id":"reminder_1"`, `"event":"command_ended"`,
-		`"by":"Kim","you_slept_since":"2026-12-23 Wed 17:`, `"you_slept_for":"3d`)
+	w.once("Ada", "", "Fail now.", "On the page.", "From afar.", "Far away.", "}\nKim wants tea.", "}\nWater the plants.", `"reminder":"reminder_1"`, `<event type="command_ended"`,
+		`{"you_slept_since":"2026-12-23 Wed 17:`, `"you_slept_for":"3d`)
 	w.once("Ada", "Which colour?", "To you, Ada.", "Is it blue?")
-	w.once("Ada", "The door", "}\nIt is mended.")
+	w.once("Ada", "The door", ">\nIt is mended.")
 	if got := w.talk(home); !strings.HasSuffix(got, "|Kim resumed|Ada: Here I am.") || strings.Count(got, "Here I am.") != 1 {
 		t.Errorf("at home %s", got)
 	}
@@ -265,7 +265,7 @@ func TestPausingInTheMiddleOfACommand(t *testing.T) {
 	w.resumes("Ada")
 	w.ended()
 	got := w.sees("Ada", "")
-	if strings.Count(got, `"state":"stopped","took":`) != 2 || strings.Count(got, `{"error":"interrupted",`) != 1 || !strings.Contains(got, `"event":"command_ended"`) {
+	if strings.Count(got, `"state":"stopped","took":`) != 2 || strings.Count(got, `{"error":"interrupted",`) != 1 || !strings.Contains(got, `<event type="command_ended"`) {
 		t.Errorf("she sees %s", got)
 	}
 	if got := w.talk(home); got != "Kim: Build it.|Kim paused|Kim resumed|Ada: I see." {

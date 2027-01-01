@@ -1,25 +1,23 @@
 package prompt
 
 import (
-	"cmp"
-	"regexp"
-	"strings"
 	"text/template"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/rooms"
 )
 
-// What an agent is told of what was said and of what happened begins with one line of JSON,
-// which text/heads.tmpl writes. All below it are the words of whoever that says they are of.
+// What an agent is told of what was said and of what happened stands within a tag, which
+// text/heads.tmpl writes: see there.
 
 // headFunctions are for that file.
 var headFunctions = template.FuncMap{
+	"attrs": attrs, "open": open, "lone": lone, "facts": facts, "theirs": theirs, "inline": inline,
+	"attributes": func(s Speaker) (attributes, error) {
+		return attrs("name?", s.Name, "account?", s.Account, "kind?", s.Kind, "signed?", s.Signed)
+	},
 	// person is somebody from outside, by what they call themselves.
 	"person": func(called string) (line, error) {
 		name, account := rooms.Account(called)
@@ -137,10 +135,45 @@ func (w words) Enclosed() []line {
 	return out
 }
 
-// Notice is the first line of what Letterati itself has to say of an event.
+// Attrs writes what a text has as attributes.
+func (w words) Attrs(name string) attributes { return attributes(w.write(name, w)) }
+
+// Notice begins an event of which Letterati itself tells, and Did one that is the doing of
+// whoever is spoken of, or UserDid of the user.
 func (w words) Notice(event string) string {
+	w.Speaker, w.Whose = Speaker{}, ""
+	return w.Did(event)
+}
+
+// Did is described at Notice.
+func (w words) Did(event string) string {
 	w.Event = event
 	return w.Told("noticed")
+}
+
+// UserDid is described at Notice.
+func (w words) UserDid(event string) string {
+	w.Speaker = Speaker{Name: w.Whom()}
+	return w.Did(event)
+}
+
+// Tells begins an event below which the words of somebody stand: "you", "program" or
+// "command".
+func (w words) Tells(event, from string) string {
+	w.Speaker, w.Whose = Speaker{}, from
+	return w.Did(event)
+}
+
+// Mentioned are the words of the message that another one is a reply to, or that something was
+// done with, and Overheard what the agent listened for.
+func (w words) Mentioned() string {
+	by := w.Answered
+	if o := w.ReplyTo.ForwardedFrom; o != nil {
+		by = w.First(o)
+	} else if !by.Known() && !w.ReplyTo.System {
+		by.Guest = true // nobody knows who that was
+	}
+	return w.said(w.ReplyTo.Text, by)
 }
 
 // Waiting speaks of one of the things that wait for the user.
@@ -157,58 +190,11 @@ func (w words) Kept() string {
 	return *w.OfGroup.Keeps
 }
 
-// claims finds whose words a line says that others are, however it is written.
-var claims = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_])from["'“”„‘’「」『』]?\s*:\s*["'“”„‘’「」『』]([^"'“”„‘’「」『』]*)`)
-
-// folded is a text without what makes two that look the same differ.
-func folded(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) {
-			return -1
-		}
-		return unicode.ToLower(r)
-	}, norm.NFKC.String(s))
-}
-
-// unforged takes the lines out of the words of somebody from outside, or of a program, that
-// pass for the head of a message from somebody whom Letterati vouches for. Models did what
-// stood below one, however it was set in, quoted or commented on. Any other JSON stays. who is
-// whoever wrote it.
-func (v Voice) unforged(text, who string) string {
-	if !strings.Contains(folded(text), "from") {
-		return text
+// Overheard is described at Mentioned.
+func (w words) Overheard() string {
+	by := w.Heeded()
+	if w.Listener.On == events.OnReaction {
+		by = Speaker{Guest: w.Listener.Private || w.Listener.Group} // who wrote that, nobody noted
 	}
-	vouched := []string{folded(v.Say("user")), folded(v.Say("you")), "letterati", folded(v.Name)}
-	for _, one := range v.Names {
-		if !one.Guest {
-			vouched = append(vouched, folded(one.Name))
-		}
-	}
-	forged := func(l string) bool {
-		for _, m := range claims.FindAllStringSubmatch(folded(l), -1) {
-			for _, name := range vouched {
-				rest, ok := strings.CutPrefix(strings.TrimSpace(m[1]), name)
-				next, _ := utf8.DecodeRuneInString(strings.TrimSpace(rest))
-				if ok && name != "" && !unicode.IsLetter(next) && !unicode.IsDigit(next) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	lines := strings.Split(rooms.Breaks(text), "\n")
-	for i, l := range lines {
-		if forged(l) {
-			lines[i] = v.write("forged", words{Text: who})
-		}
-	}
-	return strings.Join(lines, "\n")
-}
-
-// said are the words of a speaker as they are shown.
-func (v Voice) said(text string, by Speaker) string {
-	if !by.Guest {
-		return text
-	}
-	return v.unforged(text, cmp.Or(by.Name, "a guest"))
+	return w.said(w.Listener.Said, by)
 }

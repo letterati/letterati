@@ -133,7 +133,7 @@ func TestATalkOnAPlatform(t *testing.T) {
 	}
 	got := all(asked[0])
 	for _, want := range []string{
-		`"event":"bot_connected"`, `"platform":"Carrier","bot":"Ada","by":"Kim","account":"Kim (@kim_k)"`, "\"from\":\"Kim\",\"on\":\"Carrier\"}\nHello from afar.",
+		`<event type="bot_connected"`, `"platform":"Carrier","bot":"Ada","account":"Kim (@kim_k)"`, "from=\"Kim\" on=\"Carrier\">\nHello from afar.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("she does not read %q in %s", want, got)
@@ -239,7 +239,7 @@ func TestFilesOnAPlatform(t *testing.T) {
 	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 	m.passed()
 	n := len(m.asked("Ada")) - 2
-	if got := all(m.asked("Ada")[n]); !strings.Contains(got, `"from":"Kim","on":"Pigeon"`) || !strings.Contains(got, "picture.png") {
+	if got := all(m.asked("Ada")[n]); !strings.Contains(got, `from="Kim" on="Pigeon"`) || !strings.Contains(got, "picture.png") {
 		t.Errorf("she reads %s", got)
 	}
 }
