@@ -1629,6 +1629,7 @@
   "terminal_key_enter": "回车",
   "terminal_key_more": "更多按键",
   "reply": "回复",
+  "reply_passage": "回复这一段",
   "reply_you": "你",
   "reply_to": "回复{name}",
   "reply_to_message": "回复一条消息",

@@ -109,6 +109,7 @@ function GroupTalk({
       since={working[0]?.workingSince}
       room
       told
+      people={near}
       group={{ several: group.agents.length > 1 }}
       back={{ to: "/agents/$agentId/contacts", params: { agentId: agent.id } }}
       head={

@@ -51,10 +51,12 @@ import {
 import { LiveKind, useLiveTurn } from "@/lib/live"
 import { named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
+import { type Lines, signed } from "@/lib/marked-lines"
 import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
 import { untagged } from "@/lib/stickers"
+import { addQuote } from "@/lib/quoting"
 import { begins, By, pictured, setReply, sought, stickerOf } from "@/lib/reply"
 import { discard, older, react, send, useOutbox, useReactions, useTalk } from "@/lib/talk"
 import { firstUnread, hasUnread, isNews } from "@/lib/unread"
@@ -67,6 +69,7 @@ import { type Doable, held, MessageMenu } from "@/message-menu"
 import { mending } from "@/mending"
 import { m } from "@/paraglide/messages"
 import { type Place, PlaceLink } from "@/place"
+import { QuoteSelected } from "@/quote-selected"
 import { Quoted } from "@/quoted"
 import { ReactButton, Reactions } from "@/reactions"
 import { useSeen } from "@/read"
@@ -133,6 +136,7 @@ export function Conversation({
   room = false,
   told = false,
   nudge,
+  people,
   between,
   group,
   pair = !room && !between,
@@ -169,6 +173,8 @@ export function Conversation({
   /** What is being done stands in the box one writes in. */
   told?: boolean
   nudge?: Nudges
+  /** Those who can be named there, where there are several. */
+  people?: Person[]
   /** The two whose private chat it is. The user is neither: all they say there is a
    * whisper to the agent. */
   between?: Between
@@ -209,8 +215,26 @@ export function Conversation({
       sticker: sticker && stickerOf(sticker),
       from: originOf({ event }),
     })
-    // A phone shows its keyboard only for what is touched itself, so not later.
-    foot.current?.querySelector("textarea")?.focus({ preventScroll: true })
+    write()
+  }
+  /** Quotes a part of it among the next words, which can have several. */
+  function quotes({ by, own }: Line, passage: string) {
+    const several = people && people.length > 1
+    addQuote(draft!, passage, several && !own ? people.find((p) => p.id === by) : undefined, people)
+    const field = write()
+    // What was written is in the field only once that is drawn again.
+    requestAnimationFrame(() => {
+      if (!field) return
+      field.setSelectionRange(field.value.length, field.value.length)
+      field.scrollTop = field.scrollHeight
+    })
+  }
+  /** Goes to where one writes. A phone shows its keyboard only for what is touched itself, so
+   * not later. */
+  function write() {
+    const field = foot.current?.querySelector("textarea")
+    field?.focus({ preventScroll: true })
+    return field
   }
   // Several can be at work at once, each in its own light. Once nobody is, it goes out
   // where it was.
@@ -266,6 +290,7 @@ export function Conversation({
         turning={working}
         moved={moved}
         answer={draft === undefined ? undefined : answer}
+        quotes={quotes}
       />
       <footer
         ref={foot}
@@ -385,6 +410,7 @@ function Said({
   turning,
   moved,
   answer,
+  quotes,
 }: {
   id: string
   name: string
@@ -406,6 +432,7 @@ function Said({
   turning: RefObject<HTMLSpanElement | null>
   moved(): void
   answer?(line: Line): void
+  quotes(line: Line, passage: string): void
 }) {
   const talk = useTalk(id)
   const sent = useOutbox(id)
@@ -478,6 +505,7 @@ function Said({
           ? (emoji, on, picture) => react(id, event, emoji, on, picture)
           : undefined,
       answer: answer && (() => answer(line)),
+      quote: answer && ((passage) => quotes(line, passage)),
       text: untagged(line.text ?? "", line.emoji),
       kept: kept.has(event),
       keep: keeps ? (on) => kept.set(event, on) : undefined,
@@ -665,6 +693,14 @@ function Said({
           ))}
         </MessageMenu>
       </div>
+      {answer && (
+        <QuoteSelected
+          of={(event) => {
+            const line = all.find((l) => String(l.event?.id) === event)
+            return line && doable(line).quote
+          }}
+        />
+      )}
       {far && (
         <Button
           variant="outline"
@@ -1016,11 +1052,7 @@ function Row({
           <Written letter={event.body.value} at={line.at} zone={event.timeZone} small />
         ) : own || who(line.by).external ? (
           // What somebody typed is what one sees. Agents write Markdown.
-          line.text && (
-            <p className="whitespace-pre-wrap">
-              {sent ? line.text : <Typed text={line.text} emoji={line.emoji} />}
-            </p>
-          )
+          line.text && <Words line={line} />
         ) : (
           // A coding agent has no custom emoji, and may write of what looks like one.
           line.text && (
@@ -1073,6 +1105,45 @@ function Row({
     </div>
   )
 }
+
+/** What somebody typed, as it is. In the user's words a quote is paler, and what does not fit
+ * on a line of it or of a list goes on below its text and not below its sign. */
+function Words({ line: { own, sent, text = "", emoji } }: { line: Line }) {
+  return (
+    <p className="whitespace-pre-wrap">
+      {(own ? signed(text) : [{ text } as Lines]).map(({ sign, quoted, text: words }, i) => (
+        <span
+          // oxlint-disable-next-line react/no-array-index-key -- they never change places
+          key={i}
+          className={cn(
+            "block",
+            quoted && "text-muted-foreground",
+            // An empty line at the end is seen only with something behind it, which is not
+            // to be copied with the words.
+            !sign && words.endsWith("\n") && "after:content-['_']",
+          )}
+          style={sign ? { paddingLeft: widthOf(sign) } : undefined}
+        >
+          {sign && (
+            <span
+              className="inline-block"
+              style={{ minWidth: widthOf(sign), marginLeft: `-${widthOf(sign)}` }}
+            >
+              {sign}
+            </span>
+          )}
+          {sent ? words : <Typed text={words} emoji={emoji} />}
+          {!sign && !words && <br />}
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/** About how wide the sign before a line is, in the type of what is said. */
+const widthOf = (sign: string) =>
+  `${[...sign].reduce((all, c) => all + (widths[c] ?? (/\s/.test(c) ? 0.25 : 0.55)), 0)}em`
+const widths: Record<string, number> = { ">": 0.68, ".": 0.25, ")": 0.35 }
 
 /** Some of what was said with an agent, to be read somewhere else. */
 export function Excerpt({

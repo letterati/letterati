@@ -152,6 +152,7 @@ export function RoomTalk({
         pair={people.length === 1}
         told
         nudge={nudging}
+        people={people}
         head={
           <>
             <h1 className="ui-strong min-w-0 flex-1 truncate">{topic}</h1>

@@ -1773,6 +1773,7 @@
   "terminal_key_enter": "Enter",
   "terminal_key_more": "More keys",
   "reply": "Reply",
+  "reply_passage": "Reply to this passage",
   "reply_you": "You",
   "reply_to": "In reply to {name}",
   "reply_to_message": "In reply to a message",
