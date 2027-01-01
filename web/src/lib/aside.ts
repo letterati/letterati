@@ -76,8 +76,6 @@ export interface View {
   picture?: string
   /** Where there is no room for both, the step lies over the list. */
   front: boolean
-  /** Only the pictures of the turn are listed. */
-  pictures: boolean
 }
 
 /** A step, by its key before the core has given it an id. */
@@ -92,7 +90,6 @@ const fresh: View = {
   directories: [],
   ignored: false,
   front: false,
-  pictures: false,
 }
 const views = store<Readonly<Record<string, View>>>({})
 /** The tabs alone outlast the page: whoever loads it anew at a terminal is at it again. */
@@ -135,7 +132,6 @@ export const ofTurn = (turn?: string, now = false): Partial<View> => ({
   step: undefined,
   picture: undefined,
   front: now,
-  pictures: false,
 })
 
 /** One step of a turn. */

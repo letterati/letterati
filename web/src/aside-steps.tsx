@@ -67,7 +67,6 @@ import {
   type CodingTurn,
 } from "@rpc/letterati/v1/coding_agents_pb"
 import { Button } from "@/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 const nothing: CodingStep[] = []
 
@@ -182,12 +181,11 @@ function Turn({
   const key = step && keyOf(step)
   const choose = useCallback(
     (to: CodingStep, picture?: string) =>
-      look(room, (now) => ({
+      look(room, {
         ...atStep({ turnId, stepId: to.id }),
         step: { id: to.id, key: to.key },
         picture,
-        pictures: now.pictures,
-      })),
+      }),
     [room, turnId],
   )
 
@@ -255,7 +253,7 @@ function Turn({
       )}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] @min-[50rem]:grid-cols-[18rem_minmax(0,1fr)] @min-[64rem]:grid-cols-[21rem_minmax(0,1fr)]">
         <div className={cn("flex min-h-0 flex-col", view.front && "hidden @min-[50rem]:flex")}>
-          <Head turn={turn} count={counted(own)} room={room} view={view} pictures={pictures} />
+          <Head turn={turn} count={counted(own)} />
           <div
             ref={list}
             // Whoever has the page read out hears what is said, not each step.
@@ -265,9 +263,7 @@ function Turn({
               atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < near
             }}
           >
-            {view.pictures && pictures.length > 0 ? (
-              <Thumbnails all={pictures} at={view.picture} choose={choose} />
-            ) : own.length === 0 ? (
+            {own.length === 0 ? (
               <Say>{m.subagent_no_steps()}</Say>
             ) : (
               <Parts steps={own} at={key} pinned={!!view.step} place={place} choose={choose} />
@@ -312,50 +308,16 @@ function find(steps: CodingStep[] | undefined, own: CodingStep[], { id, key }: V
   return outer && own.find((s) => s.id === outer.id)
 }
 
-/** What the turn came to, and whether all of it is listed or what it looked at. */
-function Head({
-  turn,
-  count,
-  room,
-  view,
-  pictures,
-}: {
-  turn?: CodingTurn
-  count: number
-  room: string
-  view: View
-  pictures: Shown[]
-}) {
+/** What the turn came to. */
+function Head({ turn, count }: { turn?: CodingTurn; count: number }) {
   const seconds = turn && took(turn)
   const at = turn?.startedAt && when(timestampMs(turn.startedAt))
   return (
-    <div className="flex min-h-10 shrink-0 items-center gap-2 border-b px-3 py-1">
-      <p className="label min-w-0 flex-1 truncate text-muted-foreground tabular-nums">
-        {[at, m.turn_steps({ count }), seconds !== undefined && span(seconds)]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-      {pictures.length > 0 && (
-        <ToggleGroup
-          aria-label={m.steps_which()}
-          variant="outline"
-          size="sm"
-          spacing={0}
-          value={[view.pictures ? "pictures" : "all"]}
-          onValueChange={([to]) => to && look(room, { pictures: to === "pictures" })}
-        >
-          <ToggleGroupItem value="all" className="max-md:h-11 pointer-coarse:h-11">
-            {m.steps_all()}
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="pictures"
-            className="tabular-nums max-md:h-11 pointer-coarse:h-11"
-          >
-            {m.steps_pictures({ count: pictures.length })}
-          </ToggleGroupItem>
-        </ToggleGroup>
-      )}
-    </div>
+    <p className="label flex min-h-10 shrink-0 items-center border-b px-3 text-muted-foreground tabular-nums">
+      {[at, m.turn_steps({ count }), seconds !== undefined && span(seconds)]
+        .filter(Boolean)
+        .join(" · ")}
+    </p>
   )
 }
 
@@ -369,8 +331,8 @@ interface Listed {
   choose(step: CodingStep, picture?: string): void
 }
 
-/** The steps under what was said before them. Of all but the last one sees only that and
- * what it looked at, unless what was chosen is in it. */
+/** The steps under what was said before them. Of all but the last one sees only
+ * that, unless what was chosen is in it. */
 function Parts({ steps, pinned, ...of }: Listed & { steps: CodingStep[]; pinned: boolean }) {
   const [turned, setTurned] = useState<Readonly<Record<string, boolean>>>({})
   const all = parts(steps)
@@ -413,30 +375,21 @@ function OnePart({
       {bad > 0 && <span className="text-fault"> · {m.steps_not_well({ count: bad })}</span>}
     </>
   )
-  const looked = steps.filter((s) => s.pictures.length > 0)
-  const list = !open
-    ? looked.length > 0 && (
-        <Looks>
-          {looked.map((step) => (
-            <LookedAt key={keyOf(step)} step={step} choose={of.choose} />
-          ))}
-        </Looks>
-      )
-    : steps.length > 0 && (
-        <ol className="grid grid-cols-[minmax(0,1fr)]">
-          {runs(steps).map((run) => (
-            <li key={run.fold ? `fold:${run.steps[0]!.id}` : keyOf(run.steps[0]!)}>
-              {run.fold ? (
-                <Fold steps={run.steps} {...of}>
-                  {run.fold}
-                </Fold>
-              ) : (
-                <One step={run.steps[0]!} chosen={keyOf(run.steps[0]!) === of.at} {...of} />
-              )}
-            </li>
-          ))}
-        </ol>
-      )
+  const list = open && steps.length > 0 && (
+    <ol className="grid grid-cols-[minmax(0,1fr)]">
+      {runs(steps).map((run) => (
+        <li key={run.fold ? `fold:${run.steps[0]!.id}` : keyOf(run.steps[0]!)}>
+          {run.fold ? (
+            <Fold steps={run.steps} {...of}>
+              {run.fold}
+            </Fold>
+          ) : (
+            <One step={run.steps[0]!} chosen={keyOf(run.steps[0]!) === of.at} {...of} />
+          )}
+        </li>
+      ))}
+    </ol>
+  )
   if (!words)
     return (
       <>
@@ -550,43 +503,22 @@ const One = memo(function One({
         {line}
       </button>
       {step.pictures.length > 0 && (
-        <Looks>
-          <LookedAt step={step} choose={choose} />
-        </Looks>
+        <div className="flex flex-wrap gap-1.5 pr-3 pb-2 pl-9">
+          {step.pictures.map((file) => (
+            <Thumbnail key={file.id} file={keptOf(file)} open={() => choose(step, file.id)} />
+          ))}
+        </div>
       )}
     </>
   )
 })
 
-const Looks = ({ children }: { children: ReactNode }) => (
-  <div className="flex flex-wrap gap-1.5 pr-3 pb-2 pl-9">{children}</div>
-)
-
-const LookedAt = ({ step, choose }: { step: CodingStep; choose: Listed["choose"] }) =>
-  step.pictures.map((file) => (
-    <Thumbnail key={file.id} file={keptOf(file)} open={() => choose(step, file.id)} />
-  ))
-
-const Thumbnail = ({
-  file,
-  chosen,
-  className = "w-28",
-  open,
-}: {
-  file: Kept
-  chosen?: boolean
-  className?: string
-  open(): void
-}) => (
+const Thumbnail = ({ file, open }: { file: Kept; open(): void }) => (
   <button
     type="button"
     aria-label={m.files_open({ name: file.name })}
-    aria-current={chosen || undefined}
     onClick={open}
-    className={cn(
-      "relative aspect-video overflow-hidden border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring aria-[current]:ring-2 aria-[current]:ring-ring",
-      className,
-    )}
+    className="relative aspect-video w-28 overflow-hidden border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring"
   >
     <img
       src={pictureOf(file)}
@@ -596,36 +528,6 @@ const Thumbnail = ({
       className="absolute inset-0 size-full object-cover object-top"
     />
   </button>
-)
-
-/** All that it looked at in the turn. */
-const Thumbnails = ({
-  all,
-  at,
-  choose,
-}: {
-  all: Shown[]
-  at?: string
-  choose: Listed["choose"]
-}) => (
-  <ul className="grid grid-cols-2 gap-x-2 gap-y-3 p-3">
-    {all.map(({ step, file }) => (
-      <li key={file.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-        <Thumbnail
-          file={file}
-          chosen={file.id === at}
-          className="w-full"
-          open={() => choose(step, file.id)}
-        />
-        <span className="caption flex gap-2 text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate">{file.name}</span>
-          {step.startedAt && (
-            <span className="shrink-0 tabular-nums">{when(timestampMs(step.startedAt))}</span>
-          )}
-        </span>
-      </li>
-    ))}
-  </ul>
 )
 
 /** All of the step that is looked at. */
