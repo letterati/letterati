@@ -50,17 +50,17 @@ var spoken = []string{toolSay, toolReact, toolPassOn, toolOpenRoom, toolInvite}
 
 // looking are those that change nothing, and are not told of when a program fails.
 var looking = []string{
-	toolReadMemory, toolSearchPast, toolListRooms, toolRoomHistory, toolListWakes, toolViewPicture, toolFindStickers, toolWebSearch, toolCodingStatus,
+	toolReadMemory, toolSearchPast, toolListRooms, toolRoomHistory, toolListWakes, toolReadAttachment, toolViewPicture, toolFindStickers, toolWebSearch, toolCodingStatus,
 	spacetools.ReadOutput, spacetools.ReadFile,
 }
 
 // together are those of which several may run at the same time. They take long, and what one
 // does is nothing to another; whoever runs two commands at once wants just that.
-var together = []string{toolWebSearch, toolCodingStatus, spacetools.RunCommand, spacetools.ReadOutput, spacetools.ReadFile}
+var together = []string{toolWebSearch, toolCodingStatus, toolReadAttachment, spacetools.RunCommand, spacetools.ReadOutput, spacetools.ReadFile}
 
 // uncertain are those whose work is done before it is written down, since it takes long or is
 // done elsewhere. That they begin is written down first.
-var uncertain = []string{spacetools.RunCommand, spacetools.WriteInput, spacetools.StopProcess, spacetools.EditFile, spacetools.SaveFile, toolWebSearch}
+var uncertain = []string{spacetools.RunCommand, spacetools.WriteInput, spacetools.StopProcess, spacetools.EditFile, spacetools.SaveAttachment, toolWebSearch}
 
 // program is one that is running.
 type program struct {
@@ -218,7 +218,8 @@ func (p *program) counted(name string) (tooMany string, most int) {
 	return "", 0
 }
 
-// reads says that it reads what a coding agent did, in which there may be anybody's words.
+// reads says that it reads what a coding agent did or a file that was sent, in which there may
+// be anybody's words.
 func (p *program) reads() {
 	p.mu.Lock()
 	p.strangers = true
