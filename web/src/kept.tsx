@@ -1,7 +1,7 @@
 import { type Timestamp, timestampMs } from "@bufbuild/protobuf/wkt"
 import { Link, type LinkProps } from "@tanstack/react-router"
 import { cn } from "cn"
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 
 import { Column, lit, ringed, useColumns, walk } from "@/columns"
 import { when } from "@/lib/when"
@@ -40,15 +40,18 @@ const Entry = ({
   to,
   id,
   chosen,
+  ref,
   children,
 }: {
   to: To
   id: string | number
   chosen: boolean
+  ref?(row: HTMLAnchorElement | null): void
   children: ReactNode
 }) => (
   <Link
     {...to}
+    ref={ref}
     replace
     resetScroll={false}
     data-line={id}
@@ -66,8 +69,10 @@ const Time = ({ at }: { at?: Timestamp }) =>
     </span>
   )
 
+const toView = (row: HTMLElement | null) => row?.scrollIntoView({ block: "nearest" })
+
 /** One of it, by its name. */
-export const Thing = ({
+export function Thing({
   to,
   name,
   note,
@@ -82,18 +87,22 @@ export const Thing = ({
   chosen: boolean
   /** What it is about, in two lines at most. */
   children?: string
-}) => (
-  <Entry to={to} id={name} chosen={chosen}>
-    <span className="flex items-baseline justify-between gap-3">
-      <span className="ui-strong min-w-0 truncate">{name}</span>
-      <Time at={at} />
-    </span>
-    {note && <span className="label truncate text-muted-foreground">{note}</span>}
-    {children && (
-      <span className="line-clamp-2 wrap-anywhere text-muted-foreground">{children}</span>
-    )}
-  </Entry>
-)
+}) {
+  // Whoever comes by a link finds it in a long list. Later on the list stays where it is.
+  const [sought] = useState(chosen)
+  return (
+    <Entry to={to} id={name} chosen={chosen} ref={sought ? toView : undefined}>
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="ui-strong min-w-0 truncate">{name}</span>
+        <Time at={at} />
+      </span>
+      {note && <span className="label truncate text-muted-foreground">{note}</span>}
+      {children && (
+        <span className="line-clamp-2 wrap-anywhere text-muted-foreground">{children}</span>
+      )}
+    </Entry>
+  )
+}
 
 /** What it has been, the newest first. */
 export function Past<V>({

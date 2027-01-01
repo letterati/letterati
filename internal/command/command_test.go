@@ -98,7 +98,7 @@ func (b *bench) room(archived bool, in ...agents.Agent) (id uuid.UUID, members [
 // runs has an agent run a command, as a member of a conversation.
 func (b *bench) runs(a agents.Agent, member uuid.UUID, line string) events.Command {
 	b.t.Helper()
-	raw, _ := json.Marshal(map[string]any{"command": line, "wait_seconds": 60})
+	raw, _ := json.Marshal(map[string]any{"command": line, "wait_seconds": 60, "space": "Test"})
 	res, err := b.tools.Do(b.t.Context(), spacetools.Call{Agent: a.ID, Member: member, ID: uuid.NewString(), Name: spacetools.RunCommand, Args: raw})
 	if err != nil {
 		b.t.Fatal(err)

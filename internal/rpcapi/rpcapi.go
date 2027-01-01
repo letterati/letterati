@@ -108,6 +108,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewCallServiceHandler(&callService{o}, with))
 	mux.Handle(letterativ1connect.NewMemoryServiceHandler(&memoryService{o}, with))
 	mux.Handle(letterativ1connect.NewSkillServiceHandler(&skillService{o}, with))
+	mux.Handle(letterativ1connect.NewDriveServiceHandler(&driveService{o}, with))
 	mux.Handle(letterativ1connect.NewNoticeServiceHandler(&noticeService{o}, with))
 	mux.Handle(letterativ1connect.NewNotificationServiceHandler(&notificationService{o}, with))
 	mux.Handle(letterativ1connect.NewReminderServiceHandler(&reminderService{o}, with))

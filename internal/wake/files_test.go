@@ -88,7 +88,7 @@ func pictures(t *testing.T, req llm.Request) []string {
 }
 
 func sayWith(text string, files ...string) llm.ToolCall {
-	return call("say", map[string]any{"text": text, "files": files, "space": nil})
+	return call("say", map[string]any{"text": text, "files": files, "space": "Test"})
 }
 
 func TestAnAgentSeesPictures(t *testing.T) {
@@ -103,7 +103,7 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	if got := pictures(t, seen); !slices.Equal(got, []string{cat.ID.String()}) {
 		t.Errorf("she sees %v", got)
 	}
-	if strings.Contains(string(seen.Tools[0].Parameters), "files") || !strings.Contains(seen.System, "without a Space you can neither open it nor send a file") {
+	if strings.Contains(string(seen.Tools[0].Parameters), "files") || !strings.Contains(seen.System, "you cannot open it without a Space") {
 		t.Errorf("without a Space she can %s", seen.Tools[0].Parameters)
 	}
 
@@ -300,6 +300,21 @@ func TestTooManyPicturesAreSummedUp(t *testing.T) {
 	}
 	if got := latest(h.asked("Ada")); summed != 1 || most != 60 || len(pictures(t, got)) != 40 || !strings.Contains(all(got), "We looked at things.") || !strings.Contains(all(got), "7-9.png") {
 		t.Errorf("summed up %d times, she saw %d at once, and now %d: %s", summed, most, len(pictures(t, got)), all(got))
+	}
+}
+
+// What an agent keeps in its Drive it can make and send without any machine.
+func TestAnAgentSendsFromItsDrive(t *testing.T) {
+	w := newWorkshop(t, "Ada")
+	home := w.home("Ada").Conversation
+	w.mind("Ada", "home: Plan it.", program(`const made = await edit_file({ space: "drive", path: "draft.md", old_text: "", new_text: "peas" })
+await move_file({ space: "drive", path: "draft.md", new_path: "garden/plan.md" })
+return (await read_file({ space: "drive", path: "garden" })).entries[0].name`),
+		call("say", map[string]any{"text": "Here it is.", "files": []string{"garden/plan.md"}, "space": "drive"}))
+	w.tells(home, "Plan it.")
+	w.passed()
+	if got := w.sent(home); got != "plan.md" {
+		t.Errorf("she sent %q, and sees %s", got, w.sees("Ada", ""))
 	}
 }
 

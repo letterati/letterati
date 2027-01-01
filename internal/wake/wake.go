@@ -117,6 +117,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
 			return err
 		}
+		w.voice.Drive = true
 	}
 	if r.Searchers != nil && a.Outside == "" {
 		list, _, err := r.Searchers(ctx, a.ID)

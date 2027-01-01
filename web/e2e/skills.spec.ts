@@ -18,7 +18,7 @@ const command = (script: string): [string, object] => [
     keep_input: null,
     timeout_seconds: null,
     wait_seconds: 100,
-    space: null,
+    space: "Ferney",
   },
 ]
 const skill = (name: string, description: string, text: string) =>

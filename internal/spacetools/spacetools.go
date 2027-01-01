@@ -1,5 +1,6 @@
 // Package spacetools is what an agent works with in its Spaces: it runs
-// commands, looks after them, and reads and changes files. It also finds out
+// commands, looks after them, and reads and changes files, those in its Drive
+// as well, which is no machine (places.go). It also finds out
 // how the commands end that go on in the background, and has the agent told
 // (Run). For the user it writes down what was done in a Space, before it is
 // done, and how it ended (log.go); the agents know nothing of that.
@@ -34,6 +35,7 @@ import (
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/drive"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/notation"
@@ -50,11 +52,15 @@ const (
 	ReadFile       = "read_file"
 	EditFile       = "edit_file"
 	SaveAttachment = "save_attachment"
+	CopyFile       = "copy_file"
+	// These are there for a program alone, and for the Drive alone.
+	MoveFile   = "move_file"
+	DeleteFile = "delete_file"
 )
 
 // Is reports whether a tool is one of these.
 func Is(tool string) bool {
-	return slices.Contains([]string{RunCommand, ReadOutput, WriteInput, StopProcess, ReadFile, EditFile, SaveAttachment}, tool)
+	return slices.Contains([]string{RunCommand, ReadOutput, WriteInput, StopProcess, ReadFile, EditFile, SaveAttachment, CopyFile, MoveFile, DeleteFile}, tool)
 }
 
 const (
@@ -106,7 +112,7 @@ type Place struct {
 	// Own says that the agent has it to itself; else it is the user's, and
 	// the agent a guest.
 	Own bool
-	// Default is the one a call means that names none.
+	// Default is the main one, or the only one.
 	Default bool
 	// Preparing says that it was never there yet. That ends once.
 	Preparing bool
@@ -135,8 +141,7 @@ func (t *Tools) Places(ctx context.Context, agent uuid.UUID) ([]Place, error) {
 // Called is what an agent calls one of its Spaces.
 func Called(s space.Granted) string { return rooms.Plain(s.Name, maxShown) }
 
-// byDefault is the main Space, or the only one; -1 when the agent has to say
-// which it means.
+// byDefault is the main Space, or the only one; -1 when there is none of them.
 func byDefault(all []space.Granted) int {
 	if len(all) == 1 {
 		return 0
@@ -144,8 +149,8 @@ func byDefault(all []space.Granted) int {
 	return slices.IndexFunc(all, func(s space.Granted) bool { return s.Main })
 }
 
-// HasHome reports whether an agent has a Space to itself that it works in unless it
-// says otherwise: its Skills are there, and nowhere else.
+// HasHome reports whether an agent has a Space to itself that is its main one: its Skills
+// are there, and nowhere else.
 func HasHome(all []space.Granted) bool {
 	i := byDefault(all)
 	return i >= 0 && all[i].Mode == space.Exclusive
@@ -165,6 +170,8 @@ type Call struct {
 	// Code says that a program of the agent's makes the call. It is given more at once, and
 	// a file as it is.
 	Code bool
+	// Zone is the time zone in which the agent is told of times.
+	Zone string
 }
 
 // letters leave out what is easily taken for something else.
@@ -207,7 +214,12 @@ type Result struct {
 	// Files are what was saved, the attachment that was read, or a picture that the agent is
 	// shown.
 	Files []events.File
+	// Listed is what is in a directory, with its times to be told in Zone.
+	Listed []Listed
+	Zone   string
 
+	// later is what is still to be done, together with writing the result down.
+	later settling
 	// begun is a command that goes on in the background, and over one that the
 	// agent is told the end of here.
 	begun, over *command
@@ -246,6 +258,11 @@ type args struct {
 	New       string          `json:"new_text"`
 	File      notation.Number `json:"file"`
 	Replace   bool            `json:"replace"`
+	FromSpace string          `json:"from_space"`
+	FromPath  string          `json:"from_path"`
+	ToSpace   string          `json:"to_space"`
+	ToPath    string          `json:"to_path"`
+	NewPath   string          `json:"new_path"`
 }
 
 // Do does what a call asks for, without a transaction. An error means that
@@ -272,6 +289,12 @@ func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
 		res, err = t.edit(ctx, c, a)
 	case SaveAttachment:
 		res, err = t.save(ctx, c, a)
+	case CopyFile:
+		res, err = t.copy(ctx, c, a)
+	case MoveFile:
+		res, err = t.move(c, a)
+	case DeleteFile:
+		res, err = t.remove(c, a)
 	default:
 		return Result{}, fmt.Errorf("%s is no tool for a Space", c.Name)
 	}
@@ -293,6 +316,19 @@ func (r Result) Pictures() []events.File {
 // Settle writes what goes with a result, in the transaction that writes that,
 // and returns the result as it then is.
 func (t *Tools) Settle(ctx context.Context, tx pgx.Tx, r Result) (Result, error) {
+	if r.later != nil {
+		// Whoever changes what is in a Drive holds this, here as below.
+		if err := dbq.New(tx).LockInstallation(ctx); err != nil {
+			return Result{}, err
+		}
+		other, err := r.later(ctx, tx)
+		if err != nil {
+			return Result{}, err
+		}
+		if other != nil {
+			return *other, nil
+		}
+	}
 	for _, f := range r.Pictures() {
 		n, err := dbq.New(tx).KeepFiles(ctx, dbq.KeepFilesParams{Ids: []uuid.UUID{f.ID}})
 		if err == nil && n == 0 {
@@ -349,7 +385,12 @@ func (t *Tools) Interrupted(ctx context.Context, tx pgx.Tx, c Call) (Result, err
 		_ = json.Unmarshal(c.Args, &a) // it ran, so they were read before
 		return Result{Say: "command_uncertain", Refused: true, Space: was.Name, Command: events.Command{ID: id}},
 			t.goesOn(ctx, q, command{id, was.SpaceID, was.Name, line(a.Command, maxCommand), c.Member})
-	case EditFile, SaveAttachment:
+	case EditFile, SaveAttachment, CopyFile, MoveFile, DeleteFile:
+		var a args
+		_ = json.Unmarshal(c.Args, &a) // what cannot be read did nothing
+		if name := rooms.Plain(a.Space+a.ToSpace, maxShown); name == "" || strings.EqualFold(name, drive.Name) {
+			return Result{Say: "edit_undone", Refused: true}, nil
+		}
 		return Result{Say: "edit_uncertain", Refused: true}, nil
 	case WriteInput, StopProcess:
 		return Result{Say: "process_uncertain", Refused: true}, nil
@@ -404,8 +445,8 @@ func (h here) under(name string) string {
 	return strings.TrimSuffix(h.directory, "/") + "/" + name
 }
 
-// at finds the Space a call names, or else the one where the room works that it is made
-// in, or the main one, and refuses when nothing can be done there.
+// at finds the Space a call names, and refuses when nothing can be done there. None is
+// meant without its name: which one it would have been is easily mistaken.
 func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 	all, err := t.Spaces.As(c.Agent).Spaces(ctx)
 	if err != nil {
@@ -418,22 +459,17 @@ func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 	for i, s := range all {
 		names[i] = Called(s)
 	}
+	if name = rooms.Plain(name, maxShown); name == "" {
+		return here{}, no(Result{Say: "space_which", Field: "space", Names: names})
+	}
+	i := slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
+	if i < 0 {
+		return here{}, no(Result{Say: "space_unknown", Field: "space", Space: rooms.Plain(name, 60), Names: names})
+	}
 	// Read each time: a call before this one may have said it.
 	place, err := rooms.PlaceOf(ctx, t.Pool, c.Conversation)
 	if err != nil {
 		return here{}, err
-	}
-	i := byDefault(all)
-	if works := slices.IndexFunc(all, func(s space.Granted) bool { return s.ID == place.Space }); works >= 0 {
-		i = works
-	}
-	if name = rooms.Plain(name, maxShown); name != "" {
-		if i = slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, name) }); i < 0 {
-			return here{}, no(Result{Say: "space_unknown", Space: rooms.Plain(name, 60), Names: names})
-		}
-	}
-	if i < 0 {
-		return here{}, no(Result{Say: "space_which", Names: names})
 	}
 	h, err := t.start(ctx, c, all[i])
 	if h.id == place.Space {

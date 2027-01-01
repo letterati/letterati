@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -84,7 +86,14 @@ func (b *bench) watch() {
 
 type args = map[string]any
 
+// call is one of the agent's. Where it does not say so, it is for the Space that Connect gives.
 func (b *bench) call(name string, a args) spacetools.Call {
+	if _, said := a["space"]; !said && slices.Contains([]string{spacetools.RunCommand, spacetools.ReadFile, spacetools.EditFile, spacetools.SaveAttachment}, name) {
+		if a = maps.Clone(a); a == nil {
+			a = args{}
+		}
+		a["space"] = "Test"
+	}
 	raw, err := json.Marshal(a)
 	if err != nil {
 		b.t.Error(err)
@@ -267,16 +276,11 @@ func TestWhichSpace(t *testing.T) {
 	if err != nil || len(places) != 2 {
 		t.Fatalf("places %+v %v", places, err)
 	}
-	// The first one it has to itself is its main one, if any is.
-	main := places[0].Default || places[1].Default
-	if got := whoami(""); main && got.Command.Output != other.User || !main && got.Say != "space_which" {
+	if got := whoami(""); got.Say != "space_which" || len(got.Names) != 2 {
 		t.Errorf("without a name: %+v, places %+v", got, places)
 	}
 	if err := b.ChangeGrant(t.Context(), other.ID, b.Agent, space.Authorized, "Be quick."); err != nil {
 		t.Fatal(err)
-	}
-	if got := whoami(""); got.Say != "space_which" || len(got.Names) != 2 {
-		t.Errorf("without a main one: %+v", got)
 	}
 	if places, err = b.tools.Places(t.Context(), b.Agent); err != nil || places[0].Default || places[1].Default || places[0].Own || places[0].Note+places[1].Note != "Be quick." {
 		t.Errorf("places %+v %v", places, err)
@@ -338,7 +342,6 @@ func TestFiles(t *testing.T) {
 	}
 	want("bad_arguments", read("new/a.txt", args{"start_line": "two"}))
 	want("file_missing", read("nothing", nil))
-	want("file_no_path", read("", nil))
 	b.Machine.Root("cd " + b.Machine.Home + " && : > empty && printf '\\211PNG\\r\\n\\032\\n\\0\\0' > picture && seq 1 5000 > long && head -c 9000 /dev/zero | tr '\\0' 尾 > wide && head -c 5000000 /dev/zero | tr '\\0' x > large && mkdir dir")
 	want("file_empty", read("empty", nil))
 	for say, got := range map[string]spacetools.Result{"file_picture_shut": read("picture", nil), "file_binary": edit("picture", "PNG", "GIF")} {
@@ -357,7 +360,12 @@ func TestFiles(t *testing.T) {
 		t.Errorf("a long line: %d characters, %+v", len(got.File.Text), got.File.Next)
 	}
 	want("edit_too_large", edit("large", "x", "y"))
-	want("space_refused", read("dir", nil))
+	b.Machine.Root("chown " + b.Machine.User + " " + b.Machine.Home + "/dir")
+	want("edit_created", edit("dir/a.txt", "", "one"))
+	b.Machine.Root("mkdir " + b.Machine.Home + "/dir/b")
+	if got := read("dir", nil); got.Say != "file_directory" || got.File.Path != b.Machine.Home+"/dir" || len(got.Listed) != 2 || got.Listed[0].Name != "a.txt" || got.Listed[0].Size != 3 || !got.Listed[1].Dir {
+		t.Errorf("a directory: %+v", got)
+	}
 	if got := b.Machine.Root("stat -c %U " + b.Machine.Home + "/new/a.txt"); got != b.Machine.User {
 		t.Errorf("it belongs to %s", got)
 	}

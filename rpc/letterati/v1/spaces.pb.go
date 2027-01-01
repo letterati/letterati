@@ -556,6 +556,8 @@ const (
 	// A terminal of the user's there could not be ended, or may still run on a machine
 	// that is not connected, so nobody got or lost the Space.
 	SpaceError_KIND_TERMINAL_LEFT SpaceError_Kind = 23
+	// It is what the Drive of an agent is called.
+	SpaceError_KIND_NAME_RESERVED SpaceError_Kind = 24
 )
 
 // Enum value maps for SpaceError_Kind.
@@ -585,6 +587,7 @@ var (
 		21: "KIND_SIZE",
 		22: "KIND_NOT_GONE",
 		23: "KIND_TERMINAL_LEFT",
+		24: "KIND_NAME_RESERVED",
 	}
 	SpaceError_Kind_value = map[string]int32{
 		"KIND_UNSPECIFIED":     0,
@@ -611,6 +614,7 @@ var (
 		"KIND_SIZE":            21,
 		"KIND_NOT_GONE":        22,
 		"KIND_TERMINAL_LEFT":   23,
+		"KIND_NAME_RESERVED":   24,
 	}
 )
 
@@ -4115,10 +4119,10 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\rSTATE_STOPPED\x10\x04\x12\x13\n" +
 	"\x0fSTATE_TIMED_OUT\x10\x05\x12\x10\n" +
 	"\fSTATE_FAILED\x10\x06\x12\x11\n" +
-	"\rSTATE_UNKNOWN\x10\a\"\xad\x04\n" +
+	"\rSTATE_UNKNOWN\x10\a\"\xc5\x04\n" +
 	"\n" +
 	"SpaceError\x121\n" +
-	"\x04kind\x18\x01 \x01(\x0e2\x1d.letterati.v1.SpaceError.KindR\x04kind\"\xeb\x03\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1d.letterati.v1.SpaceError.KindR\x04kind\"\x83\x04\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_NAME\x10\x01\x12\r\n" +
@@ -4144,7 +4148,8 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\x13KIND_ACCOUNT_IN_USE\x10\x14\x12\r\n" +
 	"\tKIND_SIZE\x10\x15\x12\x11\n" +
 	"\rKIND_NOT_GONE\x10\x16\x12\x16\n" +
-	"\x12KIND_TERMINAL_LEFT\x10\x17\"\x13\n" +
+	"\x12KIND_TERMINAL_LEFT\x10\x17\x12\x16\n" +
+	"\x12KIND_NAME_RESERVED\x10\x18\"\x13\n" +
 	"\x11ListSpacesRequest\"\xbc\x01\n" +
 	"\x12ListSpacesResponse\x12+\n" +
 	"\x06spaces\x18\x01 \x03(\v2\x13.letterati.v1.SpaceR\x06spaces\x12\x1e\n" +

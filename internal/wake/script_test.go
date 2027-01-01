@@ -176,7 +176,7 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 		name := fmt.Sprintf("round-%d-", n)
 		// Two commands at the same time, and something before and after them.
 		w.mind("Ada", "home: >\n"+name, program(keeps(name+"a")+
-			"await Promise.all([1, 2].map(() => run_command({ command: \"echo ran >> "+name+"; sleep 0.1; echo went\" })));\n"+keeps(name+"b")))
+			"await Promise.all([1, 2].map(() => run_command({ space: \"Test\", command: \"echo ran >> "+name+"; sleep 0.1; echo went\" })));\n"+keeps(name+"b")))
 		var once sync.Once
 		killed := make(chan struct{})
 		k.kill = func() { once.Do(func() { close(killed) }) }
