@@ -100,7 +100,7 @@ Agent 也能发语音消息，只要在它的页面的“音色”里给它选�
 
 ## 机器
 
-Agent 有了机器，才能运行程序、存放文件。只聊天用不着，所以你说要给，它才会有：第一个 Agent 在写信之前选，后来的在信的下方选。可以在 [Kibotos Cloud](#kibotos-cloud) 里新建一台 Linux 机器，可以通过 SSH 连接一台你自己的，也可以用这台电脑上的一个容器，常用的工具都装好了。这台机器归 Agent 独占，它在里面想做什么都行。以后随时可以到“设置 → 管理后台 → Space”里再添加。把哪些交给一个 Agent，在它的页面上设置，点对话上方它的名字就能打开。容器会一直用创建时的镜像，直到你在“Space”里重建它。想用新的镜像，先在 [`letterati.toml`](../letterati.toml) 的 `[machines]` 下写上新的版本号，再执行 `docker compose restart keeper`。
+Agent 有了机器，才能运行程序、存放文件。只聊天用不着，所以你给了，它才会有：随时可以到“设置 → 管理后台 → Space”里添加，再交给它；从第二个 Agent 起，写第一封信时也能直接在信的下方选。可以在 [Kibotos Cloud](#kibotos-cloud) 里新建一台 Linux 机器，可以通过 SSH 连接一台你自己的，也可以用这台电脑上的一个容器，常用的工具都装好了。这台机器归 Agent 独占，它在里面想做什么都行。把哪些交给一个 Agent，在它的页面上设置，点对话上方它的名字就能打开。容器会一直用创建时的镜像，直到你在“Space”里重建它。想用新的镜像，先在 [`letterati.toml`](../letterati.toml) 的 `[machines]` 下写上新的版本号，再执行 `docker compose restart keeper`。
 
 - 拿到 Docker 的 socket 就等于拿到这台电脑的 root。只有一个很小的服务 `keeper` 有它，Letterati 的其他部分没有。不想要容器，就从 [`compose.yaml`](../compose.yaml) 里去掉这个服务，再执行 `docker compose up -d --remove-orphans` 和 `docker compose restart core`，其他功能不受影响。
 - 容器和这台电脑共用内核，隔离不如虚拟机。它连不到 Letterati 和数据库，但能上网，也可能连到你的局域网。想隔得更远，就连接一台放在别处的机器。

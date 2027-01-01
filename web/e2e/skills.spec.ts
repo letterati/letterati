@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises"
 import { expect, type Page, test } from "@playwright/test"
 
 import { administer } from "./admin"
+import { give } from "./front"
 import { connected } from "./openrouter"
 
-// Ferney has a machine of its own and writes Skills down there. Voltaire has none.
+// Ferney was met without a machine. It is given one here, and writes Skills down there.
+// Voltaire has none.
 
 const part = (page: Page, name: string) => page.getByRole("region", { name, exact: true })
 
@@ -36,9 +38,13 @@ test("what an agent wrote down is shown to the owner, with what was not taken", 
   page,
 }) => {
   test.slow()
+  // containers.spec.ts goes on with this one.
   await page.goto("/admin/spaces")
-  await page.getByRole("main").getByRole("link", { name: "Ferney" }).click()
+  await page.getByRole("button", { name: "New container" }).click()
+  await page.getByLabel("Name").fill("Ferney")
+  await page.getByRole("button", { name: "Make it" }).click()
   await expect(part(page, "State").getByText("Connected")).toBeVisible({ timeout: 60_000 })
+  await give(page, "Ferney", "Exclusive")
 
   const provider = await connected(page)
   provider.will(

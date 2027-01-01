@@ -4,29 +4,27 @@ import { openRouter } from "./openrouter"
 
 const words = "The rain has not stopped since morning.\nStay as long as you like."
 
-test("what an agent needs is seen to first, and its letter comes back and is answered", async ({
+test("a model is connected first, and the letter comes back and is answered", async ({
   page,
   browser,
 }) => {
   const provider = await openRouter()
-  const before = page.getByRole("heading", { name: "Before the letter" })
-  const write = (role: "button" | "link") =>
-    page.getByRole(role, { name: "Write the first letter", exact: true })
-  const machine = page.getByRole("region", { name: "Machine" })
-  const chosen = (name: string) => machine.getByRole("button", { name, pressed: true })
+  const connecting = page.getByRole("heading", { name: "Connect a model" })
+  const write = page.getByRole("link", { name: "Write the first letter" })
   await page.goto("/")
-  await expect(before).toBeVisible()
-  await expect(write("button")).toBeDisabled()
+  await expect(connecting).toBeVisible()
+  await expect(write).toHaveCount(0)
 
   // The language can be found from any other.
   await page.getByRole("button", { name: "English" }).click()
   await page.getByRole("menuitemradio", { name: "简体中文" }).click()
-  await expect(page.getByRole("heading", { name: "写信之前" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "连接模型" })).toBeVisible()
   await page.getByRole("button", { name: "简体中文" }).click()
   await page.getByRole("menuitemradio", { name: "English" }).click()
-  await expect(before).toBeVisible()
+  await expect(connecting).toBeVisible()
 
-  await page.getByRole("button", { name: "API", exact: true }).click()
+  // A key says whose it is.
+  await page.getByRole("button", { name: "Anthropic", exact: true }).click()
   await page.getByLabel("API key").fill("sk-or-v1-test")
   await expect(
     page.getByRole("button", { name: "OpenRouter", exact: true, pressed: true }),
@@ -37,16 +35,9 @@ test("what an agent needs is seen to first, and its letter comes back and is ans
     await route.continue({ postData: JSON.stringify({ ...data, baseUrl: provider.url }) })
   })
   await page.getByRole("button", { name: "Connect", exact: true }).click()
-  await expect(page.getByText("OpenRouter connected")).toBeVisible()
-
-  // It gets a machine only if it is told to. One that is not connected yet is waited for.
-  await expect(chosen("None for now")).toBeVisible()
-  await expect(write("link")).toBeVisible()
-  await machine.getByRole("button", { name: "SSH" }).click()
-  await expect(write("button")).toBeDisabled()
-  // containers.spec.ts goes on with this one.
-  await machine.getByRole("button", { name: "Container" }).click()
-  await write("link").click()
+  await expect(page.getByRole("listitem")).toHaveText(/OpenRouter.*Connected/)
+  await expect(page.getByRole("combobox", { name: "Default model" })).toHaveValue("swift-1")
+  await write.click()
 
   const name = page.getByLabel("Its name")
   await expect(name).toBeFocused()
@@ -69,9 +60,8 @@ test("what an agent needs is seen to first, and its letter comes back and is ans
   await about.fill("Keeps the lighthouse.")
 
   // There is a way back, which loses nothing.
-  await page.getByRole("link", { name: "Back to the preparations" }).click()
-  await expect(chosen("Container")).toBeVisible()
-  await write("link").click()
+  await page.getByRole("link", { name: "Back to the model" }).click()
+  await write.click()
   await expect(letter).toHaveValue(words)
 
   provider.will({ status: 402, message: "Insufficient credits" })
@@ -87,12 +77,8 @@ test("what an agent needs is seen to first, and its letter comes back and is ans
     storageState: { cookies: (await page.context().storageState()).cookies, origins: [] },
   })
   const other = await elsewhere.newPage()
-  // Its machine is made meanwhile. That changes the computer's networks, and a
-  // browser that opens a page just then gives up and has to be asked again.
-  await expect(async () => {
-    await other.goto("/")
-    await expect(other.getByLabel("Its name")).toHaveValue("Ferney", { timeout: 2_000 })
-  }).toPass()
+  await other.goto("/")
+  await expect(other.getByLabel("Its name")).toHaveValue("Ferney")
   await expect(other.getByRole("textbox", { name: "Letter" })).toHaveValue(words)
   await expect(other.getByLabel("Who Ferney is")).toHaveValue("Keeps the lighthouse.")
 

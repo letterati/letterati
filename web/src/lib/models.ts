@@ -207,6 +207,9 @@ const lasting = new Set([
   ModelProblem_Kind.EFFORT,
 ])
 
+/** All of a provider's models at once. */
+export const whole = (provider: string): Target => ({ provider, model: "" })
+
 /** What is wrong with a model now, as far as the core knows, or without one with all of
  * a provider's. What passes by itself may well be over once the time is up that it is
  * not asked for. */

@@ -1,6 +1,14 @@
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react"
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react"
 
-import { Head, Pick, Row } from "@/first-row"
+import { Head, Row } from "@/first-row"
 import type { Draft } from "@/lib/draft"
 import {
   chooseChat,
@@ -11,14 +19,17 @@ import {
   providerName,
   type Reason,
   type Target,
+  troubleOf,
   tryModel,
   useModels,
+  whole,
 } from "@/lib/models"
+import { providerMarks } from "@/marks"
 import { ModelPicker, Offers, useNamed, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { ChatGPT, Compatible, Key } from "@/providers"
 import { Button } from "@/ui/button"
-import { Field, FieldLabel } from "@/ui/field"
+import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 export interface OwnModel {
   /** Whether the agent may have a model of its own; what is chosen is everyone's
@@ -51,7 +62,46 @@ export function useByDefault() {
     : m.models_default_none()
 }
 
-type Way = "login" | "key"
+/** Connects a provider to use it, whatever was used before. */
+export function useConnecting(
+  box: RefObject<HTMLElement | null>,
+  choose: (model: Target) => unknown,
+) {
+  const { data } = useModels()
+  const some = modelProviders(data).length > 0
+  const [open, setOpen] = useState(false)
+  const [naming, setNaming] = useState(false)
+  // It stays until the form says it is done: that is after the core has said so, and a form
+  // that is gone by then says nothing any more.
+  if (data && !some && !open) setOpen(true)
+  const chooses = useRef(choose)
+  useEffect(() => {
+    chooses.current = choose
+  })
+  useEffect(() => {
+    if (naming && some) box.current?.querySelector("input")?.focus()
+  }, [naming, some, box])
+  return {
+    /** Nothing is connected yet, or another is to be. */
+    open,
+    start() {
+      setOpen(true)
+      setNaming(false)
+    },
+    stop: () => setOpen(false),
+    connected: useCallback((provider: string) => {
+      setOpen(false)
+      // Should it not answer now, the picker still shows what is used.
+      chooseFirst(provider, (to) => chooses.current(to)).catch(() => {})
+    }, []),
+    /** A compatible server suggests nothing, and may not even say what it has: the model
+     * is for the user to name, in the field that is there from then on. */
+    named() {
+      setOpen(false)
+      setNaming(true)
+    },
+  }
+}
 
 /** What an agent thinks with. With nothing connected yet that comes first, in place. */
 export function ModelRow({
@@ -74,14 +124,11 @@ export function ModelRow({
   const id = useId()
   const box = useRef<HTMLElement>(null)
   const { data, error } = useModels()
-  const [way, setWay] = useState<Way>()
-  const [other, setOther] = useState(false)
-  const [naming, setNaming] = useState(false)
   const { allowed, ready } = own
   const byDefault = useByDefault()
   const wants = !!trouble || (!!wanted && !ready)
-  const connected = modelProviders(data)
-  const some = connected.length > 0
+  const some = modelProviders(data).length > 0
+  const connecting = useConnecting(box, allowed ? choose : chooseChat)
 
   useEffect(() => {
     if (wanted && !ready) box.current?.querySelector("button")?.focus()
@@ -93,48 +140,6 @@ export function ModelRow({
     if (returned) box.current?.scrollIntoView({ block: "nearest" })
   }, [returned])
 
-  // One is connected here to be used, whatever was used before.
-  const chooses = useRef(choose)
-  useEffect(() => {
-    chooses.current = choose
-  })
-  const use = useCallback(
-    (provider: string) => {
-      setWay(undefined)
-      setOther(false)
-      const alone = (to: Target) => chooses.current(to)
-      // Should it not answer now, the picker still shows what is used.
-      chooseFirst(provider, allowed ? alone : chooseChat).catch(() => {})
-    },
-    [allowed],
-  )
-  const useLogin = useCallback(() => use("chatgpt"), [use])
-  // Such a server suggests nothing, and may not even say what it has: the
-  // model is for the user to name, in the field that is there from then on.
-  const name = () => {
-    setWay(undefined)
-    setOther(false)
-    setNaming(true)
-  }
-  useEffect(() => {
-    if (naming && some) box.current?.querySelector("input")?.focus()
-  }, [naming, some])
-
-  const ways = [
-    ...(connected.includes("chatgpt") ? [] : [["login", m.provider_chatgpt()] as const]),
-    ["key", m.first_api()] as const,
-  ]
-  const pick = (
-    <Pick
-      label={m.key_whose()}
-      value={way}
-      of={ways}
-      set={(next) => {
-        setWay(next)
-        setNaming(false)
-      }}
-    />
-  )
   const label = (
     <span className="grid gap-0.5">
       {some ? (
@@ -144,17 +149,7 @@ export function ModelRow({
       ) : (
         <span className={wants ? "text-waiting" : ""}>{m.models_model()}</span>
       )}
-      {wanted && !ready ? (
-        <span className="remark text-waiting">{m.first_model_wanted()}</span>
-      ) : (
-        some &&
-        !allowed &&
-        !trouble && (
-          <span className="remark text-done">
-            {m.first_connected({ name: connected.map(providerName).join(m.list_separator()) })}
-          </span>
-        )
-      )}
+      {wanted && !ready && <span className="remark text-waiting">{m.first_model_wanted()}</span>}
     </span>
   )
   return (
@@ -171,40 +166,23 @@ export function ModelRow({
             if (to) await tryModel(to)
             choose(to)
           }}
-          more={{
-            label: m.first_other_model(),
-            open() {
-              setOther(true)
-              if (ways.length === 1) setWay("key")
-            },
-          }}
+          more={{ label: m.first_other_model(), open: connecting.start }}
           label={label}
         >
           {children}
         </ModelPicker>
       ) : (
-        <Head label={label}>{data && pick}</Head>
+        <Head label={label} />
       )}
       <Offers />
-      {some && other && (
+      {some && connecting.open && (
         <Head label={m.first_other_model()}>
-          <span className="flex flex-wrap items-center gap-2">
-            {ways.length > 1 && pick}
-            <Button
-              variant="ghost"
-              className="max-md:h-11"
-              onClick={() => {
-                setOther(false)
-                setWay(undefined)
-              }}
-            >
-              {m.provider_not_now()}
-            </Button>
-          </span>
+          <Button variant="ghost" className="max-md:h-11" onClick={connecting.stop}>
+            {m.provider_not_now()}
+          </Button>
         </Head>
       )}
-      {way === "login" && <ChatGPT connected={useLogin} />}
-      {way === "key" && <ByKey connected={use} named={name} />}
+      {connecting.open && <Connect connected={connecting.connected} named={connecting.named} />}
     </Row>
   )
 }
@@ -217,7 +195,8 @@ const beginnings = [
   ["sk-", "openai"],
 ] as const
 
-function ByKey({
+/** Who has models, side by side, and below them what the chosen one asks for. */
+export function Connect({
   connected,
   named,
 }: {
@@ -226,37 +205,55 @@ function ByKey({
   named(): void
 }) {
   const { data } = useModels()
-  const [whose, setWhose] = useState("anthropic")
+  const [whose, setWhose] = useState<string>()
+  // One that is in trouble may have to be connected anew.
   const all =
-    data?.providers.filter((p) => p.id !== "chatgpt" && !p.compatible && !p.onlySpeaks) ?? []
+    data?.providers.filter(
+      (p) =>
+        !p.compatible && !p.onlySpeaks && (p.id === whose || troubleOf(whole(p.id), data)?.stuck),
+    ) ?? []
   const provider = all.find((p) => p.id === whose)
+  const login = useCallback(() => connected("chatgpt"), [connected])
+  const ways = [
+    ...all.map((p) => [p.id, providerName(p.id)] as const),
+    ["compatible", m.compatible_new()] as const,
+  ]
   return (
-    <div className="grid gap-4">
-      <Field>
-        <FieldLabel>{m.key_whose()}</FieldLabel>
-        <Pick
-          label={m.key_whose()}
-          value={whose}
-          of={[
-            ...all.map((p) => [p.id, providerName(p.id)] as const),
-            ["other", m.first_other()] as const,
-          ]}
-          // Pressing the chosen one again would leave none.
-          set={(next) => next && setWhose(next)}
-        />
-      </Field>
-      {provider ? (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      <ToggleGroup
+        aria-label={m.key_whose()}
+        variant="outline"
+        className="grid w-full grid-cols-3 gap-2.5 max-md:grid-cols-2"
+        value={whose ? [whose] : []}
+        onValueChange={([next]) => setWhose(next as string | undefined)}
+      >
+        {ways.map(([id, name]) => (
+          <ToggleGroupItem
+            key={id}
+            value={id}
+            className="h-13 min-w-0 justify-start gap-2.5 border-border px-3.5 text-left leading-tight font-normal whitespace-normal aria-pressed:border-foreground max-md:px-3 [&_svg]:size-5!"
+          >
+            {providerMarks[id]}
+            {name}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {whose === "chatgpt" && <ChatGPT connected={login} />}
+      {provider && whose !== "chatgpt" && (
         <Key
           provider={provider}
-          connected={() => connected(whose)}
+          connected={() => connected(provider.id)}
           onKey={(key) => {
             const found = beginnings.find(([start]) => key.startsWith(start))
-            if (found) setWhose(found[1])
+            if (found && all.some((p) => p.id === found[1])) setWhose(found[1])
           }}
         />
-      ) : (
+      )}
+      {whose === "compatible" && (
         <>
-          <p className="remark -mt-1 text-pretty text-muted-foreground">{m.first_other_note()}</p>
+          <p className="remark -mt-1 text-pretty text-muted-foreground">
+            {m.first_compatible_text()}
+          </p>
           <Compatible connected={named} />
         </>
       )}

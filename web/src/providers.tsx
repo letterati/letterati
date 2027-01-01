@@ -25,6 +25,7 @@ import {
   useModels,
   useOffers,
   usesOf,
+  whole,
 } from "@/lib/models"
 import { when } from "@/lib/when"
 import { Actions, looking, Why } from "@/models"
@@ -182,9 +183,6 @@ function ProviderRow({
   )
 }
 
-/** All of a provider's models at once. */
-const whole = (provider: string) => ({ provider, model: "" })
-
 /** Whether it does what it is connected for, and whose account that is. */
 function Standing({
   provider: { id, account, baseUrl },
@@ -296,12 +294,7 @@ export function Compatible({
   }
 
   const button = (
-    <Button
-      type="submit"
-      variant={close ? "default" : "outline"}
-      className="max-md:h-11"
-      disabled={change.isPending}
-    >
+    <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
       {change.isPending
         ? m.compatible_checking()
         : provider?.connected
@@ -483,12 +476,7 @@ export function Key({
   }
 
   const button = (
-    <Button
-      type="submit"
-      variant={close ? "default" : "outline"}
-      className="max-md:h-11"
-      disabled={change.isPending}
-    >
+    <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
       {change.isPending ? m.key_checking() : m.provider_connect()}
     </Button>
   )

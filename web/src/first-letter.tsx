@@ -49,7 +49,7 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
   const letter: Sheet | undefined =
     sent ?? (draft && !isBlank(draft) ? { ...draft, to: draft.name } : undefined)
   const returned = !!agent?.problem && !agent.awake
-  const unprepared = useUnprepared(agents.length === 0, draft)
+  const unprepared = useUnprepared(agents.length === 0)
   const lost = returned && !draft
   // This browser may not be the one it was written in.
   useEffect(() => {
@@ -158,16 +158,14 @@ export function FirstLetter({ id, agents }: { id: string; agents: Agent[] }) {
   )
 }
 
-/** Whether what the first agent needs is still to be seen to, which has a page of its own
+/** Whether there is no model yet to read the first letter, which is seen to on the page
  * before this one. Once the letter is being written, nobody is led away from it. */
-function useUnprepared(first: boolean, draft?: Draft) {
-  const model = useOwnModel(undefined, false)
-  const machine = useOwnMachine(draft ?? empty)
+function useUnprepared(first: boolean) {
+  const { ready, known } = useOwnModel(undefined, false)
   const [writing, setWriting] = useState(!first)
-  const ready = model.ready && machine.ready
   if (ready && !writing) setWriting(true)
   if (writing || ready) return false
-  return model.known && machine.known ? true : undefined
+  return known ? true : undefined
 }
 
 interface Spoken {
@@ -223,8 +221,9 @@ function Writing({
   // The only agent has the default, which was chosen before the letter. Another's model
   // is its own affair, and nobody else's changes.
   const model = useOwnModel(draft.model, !alone || !!agent?.chat)
-  const machine = useOwnMachine(draft)
   const first = alone && !agent
+  // The first one is met before it is given anything.
+  const machine = useOwnMachine(first ? empty : draft)
   const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<Reason>()
@@ -242,9 +241,7 @@ function Writing({
       ;(name ? body : top).current?.focus()
       return
     }
-    // A machine that was connected before may well be away for a moment now, and the
-    // letter does not wait for it.
-    if (first && !(model.ready && (machine.own || machine.ready))) return navigate({ to: "/" })
+    if (first && !model.ready) return navigate({ to: "/" })
     if (!model.ready || (!agent && !machine.ready)) return setMissing(true)
     setMissing(false)
     setBusy(true)
@@ -396,7 +393,7 @@ type Place = RefObject<HTMLElement | null>
 /** The portrait with its light, which stays while the rest changes. Before
  * the agent wakes nobody is there, so the light is only engraved. Then it
  * falls on the letter, and the portrait moves to the middle. */
-export function Page({
+function Page({
   alone,
   name,
   hue,
@@ -404,7 +401,6 @@ export function Page({
   state,
   status,
   back,
-  corner,
   children,
 }: {
   /** There is no other agent, and no list beside it. */
@@ -412,12 +408,10 @@ export function Page({
   name: string
   hue?: number
   avatarFileId?: string
-  state: "before" | "writing" | "reading" | "met"
+  state: "writing" | "reading" | "met"
   status: ReactNode
-  /** What was seen to before the letter can be seen to again. */
+  /** The model that was connected before the letter can be seen to again. */
   back?: boolean
-  /** Stands beside the way to the settings, where there is no list beside the page. */
-  corner?: ReactNode
   children(at: {
     portrait: Place
     box: RefObject<HTMLDivElement | null>
@@ -429,8 +423,7 @@ export function Page({
   const words = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const before = state === "before"
-  const writing = before || state === "writing"
+  const writing = state === "writing"
 
   // A long letter is sent from its end, and the portrait is above it.
   useEffect(() => {
@@ -446,7 +439,7 @@ export function Page({
           <Light
             source={portrait}
             // Above a letter that nobody has sent there is nothing to keep clear of.
-            clear={status || state !== "writing" ? [title, words] : words}
+            clear={status || !writing ? [title, words] : words}
             into={box}
             name={name}
             hue={hue}
@@ -472,18 +465,8 @@ export function Page({
           </div>
         )}
         {alone ? (
-          <div className="absolute top-5 right-5 z-10 flex items-center gap-1 max-md:top-2 max-md:right-2">
-            {corner}
-            <Link
-              to="/settings"
-              className={cn(
-                buttonVariants({ variant: "ghost" }),
-                "text-muted-foreground max-md:h-11",
-              )}
-            >
-              <Settings />
-              {m.nav_settings()}
-            </Link>
+          <div className="absolute top-5 right-5 z-10 max-md:top-2 max-md:right-2">
+            <ToSettings />
           </div>
         ) : (
           <Link
@@ -520,7 +503,6 @@ export function Page({
             )}
           </div>
           <div ref={title} className="mt-3 grid max-w-150 justify-items-center text-center">
-            {before && <h1 className="heading-2">{m.first_before()}</h1>}
             {!writing && <h1 className="heading-2">{name}</h1>}
             <output className="ui text-muted-foreground">{status}</output>
           </div>
@@ -530,6 +512,17 @@ export function Page({
     </div>
   )
 }
+
+/** Stands in the corner as long as there is no list beside the page. */
+export const ToSettings = () => (
+  <Link
+    to="/settings"
+    className={cn(buttonVariants({ variant: "ghost" }), "text-muted-foreground max-md:h-11")}
+  >
+    <Settings />
+    {m.nav_settings()}
+  </Link>
+)
 
 const sheet = "border bg-card px-11 pt-9 pb-8 max-md:px-5 max-md:pt-6 max-md:pb-6"
 const bare = "bg-transparent outline-none placeholder:text-muted-foreground/75"

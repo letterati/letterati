@@ -573,6 +573,7 @@ export function ModelPicker({
   only,
   instead,
   more,
+  stacked,
   label,
   children,
 }: {
@@ -591,6 +592,8 @@ export function ModelPicker({
   instead?(provider: string): Model[] | undefined
   /** Stands last among them, and opens something in place of choosing one. */
   more?: { label: string; open(): void }
+  /** It stands below its label, as wide as there is room. */
+  stacked?: boolean
   label: ReactNode
   /** Stands behind it. */
   children?: ReactNode
@@ -638,7 +641,7 @@ export function ModelPicker({
       <div className="ui flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {label}
         {providers.length > 0 && (
-          <div className="flex min-w-0 items-center gap-2 max-md:w-full">
+          <div className={cn("flex min-w-0 items-center gap-2 max-md:w-full", stacked && "w-full")}>
             <Combobox
               items={groups}
               value={now ?? null}
@@ -658,7 +661,7 @@ export function ModelPicker({
               <ComboboxInput
                 id={id}
                 placeholder={m.models_choose()}
-                className="w-72 min-w-0 max-md:h-11 max-md:flex-1"
+                className={cn("min-w-0 max-md:h-11 max-md:flex-1", stacked ? "flex-1" : "w-72")}
               />
               <ComboboxContent>
                 <ComboboxEmpty>
