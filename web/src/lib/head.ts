@@ -146,8 +146,11 @@ export const inline = (value: Value): string =>
           .join(", ")
       : String(value)
 
+/** A file is spoken of by its name, and not by what is in it. */
 const wordsOf = (parts: Part[]): string =>
-  parts.map((p) => p.words.trim() || wordsOf(p.parts) || inline(p.of)).join(" ")
+  parts
+    .map((p) => (p.tag !== "file" && p.words.trim()) || wordsOf(p.parts) || inline(p.of))
+    .join(" ")
 
 /** How it begins, for a line that opens it: who or what, and then the words, or what there
  * is beside them. */

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -96,7 +97,7 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	cat, plan := h.stores("cat.png", tests3.PNG(60, 40)), h.stores("plan.txt", []byte("the plan"))
 	h.shows(home, "", cat, plan)
 	seen := latest(h.asked("Ada"))
-	if got := last(seen); got != fmt.Sprintf("<message time=\"2026-12-23 Wed 17:00\" from=\"Kim\">\n<file id=\"file_%d\" name=\"cat.png\" kind=\"picture\" pixels=\"60 × 40\" size=\"%d B\" you_see_it=\"true\"/>\n<file id=\"file_%d\" name=\"plan.txt\" kind=\"text/plain\" size=\"8 B\"/>\n</message>", cat.Number, cat.Size, plan.Number) {
+	if got := last(seen); got != fmt.Sprintf("<message time=\"2026-12-23 Wed 17:00\" from=\"Kim\">\n<file id=\"file_%d\" name=\"cat.png\" kind=\"picture\" pixels=\"60 × 40\" size=\"%d B\" you_see_it=\"true\"/>\n<file id=\"file_%d\" name=\"plan.txt\" kind=\"text/plain\" size=\"8 B\" lines=\"1\">\nthe plan\n</file>\n</message>", cat.Number, cat.Size, plan.Number) {
 		t.Errorf("she hears %q", got)
 	}
 	if got := pictures(t, seen); !slices.Equal(got, []string{cat.ID.String()}) {
@@ -132,6 +133,40 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	h.shows(h.home("Bea").Conversation, "Look at it.")
 	if got := latest(h.asked("Bea")); !strings.Contains(all(got), fmt.Sprintf(`"error":"file_not_found","file":"file_%d"`, cat.Number)) || len(pictures(t, got)) != 0 {
 		t.Errorf("Bea is told %s", all(got))
+	}
+}
+
+// What the user sends as a text she has before her without opening it: all of it as long as
+// that is not too much for one message, and otherwise how it begins. What is no text, or
+// cannot be had, she is told of as of any file.
+func TestTextsComeWithTheMessage(t *testing.T) {
+	h := newHouse(t, "Ada")
+	home, kind := h.home("Ada").Conversation, regexp.MustCompile(` kind="[^"]*" size="[^"]*"`)
+	hears := func(text string, want string, some ...events.File) {
+		t.Helper()
+		h.shows(home, text, some...)
+		_, got, _ := strings.Cut(last(latest(h.asked("Ada"))), "\n")
+		if got = kind.ReplaceAllString(got, ""); got != want+"\n"+text+"\n</message>" {
+			t.Errorf("%s: she is told %q", text, got)
+		}
+	}
+	head := func(f events.File) string { return fmt.Sprintf(`<file id="file_%d" name="%s"`, f.Number, f.Name) }
+	notes, most := h.stores("notes.md", []byte("One.\n</file>\nTwo.\n")), h.stores("most.txt", []byte(strings.Repeat("字", 9_990)))
+	rows, wide := h.stores("rows.csv", []byte("n\n"+strings.Repeat("1\n", 20_000))), h.stores("wide.json", []byte(`"`+strings.Repeat("a", 60_000)+`"`))
+	hears("Four of them.", head(notes)+" lines=\"3\">\nOne.\n\\</file>\nTwo.\n</file>\n"+
+		head(most)+" lines=\"1\" shown=\"500 characters\">\n"+strings.Repeat("字", 500)+"…\n</file>\n"+
+		head(rows)+" lines=\"20001\" shown=\"5\">\nn\n1\n1\n1\n1\n</file>\n"+
+		head(wide)+" lines=\"1\" shown=\"500 characters\">\n\""+strings.Repeat("a", 499)+"…\n</file>", notes, most, rows, wide)
+	most = h.stores("most.txt", []byte(strings.Repeat("字", 9_990)))
+	hears("One more.", head(most)+" lines=\"1\">\n"+strings.Repeat("字", 9_990)+"\n</file>", most)
+
+	odd, empty, lost := h.stores("odd.csv", []byte("\xc4\xe3\xba\xc3\n")), h.stores("empty.txt", nil), h.stores("lost.txt", []byte("gone"))
+	if err := h.bucket.RemoveObject(t.Context(), h.bucket.Name, lost.ID.String(), minio.RemoveObjectOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	hears("Nothing to see.", head(odd)+"/>\n"+head(empty)+"/>\n"+head(lost)+"/>", odd, empty, lost)
+	if a := h.home("Ada"); a.Problem != nil {
+		t.Errorf("%+v", a.Problem)
 	}
 }
 

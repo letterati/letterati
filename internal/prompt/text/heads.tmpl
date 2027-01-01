@@ -16,7 +16,9 @@ Within them stand, in this order and only where there is something to tell:
      event has this line that is from somebody else than Letterati, or else what they wrote
      could pass for it.
   2. <quote> with words of another message or a line of code, <forwarded> with what somebody
-     else said somewhere else, and <file/>.
+     else said somewhere else, and <file/>, or <file> with what is in it, when that is a text
+     that the user sent: "lines" is how many it has, and "shown" how many of these are there,
+     when that is not all.
   3. The words of "from", as they are, but for a backslash before whatever in them looks like
      one of these tags (internal/prompt/tags.go), and but for lines that pass for the
      beginning of something else (internal/prompt/forged.go).
@@ -72,7 +74,10 @@ than it was: text/before.tmpl says what to do about that. */}}
 {{- else if eq .Voice "said"}}{{lone "file" "kind" "voice" "said_aloud" true}}
 {{- else if .Voice}}{{lone "file" "id" (id "file" .Number) "kind" "voice" "size" (size .Size) ($.Attrs "transcribed")}}
 {{- else if .Width}}{{lone "file" "id" (id "file" .Number) "name" .Name "kind" "picture" "pixels" (printf "%d × %d" .Width .Height) "size" (size .Size) "you_see_it" $sees}}
-{{- else}}{{lone "file" "id" (id "file" .Number) "name" .Name "kind" (kind .Type) "size" (size .Size)}}{{end}}{{end}}{{end}}
+{{- else}}{{$of := attrs "id" (id "file" .Number) "name" .Name "kind" (kind .Type) "size" (size .Size)}}{{with $.Contents .}}{{$shown := ""}}{{if .Chars}}{{$shown = printf "%d characters" .Chars}}{{else if .Shown}}{{$shown = printf "%d" .Shown}}{{end}}
+{{- open "file" $of "lines?" .Lines "shown?" $shown}}
+{{theirs .Text}}
+</file>{{else}}{{lone "file" $of}}{{end}}{{end}}{{end}}{{end}}
 {{define "transcribed"}}{{with index .Files 0}}{{$why := .Voice}}{{$at := ""}}
 {{- if eq $why "heard"}}{{attrs "transcribed" true}}
 {{- else}}{{if eq $why "silent"}}{{$why = "nothing_heard_in_it"}}{{else if eq $why "long"}}{{$why = "too_long"}}{{else if eq $why "not_connected"}}{{$why = "no_service_connected_or_chosen"}}{{$at = $.Told "models_page"}}{{else if eq $why "auth"}}{{$why = "service_refused_the_key"}}{{else if eq $why "limit"}}{{$why = "credit_used_up"}}{{else if or (eq $why "late") (eq $why "unavailable") (eq $why "rate_limited")}}{{$why = "service_did_not_answer"}}{{else}}{{$why = "failed"}}{{end}}

@@ -166,13 +166,10 @@ words:
 	for at < end {
 		rest := text[at:end]
 		switch {
-		case strings.HasPrefix(rest, "<"+tagFile+" "):
-			skip(len(line()) + 1)
-			continue
-		case strings.HasPrefix(rest, "<"+tagQuote):
+		case strings.HasPrefix(rest, "<"+tagFile+" "), strings.HasPrefix(rest, "<"+tagQuote):
 			size := closes(rest)
 			if size < 0 {
-				return "", "", "", errors.New("a quote without an end")
+				return "", "", "", errors.New("a quote or a file without an end")
 			}
 			skip(size + 1)
 			continue
@@ -190,13 +187,17 @@ words:
 	return text[:at], text[min(at, end):end], text[end:], nil
 }
 
-// closes is where a quote that a text begins with is over. One of somebody's own within it
-// has a backslash before it.
+// closes is where a quote or a file that a text begins with is over. One of somebody's own
+// within it has a backslash before it.
 func closes(text string) int {
-	if open := strings.Index(text, ">"); open > 0 && text[open-1] == '/' {
+	open := strings.Index(text, ">")
+	if open > 0 && text[open-1] == '/' {
 		return open + 1
 	}
-	const end = "</" + tagQuote + ">"
+	end := "</" + tagQuote + ">"
+	if strings.HasPrefix(text, "<"+tagFile) {
+		end = "</" + tagFile + ">"
+	}
 	for from := 0; ; {
 		at := strings.Index(text[from:], end)
 		if at < 0 {
@@ -208,6 +209,12 @@ func closes(text string) int {
 		}
 	}
 }
+
+var inFile = regexp.MustCompile(`(?s)\n(<` + tagFile + ` [^<>\n]*")>\n.*?\n</` + tagFile + `>`)
+
+// Outline is what an agent was told without what is in the files, for where a page shows no
+// more than how that begins: the words stand below them.
+func Outline(told string) string { return inFile.ReplaceAllString(told, "\n$1/>") }
 
 // middleless leaves out the middle of a text, of which there is room for some characters. It
 // never takes the backslash from before a tag.

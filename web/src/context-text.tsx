@@ -72,7 +72,8 @@ const Parts = ({ of }: { of: Part[] }) =>
       <h4 className="code">{tag}</h4>
       <Values of={head} />
       <Parts of={parts} />
-      {words && <p className={prose}>{plain(words)}</p>}
+      {words &&
+        (tag === "file" ? <Block whole code={words} /> : <p className={prose}>{plain(words)}</p>)}
     </section>
   ))
 

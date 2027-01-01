@@ -106,7 +106,6 @@ export function Composer({
   nudge,
   compact,
   whispers = false,
-  encloses = false,
   find,
   tall = false,
   placeholder,
@@ -145,9 +144,6 @@ export function Composer({
   compact?: { name: string; open: boolean; begin(): Promise<unknown> }
   /** Whether nobody but one agent sees what is written. */
   whispers?: boolean
-  /** Whether many words that are pasted go along as a file. That is only for a coding agent,
-   * which has the file on its machine: an agent without a Space could not read it. */
-  encloses?: boolean
   /** Finds files where the room works, by a part of their paths. Left out where it has no
    * such place. */
   find?: Finding
@@ -269,7 +265,7 @@ export function Composer({
   function paste(event: ClipboardEvent) {
     const files = pasted(event.clipboardData)
     // Where no more files can go along, words are not to be lost.
-    if (files.length === 0 && encloses && !asWords.current && uploads.length < mostFiles) {
+    if (files.length === 0 && !asWords.current && uploads.length < mostFiles) {
       const taken = uploads.map((u) => u.name)
       const file = asFile(event.clipboardData.getData("text/plain"), taken)
       if (file) files.push(file)

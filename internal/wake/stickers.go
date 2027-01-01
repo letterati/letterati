@@ -61,10 +61,11 @@ func (w *wake) heardAs(tx pgx.Tx, e events.Event) (any, error) {
 		platform = via.Platform
 	}
 	own, err := stickers.Own(w.ctx, tx, w.agent.ID, events.Stuck(text, some, emoji, platform))
-	if err != nil || len(own) == 0 {
+	as := timeline.Heard{Own: own, Texts: w.texts[e.ID]}
+	if err != nil || len(as.Own) == 0 && len(as.Texts) == 0 {
 		return nil, err
 	}
-	return timeline.Heard{Own: own}, nil
+	return as, nil
 }
 
 // lines tells of what was said in a room, with the stickers and custom emoji that the agent

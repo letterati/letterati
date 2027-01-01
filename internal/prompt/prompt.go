@@ -239,6 +239,8 @@ type Voice struct {
 	// Own are the names by which the agent's library has the stickers and custom emoji that
 	// something is about (stickers.Own).
 	Own map[string]string
+	// Texts is what the agent is shown of the files of a message, by their numbers.
+	Texts map[int64]timeline.FileText
 
 	// MaxFile is how big a file may be that is sent, in bytes.
 	MaxFile int64
@@ -1078,7 +1080,7 @@ func (v Voice) whole(it timeline.Entry) (llm.Message, error) {
 				return llm.Message{}, err
 			}
 		}
-		v.Own = h.Own
+		v.Own, v.Texts = h.Own, h.Texts
 		return v.heard(it.Event)
 	case timeline.KindStep:
 		var s timeline.Step
