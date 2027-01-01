@@ -136,3 +136,35 @@ test("the user and the agent put emoji on a message, which every page sees", asy
   await expect(of(page, "Your reactions")).toHaveCount(0)
   provider.close()
 })
+
+test("parts of a long message are quoted, each with an answer, and go as one", async ({ page }) => {
+  const provider = await connected(page)
+  const text =
+    "It is done. Two things are left to decide:\n\n1. Shall the old letters be moved?\n2. Does the garden keep its *name*?\n\nAll else is as you wished."
+  provider.will({ calls: [["say", { text }]] })
+  await box(page).fill("How far are you?")
+  await box(page).press("Enter")
+  const item = (words: string) => log(page).getByRole("listitem").filter({ hasText: words })
+  await expect(item("old letters")).toBeVisible()
+
+  // Three presses select the line, and a little more than that.
+  await item("old letters").click({ clickCount: 3 })
+  await page
+    .getByRole("button", { name: "Reply", exact: true })
+    .and(page.locator(":text('Reply')"))
+    .click()
+  // One goes on writing at once, whatever is still fading out.
+  await page.keyboard.type("No, leave them.")
+  await item("its name").click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Reply to this passage" }).click()
+  await page.keyboard.type("Yes, it does.")
+  provider.will({ calls: [["say", { text: "Then it stays." }]] })
+  await page.keyboard.press("Enter")
+
+  await expect(log(page).getByText("Then it stays.")).toBeVisible()
+  const all =
+    "> Shall the old letters be moved?\n\nNo, leave them.\n\n> Does the garden keep its name?\n\nYes, it does."
+  expect(await log(page).locator(".lt-message--own .message p").last().innerText()).toContain(all)
+  expect(provider.shown()).toContain(JSON.stringify(all).slice(1, -1))
+  provider.close()
+})
