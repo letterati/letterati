@@ -29,16 +29,24 @@ export const kept = shared("letterati.aside", readKept)
 export const narrowest = 340
 export const besides = 420
 
-/** How wide the pane is where there is so much room for both. */
+/** What a conversation takes whose lines are as long as they get. */
+const talking = 800
+
+/** How wide the pane is where there is so much room for both. What is left over beside a
+ * conversation is for the pane, where a list and what is chosen in it fit beside each other. */
 export const fitting = (room: number, width?: number) =>
   Math.round(
     Math.max(
       narrowest,
-      Math.min(room - besides, width ?? Math.min(620, Math.max(400, room * 0.44))),
+      Math.min(
+        room - besides,
+        width ??
+          Math.max(Math.min(620, Math.max(400, room * 0.44)), Math.min(1400, room - talking)),
+      ),
     ),
   )
 
-export type Tab = "changes" | "files" | "terminal" | "details"
+export type Tab = "steps" | "changes" | "files" | "terminal" | "details"
 
 /** What is open in the pane of a room, for as long as the page is there. */
 export interface View {
@@ -59,9 +67,33 @@ export interface View {
   line?: { at: number }
   /** What is to be looked at once it is known which trees there are. */
   sought?: Place
+  /** The turn whose steps are looked at; the latest if none was chosen. */
+  turn?: string
+  /** The step that was chosen. Without one it is the one that the coding agent is at, and
+   * goes on with it. */
+  step?: Chosen
+  /** Of the pictures that the step has, the one that is shown. */
+  picture?: string
+  /** Where there is no room for both, the step lies over the list. */
+  front: boolean
+  /** Only the pictures of the turn are listed. */
+  pictures: boolean
 }
 
-const fresh: View = { open: [], whole: [], directories: [], ignored: false }
+/** A step, by its key before the core has given it an id. */
+export interface Chosen {
+  id: bigint
+  key?: string
+}
+
+const fresh: View = {
+  open: [],
+  whole: [],
+  directories: [],
+  ignored: false,
+  front: false,
+  pictures: false,
+}
 const views = store<Readonly<Record<string, View>>>({})
 /** The tabs alone outlast the page: whoever loads it anew at a terminal is at it again. */
 const tabs = visit<Tab>("letterati.aside.tab")
@@ -96,5 +128,18 @@ export function found({ path, line, removed }: Place, trees: string[]): Partial<
 export const toggled = (all: string[], one: string) =>
   all.includes(one) ? all.filter((o) => o !== one) : [...all, one]
 
-/** The step that is to be shown in the conversation of a room. */
-export const wanted = store<({ room: string } & StepAt) | undefined>(undefined)
+/** The steps of a turn from the start, or what the coding agent is at where the turn is
+ * the one that runs: `now` has that in front at once. */
+export const ofTurn = (turn?: string, now = false): Partial<View> => ({
+  turn,
+  step: undefined,
+  picture: undefined,
+  front: now,
+  pictures: false,
+})
+
+/** One step of a turn. */
+export const atStep = ({ turnId, stepId }: StepAt): Partial<View> => ({
+  ...ofTurn(turnId, true),
+  step: { id: stepId },
+})

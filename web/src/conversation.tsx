@@ -38,7 +38,6 @@ import { api, nameOf, useAgents } from "@/lib/agents"
 import { useKept } from "@/lib/favorites"
 import { groupName, standingIn, useGroups } from "@/lib/groups"
 import { platformName, useUndelivered } from "@/lib/im"
-import { wanted } from "@/lib/aside"
 import {
   forwarded,
   isEdited,
@@ -294,7 +293,7 @@ export function Conversation({
         ref={foot}
         className="overflow-hidden bg-linear-to-t from-background from-80% px-6 pb-5 [scrollbar-gutter:stable_both-edges] max-md:px-3.5 max-md:pb-3.5"
       >
-        <div className={cn("mx-auto", work ? wide : narrow)}>
+        <div className={cn("mx-auto", narrow)}>
           <div className="flex min-h-2 items-center gap-2.5 text-muted-foreground">
             <output className="label min-w-0 flex-1 truncate text-foreground">
               {farewell ? (
@@ -326,7 +325,6 @@ export function Conversation({
 }
 
 const narrow = "max-w-190"
-const wide = "max-w-230"
 
 /** Why somebody does not answer. */
 export function Trouble({ of }: { of: { id: string; name?: string; problem: ModelProblem }[] }) {
@@ -456,7 +454,6 @@ function Said({
     talk?.more,
   )
   useSeen(body, id, unread)
-  useWanted(id, rows, talk?.more, work?.turns?.more, leave)
   const marked = useSought(id, all, body, talk?.events[0]?.id, talk?.more, leave)
   // A turn belongs to the words it ended with.
   const below = rows.findIndex(
@@ -672,7 +669,7 @@ function Said({
           onClickCapture={opened}
           className={cn(
             "relative mx-auto grid min-h-full grid-cols-[minmax(0,1fr)] content-end gap-5",
-            work ? wide : narrow,
+            narrow,
           )}
         >
           {talk?.more && state === "failed" && (
@@ -1326,33 +1323,6 @@ function reading(body: HTMLElement, top: number) {
     else to = middle
   }
   return rows[from]
-}
-
-/** Goes back as far as the turn with the step that is to be shown. The turn opens
- * itself, and the step comes into sight by itself. */
-function useWanted(
-  id: string,
-  rows: ReturnType<typeof weave>,
-  more: boolean | undefined,
-  moreTurns: boolean | undefined,
-  leave: () => void,
-) {
-  const want = wanted.use()
-  const turnId = want?.room === id ? want.turnId : undefined
-  const there = rows.some(({ turn }) => turn?.id === turnId)
-  const first = rows[0]?.line?.key ?? rows[0]?.turn?.id ?? rows[0]?.compaction?.id
-  /** From where it was gone back already. */
-  const asked = useRef<string>(undefined)
-  useEffect(() => {
-    if (!turnId) asked.current = undefined
-    if (!turnId || more === undefined || moreTurns === undefined) return
-    leave()
-    if (there || (more && asked.current === first)) return
-    asked.current = first
-    if (more) older(id).catch(() => wanted.set(undefined))
-    // The turns come after the words they stand among.
-    else if (!moreTurns) wanted.set(undefined)
-  }, [id, turnId, there, first, more, moreTurns, leave])
 }
 
 /** Goes to the message that is sought, and as far back as it takes. It returns the

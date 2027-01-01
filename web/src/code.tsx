@@ -75,7 +75,16 @@ export function pieces(diff: string) {
 
 /** The diff of a file. Its colours are those of the language, and what was added or
  * taken out is told by the ground and the sign. */
-export function Diff({ path, children }: { path: string; children: string }) {
+export function Diff({
+  path,
+  whole,
+  children,
+}: {
+  path: string
+  /** It is in a place that scrolls. */
+  whole?: boolean
+  children: string
+}) {
   const runs = useMemo(() => pieces(children), [children])
   const rows = useMemo(
     () =>
@@ -86,7 +95,7 @@ export function Diff({ path, children }: { path: string; children: string }) {
   )
   const parts = useColours(rows, path)
   return (
-    <div className="max-h-120 overflow-y-auto bg-muted py-1">
+    <div className={cn("bg-muted py-1", !whole && "max-h-120 overflow-y-auto")}>
       <pre className="code wrap-anywhere whitespace-pre-wrap">
         {runs.map(({ sign, from, lines }) => (
           <span key={from} className={cn("block px-3", looks[sign])}>

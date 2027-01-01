@@ -12,6 +12,7 @@ import { Composer } from "@/composer"
 import { Conversation, Trouble as Stuck, type Work } from "@/conversation"
 import { Doing, line } from "@/doing"
 import { useComers } from "@/joining"
+import { look, ofTurn, useView } from "@/lib/aside"
 import { offered, personOf, trouble, useStanding } from "@/lib/coding"
 import { asLiveStep, LiveKind, useLiveTurn } from "@/lib/live"
 import type { Person } from "@/lib/mention"
@@ -34,6 +35,7 @@ import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import {
   type CodingAgent,
   type CodingProblem,
+  type CodingTurn,
   CodingProblem_Kind as Problem,
   CodingState as State,
   CodingStep_Kind as Kind,
@@ -89,6 +91,20 @@ export function CodingRoom({
   const ofPage = page && turns?.turns.find((t) => t.id === page.turnId)
   const sender = page && programs.find((p) => p.id === ofPage?.codingAgentId)
   const pages = { opened: page, open: pane.openAgent }
+  const view = useView(id)
+  const last = turns?.turns.at(-1)
+  /** The turn whose steps are seen beside the conversation. */
+  const opened =
+    pane.tabs && !page && (view.tab ?? "steps") === "steps" ? (view.turn ?? last?.id) : undefined
+  function show(of: CodingTurn) {
+    // The one that runs is gone on with, also into the next.
+    look(id, ofTurn(of.id === turn?.id ? undefined : of.id))
+    pane.open("steps")
+  }
+  function showNow() {
+    look(id, ofTurn(undefined, true))
+    pane.open("steps")
+  }
   const toTasks = () => pane.open("details")
   const comers = useComers(room, `rooms/${id}`, people, agents)
   const movable = offered(useSpaces().data?.spaces ?? []).length > 0
@@ -104,9 +120,9 @@ export function CodingRoom({
         who={personOf(by)}
         named={named || !!to?.length}
         to={to}
-        revision={by.revision}
-        room={place}
         live={live}
+        opened={opened === of.id}
+        onOpen={() => show(of)}
         onFiles={coding && (() => pane.open("changes"))}
         trouble={
           of.problem &&
@@ -167,6 +183,10 @@ export function CodingRoom({
             agents={agents}
             pane={pane}
             turns={turns}
+            steps={{
+              revision: (of) => (of ? program(of.codingAgentId) : programs[0]!).revision,
+              place,
+            }}
           />
         }
       >
@@ -289,6 +309,7 @@ export function CodingRoom({
                     member={working}
                     agent={present}
                     place={place}
+                    show={turn && showNow}
                     more={
                       tasks > 0 && (
                         <Button variant="ghost" size="sm" className={beside} onClick={toTasks}>
@@ -344,6 +365,7 @@ function AtWork({
   member,
   agent,
   place,
+  show,
   more,
 }: {
   room: string
@@ -355,6 +377,8 @@ function AtWork({
   member?: RoomMember
   agent?: Person
   place: Place
+  /** Shows the step it is at, while it has a turn. */
+  show?(): void
   /** The way to what else goes on. */
   more: ReactNode
 }) {
@@ -377,7 +401,7 @@ function AtWork({
       .flatMap((at) => at ?? [])
       .toSorted((a, b) => timestampMs(a) - timestampMs(b))[0]
     return (
-      <Doing room={room} since={since} more={more}>
+      <Doing room={room} since={since} more={more} show={show}>
         {m.room_at_work({ names: both })}
       </Doing>
     )
@@ -406,7 +430,13 @@ function AtWork({
   const heard = at?.kind === Kind.HEARD ? place.said(at.event) : undefined
   return (
     // An agent can still be stopped while the coding agent stops already.
-    <Doing room={room} since={away ? undefined : since} stops={stopping && !member} more={more}>
+    <Doing
+      room={room}
+      since={away ? undefined : since}
+      stops={stopping && !member}
+      more={more}
+      show={show}
+    >
       {named && <strong className="ui-strong mr-2">{who.name}</strong>}
       {stopping ? (
         m.coding_stopping()

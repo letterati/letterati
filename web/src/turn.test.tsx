@@ -14,7 +14,7 @@ import {
 
 import { pieces } from "./code"
 
-// The steps are asked for once a turn is opened, which none is here.
+// The steps are asked for where they are shown, which is not here.
 vi.mock("@/lib/turns", () => ({}))
 vi.mock("@/lib/look", () => ({ locale: { get: () => "en", use: () => "en" } }))
 vi.mock("@/lib/rooms", () => ({}))
@@ -26,9 +26,7 @@ const who = { id: "codex", name: "Codex", hue: 160 }
 const room = { directory: "/srv/site", said: () => undefined }
 const text = (page: string) => page.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")
 const turn = (init: object, props?: object) =>
-  html(
-    <Turn turn={create(CodingTurnSchema, init)} who={who} revision={1n} room={room} {...props} />,
-  )
+  html(<Turn turn={create(CodingTurnSchema, init)} who={who} onOpen={() => {}} {...props} />)
 
 test("a turn that is over is one line, closed", () => {
   const over = {

@@ -2,40 +2,19 @@ import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Seal, useWords } from "@letterati/react"
 import { cn } from "cn"
 import { Bot, ChevronRight } from "lucide-react"
-import {
-  memo,
-  type ReactNode,
-  type RefObject,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { memo, type ReactNode, type RefObject, useContext, useState } from "react"
 
 import { Block, Diff } from "@/code"
 import { Elapsed, span } from "@/elapsed"
 import { Files as Pictures } from "@/files"
-import { wanted } from "@/lib/aside"
 import { keptOf } from "@/lib/files"
-import { LiveKind, useLiveOutput, useLiveTurn, withLiveSteps } from "@/lib/live"
+import { LiveKind, useLiveOutput, useLiveTurn } from "@/lib/live"
 import type { Person } from "@/lib/mention"
 import { within } from "@/lib/path"
 import { plain, pretty } from "@/lib/plain"
 import { portraitOf } from "@/lib/portrait"
-import {
-  byParent,
-  type Heard,
-  outcome,
-  outermost,
-  type Run,
-  runs,
-  took,
-  type Words,
-  words,
-} from "@/lib/steps"
-import { useStep, useSteps } from "@/lib/turns"
+import { flat, type Heard, outcome, type Run, runs, took, type Words, words } from "@/lib/steps"
+import { useStep } from "@/lib/turns"
 import { timeOf } from "@/lib/when"
 import { Article } from "@/markdown"
 import { m } from "@/paraglide/messages"
@@ -50,7 +29,6 @@ import {
   CodingStep_Kind as Kind,
   type CodingTurn,
 } from "@rpc/letterati/v1/coding_agents_pb"
-import { Button } from "@/ui/button"
 
 /** What the steps of a turn need to know of the room. */
 export interface Room {
@@ -74,17 +52,17 @@ export const Lines = ({ added, removed }: { added: number; removed: number }) =>
   </>
 )
 
-/** What a coding agent did between being spoken to and what it said at its
- * end, in one line, and each step of it once that is opened. */
+/** What a coding agent did between being spoken to and what it said at its end, in one
+ * line. Its steps are beside the conversation. */
 export function Turn({
   turn,
   who,
   named = false,
   face,
-  revision,
-  room,
   live,
   to,
+  opened = false,
+  onOpen,
   onFiles,
   trouble,
 }: {
@@ -94,22 +72,18 @@ export function Turn({
   named?: boolean
   /** What lies over its portrait. */
   face?: ReactNode
-  /** How far the core has told of the room. */
-  revision: bigint
-  room: Room
   /** Its portrait, whose light it is while it works. */
   live?: RefObject<HTMLSpanElement | null>
   /** Whom the words name that it ended with. */
   to?: string[]
+  /** Its steps are what one sees beside the conversation. */
+  opened?: boolean
+  onOpen(): void
   /** Shows what changed there. */
   onFiles?(): void
   /** Why it failed. */
   trouble?: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
-  const head = useRef<HTMLDivElement>(null)
-  const want = wanted.use()
-  const sought = want?.turnId === turn.id
   const { agents, state, steps, files, added, removed, startedAt, endedAt } = turn
   const liveEntries = useLiveTurn(state === State.RUNNING ? turn.id : undefined)
   const liveStepCount = liveEntries.filter(
@@ -117,13 +91,6 @@ export function Turn({
       !it.parent && !it.settling && (it.kind === LiveKind.THOUGHT || it.kind === LiveKind.WORDS),
   ).length
   const totalSteps = steps + liveStepCount
-  const bare = totalSteps === 0
-  if (sought && !bare && !open && agents.length === 0) setOpen(true)
-  useEffect(() => {
-    if (!sought || !bare) return
-    wanted.set(undefined)
-    head.current?.scrollIntoView({ block: "center" })
-  }, [sought, bare])
   const own = useWords()
   const seconds = took(turn)
   const ended = {
@@ -160,11 +127,11 @@ export function Turn({
   return (
     <div className="relative grid grid-cols-[minmax(0,1fr)] gap-1">
       <div
-        ref={head}
         className={cn(
           line,
           "label relative text-muted-foreground",
           totalSteps > 0 && "hover:text-foreground",
+          opened && "text-foreground",
         )}
       >
         <Seal {...portraitOf(who)} portraitRef={live} />
@@ -173,8 +140,8 @@ export function Turn({
           {totalSteps > 0 ? (
             <button
               type="button"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
+              aria-expanded={opened}
+              onClick={onOpen}
               // All of the line opens it, but for what lies over that.
               className={cn(
                 inLine,
@@ -205,18 +172,13 @@ export function Turn({
             </span>
           )}
         </span>
-        {totalSteps > 0 && <Turned open={open} />}
+        {totalSteps > 0 && <ChevronRight className="size-4 shrink-0" />}
         {endedAt && (
           <span className="caption ml-auto shrink-0 pl-2 tabular-nums">
             {timeOf(timestampMs(endedAt))}
           </span>
         )}
       </div>
-      {open && (
-        <OfTurn value={turn.id}>
-          <Did turn={turn} revision={revision} room={room} />
-        </OfTurn>
-      )}
       {agents.length > 0 && (
         // As with the steps, nobody hears of each.
         <ul aria-live="off" className="grid grid-cols-[minmax(0,1fr)]">
@@ -227,79 +189,11 @@ export function Turn({
           ))}
         </ul>
       )}
-      {sought && !agents.some((a) => a.id === want.stepId) && agents.length > 0 && (
-        <Find turn={turn} revision={revision} step={want.stepId} own={() => setOpen(true)} />
-      )}
       {trouble}
       {face}
     </div>
   )
 }
-
-/** Finds out whose step it is that is sought. One that a subagent did is not among
- * those of the turn, and leads to the line of that subagent. */
-function Find({
-  turn,
-  revision,
-  step,
-  own,
-}: {
-  turn: CodingTurn
-  revision: bigint
-  step: bigint
-  /** It is one of the turn, or nobody knows. */
-  own(): void
-}) {
-  const { steps, error } = useSteps(turn, revision)
-  const found = useEffectEvent((sought: bigint) => {
-    const by = steps && outermost(steps, sought)
-    const want = wanted.get()
-    if (want && by && by.id !== sought) wanted.set({ ...want, stepId: by.id })
-    else own()
-  })
-  const known = !!steps || !!error
-  useEffect(() => {
-    if (known) found(step)
-  }, [known, step])
-  return null
-}
-
-function Did({ turn, revision, room }: { turn: CodingTurn; revision: bigint; room: Room }) {
-  const { steps, known, error, retry } = useSteps(turn, revision)
-  const live = useLiveTurn(turn.id)
-  const all = useMemo(() => steps && byParent(steps), [steps])
-  const shown = useMemo(
-    () => withLiveSteps(all?.get(0n) ?? nothing, live, "", known, revision),
-    [all, live, known, revision],
-  )
-  const want = wanted.use()
-  // One that the list does not have is not waited for.
-  const lost = want?.turnId === turn.id && !!steps && !steps.some((s) => s.id === want.stepId)
-  useEffect(() => {
-    if (lost) wanted.set(undefined)
-  }, [lost])
-  if (!all && (turn.steps > 0 || shown.length === 0))
-    return error ? (
-      <div className="flex items-center gap-3">
-        <p role="alert" className="ui text-stuck">
-          {m.step_failed_load()}
-        </p>
-        <Button variant="outline" size="sm" className="max-md:h-11" onClick={retry}>
-          {m.first_again()}
-        </Button>
-      </div>
-    ) : (
-      <p className="ui text-muted-foreground">{m.turn_loading()}</p>
-    )
-  return (
-    // Whoever has the page read out hears what is said, not each step.
-    <div aria-live="off">
-      <Steps steps={shown} room={room} />
-    </div>
-  )
-}
-
-const nothing: CodingStep[] = []
 
 /** Drawn anew only with new steps, not with every word of the core. */
 export const Steps = memo(function Steps({ steps, room }: { steps: CodingStep[]; room: Room }) {
@@ -343,8 +237,6 @@ function Sent({ step }: { step: CodingStep }) {
 /** Many of one kind. */
 function Fold({ steps, fold, room }: Run & { room: Room }) {
   const [open, setOpen] = useState(false)
-  const want = wanted.use()?.stepId
-  if (want !== undefined && !open && steps.some((s) => s.id === want)) setOpen(true)
   const bad = steps.filter((s) => outcome(s)).length
   return (
     <>
@@ -390,60 +282,20 @@ export function Sentence({ of: { say, what, code } }: { of: Words }) {
 /** Shorter than this, nobody asks how long it took. */
 const quick = 5
 
-/** There is nothing to see of these but what the line says. */
-const flat = new Set([Kind.COMPACT, Kind.HEARD])
-
 const Step = memo(function Step({ step, room }: { step: CodingStep; room: Room }) {
   const [open, setOpen] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const sought = wanted.use()?.stepId === step.id
-  if (sought && !open) setOpen(true)
-  useEffect(() => {
-    if (!sought) return
-    button.current?.scrollIntoView({ block: "center" })
-    button.current?.focus({ preventScroll: true })
-    wanted.set(undefined)
-  }, [sought])
-  const { kind, state, startedAt } = step
-  const how = outcome(step)
-  const seconds = took(step)
-  const quiet = kind === Kind.THOUGHT || kind === Kind.NOTICE
+  const { kind } = step
   const row = (
     <>
       {flat.has(kind) ? <span className="size-4 shrink-0" /> : <Turned open={open} />}
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate",
-          kind === Kind.WORDS && "note",
-          quiet && "text-muted-foreground",
-        )}
-      >
-        <Sentence
-          of={words(step, room.directory, kind === Kind.HEARD ? room.said(step.event) : undefined)}
-        />
-        {kind === Kind.EDIT && (
-          <span className="label">
-            <Lines added={sum(step.files, "added")} removed={sum(step.files, "removed")} />
-          </span>
-        )}
-      </span>
-      <span className="label flex shrink-0 gap-x-3 text-muted-foreground tabular-nums">
-        {how && <span className={cn(state === State.FAILED && "text-fault")}>{how}</span>}
-        {state === State.RUNNING && startedAt && kind !== Kind.ASKED ? (
-          <span className="text-working">
-            <Elapsed from={timestampMs(startedAt)} />
-          </span>
-        ) : (
-          seconds !== undefined && seconds >= quick && kind !== Kind.ASKED && span(seconds)
-        )}
-      </span>
+      <Said step={step} room={room} />
+      <Stood step={step} />
     </>
   )
   if (flat.has(kind)) return <p className={cn(line, "px-1")}>{row}</p>
   return (
     <>
       <button
-        ref={button}
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -461,7 +313,61 @@ const Step = memo(function Step({ step, room }: { step: CodingStep; room: Room }
   )
 })
 
-const sum = (files: CodingFile[], of: "added" | "removed") => files.reduce((n, f) => n + f[of], 0)
+/** What a step was, in one line of a list. */
+export function Said({
+  step,
+  room,
+  whole,
+}: {
+  step: CodingStep
+  room: Room
+  /** It has as many lines as it needs. */
+  whole?: boolean
+}) {
+  const { kind } = step
+  const quiet = kind === Kind.THOUGHT || kind === Kind.NOTICE
+  return (
+    <span
+      className={cn(
+        "min-w-0 flex-1",
+        whole ? "wrap-anywhere" : "truncate",
+        kind === Kind.WORDS && "note",
+        quiet && "text-muted-foreground",
+      )}
+    >
+      <Sentence
+        of={words(step, room.directory, kind === Kind.HEARD ? room.said(step.event) : undefined)}
+      />
+      {kind === Kind.EDIT && (
+        <span className="label">
+          <Lines added={sum(step.files, "added")} removed={sum(step.files, "removed")} />
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** How it ended and how long it took, at the end of that line. */
+export function Stood({ step }: { step: CodingStep }) {
+  const { kind, state, startedAt } = step
+  const how = outcome(step)
+  const seconds = took(step)
+  return (
+    <span className="label flex shrink-0 gap-x-3 text-muted-foreground tabular-nums">
+      {how && <span className={cn(state === State.FAILED && "text-fault")}>{how}</span>}
+      {state === State.RUNNING && startedAt && kind !== Kind.ASKED ? (
+        <span className="text-working">
+          <Elapsed from={timestampMs(startedAt)} />
+        </span>
+      ) : (
+        seconds !== undefined && seconds >= quick && kind !== Kind.ASKED && span(seconds)
+      )}
+    </span>
+  )
+}
+
+export const sum = (files: CodingFile[], of: "added" | "removed") =>
+  files.reduce((n, f) => n + f[of], 0)
 
 /** The pictures its model was shown, which a list has already. */
 const Seen = ({ step: { pictures, picturesUnkept: unkept } }: { step: CodingStep }) => (
@@ -474,7 +380,7 @@ const Seen = ({ step: { pictures, picturesUnkept: unkept } }: { step: CodingStep
 )
 
 /** All there is of a step. */
-function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
+export function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
   const turnId = useContext(OfTurn)
   const { step: loaded, error } = useStep(brief)
   const liveOutput = useLiveOutput(
@@ -512,7 +418,7 @@ function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
     case Kind.COMMAND:
       return (
         <>
-          <Run command={step.command} directory={step.directory} room={room} />
+          <Typed command={step.command} directory={step.directory} room={room} />
           {printed()}
         </>
       )
@@ -548,7 +454,15 @@ function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
 }
 
 /** A command, and where it runs if that is not where the room is at work. */
-const Run = ({ command, directory, room }: { command: string; directory: string; room: Room }) => (
+export const Typed = ({
+  command,
+  directory,
+  room,
+}: {
+  command: string
+  directory: string
+  room: Room
+}) => (
   <Block code={command} language="sh">
     {directory && directory !== room.directory && m.ask_in({ directory: plain(directory) })}
   </Block>
@@ -562,7 +476,16 @@ const kinds: Partial<Record<Change, () => string>> = {
 /** More than these are opened one by one. */
 const several = 5
 
-export const Files = ({ files, room }: { files: CodingFile[]; room: Room }) =>
+export const Files = ({
+  files,
+  room,
+  whole,
+}: {
+  files: CodingFile[]
+  room: Room
+  /** They have a place to themselves, which scrolls. */
+  whole?: boolean
+}) =>
   files.map(({ path, from, kind, diff, added, removed }) => (
     <details
       key={path}
@@ -581,7 +504,9 @@ export const Files = ({ files, room }: { files: CodingFile[]; room: Room }) =>
         </span>
       </summary>
       {diff ? (
-        <Diff path={path}>{diff}</Diff>
+        <Diff path={path} whole={whole}>
+          {diff}
+        </Diff>
       ) : (
         <p className="ui text-muted-foreground">{m.file_no_diff()}</p>
       )}
@@ -635,7 +560,7 @@ export const Wanted = ({ request, room }: { request: CodingRequest; room: Room }
   return (
     <>
       {kind === Kind.COMMAND ? (
-        <Run command={command} directory={directory} room={room} />
+        <Typed command={command} directory={directory} room={room} />
       ) : kind === Kind.EDIT ? (
         <Files files={files} room={room} />
       ) : (

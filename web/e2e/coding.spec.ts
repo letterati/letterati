@@ -25,10 +25,10 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const side = (page: Page) => page.getByRole("navigation", { name: "Main" })
 const box = (page: Page) => page.locator("form textarea")
 const log = (page: Page) => page.getByRole("log")
-/** The line of each turn, which opens it. */
+/** The line of each turn, which shows its steps beside the conversation. */
 const turns = (page: Page) =>
   log(page).getByRole("button", { name: /^(Codex|Claude Code|Antigravity|Pi).*steps?/ })
-const step = (page: Page, name: string | RegExp) => log(page).getByRole("button", { name })
+const step = (page: Page, name: string | RegExp) => aside.panel(page).getByRole("button", { name })
 const directory = (page: Page) => page.getByRole("combobox", { name: "Directory" })
 // What stands at the foot of the box one opens a room with, each with a menu.
 const place = (page: Page) => page.getByRole("button", { name: /^Where it works/ })
@@ -103,8 +103,13 @@ test("a coding agent asks, and is approved or refused", async ({ page }) => {
     /echo watered.*Approved/,
   ])
   await asked.nth(1).getByRole("button").click()
-  await expect(step(page, /^You refused echo cut/)).toBeVisible()
-  await expect(log(page).getByText("Let it grow").first()).toBeVisible()
+  await expect(step(page, /^You refused echo cut/)).toHaveAttribute("aria-current", "true")
+  await expect(
+    aside
+      .panel(page)
+      .getByText(/Let it grow/)
+      .first(),
+  ).toBeVisible()
 })
 
 /** Ferney, whose model does as it is told. */
@@ -132,7 +137,12 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   await expect(page.getByText("can’t be changed afterwards")).toBeVisible()
   await say(page, "@Codex", "say Mulch it is.", "run sleep 600")
   await expect(log(page).getByText("You brought Codex in")).toBeVisible()
-  await expect(page.locator("form").getByText("Running sleep 600")).toBeVisible()
+  // What it is at is one press away, with all there is to see of it.
+  await page
+    .locator("form")
+    .getByRole("button", { name: /Running sleep 600/ })
+    .click()
+  await expect(aside.panel(page).getByRole("heading", { name: /Running sleep 600/ })).toBeVisible()
   // With one of each nobody else can come.
   await box(page).fill("@")
   await expect(page.getByRole("option")).toHaveText([/Ferney/, /Codex/, /everyone/])
@@ -153,7 +163,7 @@ test("a coding agent comes with the @ that names it, and is taken out again", as
   await expect(step(page, /sleep 600/)).toBeVisible()
   expect(root(`pgrep -u ${user} -x sleep || true`)).toBe("")
   // The user's own terminal goes on.
-  await expect(details.getByRole("tab")).toHaveText(["Files", "Terminal", "Details"])
+  await expect(details.getByRole("tab")).toHaveText(["Steps", "Files", "Terminal", "Details"])
   await aside.open(page, "Terminal")
   await expect(terminal).toBeVisible()
   await aside.open(page, "Details")
@@ -251,7 +261,7 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
     .getByRole("button", { name: /^2 files/ })
     .click()
   await expect(pane.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true")
-  // The steps of the turn stay as they were.
+  // That is not the same as its steps.
   await expect(turns(page)).toHaveAttribute("aria-expanded", "false")
 
   // What was committed since the branch began, what was not, and what is new.
@@ -294,7 +304,9 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
   await file(/^ferns.txt/).click()
   await pane.getByRole("button", { name: "Go to the step" }).click()
   await expect(made).toBeInViewport()
-  await expect(made).toHaveAttribute("aria-expanded", "true")
+  await expect(made).toHaveAttribute("aria-current", "true")
+  await expect(turns(page).first()).toHaveAttribute("aria-expanded", "true")
+  await aside.open(page, "Changes")
 
   // Another worktree of the repository has changes of its own.
   await pane.getByRole("button", { name: "Worktree spring" }).click()
@@ -316,7 +328,7 @@ test("a subagent has a line in the conversation and a page beside it", async ({ 
     "say Both are looked at.",
   )
   await expect(log(page).getByText("Both are looked at.", { exact: true })).toBeVisible()
-  // Without the turn being opened, and still there once it is over.
+  // Without its steps being shown, and still there once it is over.
   const lines = log(page).getByRole("button", { name: /^subagent/ })
   await expect(lines).toHaveText([/Done/, /Running/])
   await expect(turns(page)).toHaveAttribute("aria-expanded", "false")
@@ -342,15 +354,15 @@ test("a subagent has a line in the conversation and a page beside it", async ({ 
   await button(page, "Close").click()
   await expect(pane).toBeHidden()
 
-  // A file that one of them changed leads to its line.
+  // A file that one of them changed leads to it among the steps of the turn.
   await aside.open(page, "Edits")
   await pane
     .getByRole("heading")
     .getByRole("button", { name: /^clay.txt/ })
     .click()
   await pane.getByRole("button", { name: "Go to the step" }).click()
-  await expect(lines.first()).toBeFocused()
-  await expect(turns(page)).toHaveAttribute("aria-expanded", "false")
+  await expect(step(page, /^subagent.*Done/)).toBeVisible()
+  await expect(turns(page)).toHaveAttribute("aria-expanded", "true")
 })
 
 test("the files where it works are read, and a page there runs shut in", async ({ page }) => {

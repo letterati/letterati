@@ -11,7 +11,10 @@ test("what is broken leaves the pane closed", () => {
 
 test("the conversation stays readable, however wide the pane was made", () => {
   expect(fitting(1024)).toBe(451)
-  expect(fitting(2400)).toBe(620)
+  expect(fitting(1400)).toBe(616)
+  // What a conversation leaves over is for a list and what is chosen in it.
+  expect(fitting(1660)).toBe(860)
+  expect(fitting(2300)).toBe(1400)
   expect(fitting(1000, 5000)).toBe(1000 - besides)
   expect(fitting(1000, 10)).toBe(narrowest)
 })

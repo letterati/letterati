@@ -159,7 +159,12 @@ export function merge(have: CodingStep[], changed: CodingStep[]) {
  * only what changed, whenever the core has told that something did. That may be
  * after the turn has ended: a subagent goes on, or it is only then known how a
  * command went. */
-export function useSteps({ id: turnId }: Pick<CodingTurn, "id">, revision: bigint) {
+export function useSteps(
+  { id: turnId }: Pick<CodingTurn, "id">,
+  revision: bigint,
+  /** Somebody sees them. */
+  shown = true,
+) {
   const queryKey = ["coding", "steps", turnId]
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,
@@ -172,6 +177,7 @@ export function useSteps({ id: turnId }: Pick<CodingTurn, "id">, revision: bigin
         known: revision,
       }
     },
+    enabled: shown,
     staleTime: Infinity,
     structuralSharing: false,
   })
@@ -183,10 +189,10 @@ export function useSteps({ id: turnId }: Pick<CodingTurn, "id">, revision: bigin
   useEffect(() => {
     // One at a time: what changes meanwhile is asked for after it. What failed
     // is asked for again when there is something new.
-    if (!late || isFetching || asked.current === revision) return
+    if (!shown || !late || isFetching || asked.current === revision) return
     asked.current = revision
     void refetch()
-  }, [late, isFetching, revision, refetch])
+  }, [shown, late, isFetching, revision, refetch])
   return { steps: data?.steps, known: data?.known, error, retry: () => void refetch() }
 }
 

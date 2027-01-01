@@ -139,7 +139,7 @@ function Picture({
         </span>
       ) : (
         <img
-          src={address(file, file.small ? "?small" : "")}
+          src={pictureOf(file)}
           alt=""
           decoding="async"
           className={cn("absolute inset-0 size-full object-cover", page && "object-top")}
@@ -205,8 +205,12 @@ export function Large({
   )
 }
 
+/** Where a picture is, or the smaller copy of it if there is one. */
+export const pictureOf = (file: Kept, whole = false) =>
+  address(file, !whole && file.small ? "?small" : "")
+
 /** One of the pictures, and the way to the others. */
-function One({
+export function One({
   pictures,
   at,
   show,

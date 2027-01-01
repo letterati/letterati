@@ -210,14 +210,22 @@ const folds: Partial<Record<Kind, (inputs: { count: number }) => string>> = {
 export type Run = { steps: CodingStep[]; fold?: string }
 
 /** The steps as they are listed: more than four of one kind in a row that are
- * over make one line. */
+ * over make one line. What it looked at stays to be seen. */
 export function runs(steps: CodingStep[]): Run[] {
   const all: Run[] = []
   let from = 0
   for (let i = 1; i <= steps.length; i++) {
     const [first, next] = [steps[from]!, steps[i]]
-    const say = folds[first.kind]
-    if (next && say && next.kind === first.kind && over(next) && over(first)) continue
+    const say = first.pictures.length > 0 ? undefined : folds[first.kind]
+    if (
+      next &&
+      say &&
+      next.kind === first.kind &&
+      over(next) &&
+      over(first) &&
+      !next.pictures.length
+    )
+      continue
     const row = steps.slice(from, i)
     if (say && row.length > 4) all.push({ steps: row, fold: say({ count: row.length }) })
     else all.push(...row.map((step) => ({ steps: [step] })))
@@ -227,6 +235,43 @@ export function runs(steps: CodingStep[]): Run[] {
 }
 
 const over = ({ state }: CodingStep) => state !== State.RUNNING
+
+/** What it did after it had said something, up to where it said something again. */
+export interface Part {
+  words?: CodingStep
+  steps: CodingStep[]
+}
+
+/** The steps of a turn by what it said on the way, which tells what they were for. */
+export function parts(steps: CodingStep[]) {
+  const all: Part[] = []
+  for (const step of steps)
+    if (step.kind === Kind.WORDS) all.push({ words: step, steps: [] })
+    else if (all.length > 0) all.at(-1)!.steps.push(step)
+    else all.push({ steps: [step] })
+  return all
+}
+
+/** What a step is known by, before and after the core has given it an id. */
+export const keyOf = ({ id, key }: Pick<CodingStep, "id" | "key">) => key || String(id)
+
+/** There is nothing to see of these but what the line says. */
+export const flat = new Set([Kind.COMPACT, Kind.HEARD])
+
+/** What it is at, and while it is between two steps, the one that is over. What it only
+ * waits for comes after what it does itself. */
+export function current(steps: CodingStep[]) {
+  const seen = steps.filter((s) => !flat.has(s.kind))
+  const now = seen.filter((s) => s.state === State.RUNNING)
+  return now.findLast((s) => s.kind !== Kind.AGENT) ?? now.at(-1) ?? seen.at(-1)
+}
+
+const made = new Set([Kind.COMMAND, Kind.EDIT, Kind.TOOL])
+
+/** What one sees first of a turn that is over: the last thing it did that has something to
+ * show for it, such as the tests at its end. */
+export const final = (steps: CodingStep[]) =>
+  steps.findLast((s) => made.has(s.kind) || s.pictures.length > 0) ?? current(steps)
 
 /** What each subagent did, by the step it is, and what was done without one. */
 export const byParent = (steps: CodingStep[]) => Map.groupBy(steps, (s) => s.parent)
@@ -253,11 +298,11 @@ export const taskOf = ({ name, text }: CodingStep) =>
 
 /** What goes on, each under the subagent that began it, if that is still at work. */
 export function nested(tasks: CodingTask[]) {
-  const parts = Map.groupBy(tasks, ({ step }) =>
+  const begun = Map.groupBy(tasks, ({ step }) =>
     tasks.some((t) => t.step!.id === step!.parent) ? step!.parent : 0n,
   )
   const under = (parent: bigint, depth: number): { task: CodingTask; depth: number }[] =>
-    (parts.get(parent) ?? []).flatMap((task) => [
+    (begun.get(parent) ?? []).flatMap((task) => [
       { task, depth },
       ...under(task.step!.id, depth + 1),
     ])
