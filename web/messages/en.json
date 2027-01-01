@@ -1719,7 +1719,7 @@
   "work_full": "Full screen",
   "quoted": "{path}, line {line}",
   "quoted_removed": "{path}, removed line {line}",
-  "quote_remove": "Remove the quoted line",
+  "line_removed": "{place} (removed line)",
   "coding_change_failed": "This couldn’t be changed and is back to what it was. {why}",
   "coding_change_refused": "{name} doesn’t accept this setting there.",
   "coding_change_gone": "{name} is no longer in this room.",

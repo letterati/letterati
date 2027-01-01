@@ -11,7 +11,7 @@ import {
 import { isKept, type Kept, keptOf } from "./files"
 import { type Joining, joiningOf } from "./joining"
 import { type Mark, marksOf, toldMark } from "./marks"
-import { type Quote, quoteOf } from "./quote"
+import type { Quote } from "./quote"
 import { type Reply, replyOf, toldReply } from "./reply"
 import { type Stuck, stickerWord } from "./stickers"
 import { sameDay } from "./same-day"
@@ -26,12 +26,10 @@ export interface Sent {
   to: string[]
   /** It is for everybody. */
   toAll: boolean
-  /** Where the text names them. */
+  /** Where the text names them, or files. */
   marks?: Mark[]
   /** Who comes into the room with it. */
   joining?: Joining
-  /** The line of a file it is about. */
-  quote?: Quote
   reply?: Reply
   at: number
   failed: boolean
@@ -60,7 +58,6 @@ export function readOutbox(kept: string | null): Sent[] {
               toAll: s.toAll === true,
               marks: marksOf(s.marks),
               joining: joiningOf(s.joining),
-              quote: quoteOf(s.quote),
               reply: replyOf(s.reply),
               at: s.at,
               failed: true,
@@ -95,9 +92,9 @@ export interface Line {
   files: Kept[]
   /** The pictures of the custom emoji in the text. */
   emoji?: Stuck[]
-  /** Where the text names those it is for. */
+  /** Where the text names those it is for, or files. */
   marks?: Mark[]
-  /** The line of a file it is about. */
+  /** The line of a file it is about, in an older message. */
   quote?: Quote
   /** What it is a reply to. */
   reply?: Reply
@@ -204,7 +201,6 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       text: s.text,
       files: s.files,
       marks: s.marks,
-      quote: s.quote,
       reply: s.reply,
       to: s.to,
       toAll: s.toAll,

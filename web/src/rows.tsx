@@ -1,5 +1,13 @@
 import { cn } from "cn"
-import { type KeyboardEvent, memo, useEffect, useMemo, useRef, useState } from "react"
+import {
+  type KeyboardEvent,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { Coloured, useColours } from "@/coloured"
 import { most, type Row } from "@/lib/diff"
@@ -25,11 +33,14 @@ export const Rows = memo(function Rows({
   rows,
   path,
   quote,
+  line,
 }: {
   rows: Row[]
   /** The file they are of, whose name says in which language it is. */
   path: string
   quote?(row: Row): void
+  /** The one to go to, which stands out from then on. */
+  line?: { at: number }
 }) {
   const parts = useMemo(() => {
     const all: Row[][] = []
@@ -56,6 +67,7 @@ export const Rows = memo(function Rows({
           first={i === 0}
           signs={signs}
           quote={quote}
+          line={line && part.some((r) => r.at === line.at) ? line : undefined}
         />
       ))}
     </div>
@@ -74,15 +86,26 @@ const Part = memo(function Part({
   first,
   signs,
   quote,
+  line,
 }: {
   rows: Row[]
   colours?: Piece[][]
   first: boolean
   signs: boolean
   quote?(row: Row): void
+  line?: { at: number }
 }) {
   const place = useRef<HTMLDivElement>(null)
   const [there, setThere] = useState(first)
+  if (line && !there) setThere(true)
+  // Once for each time that somebody comes for it: what they scroll to after that stays.
+  const wanted = useRef<HTMLDivElement>(null)
+  const went = useRef<typeof line>(undefined)
+  useLayoutEffect(() => {
+    if (!line || went.current === line) return
+    went.current = line
+    wanted.current?.scrollIntoView({ block: "center" })
+  }, [line])
   useEffect(() => {
     if (there) return
     const near = new IntersectionObserver(
@@ -107,12 +130,14 @@ const Part = memo(function Part({
       <div
         // oxlint-disable-next-line react/no-array-index-key -- a line is known by its place
         key={i}
+        ref={at === line?.at ? wanted : undefined}
         className={cn(
           "group/line grid pr-3",
           signs
             ? "grid-cols-[var(--digits)_2ch_minmax(0,1fr)]"
             : "grid-cols-[calc(var(--digits)+1ch)_minmax(0,1fr)]",
           look?.row,
+          at === line?.at && "bg-accent",
         )}
       >
         <button

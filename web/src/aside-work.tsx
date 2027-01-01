@@ -284,6 +284,12 @@ function Trees({ room, trees, now }: { room: string; trees: Place["trees"]; now?
   )
 }
 
+/** A long line by how it begins. */
+const cut = (text: string) => {
+  const all = [...text]
+  return all.length > 500 ? `${all.slice(0, 500).join("")}…` : text
+}
+
 /** Quotes a line of a file. In the directory of the room its path is as the coding
  * agent has it there, and elsewhere it is whole. */
 export function useQuoting(tree: string, path: string) {
@@ -300,7 +306,7 @@ export function useQuoting(tree: string, path: string) {
       now.current({
         path: named,
         line: at,
-        text: text.trim().slice(0, 500),
+        text: cut(text.trim()),
         removed: sign === "-",
       }),
     [named],
@@ -312,10 +318,13 @@ export function Content({
   of: { content, type, size, more },
   name,
   quote,
+  line,
 }: {
   of: ReadFileResponse
   name: string
   quote?(row: Row): void
+  /** The one to go to. */
+  line?: { at: number }
 }) {
   const text = content.case === "text" ? content.value : undefined
   const rows = useMemo(() => (text ? linesOf(text) : []), [text])
@@ -325,7 +334,7 @@ export function Content({
   return (
     <>
       {more && <Say className="pb-0">{m.work_cut()}</Say>}
-      <Rows rows={rows} path={name} quote={quote} />
+      <Rows rows={rows} path={name} quote={quote} line={line} />
     </>
   )
 }

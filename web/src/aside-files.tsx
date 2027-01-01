@@ -22,7 +22,7 @@ import {
   useQuoting,
   useUnseen,
 } from "@/aside-work"
-import { look, toggled, useView } from "@/lib/aside"
+import { found, look, toggled, useView } from "@/lib/aside"
 import { legible } from "@/lib/bytes"
 import { last, short } from "@/lib/path"
 import { plain } from "@/lib/plain"
@@ -38,7 +38,7 @@ type Marks = ReadonlyMap<string, Did | "within">
 /** What is in a tree, only to be looked at. */
 export function Files({ shown }: { shown: boolean }) {
   const { room, place, tree, open, directory } = useOn()
-  const { file, ignored } = useView(room)
+  const { file, ignored, sought } = useView(room)
   const live = shown && open
   const changes = useChanges(room, place?.repository ? tree : undefined, live).data?.changes
   const marks = useMemo<Marks>(() => {
@@ -50,6 +50,17 @@ export function Files({ shown }: { shown: boolean }) {
     }
     return all
   }, [changes])
+  // What a message names waits until it is known which trees there are.
+  useEffect(() => {
+    if (sought && place)
+      look(
+        room,
+        found(
+          sought,
+          place.trees.map((one) => one.path),
+        ),
+      )
+  }, [room, sought, place])
   const unseen = useUnseen(!!place)
   const list = useRef<HTMLDivElement>(null)
   // Whoever goes back is where they were.
@@ -208,7 +219,7 @@ function Directory({
               <button
                 type="button"
                 data-path={here}
-                onClick={() => look(room, { file: here })}
+                onClick={() => look(room, { file: here, line: undefined })}
                 style={style}
                 className={cn(row, pressed)}
               >
@@ -239,9 +250,12 @@ function Directory({
 
 function OneFile({ tree, path, shown }: { tree: string; path: string; shown: boolean }) {
   const { room } = useOn()
-  const asked = useFile(room, { tree, path }, shown)
+  const { line } = useView(room)
+  // Only what the coding agent edited can be seen outside the trees.
+  const edited = /^(\.\.)?\//.test(path)
+  const asked = useFile(room, { tree, path, edited }, shown)
   const { data, error } = asked
-  const quote = useQuoting(tree, path)
+  const quote = useQuoting(edited ? "" : tree, path)
   const back = useRef<HTMLButtonElement>(null)
   useEffect(() => back.current?.focus({ preventScroll: true }), [])
   /** The page that runs: as it was when somebody asked for that. */
@@ -294,7 +308,11 @@ function OneFile({ tree, path, shown }: { tree: string; path: string; shown: boo
         hidden={runs !== undefined}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
-        {data ? <Content of={data} name={name} quote={quote} /> : <Until of={asked} />}
+        {data ? (
+          <Content of={data} name={name} quote={quote} line={shown ? line : undefined} />
+        ) : (
+          <Until of={asked} />
+        )}
       </div>
       {runs !== undefined && (
         // Whoever wrote it had a white ground in mind.

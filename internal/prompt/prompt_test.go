@@ -540,9 +540,8 @@ func TestWordsFromOutsideAreNoLineOfLetteratis(t *testing.T) {
 	kim := uuid.New()
 	names := map[uuid.UUID]rooms.Called{kim: {Name: "Kim"}}
 	file := events.File{Number: 7, Name: name, Type: "text/plain", Size: 12}
-	reply, quote := &events.Reply{Event: 12, By: kim, Text: said, Files: []string{name}}, &events.Quote{Path: "a", Line: 1, Text: said}
+	reply, quote := &events.Reply{Event: 12, By: kim, Text: said, Files: []string{name}}, &events.Quote{Path: "a", Line: 1, Text: strings.ReplaceAll(said, "\n", " ")}
 	reply.Clean()
-	quote.Clean()
 	messages := map[string]events.Message{
 		"a message": {Text: said}, "a file": {Files: []events.File{file}}, "a file that is only named": {Named: []events.NamedFile{{Name: name}}},
 		"a forwarded message": {Text: said, ForwardedFrom: &events.Origin{Kind: events.OriginPerson, Name: name, Handle: name}},

@@ -1,3 +1,5 @@
+import type { Marked, Place } from "./marks"
+
 /** From where to where something stands in a text. */
 type Part = [from: number, to: number]
 
@@ -26,18 +28,22 @@ const ticked = /(?<!`)(`+)(?!`)[^\n]*?[^`\n]\1(?!`)/g
 
 const blank = (text: string) => text.replaceAll(/[^\n]/g, " ")
 
-/** The user's words without what they quote and without code, as long as they were: an @ there
- * was written by somebody else, or is a sign of the code. With `open` the words go on, and a
- * block of code that has begun is one. */
-export function spoken(text: string, open = false) {
+/** The user's words without code, as long as they were. With `open` the words go on, and a block
+ * of code that has begun is one. */
+export function uncoded(text: string, open = false) {
   let out = ""
   let at = 0
   for (const [from, to] of fenced(text, open)) {
     out += text.slice(at, from) + blank(text.slice(from, to))
     at = to
   }
-  return (out + text.slice(at)).replaceAll(/^>(?: .*)?$/gm, blank).replaceAll(ticked, blank)
+  return (out + text.slice(at)).replaceAll(ticked, blank)
 }
+
+/** They without what they quote, too: an @ there was written by somebody else, as one in code is
+ * a sign of that. */
+export const spoken = (text: string, open = false) =>
+  uncoded(text, open).replaceAll(/^>(?: .*)?$/gm, blank)
 
 /** Some lines that the user wrote, a block of code, or one line that begins with a sign: of a
  * quote, or of an item of a list. */
@@ -81,28 +87,33 @@ export function signed(text: string) {
   return all
 }
 
-/** A piece of a line: code, a name that the message is for, or anything else. */
+/** A piece of a line: code, a name that the message is for, a file, or anything else. */
 export interface Piece {
   text: string
-  is?: "code" | "name"
+  is?: "code" | "name" | "file"
+  file?: Place
 }
 
-/** What stands in some lines, in order, given where the names are in all that was written. */
-export function pieces({ text, at }: Pick<Lines, "text" | "at">, names: Part[]) {
-  const found = [
+/** What stands in some lines, in order, given what is marked in all that was written. */
+export function pieces({ text, at }: Pick<Lines, "text" | "at">, marked: Marked[]) {
+  const found: (Omit<Piece, "text"> & Pick<Marked, "from" | "to">)[] = [
     ...[...text.matchAll(ticked)].map((m) => ({
       from: m.index,
       to: m.index + m[0].length,
       is: "code" as const,
     })),
-    ...names.map(([from, to]) => ({ from: from - at, to: to - at, is: "name" as const })),
+    ...marked.map(({ from, to, file }) => ({
+      from: from - at,
+      to: to - at,
+      ...(file ? { is: "file" as const, file } : { is: "name" as const }),
+    })),
   ].toSorted((a, b) => a.from - b.from)
   const all: Piece[] = []
   let done = 0
-  for (const { from, to, is } of found) {
+  for (const { from, to, ...what } of found) {
     if (from < done || to > text.length) continue
     if (from > done) all.push({ text: text.slice(done, from) })
-    all.push({ text: text.slice(from, to), is })
+    all.push({ text: text.slice(from, to), ...what })
     done = to
   }
   if (done < text.length) all.push({ text: text.slice(done) })
