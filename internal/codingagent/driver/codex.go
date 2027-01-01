@@ -3,6 +3,7 @@ package driver
 import (
 	"bytes"
 	"cmp"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -1120,6 +1121,40 @@ func (c content) text() string {
 	return strings.Join(all, "\n")
 }
 
+// pictures are those among the parts. Each vendor has its own way to write one.
+func (c content) pictures() []Picture {
+	type part struct {
+		Type   string `json:"type"`
+		Data   string `json:"data"`     // as in MCP, which ACP and Pi have from there
+		URL    string `json:"imageUrl"` // Codex
+		Source struct {
+			Data string `json:"data"`
+		} `json:"source"` // Claude Code
+	}
+	var all []Picture
+	for _, raw := range c {
+		var p struct {
+			part
+			Content part `json:"content"` // ACP has the part within another
+		}
+		_ = understood(raw, &p)
+		one := p.part
+		if one.Type == "content" {
+			one = p.Content
+		}
+		if one.Type != "image" && one.Type != "inputImage" {
+			continue
+		}
+		_, inURL, _ := strings.Cut(one.URL, ";base64,")
+		data, err := base64.StdEncoding.DecodeString(cmp.Or(one.Data, one.Source.Data, inURL))
+		if err != nil {
+			data = nil
+		}
+		all = append(all, Picture{Data: data})
+	}
+	return all
+}
+
 // liveTurn returns the active turn key for streaming notifications.
 func (s *codexSession) liveTurn(agent, turnID string) string {
 	if agent == "" && turnID != s.Running {
@@ -1240,16 +1275,16 @@ func (s *codexSession) told(it *codexItem) (Step, bool) {
 		}
 		return step, true
 	case "mcpToolCall":
-		return Step{Kind: Tool, State: state, Name: s.tool(it.Server, it.Tool), Input: it.Arguments, Output: cmp.Or(it.Error.Message, it.Result.Content.text())}, true
+		return Step{Kind: Tool, State: state, Name: s.tool(it.Server, it.Tool), Input: it.Arguments, Output: cmp.Or(it.Error.Message, it.Result.Content.text()), Pictures: it.Result.Content.pictures()}, true
 	case "dynamicToolCall":
-		return Step{Kind: Tool, State: state, Name: it.Tool, Input: it.Arguments, Output: it.Contents.text()}, true
+		return Step{Kind: Tool, State: state, Name: it.Tool, Input: it.Arguments, Output: it.Contents.text(), Pictures: it.Contents.pictures()}, true
 	case "imageGeneration":
 		return Step{Kind: Tool, State: state, Name: "image"}, true
 	case "webSearch":
 		// It has no status, and what it looks for only at its end.
 		return Step{Kind: Web, State: Done, Name: cmp.Or(it.Action.Type, "search"), Detail: cmp.Or(it.Action.Query, it.Action.URL, it.Query)}, true
 	case "imageView":
-		return Step{Kind: Look, State: Done, Name: "view", Detail: it.Path}, true
+		return Step{Kind: Look, State: Done, Name: "view", Detail: it.Path, Pictures: []Picture{{Path: it.Path}}}, true
 	}
 	return Step{}, false
 }

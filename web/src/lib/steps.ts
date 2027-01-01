@@ -94,6 +94,7 @@ export function words(step: CodingStep, directory = "", heard?: Heard): Words {
       const [, doing, did] = looks.find(([it]) => it.test(name)) ?? []
       if (!doing || !did || !detail) return tool([name, detail].filter(Boolean).join(" "), now)
       const what = directory ? detail.replaceAll(`${directory}/`, "") : detail
+      if (step.pictures.length > 0) return { say: m.step_saw, what, code: true }
       return { say: now ? doing : did, what, code: true }
     }
     case Kind.WEB: {

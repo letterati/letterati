@@ -22,7 +22,7 @@ import { ReadFailed } from "@/read-failed"
 import { MessageLink } from "@/place"
 import { Sticker } from "@/sticker"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
-import { Sticker_Format as Format } from "@rpc/letterati/v1/conversations_pb"
+import { Sticker_Format as Format } from "@rpc/letterati/v1/files_pb"
 import {
   type CollectedSticker,
   type StickerChange,

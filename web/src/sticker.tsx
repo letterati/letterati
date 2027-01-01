@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { SquareDashed } from "lucide-react"
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { Sticker_Format as Format } from "@rpc/letterati/v1/conversations_pb"
+import { Sticker_Format as Format } from "@rpc/letterati/v1/files_pb"
 
 import { address } from "@/lib/files"
 import { useCalm } from "@/lib/calm"

@@ -524,11 +524,14 @@ func codingStep(s *codingagent.Shown) *letterativ1.CodingStep {
 	out := &letterativ1.CodingStep{
 		Id: s.ID, Key: s.Key, Kind: codingKinds[s.Kind], State: codingStates[s.State], Parent: s.Parent, StartedAt: timestamppb.New(s.Started), EndedAt: when(s.Ended), Brief: s.Brief,
 		Name: s.Name, Detail: s.Detail, Text: s.Text, Command: s.Command, Directory: s.Directory, Input: string(s.Input), Output: s.Output, OutputCut: s.Cut,
-		Files: codingFiles(s.Files), Event: s.Event,
+		Files: codingFiles(s.Files), Event: s.Event, PicturesUnkept: count(s.Unkept),
 	}
 	if s.ExitCode != nil {
 		code := int32(*s.ExitCode) //nolint:gosec // an exit code
 		out.ExitCode = &code
+	}
+	for _, f := range s.Pictures {
+		out.Pictures = append(out.Pictures, file(f))
 	}
 	for _, i := range s.Items {
 		out.Plan = append(out.Plan, &letterativ1.CodingPlanItem{Text: i.Text, State: map[string]letterativ1.CodingPlanItem_State{

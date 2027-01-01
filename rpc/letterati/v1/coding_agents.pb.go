@@ -3387,9 +3387,13 @@ type CodingStep struct {
 	Event     int64             `protobuf:"varint,19,opt,name=event,proto3" json:"event,omitempty"`
 	Request   *CodingRequest    `protobuf:"bytes,20,opt,name=request,proto3" json:"request,omitempty"`
 	// The vendor's name for this step within its turn, matching LiveItem.key.
-	Key           string `protobuf:"bytes,21,opt,name=key,proto3" json:"key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Key string `protobuf:"bytes,21,opt,name=key,proto3" json:"key,omitempty"`
+	// The pictures that its model was shown there, in a list too, and how many more there
+	// were that could not be kept.
+	Pictures       []*File `protobuf:"bytes,22,rep,name=pictures,proto3" json:"pictures,omitempty"`
+	PicturesUnkept int32   `protobuf:"varint,23,opt,name=pictures_unkept,json=picturesUnkept,proto3" json:"pictures_unkept,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CodingStep) Reset() {
@@ -3567,6 +3571,20 @@ func (x *CodingStep) GetKey() string {
 		return x.Key
 	}
 	return ""
+}
+
+func (x *CodingStep) GetPictures() []*File {
+	if x != nil {
+		return x.Pictures
+	}
+	return nil
+}
+
+func (x *CodingStep) GetPicturesUnkept() int32 {
+	if x != nil {
+		return x.PicturesUnkept
+	}
+	return 0
 }
 
 type CodingFile struct {
@@ -4147,7 +4165,7 @@ var File_letterati_v1_coding_agents_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\n" +
-	" letterati/v1/coding_agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"R\n" +
+	" letterati/v1/coding_agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18letterati/v1/files.proto\"R\n" +
 	"\x0eCodingSettings\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x02 \x01(\tR\x06effort\x12\x12\n" +
@@ -4367,7 +4385,7 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x0eGetStepRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"?\n" +
 	"\x0fGetStepResponse\x12,\n" +
-	"\x04step\x18\x01 \x01(\v2\x18.letterati.v1.CodingStepR\x04step\"\xc6\a\n" +
+	"\x04step\x18\x01 \x01(\v2\x18.letterati.v1.CodingStepR\x04step\"\x9f\b\n" +
 	"\n" +
 	"CodingStep\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x121\n" +
@@ -4393,7 +4411,9 @@ const file_letterati_v1_coding_agents_proto_rawDesc = "" +
 	"\x04plan\x18\x12 \x03(\v2\x1c.letterati.v1.CodingPlanItemR\x04plan\x12\x14\n" +
 	"\x05event\x18\x13 \x01(\x03R\x05event\x125\n" +
 	"\arequest\x18\x14 \x01(\v2\x1b.letterati.v1.CodingRequestR\arequest\x12\x10\n" +
-	"\x03key\x18\x15 \x01(\tR\x03key\"\xed\x01\n" +
+	"\x03key\x18\x15 \x01(\tR\x03key\x12.\n" +
+	"\bpictures\x18\x16 \x03(\v2\x12.letterati.v1.FileR\bpictures\x12'\n" +
+	"\x0fpictures_unkept\x18\x17 \x01(\x05R\x0epicturesUnkept\"\xed\x01\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
@@ -4604,6 +4624,7 @@ var file_letterati_v1_coding_agents_proto_goTypes = []any{
 	(*AnswerResponse)(nil),             // 58: letterati.v1.AnswerResponse
 	(*ListAsksResponse_Ask)(nil),       // 59: letterati.v1.ListAsksResponse.Ask
 	(*timestamppb.Timestamp)(nil),      // 60: google.protobuf.Timestamp
+	(*File)(nil),                       // 61: letterati.v1.File
 }
 var file_letterati_v1_coding_agents_proto_depIdxs = []int32{
 	0,  // 0: letterati.v1.CodingStanding.vendor:type_name -> letterati.v1.CodingVendor
@@ -4658,53 +4679,54 @@ var file_letterati_v1_coding_agents_proto_depIdxs = []int32{
 	52, // 49: letterati.v1.CodingStep.files:type_name -> letterati.v1.CodingFile
 	53, // 50: letterati.v1.CodingStep.plan:type_name -> letterati.v1.CodingPlanItem
 	54, // 51: letterati.v1.CodingStep.request:type_name -> letterati.v1.CodingRequest
-	5,  // 52: letterati.v1.CodingFile.kind:type_name -> letterati.v1.CodingFile.Kind
-	6,  // 53: letterati.v1.CodingPlanItem.state:type_name -> letterati.v1.CodingPlanItem.State
-	7,  // 54: letterati.v1.CodingRequest.state:type_name -> letterati.v1.CodingRequest.State
-	4,  // 55: letterati.v1.CodingRequest.kind:type_name -> letterati.v1.CodingStep.Kind
-	52, // 56: letterati.v1.CodingRequest.files:type_name -> letterati.v1.CodingFile
-	60, // 57: letterati.v1.CodingRequest.asked_at:type_name -> google.protobuf.Timestamp
-	59, // 58: letterati.v1.ListAsksResponse.asks:type_name -> letterati.v1.ListAsksResponse.Ask
-	8,  // 59: letterati.v1.AnswerRequest.verdict:type_name -> letterati.v1.AnswerRequest.Verdict
-	54, // 60: letterati.v1.ListAsksResponse.Ask.request:type_name -> letterati.v1.CodingRequest
-	60, // 61: letterati.v1.ListAsksResponse.Ask.answered_at:type_name -> google.protobuf.Timestamp
-	12, // 62: letterati.v1.CodingAgentService.LookAround:input_type -> letterati.v1.LookAroundRequest
-	14, // 63: letterati.v1.CodingAgentService.ListCodingPrograms:input_type -> letterati.v1.ListCodingProgramsRequest
-	18, // 64: letterati.v1.CodingAgentService.BeginCodingSignIn:input_type -> letterati.v1.BeginCodingSignInRequest
-	20, // 65: letterati.v1.CodingAgentService.CancelCodingSignIn:input_type -> letterati.v1.CancelCodingSignInRequest
-	22, // 66: letterati.v1.CodingAgentService.GetCodingAccount:input_type -> letterati.v1.GetCodingAccountRequest
-	26, // 67: letterati.v1.CodingAgentService.ListDirectories:input_type -> letterati.v1.ListDirectoriesRequest
-	28, // 68: letterati.v1.CodingAgentService.OpenCodingRoom:input_type -> letterati.v1.OpenCodingRoomRequest
-	30, // 69: letterati.v1.CodingAgentService.InviteCodingAgent:input_type -> letterati.v1.InviteCodingAgentRequest
-	32, // 70: letterati.v1.CodingAgentService.ChangeCodingAgent:input_type -> letterati.v1.ChangeCodingAgentRequest
-	45, // 71: letterati.v1.CodingAgentService.ListTurns:input_type -> letterati.v1.ListTurnsRequest
-	47, // 72: letterati.v1.CodingAgentService.ListSteps:input_type -> letterati.v1.ListStepsRequest
-	49, // 73: letterati.v1.CodingAgentService.GetStep:input_type -> letterati.v1.GetStepRequest
-	57, // 74: letterati.v1.CodingAgentService.Answer:input_type -> letterati.v1.AnswerRequest
-	40, // 75: letterati.v1.CodingAgentService.EndCodingTasks:input_type -> letterati.v1.EndCodingTasksRequest
-	35, // 76: letterati.v1.CodingAgentService.CompactCodingAgent:input_type -> letterati.v1.CompactCodingAgentRequest
-	55, // 77: letterati.v1.CodingAgentService.ListAsks:input_type -> letterati.v1.ListAsksRequest
-	13, // 78: letterati.v1.CodingAgentService.LookAround:output_type -> letterati.v1.LookAroundResponse
-	15, // 79: letterati.v1.CodingAgentService.ListCodingPrograms:output_type -> letterati.v1.ListCodingProgramsResponse
-	19, // 80: letterati.v1.CodingAgentService.BeginCodingSignIn:output_type -> letterati.v1.BeginCodingSignInResponse
-	21, // 81: letterati.v1.CodingAgentService.CancelCodingSignIn:output_type -> letterati.v1.CancelCodingSignInResponse
-	23, // 82: letterati.v1.CodingAgentService.GetCodingAccount:output_type -> letterati.v1.GetCodingAccountResponse
-	27, // 83: letterati.v1.CodingAgentService.ListDirectories:output_type -> letterati.v1.ListDirectoriesResponse
-	29, // 84: letterati.v1.CodingAgentService.OpenCodingRoom:output_type -> letterati.v1.OpenCodingRoomResponse
-	31, // 85: letterati.v1.CodingAgentService.InviteCodingAgent:output_type -> letterati.v1.InviteCodingAgentResponse
-	33, // 86: letterati.v1.CodingAgentService.ChangeCodingAgent:output_type -> letterati.v1.ChangeCodingAgentResponse
-	46, // 87: letterati.v1.CodingAgentService.ListTurns:output_type -> letterati.v1.ListTurnsResponse
-	48, // 88: letterati.v1.CodingAgentService.ListSteps:output_type -> letterati.v1.ListStepsResponse
-	50, // 89: letterati.v1.CodingAgentService.GetStep:output_type -> letterati.v1.GetStepResponse
-	58, // 90: letterati.v1.CodingAgentService.Answer:output_type -> letterati.v1.AnswerResponse
-	41, // 91: letterati.v1.CodingAgentService.EndCodingTasks:output_type -> letterati.v1.EndCodingTasksResponse
-	36, // 92: letterati.v1.CodingAgentService.CompactCodingAgent:output_type -> letterati.v1.CompactCodingAgentResponse
-	56, // 93: letterati.v1.CodingAgentService.ListAsks:output_type -> letterati.v1.ListAsksResponse
-	78, // [78:94] is the sub-list for method output_type
-	62, // [62:78] is the sub-list for method input_type
-	62, // [62:62] is the sub-list for extension type_name
-	62, // [62:62] is the sub-list for extension extendee
-	0,  // [0:62] is the sub-list for field type_name
+	61, // 52: letterati.v1.CodingStep.pictures:type_name -> letterati.v1.File
+	5,  // 53: letterati.v1.CodingFile.kind:type_name -> letterati.v1.CodingFile.Kind
+	6,  // 54: letterati.v1.CodingPlanItem.state:type_name -> letterati.v1.CodingPlanItem.State
+	7,  // 55: letterati.v1.CodingRequest.state:type_name -> letterati.v1.CodingRequest.State
+	4,  // 56: letterati.v1.CodingRequest.kind:type_name -> letterati.v1.CodingStep.Kind
+	52, // 57: letterati.v1.CodingRequest.files:type_name -> letterati.v1.CodingFile
+	60, // 58: letterati.v1.CodingRequest.asked_at:type_name -> google.protobuf.Timestamp
+	59, // 59: letterati.v1.ListAsksResponse.asks:type_name -> letterati.v1.ListAsksResponse.Ask
+	8,  // 60: letterati.v1.AnswerRequest.verdict:type_name -> letterati.v1.AnswerRequest.Verdict
+	54, // 61: letterati.v1.ListAsksResponse.Ask.request:type_name -> letterati.v1.CodingRequest
+	60, // 62: letterati.v1.ListAsksResponse.Ask.answered_at:type_name -> google.protobuf.Timestamp
+	12, // 63: letterati.v1.CodingAgentService.LookAround:input_type -> letterati.v1.LookAroundRequest
+	14, // 64: letterati.v1.CodingAgentService.ListCodingPrograms:input_type -> letterati.v1.ListCodingProgramsRequest
+	18, // 65: letterati.v1.CodingAgentService.BeginCodingSignIn:input_type -> letterati.v1.BeginCodingSignInRequest
+	20, // 66: letterati.v1.CodingAgentService.CancelCodingSignIn:input_type -> letterati.v1.CancelCodingSignInRequest
+	22, // 67: letterati.v1.CodingAgentService.GetCodingAccount:input_type -> letterati.v1.GetCodingAccountRequest
+	26, // 68: letterati.v1.CodingAgentService.ListDirectories:input_type -> letterati.v1.ListDirectoriesRequest
+	28, // 69: letterati.v1.CodingAgentService.OpenCodingRoom:input_type -> letterati.v1.OpenCodingRoomRequest
+	30, // 70: letterati.v1.CodingAgentService.InviteCodingAgent:input_type -> letterati.v1.InviteCodingAgentRequest
+	32, // 71: letterati.v1.CodingAgentService.ChangeCodingAgent:input_type -> letterati.v1.ChangeCodingAgentRequest
+	45, // 72: letterati.v1.CodingAgentService.ListTurns:input_type -> letterati.v1.ListTurnsRequest
+	47, // 73: letterati.v1.CodingAgentService.ListSteps:input_type -> letterati.v1.ListStepsRequest
+	49, // 74: letterati.v1.CodingAgentService.GetStep:input_type -> letterati.v1.GetStepRequest
+	57, // 75: letterati.v1.CodingAgentService.Answer:input_type -> letterati.v1.AnswerRequest
+	40, // 76: letterati.v1.CodingAgentService.EndCodingTasks:input_type -> letterati.v1.EndCodingTasksRequest
+	35, // 77: letterati.v1.CodingAgentService.CompactCodingAgent:input_type -> letterati.v1.CompactCodingAgentRequest
+	55, // 78: letterati.v1.CodingAgentService.ListAsks:input_type -> letterati.v1.ListAsksRequest
+	13, // 79: letterati.v1.CodingAgentService.LookAround:output_type -> letterati.v1.LookAroundResponse
+	15, // 80: letterati.v1.CodingAgentService.ListCodingPrograms:output_type -> letterati.v1.ListCodingProgramsResponse
+	19, // 81: letterati.v1.CodingAgentService.BeginCodingSignIn:output_type -> letterati.v1.BeginCodingSignInResponse
+	21, // 82: letterati.v1.CodingAgentService.CancelCodingSignIn:output_type -> letterati.v1.CancelCodingSignInResponse
+	23, // 83: letterati.v1.CodingAgentService.GetCodingAccount:output_type -> letterati.v1.GetCodingAccountResponse
+	27, // 84: letterati.v1.CodingAgentService.ListDirectories:output_type -> letterati.v1.ListDirectoriesResponse
+	29, // 85: letterati.v1.CodingAgentService.OpenCodingRoom:output_type -> letterati.v1.OpenCodingRoomResponse
+	31, // 86: letterati.v1.CodingAgentService.InviteCodingAgent:output_type -> letterati.v1.InviteCodingAgentResponse
+	33, // 87: letterati.v1.CodingAgentService.ChangeCodingAgent:output_type -> letterati.v1.ChangeCodingAgentResponse
+	46, // 88: letterati.v1.CodingAgentService.ListTurns:output_type -> letterati.v1.ListTurnsResponse
+	48, // 89: letterati.v1.CodingAgentService.ListSteps:output_type -> letterati.v1.ListStepsResponse
+	50, // 90: letterati.v1.CodingAgentService.GetStep:output_type -> letterati.v1.GetStepResponse
+	58, // 91: letterati.v1.CodingAgentService.Answer:output_type -> letterati.v1.AnswerResponse
+	41, // 92: letterati.v1.CodingAgentService.EndCodingTasks:output_type -> letterati.v1.EndCodingTasksResponse
+	36, // 93: letterati.v1.CodingAgentService.CompactCodingAgent:output_type -> letterati.v1.CompactCodingAgentResponse
+	56, // 94: letterati.v1.CodingAgentService.ListAsks:output_type -> letterati.v1.ListAsksResponse
+	79, // [79:95] is the sub-list for method output_type
+	63, // [63:79] is the sub-list for method input_type
+	63, // [63:63] is the sub-list for extension type_name
+	63, // [63:63] is the sub-list for extension extendee
+	0,  // [0:63] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_coding_agents_proto_init() }
@@ -4712,6 +4734,7 @@ func file_letterati_v1_coding_agents_proto_init() {
 	if File_letterati_v1_coding_agents_proto != nil {
 		return
 	}
+	file_letterati_v1_files_proto_init()
 	file_letterati_v1_coding_agents_proto_msgTypes[42].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

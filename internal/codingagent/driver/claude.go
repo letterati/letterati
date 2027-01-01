@@ -1031,6 +1031,9 @@ func (s *claudeSession) used(l *claudeLine) {
 			}
 		}
 		text := claudeText(b.Content)
+		var parts content
+		_ = understood(b.Content, &parts)
+		o.Step.Pictures = parts.pictures()
 		switch o.Step.Kind {
 		case Command:
 			s.ran(*o, state, text, l.Rich)

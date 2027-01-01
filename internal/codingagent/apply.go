@@ -176,7 +176,7 @@ func (a *applying) happened(ctx context.Context, one happened) error {
 		if turn == "" {
 			turn = a.mem.Turn
 		}
-		return a.did(ctx, turn, Step{Step: cleanStep(h.Step)})
+		return a.did(ctx, turn, Step{Step: cleanStep(h.Step), Pictures: one.pictures, Unkept: one.unkept})
 	case driver.Asked:
 		return a.asked(ctx, h)
 	case driver.Withdrawn:
@@ -303,6 +303,17 @@ func (a *applying) did(ctx context.Context, turn string, s Step) error {
 		Body: encode(s), Brief: encode(brief(s)), Now: a.Clock.Now(),
 	}); err != nil {
 		return fmt.Errorf("write down a step: %w", err)
+	}
+	if len(s.Pictures) == 0 {
+		return nil
+	}
+	// They are in no message, so that no agent finds them.
+	ids := make([]uuid.UUID, len(s.Pictures))
+	for i, f := range s.Pictures {
+		ids[i] = f.ID
+	}
+	if _, err := a.q.KeepFiles(ctx, dbq.KeepFilesParams{Ids: ids}); err != nil {
+		return fmt.Errorf("keep the pictures of a step: %w", err)
 	}
 	return nil
 }

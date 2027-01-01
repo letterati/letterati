@@ -2,8 +2,11 @@ package codingagent_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"strings"
 	"testing"
@@ -196,6 +199,49 @@ func TestACodingAgentSendsFiles(t *testing.T) {
 		credential += "x"
 		if a := call(uuid.NewString(), "out/a.txt"); !a.Failed || d.count("SELECT count(*) FROM files") != kept {
 			t.Errorf("a wrong credential: %+v", a)
+		}
+	})
+}
+
+// What it looked at is kept, whether the program gives the picture itself or only says
+// where it was, which is then read if the coding agent may send it, too.
+func TestPicturesThatItLooksAt(t *testing.T) {
+	t.Parallel()
+	var drawn bytes.Buffer
+	if err := png.Encode(&drawn, image.NewGray(image.Rect(0, 0, 30, 20))); err != nil {
+		t.Fatal(err)
+	}
+	each(t, func(t *testing.T, d *desk) {
+		d.Machine.Root("cd " + d.Machine.Home + " && mkdir work .private && echo " + base64.StdEncoding.EncodeToString(drawn.Bytes()) + " | base64 -d | tee work/shot.png > .private/own.png && chown -R $(stat -c %u .) work .private")
+		d.room = uuid.New()
+		if err := d.host.Open(t.Context(), codingagent.Opening{ID: d.room, Space: d.ID, Vendor: d.vendor, Directory: d.Machine.Home + "/work", TZ: "Asia/Shanghai", Language: "en",
+			Text: "read " + d.Machine.Home + "/work/shot.png\nread " + d.Machine.Home + "/.private/own.png\nsay Seen."}); err != nil {
+			t.Fatal(err)
+		}
+		d.answered("Seen.")
+		steps := d.steps(d.turns()[0].ID)
+		if len(steps) != 2 || len(steps[0].Pictures) != 1 || steps[0].Unkept != 0 {
+			t.Fatalf("it did %+v", steps)
+		}
+		f := steps[0].Pictures[0]
+		r, err := d.files.Open(t.Context(), f.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = r.Close() }()
+		if got, err := io.ReadAll(r); err != nil || !bytes.Equal(got, drawn.Bytes()) || f.Name != "shot.png" || f.Width != 30 || f.Height != 20 {
+			t.Errorf("kept %+v %v", f, err)
+		}
+		given := 0 // by the program itself
+		if d.vendor == "claude" || d.vendor == "pi" {
+			given = 1
+		}
+		if len(steps[1].Pictures) != given || steps[1].Unkept != 1-given {
+			t.Errorf("of a private one %+v", steps[1])
+		}
+		// Nothing clears them away later, and no message has them.
+		if n := d.count("SELECT count(*) FROM files WHERE state = 'kept' AND event_id IS NULL"); n != 1+given || d.count("SELECT count(*) FROM files") != n {
+			t.Errorf("%d are kept", n)
 		}
 	})
 }

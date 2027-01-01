@@ -485,10 +485,10 @@ func (c *claude) use(a *agent, name string, input obj) string {
 
 // gave tells of what a tool gave back; rich is its own answer, meta what more
 // is known of one that did not run.
-func (c *claude) gave(a *agent, id, text string, failed bool, rich any, meta obj) {
+func (c *claude) gave(a *agent, id string, content any, failed bool, rich any, meta obj) {
 	line := obj{
 		"type": "user", "parent_tool_use_id": nil,
-		"message": obj{"role": "user", "content": []obj{{"type": "tool_result", "tool_use_id": id, "content": text, "is_error": failed}}},
+		"message": obj{"role": "user", "content": []obj{{"type": "tool_result", "tool_use_id": id, "content": content, "is_error": failed}}},
 	}
 	if a.tool != "" {
 		line["parent_tool_use_id"], line["agent_id"] = a.tool, a.id
@@ -718,6 +718,10 @@ func (c *claude) read(a *agent, file string) {
 	b, err := os.ReadFile(file) //nolint:gosec // it is told to
 	if err != nil {
 		c.gave(a, id, "File does not exist.", true, "Error: File does not exist.", nil)
+		return
+	}
+	if kind := picture(b); kind != "" {
+		c.gave(a, id, []obj{{"type": "image", "source": obj{"type": "base64", "data": b, "media_type": kind}}}, false, obj{"type": "image", "file": obj{"base64": b, "type": kind}}, nil)
 		return
 	}
 	c.gave(a, id, string(b), false, obj{"type": "text", "file": obj{"filePath": file, "content": string(b)}}, nil)

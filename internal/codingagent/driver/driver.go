@@ -380,6 +380,17 @@ type Step struct {
 
 	Files []File `json:"files,omitempty"`
 	Items []Item `json:"items,omitempty"`
+
+	// Pictures are those its model was shown, once the step has ended. They are too big
+	// to be written down with it, and in no session either.
+	Pictures []Picture `json:"-"`
+}
+
+// Picture is a picture that a model was shown. Without Data it is the file at Path, or
+// cannot be read if that is empty, too.
+type Picture struct {
+	Data []byte
+	Path string
 }
 
 // File is a change to one file.

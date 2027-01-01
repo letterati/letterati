@@ -15,7 +15,7 @@ import { Voice } from "@/voice"
 
 /** The files of a message, whoever sent it: the pictures as they are, stickers as what
  * they are, and whatever else there is as something to save. */
-export function Files({ files, among }: { files: Kept[]; among?: "records" }) {
+export function Files({ files, among }: { files: Kept[]; among?: "records" | "steps" }) {
   const [open, setOpen] = useState<number>()
   const stickers = files.filter((f) => f.sticker)
   const pictures = files.filter((f) => f.width > 0 && !f.sticker)
@@ -24,13 +24,13 @@ export function Files({ files, among }: { files: Kept[]; among?: "records" }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 py-1">
       {stickers.map((file) => (
-        <Alone key={file.id} file={file} className={among ? "size-24" : "size-40"} />
+        <Alone key={file.id} file={file} className={among === "records" ? "size-24" : "size-40"} />
       ))}
       {pictures.length > 0 && (
         <div
           className={cn(
             "grid gap-1",
-            pictures.length > 1 && "w-96 max-w-full",
+            pictures.length > 1 && (among === "steps" ? "w-160 max-w-full" : "w-96 max-w-full"),
             // Four are two and two, and any others stand three to a row.
             pictures.length === 2 || pictures.length === 4 ? "grid-cols-2" : "grid-cols-3",
             pictures.length === 1 && "grid-cols-[minmax(0,1fr)]",
@@ -41,6 +41,7 @@ export function Files({ files, among }: { files: Kept[]; among?: "records" }) {
               key={file.id}
               file={file}
               alone={pictures.length === 1}
+              page={among === "steps"}
               open={() => setOpen(i)}
             />
           ))}
@@ -100,13 +101,24 @@ function Alone({ file, className }: { file: Kept; className: string }) {
   )
 }
 
-/** As large as one alone gets, in either direction. */
-const longest = 320
-
-/** It has its place before it is there, so that nothing moves when it comes. */
-function Picture({ file, alone, open }: { file: Kept; alone: boolean; open(): void }) {
+/** It has its place before it is there, so that nothing moves when it comes. What a coding
+ * agent looks at is mostly a `page`, whose words are to be read, whose beginning says what
+ * it is, and which may be as light as what is around it. */
+function Picture({
+  file,
+  alone,
+  page,
+  open,
+}: {
+  file: Kept
+  alone: boolean
+  page: boolean
+  open(): void
+}) {
   const [lost, setLost] = useState(false)
   const { name, width, height } = file
+  // As large as one alone gets, in either direction.
+  const longest = page ? 640 : 320
   const scale = Math.min(1, longest / width, longest / height)
   return (
     <button
@@ -116,7 +128,8 @@ function Picture({ file, alone, open }: { file: Kept; alone: boolean; open(): vo
       className={cn(
         "relative block max-w-full cursor-zoom-in overflow-hidden bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring",
         // Whatever its shape, one can see it and hit it.
-        alone ? "min-h-11 min-w-11" : "aspect-square",
+        alone ? "min-h-11 min-w-11" : page ? "aspect-video" : "aspect-square",
+        page && "border",
       )}
       style={alone ? { width: width * scale, aspectRatio: `${width} / ${height}` } : undefined}
     >
@@ -129,7 +142,7 @@ function Picture({ file, alone, open }: { file: Kept; alone: boolean; open(): vo
           src={address(file, file.small ? "?small" : "")}
           alt=""
           decoding="async"
-          className="absolute inset-0 size-full object-cover"
+          className={cn("absolute inset-0 size-full object-cover", page && "object-top")}
           onError={() => setLost(true)}
         />
       )}

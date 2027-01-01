@@ -431,6 +431,10 @@ func (p *piAgent) read(a *agent, file string) {
 		if err != nil {
 			return err.Error(), nil, true
 		}
+		if kind := picture(b); kind != "" {
+			text := "Read image file [" + kind + "]"
+			return "", obj{"content": []obj{{"type": "text", "text": text}, {"type": "image", "data": b, "mimeType": kind}}}, false
+		}
 		return string(b), nil, false
 	})
 }

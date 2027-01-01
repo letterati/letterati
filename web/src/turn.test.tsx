@@ -19,6 +19,7 @@ vi.mock("@/lib/turns", () => ({}))
 vi.mock("@/lib/look", () => ({ locale: { get: () => "en", use: () => "en" } }))
 vi.mock("@/lib/rooms", () => ({}))
 vi.mock("@/room-link", () => ({}))
+vi.mock("@/files", () => ({}))
 const { Besides, Files, Sentence, Turn, Wanted } = await import("./turn")
 
 const who = { id: "codex", name: "Codex", hue: 160 }

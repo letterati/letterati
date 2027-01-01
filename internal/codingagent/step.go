@@ -7,6 +7,7 @@ import (
 
 	"github.com/letterati/letterati/internal/codingagent/driver"
 	"github.com/letterati/letterati/internal/db"
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/space"
 )
 
@@ -25,6 +26,10 @@ type Step struct {
 	Event int64 `json:"event,omitempty"`
 	// Request is the id of a step Asked.
 	Request string `json:"request,omitempty"`
+	// Pictures are those its model was shown in it, in place of the driver's. Unkept is
+	// how many more there were that could not be kept.
+	Pictures []events.File `json:"pictures,omitempty"`
+	Unkept   int           `json:"unkept,omitempty"`
 }
 
 const (

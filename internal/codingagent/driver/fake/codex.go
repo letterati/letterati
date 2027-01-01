@@ -657,6 +657,13 @@ func (t *codexThread) edit(a *agent, file, text string, ask bool) {
 
 func (t *codexThread) read(a *agent, file string) {
 	b, err := os.ReadFile(file) //nolint:gosec // it is told to
+	if picture(b) != "" {
+		item := obj{"type": "imageView", "id": "exec-" + uuid(), "path": file}
+		t.item("started", a.turn, item, nil)
+		t.item("completed", a.turn, item, nil)
+		t.returned(a.turn)
+		return
+	}
 	item := obj{
 		"type": "commandExecution", "id": "exec-" + uuid(), "command": "/bin/bash -lc 'cat " + file + "'", "cwd": t.cwd, "processId": nil, "source": "agent", "status": "inProgress",
 		"commandActions": []obj{{"type": "read", "command": "cat " + file, "name": filepath.Base(file), "path": file}}, "aggregatedOutput": nil, "exitCode": nil,

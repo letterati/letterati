@@ -9,6 +9,7 @@ import {
   CodingStepSchema,
 } from "@rpc/letterati/v1/coding_agents_pb"
 
+vi.mock("@/files", () => ({}))
 vi.mock("@/lib/coding", () => ({ api: {} }))
 vi.mock("@/lib/turns", () => ({}))
 vi.mock("@/lib/look", () => ({ locale: { get: () => "en", use: () => "en" } }))

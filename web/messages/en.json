@@ -971,6 +971,7 @@
   ],
   "step_reading": "Reading {what}",
   "step_read": "Read {what}",
+  "step_saw": "Looked at {what}",
   "step_searching": "Searching for {what}",
   "step_searched": "Searched for {what}",
   "step_finding": "Looking for files {what}",
@@ -1082,6 +1083,16 @@
   "step_input": "Input",
   "step_no_output": "It printed nothing.",
   "step_output_cut": "Something was left out.",
+  "step_pictures_unkept": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "One picture could not be kept and is not shown.",
+        "n=other": "{count} pictures could not be kept and are not shown."
+      }
+    }
+  ],
   "file_created": "new",
   "file_deleted": "deleted",
   "file_moved": "moved from {from}",

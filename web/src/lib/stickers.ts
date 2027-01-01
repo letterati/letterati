@@ -1,5 +1,5 @@
 import { m } from "@/paraglide/messages"
-import type { File as Told, Sticker as ToldSticker } from "@rpc/letterati/v1/conversations_pb"
+import type { File as Told, Sticker as ToldSticker } from "@rpc/letterati/v1/files_pb"
 
 /** As much of a file as it takes to show it as a sticker or a custom emoji. */
 export interface Stuck {

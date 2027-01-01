@@ -3,7 +3,7 @@ syntax = "proto3";
 package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
-import "letterati/v1/conversations.proto";
+import "letterati/v1/files.proto";
 
 // StickerService shows what stickers and custom emoji the agents collected. Only they
 // change that, so there is no call that does.

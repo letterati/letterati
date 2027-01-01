@@ -16,7 +16,9 @@ import {
 
 import { Block, Diff } from "@/code"
 import { Elapsed, span } from "@/elapsed"
+import { Files as Pictures } from "@/files"
 import { wanted } from "@/lib/aside"
+import { keptOf } from "@/lib/files"
 import { LiveKind, useLiveOutput, useLiveTurn, withLiveSteps } from "@/lib/live"
 import type { Person } from "@/lib/mention"
 import { within } from "@/lib/path"
@@ -451,6 +453,7 @@ const Step = memo(function Step({ step, room }: { step: CodingStep; room: Room }
       </button>
       {open && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 pt-1 pr-1 pb-4 pl-7 max-md:pl-2">
+          <Seen step={step} />
           <Whole step={step} room={room} />
         </div>
       )}
@@ -459,6 +462,16 @@ const Step = memo(function Step({ step, room }: { step: CodingStep; room: Room }
 })
 
 const sum = (files: CodingFile[], of: "added" | "removed") => files.reduce((n, f) => n + f[of], 0)
+
+/** The pictures its model was shown, which a list has already. */
+const Seen = ({ step: { pictures, picturesUnkept: unkept } }: { step: CodingStep }) => (
+  <>
+    {pictures.length > 0 && <Pictures files={pictures.map(keptOf)} among="steps" />}
+    {unkept > 0 && (
+      <p className="ui text-muted-foreground">{m.step_pictures_unkept({ count: unkept })}</p>
+    )}
+  </>
+)
 
 /** All there is of a step. */
 function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
@@ -526,7 +539,8 @@ function Whole({ step: brief, room }: { step: CodingStep; room: Room }) {
         <>
           {detail && <Block code={detail} />}
           {step.input && <Block title={m.step_input()} code={pretty(step.input)} language="json" />}
-          {(output || kind === Kind.TOOL) && printed(m.space_log_output())}
+          {(output || (kind === Kind.TOOL && step.pictures.length === 0)) &&
+            printed(m.space_log_output())}
           {!detail && !step.input && !output && kind !== Kind.TOOL && <Block code={name} />}
         </>
       )

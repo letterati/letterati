@@ -121,6 +121,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -548,4 +549,12 @@ func or(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// picture is what a file is as a picture; empty for none.
+func picture(b []byte) string {
+	if kind := http.DetectContentType(b); strings.HasPrefix(kind, "image/") {
+		return kind
+	}
+	return ""
 }
