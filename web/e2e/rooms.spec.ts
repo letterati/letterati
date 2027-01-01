@@ -107,3 +107,31 @@ test("a room is stopped, archived, and comes back with the next word", async ({ 
   await expect(page.getByText("is writing")).toBeHidden()
   close()
 })
+
+test("a name, a list and code are sent as they were typed, and the name stands out", async ({
+  page,
+}) => {
+  const { voltaire, close } = await begun(page)
+  await row(page, topic).click()
+  voltaire(say("The first one.", []))
+  await box(page).pressSequentially("@Vol")
+  await page.keyboard.press("Enter")
+  // The sign goes on by itself, until nothing is written behind it.
+  await page.keyboard.type("which?")
+  await page.keyboard.press("Shift+Enter")
+  await page.keyboard.type("1. Ask `@Ferney`")
+  await page.keyboard.press("Shift+Enter")
+  await page.keyboard.type("Walk")
+  await page.keyboard.press("Shift+Enter")
+  await page.keyboard.press("Shift+Enter")
+  await page.keyboard.type("Well?")
+  const typed = "@Voltaire which?\n1. Ask `@Ferney`\n2. Walk\nWell?"
+  await expect(box(page)).toHaveValue(typed)
+  await page.keyboard.press("Enter")
+  await expect(said(page, "Voltaire").getByText("The first one.")).toBeVisible()
+  const own = log(page).locator(".lt-message--own").last()
+  await page.reload()
+  await expect(own.locator("strong")).toHaveText("@Voltaire")
+  await expect(own.locator("code")).toHaveText("`@Ferney`")
+  close()
+})

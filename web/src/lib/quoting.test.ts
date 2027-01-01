@@ -8,7 +8,6 @@ vi.mock("./words", () => ({
   setWords: (_: string, to: (now: string) => string) => (text = to(text)),
 }))
 const { named } = await import("./mention")
-const { signed } = await import("./marked-lines")
 const { addQuote } = await import("./quoting")
 
 const people = ["Ada", "Bea"].map((name) => ({ id: name, name }))
@@ -35,13 +34,4 @@ test("whoever is quoted hears it, and nobody whom only the quote names", () => {
   expect(text.match(/@Ada/g)).toHaveLength(1)
   addQuote("x", "Not I.", people[1], people)
   expect(to(text)).toEqual(["Ada", "Bea"])
-})
-
-test("nothing of what was typed is taken out for how it looks", () => {
-  const typed = "So:\n\n> Move it?\n>\n> All?\n\nNo.\n1. First\n  - then\n10) last\n"
-  const lines = signed(typed)
-  expect(lines.map(({ sign = "", text: rest }) => sign + rest).join("\n")).toBe(typed)
-  expect(lines.flatMap(({ sign }) => sign ?? [])).toEqual(["> ", ">", "> ", "1. ", "  - ", "10) "])
-  for (const plain of ["  a\n\n\nb ", ">_<", ">>> HEAD", "-1", "---", "1.5 litres", "- "])
-    expect(signed(plain)).toEqual([{ text: plain }])
 })

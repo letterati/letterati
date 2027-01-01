@@ -21,6 +21,7 @@ import type { Comers } from "@/joining"
 import { compactCommand } from "@/lib/compact-command"
 import { asFile, type Kept, pasted } from "@/lib/files"
 import { touch } from "@/lib/look"
+import { goesOn } from "@/lib/marked-lines"
 import { mention, named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
 import { insert } from "@/lib/speech"
@@ -137,7 +138,8 @@ export function Composer({
   const around = useRef<HTMLDivElement>(null)
   const text = useWords(draft)
   const several = people.length > 1
-  const mentioned = named(text, comers ? [...people, ...comers.who] : people)
+  const known = comers ? [...people, ...comers.who] : people
+  const mentioned = named(text, known)
   // With one alone there is nobody to tell apart, and an @ is only a sign.
   const { to, all, bare, joins } = several || mentioned.joins.length > 0 ? mentioned : unnamed
   const speaksTo = people.find((p) => p.id === recipient)
@@ -271,12 +273,19 @@ export function Composer({
     if (!only) {
       const those = names || !several ? whom : [speaksTo ?? []].flat()
       const files = uploads.flatMap((u) => u.kept ?? [])
+      const { marks } = names ? named(words.trim(), known) : { marks: [] }
+      const coming = joining?.coding
+      if (coming) {
+        // It has an id of its own only from now on.
+        const program = joins.find((p) => !joining.agents.includes(p.id))
+        for (const one of marks) if (one.who === program?.id) one.who = coming.id
+      }
       const gone = send(
         words,
         those.filter((p) => !p.joins).map((p) => p.id),
         files,
         all,
-        { quote, reply, joining },
+        { marks, quote, reply, joining },
       )
       setTried(gone === false ? "long" : undefined)
       if (!gone) return
@@ -317,6 +326,8 @@ export function Composer({
     if (event.nativeEvent.isComposing) return
     if (!open) {
       if (event.key === "Escape" && reply) setReply(draft)
+      if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.metaKey)
+        another(event)
       return
     }
     const count = open.found.length
@@ -327,6 +338,17 @@ export function Composer({
     else return
     event.preventDefault()
     event.stopPropagation()
+  }
+  /** Begins another line of a quote or a list with its sign, or ends it. It is typed as the
+   * browser does, so that it can be taken back. */
+  function another(event: KeyboardEvent) {
+    const { value, selectionStart, selectionEnd } = field.current!
+    const line = goesOn(value, selectionStart, selectionEnd)
+    if (!line) return
+    event.preventDefault()
+    field.current!.setSelectionRange(line.from, line.to)
+    if (!document.execCommand(line.put ? "insertText" : "delete", false, line.put))
+      put(value.slice(0, line.from) + line.put + value.slice(line.to), line.from + line.put.length)
   }
   /** Types the @ for whoever has no key for it at hand. */
   function begin() {

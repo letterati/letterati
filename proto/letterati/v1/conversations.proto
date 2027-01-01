@@ -113,6 +113,9 @@ message SayRequest {
   // empty. It fails as InviteCodingAgent does, but for an archived room, which the
   // message brings back.
   InviteCodingAgentRequest joining_coding_agent = 11;
+  // The parts of the text that stand for something. One that names somebody whom the
+  // message is not for does not count, and the text says the same without any.
+  repeated Mark marks = 12;
 }
 
 message SayResponse {}
@@ -123,6 +126,19 @@ message MarkReadRequest {
 }
 
 message MarkReadResponse {}
+
+// Mark is a part of the user's words that stands for something.
+message Mark {
+  // Where it is in the text, in characters: Unicode code points.
+  int32 start = 1;
+  int32 end = 2;
+  oneof of {
+    // It names an agent or a coding agent, by its id.
+    string member_id = 3;
+    // It names everybody.
+    bool everybody = 4;
+  }
+}
 
 // Quote is a line of a file where a coding agent works, as the user saw it.
 message Quote {
@@ -223,6 +239,9 @@ message Message {
   // <emoji id="…">😽</emoji>, by Sticker.emoji_id, or as <emoji>name</emoji>, by
   // Sticker.name. Where there is none, what stands in between is shown.
   repeated File emoji = 15;
+  // The parts of the user's words that stand for something, in their order. The text has
+  // these words as they were typed.
+  repeated Mark marks = 17;
 }
 
 // Invited is a group on a messaging platform, as it was then.

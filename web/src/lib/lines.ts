@@ -10,6 +10,7 @@ import {
 
 import { isKept, type Kept, keptOf } from "./files"
 import { type Joining, joiningOf } from "./joining"
+import { type Mark, marksOf, toldMark } from "./marks"
 import { type Quote, quoteOf } from "./quote"
 import { type Reply, replyOf, toldReply } from "./reply"
 import { type Stuck, stickerWord } from "./stickers"
@@ -24,6 +25,8 @@ export interface Sent {
   to: string[]
   /** It is for everybody. */
   toAll: boolean
+  /** Where the text names them. */
+  marks?: Mark[]
   /** Who comes into the room with it. */
   joining?: Joining
   /** The line of a file it is about. */
@@ -54,6 +57,7 @@ export function readOutbox(kept: string | null): Sent[] {
               files: Array.isArray(s.files) ? s.files.filter(isKept) : [],
               to: Array.isArray(s.to) ? s.to.filter((id) => typeof id === "string") : [],
               toAll: s.toAll === true,
+              marks: marksOf(s.marks),
               joining: joiningOf(s.joining),
               quote: quoteOf(s.quote),
               reply: replyOf(s.reply),
@@ -90,6 +94,8 @@ export interface Line {
   files: Kept[]
   /** The pictures of the custom emoji in the text. */
   emoji?: Stuck[]
+  /** Where the text names those it is for. */
+  marks?: Mark[]
   /** The line of a file it is about. */
   quote?: Quote
   /** What it is a reply to. */
@@ -170,6 +176,7 @@ function bare(event: Event): Bare | undefined {
     text: said,
     files,
     emoji: body.case === "message" ? body.value.emoji : undefined,
+    marks: body.case === "message" ? body.value.marks.map(toldMark) : undefined,
     quote: body.case === "message" ? body.value.quote : undefined,
     reply:
       body.case === "message" && body.value.replyTo ? toldReply(body.value.replyTo) : undefined,
@@ -195,6 +202,7 @@ export function lines(events: Event[], sent: Sent[]): Line[] {
       sent: s,
       text: s.text,
       files: s.files,
+      marks: s.marks,
       quote: s.quote,
       reply: s.reply,
       to: s.to,

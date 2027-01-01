@@ -337,6 +337,9 @@ func (s *conversationService) Say(ctx context.Context, req *connect.Request[lett
 		return nil, err
 	}
 	said := agents.Said{Conversation: conversation, ID: id, Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), To: to, All: req.Msg.GetToAll(), Files: files}
+	if said.Marks, err = marksOf(req.Msg.GetMarks()); err != nil {
+		return nil, err
+	}
 	if q := req.Msg.GetQuote(); q != nil {
 		said.Quote = &events.Quote{Path: q.GetPath(), Line: int(q.GetLine()), Text: q.GetText(), Removed: q.GetRemoved()}
 	}
@@ -557,6 +560,23 @@ func reactions(all []events.Standing) []*letterativ1.Reaction {
 	return out
 }
 
+// marksOf are those that a page found in what the user typed.
+func marksOf(sent []*letterativ1.Mark) ([]events.Mark, error) {
+	var out []events.Mark
+	for _, one := range sent {
+		mark := events.Mark{Start: int(one.GetStart()), End: int(one.GetEnd())}
+		if !one.GetEverybody() {
+			id, err := uuid.Parse(one.GetMemberId())
+			if err != nil || id == uuid.Nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a mark is of nobody"))
+			}
+			mark.Member = id
+		}
+		out = append(out, mark)
+	}
+	return out, nil
+}
+
 func isAgent(list []agents.Agent, person uuid.UUID) bool {
 	return slices.ContainsFunc(list, func(a agents.Agent) bool { return a.ID == person })
 }
@@ -633,6 +653,13 @@ func event(e events.Event, agentOf map[uuid.UUID]string, who map[uuid.UUID]dbq.W
 			} else {
 				said.ToUser = true
 			}
+		}
+		for _, one := range m.Marks {
+			mark := &letterativ1.Mark{Start: int32(one.Start), End: int32(one.End), Of: &letterativ1.Mark_Everybody{Everybody: true}} //nolint:gosec // a text is no longer than that
+			if one.Member != uuid.Nil {
+				mark.Of = &letterativ1.Mark_MemberId{MemberId: agentOf[one.Member]}
+			}
+			said.Marks = append(said.Marks, mark)
 		}
 		out.Body = &letterativ1.Event_Message{Message: said}
 	case events.KindDaily:

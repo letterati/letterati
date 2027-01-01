@@ -173,7 +173,7 @@ func (q *Queries) MemoryVersions(ctx context.Context, arg MemoryVersionsParams) 
 
 const pastAround = `-- name: PastAround :many
 WITH past AS (
-    SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words, e.payload->'files' AS files, e.payload->'named' AS named, e.payload->'emoji' AS emoji, e.payload ? 'whisper' AS whisper, e.payload->'forwarded_from' AS forwarded_from,
+    SELECT t.seq, t.kind, COALESCE(e.occurred_at, t.known_at) AS happened, COALESCE(e.payload, t.body)->>'text' AS words, e.payload->'files' AS files, e.payload->'named' AS named, e.payload->'emoji' AS emoji, CASE e.kind WHEN 'message' THEN e.payload->'to' END AS named_to, COALESCE(e.payload ? 'all', false) AS named_all, e.payload ? 'whisper' AS whisper, e.payload->'forwarded_from' AS forwarded_from,
            x.member_id, e.author_id, e.kind = 'pass' AS passed, COALESCE(e.payload ? 'to_main', false) AS to_main,
            COALESCE(e.conversation_id, m.conversation_id) AS conversation_id, CASE e.kind WHEN 'pass' THEN NULL WHEN 'edited' THEN (e.payload #>> '{of,event}')::bigint ELSE e.id END AS number, COALESCE(e.kind = 'edited', false) AS edited
     FROM timeline t
@@ -182,13 +182,13 @@ WITH past AS (
     LEFT JOIN events e ON e.id = t.event_id
     WHERE t.agent_id = $3 AND (t.kind = 'summary' OR e.kind IN ('letter', 'message', 'edited', 'pass'))
     UNION ALL
-    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', e.payload->'named', e.payload->'emoji', e.payload ? 'whisper', e.payload->'forwarded_from', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id, CASE e.kind WHEN 'pass' THEN NULL WHEN 'edited' THEN (e.payload #>> '{of,event}')::bigint ELSE e.id END, e.kind = 'edited'
+    SELECT -e.id, 'heard', e.occurred_at, e.payload->>'text', e.payload->'files', e.payload->'named', e.payload->'emoji', CASE e.kind WHEN 'message' THEN e.payload->'to' END, e.payload ? 'all', e.payload ? 'whisper', e.payload->'forwarded_from', m.id, e.author_id, e.kind = 'pass', e.payload ? 'to_main', e.conversation_id, CASE e.kind WHEN 'pass' THEN NULL WHEN 'edited' THEN (e.payload #>> '{of,event}')::bigint ELSE e.id END, e.kind = 'edited'
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
     WHERE m.person_id = $3::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'edited', 'pass')
 ), placed AS (
-    SELECT p.seq, p.kind, p.happened, p.words, p.files, p.named, p.emoji, p.whisper, p.forwarded_from, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, p.number, p.edited, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL OR p.named IS NOT NULL
+    SELECT p.seq, p.kind, p.happened, p.words, p.files, p.named, p.emoji, p.named_to, p.named_all, p.whisper, p.forwarded_from, p.member_id, p.author_id, p.passed, p.to_main, p.conversation_id, p.number, p.edited, row_number() OVER (PARTITION BY p.member_id ORDER BY p.happened, p.seq) AS nth FROM past p WHERE p.words <> '' OR p.files IS NOT NULL OR p.named IS NOT NULL
 )
-SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files, COALESCE(n.named, '[]')::jsonb AS named, COALESCE(n.emoji, '[]')::jsonb AS emoji, COALESCE(n.whisper, false)::boolean AS whisper, COALESCE(n.forwarded_from, 'null')::jsonb AS forwarded_from,
+SELECT h.seq::bigint AS hit, n.seq::bigint AS seq, n.kind, n.nth, n.member_id, n.happened::timestamptz AS happened, n.words::text AS words, COALESCE(n.files, '[]')::jsonb AS files, COALESCE(n.named, '[]')::jsonb AS named, COALESCE(n.emoji, '[]')::jsonb AS emoji, COALESCE(n.named_to, '[]')::jsonb AS named_to, n.named_all::boolean AS named_all, COALESCE(n.whisper, false)::boolean AS whisper, COALESCE(n.forwarded_from, 'null')::jsonb AS forwarded_from,
        COALESCE(a.person_id, a.coding_agent_id) AS author, EXISTS (SELECT 1 FROM person_accounts o WHERE o.person_id = a.person_id) AS by_external, COALESCE(n.passed, false)::boolean AS passed, n.to_main::boolean AS to_main, c.topic, c.id AS conversation_id, COALESCE(n.number, 0)::bigint AS number, n.edited::boolean AS edited,
        EXISTS (SELECT 1 FROM agents o WHERE o.main_conversation_id = c.id) AS main,
        outside(c.id)::text AS outside, COALESCE(a.called || CASE WHEN a.handle <> '' THEN ' (@' || a.handle || ')' ELSE '' END, '')::text AS called
@@ -217,6 +217,8 @@ type PastAroundRow struct {
 	Files          []byte
 	Named          []byte
 	Emoji          []byte
+	NamedTo        []byte
+	NamedAll       bool
 	Whisper        bool
 	ForwardedFrom  []byte
 	Author         *uuid.UUID
@@ -257,6 +259,8 @@ func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastA
 			&i.Files,
 			&i.Named,
 			&i.Emoji,
+			&i.NamedTo,
+			&i.NamedAll,
 			&i.Whisper,
 			&i.ForwardedFrom,
 			&i.Author,
@@ -315,7 +319,7 @@ func (q *Queries) PublicMemoryVersions(ctx context.Context, agentID uuid.UUID) (
 const searchPast = `-- name: SearchPast :many
 WITH past AS (
     SELECT t.seq, COALESCE(e.occurred_at, t.known_at) AS happened,
-           regexp_replace(COALESCE(e.payload, t.body)->>'text', '</?emoji[^<>]*>', '', 'g') || COALESCE((SELECT string_agg(' ' || concat_ws(' ', f->>'name', f->>'emoji', f->'sticker'->>'name', f->'sticker'->>'emoji'), '') FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'named', '[]')) f), '') AS words,
+           regexp_replace(COALESCE(e.payload, t.body)->>'text', '</?emoji[^<>]*>|<mention id="[^<>"]*">|</mention>', '', 'g') || COALESCE((SELECT string_agg(' ' || concat_ws(' ', f->>'name', f->>'emoji', f->'sticker'->>'name', f->'sticker'->>'emoji'), '') FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'named', '[]')) f), '') AS words,
            EXISTS (SELECT 1 FROM context_items i
                    WHERE i.context_id = $3 AND i.agent_id = t.agent_id
                      AND i.seq = t.seq + CASE WHEN t.kind = 'said' THEN 1 ELSE 0 END) AS shown
@@ -324,7 +328,7 @@ WITH past AS (
       AND ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM contexts x WHERE x.id = t.context_id AND x.member_id = $5))
     UNION ALL
     SELECT -e.id, e.occurred_at,
-           regexp_replace(e.payload->>'text', '</?emoji[^<>]*>', '', 'g') || COALESCE((SELECT string_agg(' ' || concat_ws(' ', f->>'name', f->>'emoji', f->'sticker'->>'name', f->'sticker'->>'emoji'), '') FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'named', '[]')) f), ''), false
+           regexp_replace(e.payload->>'text', '</?emoji[^<>]*>|<mention id="[^<>"]*">|</mention>', '', 'g') || COALESCE((SELECT string_agg(' ' || concat_ws(' ', f->>'name', f->>'emoji', f->'sticker'->>'name', f->'sticker'->>'emoji'), '') FROM jsonb_array_elements(COALESCE(e.payload->'files', '[]') || COALESCE(e.payload->'named', '[]')) f), ''), false
     FROM members m JOIN deliveries d ON d.member_id = m.id JOIN events e ON e.id = d.event_id
     WHERE m.person_id = $4::uuid AND d.state IN ('pending', 'unheard') AND e.kind IN ('letter', 'message', 'edited', 'pass')
       AND ($5::uuid IS NULL OR m.id = $5)
@@ -366,7 +370,8 @@ type SearchPastRow struct {
 // What was said to an agent wherever it was, what it said and its summaries,
 // with the names of the files that came along, by any of the patterns: those that match most of them first, then the
 // newest. A sticker is found by what it is called and by the emoji it stands for, and so is
-// a custom emoji. Without patterns it is all in the time range, the oldest first. What
+// a custom emoji. What stands between the tags that a text may have is searched, and not
+// these. Without patterns it is all in the time range, the oldest first. What
 // the context shows already comes last and is counted apart, so that it takes
 // no place in the limit. A context shows what was said by the call that said
 // it, whose result is the very next entry. What reached the agent and it has
