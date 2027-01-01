@@ -210,7 +210,10 @@ func (w *wake) definitions() []llm.Tool {
 // (script.go). What is called where
 // people from outside speak goes no further than actOutside (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
-	if wrong, is := notation.Mistake(c.Args); is && w.offered(c.Name) && c.Raw == "" {
+	if wrong, is := w.misused(c); is {
+		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.Misused(wrong), false, nil })
+	}
+	if wrong, is := notation.Mistake(c.Args); is && w.offered(c.Name) {
 		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.WrongID(wrong), false, nil })
 	}
 	if w.outside() {

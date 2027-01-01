@@ -350,12 +350,14 @@ func TestListeningInAGroup(t *testing.T) {
 	m.mind("Ada", "home: Watch us.", call("add_event_listener", map[string]any{"event": "reaction", "place": "everywhere", "text": "harbour xyzzy"}))
 	m.tells(home, "Watch us.")
 	m.settled()
-	m.mind("Ada", "chat: Listen for your name.",
-		call("add_event_listener", map[string]any{"event": "message", "place": "main", "filter": `e => e.text.includes("Ada")`, "text": "Somebody speaks of me."}),
+	elsewhere := call("add_event_listener", map[string]any{"event": "message", "place": "main", "text": "Somebody speaks at home."})
+	elsewhere.ID = "elsewhere"
+	m.mind("Ada", "chat: Listen for your name.", elsewhere,
+		call("add_event_listener", map[string]any{"event": "message", "filter": `e => e.text.includes("Ada")`, "text": "Somebody speaks of me."}),
 		call("list_wakes", map[string]any{}), call("cancel_wake", map[string]any{"id": "listener_1"}))
 	m.talks(mira, "Listen for your name.", "Ada")
 	m.settled()
-	if got := m.insight("Ada"); !strings.Contains(got, `{"reminders":0,"listeners":1}`) || !strings.Contains(got, "listener_2: message in the group “Garden”") || !strings.Contains(got, `{"error":"not_found","id":"listener_1"}`) || strings.Contains(got, "xyzzy") {
+	if got := m.insight("Ada"); !strings.Contains(got, `{"reminders":0,"listeners":1}`) || !strings.Contains(got, "listener_2: message in the group “Garden”") || !strings.Contains(got, `{"error":"not_found","id":"listener_1"}`) || !strings.Contains(got, `"unknown":["place"]`) || strings.Contains(got, "xyzzy") {
 		t.Errorf("there she reads %s", got)
 	}
 	n := len(m.inside("Ada"))

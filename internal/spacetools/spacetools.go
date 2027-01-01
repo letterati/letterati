@@ -197,6 +197,8 @@ type Result struct {
 	Names []string
 	// Reason is what the machine said against it.
 	Reason string
+	// Field is the parameter that had something wrong.
+	Field string
 	// Command is a command as it stands. Its output is the beginning, and End
 	// the end, when what is between them is left out.
 	Command events.Command

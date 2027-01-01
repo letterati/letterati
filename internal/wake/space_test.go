@@ -70,6 +70,38 @@ func (w *workshop) ended() {
 
 func latest(reqs []llm.Request) llm.Request { return reqs[len(reqs)-1] }
 
+// A parameter by another name would otherwise be dropped without a word, and the call do
+// something else: this one would make an empty file.
+func TestACallWithWrongArgumentsDoesNothingAndSaysWhatIsWrong(t *testing.T) {
+	w := newWorkshop(t, "Ada")
+	w.Attach()
+	w.gives("Ada", space.Exclusive)
+	given := func(tool, id string, args map[string]any) llm.ToolCall {
+		c := call(tool, args)
+		c.ID = id
+		return c
+	}
+	w.mind("Ada", "home: Work.",
+		given("edit_file", "one", map[string]any{"path": "made", "old_string": "a", "new_string": "b", "space": nil}),
+		given("read_file", "two", map[string]any{"path": "made", "start_line": "two", "lines": nil, "space": nil, "encoding": nil}),
+		llm.ToolCall{ID: "three", Name: "run_command", Raw: `{"command": touch made}`})
+	w.tells(w.home("Ada").Conversation, "Work.")
+	w.passed()
+	got := all(latest(w.asked("Ada")))
+	for _, want := range []string{
+		`{"error":"invalid_arguments","unknown":["new_string","old_string"],"allowed":["path","old_text","new_text","space"]}`,
+		`{"error":"invalid_arguments","expected":{"start_line":["integer","null"]}}`,
+		`{"error":"invalid_arguments","reason":"not_a_json_object"}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+	if there := w.Machine.Root("ls " + w.Machine.Home); strings.Contains(there, "made") {
+		t.Errorf("there is %s", there)
+	}
+}
+
 func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w := newWorkshop(t, "Ada", "Bea")
 	tools := " run_command read_output write_input stop_process read_file edit_file save_file run_js"

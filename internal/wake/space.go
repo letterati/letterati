@@ -34,8 +34,8 @@ func (w *wake) spaceCall(step int64, i int, c llm.ToolCall) spacetools.Call {
 // the call is answered with why, and done is true.
 func (w *wake) fetch(step int64, i int, c llm.ToolCall) (ids []uuid.UUID, done bool, err error) {
 	var args struct {
-		Files []string `json:"files"`
-		Space string   `json:"space"`
+		Files texts  `json:"files"`
+		Space string `json:"space"`
 	}
 	if c.Name != toolSay || len(w.voice.Spaces) == 0 || c.Raw != "" || json.Unmarshal(c.Args, &args) != nil || len(args.Files) == 0 {
 		return nil, false, nil

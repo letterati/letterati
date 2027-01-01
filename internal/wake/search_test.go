@@ -136,7 +136,7 @@ func TestAnAgentChoosesWhoSearches(t *testing.T) {
 	with := func(model any) llm.ToolCall {
 		return call("web_search", map[string]any{"question": "Why?", "model": model})
 	}
-	w := newWorld(t, calls(with(nil)), calls(with("openai:seeker")), calls(with("openai:gone")), rests, calls(with("openai:seeker")), rests)
+	w := newWorld(t, calls(with(nil)), calls(with("openai:seeker")), calls(with("openai:gone")), rests, calls(search("Why?")), rests)
 	var asked []string
 	finds := func(name string, do reply) reply {
 		return func(ctx context.Context, req llm.Request) (llm.Result, error) {

@@ -347,30 +347,32 @@ func TestPicturesInEachFormat(t *testing.T) {
 	req := llm.Request{PicturesLead: "(pictures)", Messages: []llm.Message{
 		{Role: llm.RoleUser, Text: "U", Pictures: picture("one")},
 		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c1", Name: "t"}, {ID: "c2", Name: "t"}}},
-		{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c1", Name: "t", Text: "R1"}, Pictures: picture("two")},
-		{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c2", Name: "t", Text: "R2"}},
+		{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c1", Name: "t", Text: "R1\nmore"}, Pictures: picture("two")},
+		{Role: llm.RoleTool, Result: &llm.ToolResult{CallID: "c2", Name: "t", Text: "R2"}, Pictures: picture("three")},
 	}}
 	for name, wanted := range map[string]string{
 		llm.ProviderOpenAI: `[{"content":[{"text":"U","type":"input_text"},{"image_url":"data:image/png;base64,b25l","type":"input_image"}],"role":"user"},` +
 			`{"arguments":"{}","call_id":"c1","name":"t","type":"function_call"},{"arguments":"{}","call_id":"c2","name":"t","type":"function_call"},` +
-			`{"call_id":"c1","output":[{"text":"R1","type":"input_text"},{"image_url":"data:image/png;base64,dHdv","type":"input_image"}],"type":"function_call_output"},` +
-			`{"call_id":"c2","output":"R2","type":"function_call_output"}]`,
+			`{"call_id":"c1","output":[{"text":"R1\nmore","type":"input_text"},{"image_url":"data:image/png;base64,dHdv","type":"input_image"}],"type":"function_call_output"},` +
+			`{"call_id":"c2","output":[{"text":"R2","type":"input_text"},{"image_url":"data:image/png;base64,dGhyZWU=","type":"input_image"}],"type":"function_call_output"}]`,
 		llm.ProviderOpenRouter: `[{"content":[{"text":"U","type":"text"},{"image_url":{"url":"data:image/png;base64,b25l"},"type":"image_url"}],"role":"user"},` +
 			`{"content":null,"role":"assistant","tool_calls":[{"function":{"arguments":"{}","name":"t"},"id":"c1","type":"function"},{"function":{"arguments":"{}","name":"t"},"id":"c2","type":"function"}]},` +
-			`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
-			`{"content":[{"text":"(pictures)","type":"text"},{"image_url":{"url":"data:image/png;base64,dHdv"},"type":"image_url"}],"role":"user"}]`,
+			`{"content":"R1\nmore","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
+			`{"content":[{"text":"(pictures)","type":"text"},{"text":"R1","type":"text"},{"image_url":{"url":"data:image/png;base64,dHdv"},"type":"image_url"},` +
+			`{"text":"R2","type":"text"},{"image_url":{"url":"data:image/png;base64,dGhyZWU="},"type":"image_url"}],"role":"user"}]`,
 		local: `[{"content":[{"text":"U","type":"text"},{"image_url":{"url":"data:image/png;base64,b25l"},"type":"image_url"}],"role":"user"},` +
 			`{"content":"","role":"assistant","tool_calls":[{"function":{"arguments":"{}","name":"t"},"id":"c1","type":"function"},{"function":{"arguments":"{}","name":"t"},"id":"c2","type":"function"}]},` +
-			`{"content":"R1","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
-			`{"content":[{"text":"(pictures)","type":"text"},{"image_url":{"url":"data:image/png;base64,dHdv"},"type":"image_url"}],"role":"user"}]`,
+			`{"content":"R1\nmore","role":"tool","tool_call_id":"c1"},{"content":"R2","role":"tool","tool_call_id":"c2"},` +
+			`{"content":[{"text":"(pictures)","type":"text"},{"text":"R1","type":"text"},{"image_url":{"url":"data:image/png;base64,dHdv"},"type":"image_url"},` +
+			`{"text":"R2","type":"text"},{"image_url":{"url":"data:image/png;base64,dGhyZWU="},"type":"image_url"}],"role":"user"}]`,
 		llm.ProviderAnthropic: `[{"content":[{"text":"U","type":"text"},{"source":{"data":"b25l","media_type":"image/png","type":"base64"},"type":"image"}],"role":"user"},` +
 			`{"content":[{"id":"c1","input":{},"name":"t","type":"tool_use"},{"id":"c2","input":{},"name":"t","type":"tool_use"}],"role":"assistant"},` +
-			`{"content":[{"content":[{"text":"R1","type":"text"},{"source":{"data":"dHdv","media_type":"image/png","type":"base64"},"type":"image"}],"tool_use_id":"c1","type":"tool_result"},` +
-			`{"content":"R2","tool_use_id":"c2","type":"tool_result"}],"role":"user"}]`,
+			`{"content":[{"content":[{"text":"R1\nmore","type":"text"},{"source":{"data":"dHdv","media_type":"image/png","type":"base64"},"type":"image"}],"tool_use_id":"c1","type":"tool_result"},` +
+			`{"content":[{"text":"R2","type":"text"},{"source":{"data":"dGhyZWU=","media_type":"image/png","type":"base64"},"type":"image"}],"tool_use_id":"c2","type":"tool_result"}],"role":"user"}]`,
 		llm.ProviderGemini: `[{"parts":[{"text":"U"},{"inlineData":{"data":"b25l","mimeType":"image/png"}}],"role":"user"},` +
 			`{"parts":[{"functionCall":{"args":{},"id":"c1","name":"t"},"thoughtSignature":"skip_thought_signature_validator"},{"functionCall":{"args":{},"id":"c2","name":"t"}}],"role":"model"},` +
-			`{"parts":[{"functionResponse":{"id":"c1","name":"t","response":{"output":"R1"}}},{"functionResponse":{"id":"c2","name":"t","response":{"output":"R2"}}},` +
-			`{"inlineData":{"data":"dHdv","mimeType":"image/png"}}],"role":"user"}]`,
+			`{"parts":[{"functionResponse":{"id":"c1","name":"t","response":{"output":"R1\nmore"}}},{"functionResponse":{"id":"c2","name":"t","response":{"output":"R2"}}},` +
+			`{"text":"(pictures)"},{"text":"R1"},{"inlineData":{"data":"dHdv","mimeType":"image/png"}},{"text":"R2"},{"inlineData":{"data":"dGhyZWU=","mimeType":"image/png"}}],"role":"user"}]`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := answering(t, http.StatusOK, answers[name]...)

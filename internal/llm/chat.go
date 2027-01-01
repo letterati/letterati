@@ -21,7 +21,7 @@ func chatBody(t Target, req Request, turns []turn) object {
 	if req.System != "" {
 		msgs = append(msgs, object{"role": "system", "content": req.System})
 	}
-	var shown []Picture // by the results so far
+	var shown []turn // the results so far that have pictures
 	for i, m := range turns {
 		switch m.Role {
 		case RoleUser:
@@ -53,9 +53,15 @@ func chatBody(t Target, req Request, turns []turn) object {
 		case RoleTool:
 			msgs = append(msgs, object{"role": "tool", "tool_call_id": m.Result.CallID, "content": m.Result.Text})
 			// A result is text only, and nothing comes between those of one step.
-			shown = append(shown, m.Pictures...)
+			if len(m.Pictures) > 0 {
+				shown = append(shown, m)
+			}
 			if len(shown) > 0 && (i+1 == len(turns) || turns[i+1].Role != RoleTool) {
-				msgs = append(msgs, object{"role": "user", "content": chatContent(req.PicturesLead, shown)})
+				var parts []object
+				for _, p := range apart(req.PicturesLead, shown) {
+					parts = append(parts, chatParts(p.Text, p.Pictures)...)
+				}
+				msgs = append(msgs, object{"role": "user", "content": parts})
 				shown = nil
 			}
 		}
@@ -110,6 +116,10 @@ func chatContent(text string, pictures []Picture) any {
 	if len(pictures) == 0 {
 		return text
 	}
+	return chatParts(text, pictures)
+}
+
+func chatParts(text string, pictures []Picture) []object {
 	var out []object
 	if text != "" {
 		out = append(out, object{"type": "text", "text": text})

@@ -525,6 +525,19 @@ func (c ToolCall) object() json.RawMessage {
 	return c.Args
 }
 
+// apart are the pictures of a step's results, for the providers whose results are nothing but
+// text: a message of their own, in parts. Each result's stand behind the line that it begins
+// with, which says what it is of. A model that looks at several at once would otherwise have
+// to guess which is which.
+func apart(lead string, results []turn) []Message {
+	out := []Message{{Text: lead}}
+	for _, r := range results {
+		first, _, _ := strings.Cut(r.Result.Text, "\n")
+		out = append(out, Message{Text: first, Pictures: r.Pictures})
+	}
+	return out
+}
+
 // functionTools describes the tools in OpenAI's two formats' terms.
 func functionTools(tools []Tool) []object {
 	out := make([]object, 0, len(tools))

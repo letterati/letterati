@@ -190,7 +190,7 @@ func TestAnAgentChangesItself(t *testing.T) {
 		{becomes("Ferney", "Wren", "", ""), `{"error":"unchanged"}`},
 		{becomes(" bea", nil, nil, "And hail."), `{"error":"name_taken","name":"bea"}`},
 		{becomes(nil, nil, "I like fog.", "I like hail."), `{"error":"old_text_not_found","memory":"self"}`},
-		{becomes(nil, 7, nil, nil), `{"error":"invalid_arguments"}`},
+		{becomes(nil, 7, nil, nil), `{"error":"invalid_arguments","expected":{"user_name":["string","null"]}}`},
 	} {
 		h.mind("Ada", "home: "+each.want+"?", each.call)
 		h.tells(home, each.want+"?")

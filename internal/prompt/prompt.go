@@ -390,6 +390,8 @@ type words struct {
 	// decided on it there, or changed of what it keeps about that.
 	Invited events.Invited
 	OfGroup events.Group
+	// Misused is what is wrong with the arguments of a call.
+	Misused Misused
 	// Mistaken is an id that belongs somewhere else.
 	Mistaken notation.Mistaken
 	// Skills are those the agent has, and News is what has changed of them.
@@ -590,6 +592,17 @@ func (v Voice) own(l rooms.Line) rooms.Line {
 	}
 	return l
 }
+
+// Misused is what is wrong with the arguments of a call: they are no object of JSON, or some
+// are Unknown to the tool, which has those Allowed, or are not of the types Expected.
+type Misused struct {
+	NoObject         bool
+	Unknown, Allowed []string
+	Expected         map[string]json.RawMessage
+}
+
+// Misused tells the agent what was wrong with a call, of which nothing was done.
+func (v Voice) Misused(m Misused) string { return v.write("misused", words{Misused: m}) }
 
 // WrongID tells the agent that it gave the id of one thing where that of another belongs.
 func (v Voice) WrongID(m notation.Mistaken) string { return v.write("wrong_id", words{Mistaken: m}) }

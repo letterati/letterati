@@ -22,15 +22,11 @@ func geminiBody(t Target, req Request, turns []turn) object {
 		system = append(system, object{"text": req.System})
 	}
 	var notes []string
-	var shown []object // by the results so far
+	var shown []turn // the results so far that have pictures
 	for i, m := range turns {
 		switch m.Role {
 		case RoleUser:
-			var parts []object
-			if m.Text != "" {
-				parts = append(parts, object{"text": m.Text})
-			}
-			contents = append(contents, object{"role": "user", "parts": append(parts, geminiPictures(m.Pictures)...)})
+			contents = append(contents, object{"role": "user", "parts": geminiParts(m.Text, m.Pictures)})
 		case RoleDeveloper:
 			// Gemini has no role for a note, and as a plain user message it
 			// would read as the owner's words: before the conversation it
@@ -61,10 +57,14 @@ func geminiBody(t Target, req Request, turns []turn) object {
 			}
 			// Only the newest models take pictures within an answer; behind all of
 			// them they are parts like any other.
-			shown = append(shown, geminiPictures(m.Pictures)...)
+			if len(m.Pictures) > 0 {
+				shown = append(shown, m)
+			}
 			if len(shown) > 0 && (i+1 == len(turns) || turns[i+1].Role != RoleTool) {
 				last := contents[len(contents)-1]
-				last["parts"] = append(last["parts"].([]object), shown...)
+				for _, p := range apart(req.PicturesLead, shown) {
+					last["parts"] = append(last["parts"].([]object), geminiParts(p.Text, p.Pictures)...)
+				}
 				shown = nil
 			}
 		}
@@ -102,8 +102,11 @@ func geminiBody(t Target, req Request, turns []turn) object {
 	return body
 }
 
-func geminiPictures(pictures []Picture) []object {
+func geminiParts(text string, pictures []Picture) []object {
 	var out []object
+	if text != "" {
+		out = append(out, object{"text": text})
+	}
 	for _, p := range pictures {
 		out = append(out, object{"inlineData": object{"mimeType": p.Type, "data": p.base64()}})
 	}

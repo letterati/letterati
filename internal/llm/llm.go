@@ -219,8 +219,9 @@ type Request struct {
 	// request. An Anthropic request puts its second cache breakpoint on the
 	// last of them; 0 puts none.
 	History int
-	// PicturesLead opens a user message with the pictures of the tool results
-	// before it, for the providers whose results are nothing but text.
+	// PicturesLead comes before the pictures of the tool results, for the
+	// providers whose results are nothing but text. There each result's
+	// pictures follow its first line, which has to say what they are of.
 	PicturesLead string
 	// Tools are offered to the model. NoTools keeps them in the request,
 	// which the calls already in the history need, but lets the model call

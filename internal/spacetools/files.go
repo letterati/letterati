@@ -57,8 +57,11 @@ func (t *Tools) read(ctx context.Context, c Call, a args) (Result, error) {
 	if strings.TrimSpace(a.Path) == "" {
 		return Result{}, no(Result{Say: "file_no_path"})
 	}
-	if a.StartLine < 0 || a.Lines < 0 {
-		return Result{}, no(Result{Say: "bad_arguments"})
+	if a.StartLine < 0 {
+		return Result{}, no(Result{Say: "negative", Field: "start_line"})
+	}
+	if a.Lines < 0 {
+		return Result{}, no(Result{Say: "negative", Field: "lines"})
 	}
 	h, err := t.at(ctx, c, a.Space)
 	if err != nil {

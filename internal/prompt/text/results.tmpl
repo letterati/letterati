@@ -13,6 +13,8 @@ A name that ends in ? is left out where it has no value (internal/prompt/results
 
 {{/* All tools. */}}
 {{define "bad_arguments"}}{{json "error" "invalid_arguments"}}{{end}}
+{{define "misused"}}{{with .Misused}}{{$why := ""}}{{if .NoObject}}{{$why = "not_a_json_object"}}{{end}}{{json "error" "invalid_arguments" "reason?" $why "unknown?" .Unknown "allowed?" .Allowed "expected?" .Expected}}{{end}}{{end}}
+{{define "negative"}}{{json "error" "invalid_arguments" "field" .Space.Field "min" 0}}{{end}}
 {{define "unknown_tool"}}{{json "error" "unknown_tool"}}{{end}}
 {{define "wrong_id"}}{{with .Mistaken}}{{json "error" "wrong_id" "field" .Field "given" (plain .Given) "expected" (printf "%s_…" .Kind)}}{{end}}{{end}}
 {{define "interrupted"}}{{json "error" "interrupted" "ran" false}}{{end}}
@@ -103,8 +105,9 @@ they were out of date, such as names for a cat that had got one meanwhile. */}}
 {{define "react_custom_not_taken"}}{{json "error" "emoji_not_allowed" "reason" "custom_emoji_not_on_message" "platform" (.On .Route.Platform) "allowed?" .Emoji}}{{end}}
 {{define "react_not_taken"}}{{json "error" "emoji_not_allowed" "platform" (.On .Route.Platform) "emoji" .Text "allowed?" .Emoji}}{{end}}
 
-{{/* Pictures and stickers. */}}
-{{define "picture_shown"}}{{json "ok" true}}{{range .Files}}
+{{/* Pictures and stickers. The first line of a result that shows one names it: some providers
+take the pictures of all results of a step only behind the last one, each after that line. */}}
+{{define "picture_shown"}}{{with index .Files 0}}{{json "ok" true "file" (id "file" .Number)}}
 {{template "file" ($.Attached .)}}{{end}}{{end}}
 {{define "picture_none"}}{{with index .Files 0}}{{json "error" "not_a_picture_or_unreadable" "file" (id "file" .Number)}}{{end}}{{end}}
 {{define "picture_id_invalid"}}{{json "error" "invalid_id" "field" "id" "expected" (list "file_…" "the id in <emoji id=\"…\">")}}{{end}}
@@ -115,7 +118,7 @@ they were out of date, such as names for a cat that had got one meanwhile. */}}
 {{define "sticker_shown"}}{{with .Stickers}}{{$seen := ""}}{{$more := ""}}{{$moves := ne .One.Sticker.Format "static"}}
 {{- if and $moves .One.Copy}}{{$seen = "one moment"}}{{end}}
 {{- if and $moves $.Spaces (or .Item.Name (not .One.Sticker.EmojiID))}}{{$more = printf "run letterati sticker show %s in a Space" (or .Item.Name "<id of its message>")}}{{end}}
-{{- if .One.Copy}}{{json "ok" true "in_library" (ne .Item.Name "") "moves?" $moves "seen?" $seen "to_see_all?" $more}}
+{{- if .One.Copy}}{{$file := ""}}{{if not .ID}}{{$file = id "file" .One.Number}}{{end}}{{json "ok" true "file?" $file "id?" .ID "in_library" (ne .Item.Name "") "moves?" $moves "seen?" $seen "to_see_all?" $more}}
 {{- else}}{{json "error" "picture_unavailable" "in_library" (ne .Item.Name "") "moves?" $moves "to_see_all?" $more}}{{end}}
 {{if .Item.Name}}{{template "sticker_item" .Item}}{{else}}{{if .One.Sticker.EmojiID}}custom emoji{{else}}sticker{{end}}{{template "sticker_traits" .One.Sticker}}{{end}}{{end}}{{end}}
 {{define "sticker_collected"}}{{with .Stickers.Item}}{{json "ok" true "name" .Name "kind" .Kind "emoji" .File.Sticker.Emoji}}{{end}}{{end}}
