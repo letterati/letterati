@@ -1,3 +1,5 @@
+import type { Place } from "./marks"
+import { within } from "./path"
 import { shared, visit } from "./preference"
 import type { StepAt } from "./steps"
 import { store } from "./store"
@@ -50,8 +52,13 @@ export interface View {
   /** The directories that are unfolded, and whether what git ignores is there. */
   directories: string[]
   ignored: boolean
-  /** The file that is looked at in place of the list. */
+  /** The file that is looked at in place of the list: below the tree, or whole where the coding
+   * agent edited one elsewhere. */
   file?: string
+  /** The line of it that somebody came for, another each time they do. */
+  line?: { at: number }
+  /** What is to be looked at once it is known which trees there are. */
+  sought?: Place
 }
 
 const fresh: View = { open: [], whole: [], directories: [], ignored: false }
@@ -69,6 +76,20 @@ export function look(room: string, to: Partial<View> | ((now: View) => Partial<V
   const next = { ...now, ...(typeof to === "function" ? to(now) : to) }
   views.set({ ...views.get(), [room]: next })
   if (next.tab && next.tab !== tabs.get()[room]) tabs.set(room, next.tab)
+}
+
+/** Where a place is that the words of a message name: below the directory of the room, which is
+ * the first of the trees, or in another one. */
+export function found({ path, line, removed }: Place, trees: string[]): Partial<View> {
+  const tree =
+    trees.toSorted((a, b) => b.length - a.length).find((one) => within(one, path) !== path) ??
+    trees[0]
+  return {
+    tree,
+    file: tree === undefined ? path : within(tree, path),
+    line: line && !removed ? { at: line } : undefined,
+    sought: undefined,
+  }
 }
 
 /** With it if it was not there, and without it if it was. */

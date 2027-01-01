@@ -72,6 +72,7 @@ import { mending } from "@/mending"
 import { m } from "@/paraglide/messages"
 import { type Place, PlaceLink } from "@/place"
 import { QuoteSelected } from "@/quote-selected"
+import { PlaceName } from "@/place-name"
 import { Quoted } from "@/quoted"
 import { ReactButton, Reactions } from "@/reactions"
 import { useSeen } from "@/read"
@@ -1146,6 +1147,11 @@ function Words({ line }: { line: Line }) {
                 <code key={i} className="code bg-muted box-decoration-clone px-1 py-0.5">
                   {one.text}
                 </code>
+              ) : one.is === "file" ? (
+                // oxlint-disable-next-line react/no-array-index-key -- as above
+                <PlaceName key={i} place={one.file!}>
+                  {one.text}
+                </PlaceName>
               ) : one.is === "name" ? (
                 // oxlint-disable-next-line react/no-array-index-key -- as above
                 <strong key={i}>{one.text}</strong>
