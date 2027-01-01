@@ -271,7 +271,7 @@ test("what a coding agent changed is seen beside the room", async ({ page }) => 
     /^notes.txt/,
     /^ferns.txt/,
   ])
-  await pane.getByRole("button", { name: "All", exact: true }).click()
+  await pane.getByRole("button", { name: "Show all", exact: true }).click()
 
   // What was committed since the branch began, what was not, and what is new.
   const file = (name: string | RegExp) => pane.getByRole("heading").getByRole("button", { name })

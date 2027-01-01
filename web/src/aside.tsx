@@ -496,7 +496,8 @@ export function Aside({
   return (
     <Tabs.Root
       value={tab}
-      onValueChange={(to: Tab) => look(roomId, { tab: to })}
+      // Opened by hand, the changes are all there are, and not those of one turn.
+      onValueChange={(to: Tab) => look(roomId, { tab: to, one: false })}
       className="flex min-h-0 flex-1 flex-col"
     >
       <div className={head}>

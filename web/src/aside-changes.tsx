@@ -60,37 +60,12 @@ export function Changes({
   /** Of the coding agent, where there is or was one. */
   steps?: Of
 }) {
-  const { room } = useOn()
-  const { one, turn } = useView(room)
+  const { one, turn } = useView(useOn().room)
   const turnId = turn ?? turns?.turns.at(-1)?.id
-  const turned = one && !!steps && !!turnId
-  return (
-    <>
-      {steps && turnId && (
-        <div className="shrink-0 border-b px-3 py-1.5">
-          <ToggleGroup
-            aria-label={m.work_which()}
-            variant="outline"
-            size="sm"
-            spacing={0}
-            value={[turned ? "turn" : "all"]}
-            onValueChange={([to]) => to && look(room, { one: to === "turn", picked: undefined })}
-          >
-            <ToggleGroupItem value="turn" className="max-md:h-11 pointer-coarse:h-11">
-              {m.work_turn()}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="all" className="max-md:h-11 pointer-coarse:h-11">
-              {m.work_all()}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-      )}
-      {turned ? (
-        <OfTurn key={turnId} turnId={turnId} turns={turns} steps={steps} shown={shown} />
-      ) : (
-        <All shown={shown} />
-      )}
-    </>
+  return one && steps && turnId ? (
+    <OfTurn key={turnId} turnId={turnId} turns={turns} steps={steps} shown={shown} />
+  ) : (
+    <All shown={shown} />
   )
 }
 
@@ -141,23 +116,43 @@ function OfTurn({
   steps: Of
   shown: boolean
 }) {
+  const { room } = useOn()
   const turn = turns?.turns.find((t) => t.id === turnId)
   const { steps, error, retry } = useSteps({ id: turnId }, revision(turn), shown)
   const files = useMemo(() => editsOf(steps ?? [], place.directory), [steps, place.directory])
   const groups = useMemo(() => byDirectory(files), [files])
-  if (!steps) return <Until of={{ error, refetch: retry }} />
   const sum = (of: "added" | "removed") => files.reduce((n, f) => n + f[of], 0)
+  const head = (
+    <div className="label flex min-h-10 shrink-0 items-center gap-2 border-b px-4 text-muted-foreground max-md:min-h-11">
+      <span className="min-w-0 flex-1 truncate">
+        {files.length > 0
+          ? m.work_turn({ files: m.turn_files({ count: files.length }) })
+          : steps && m.work_turn_none()}
+        {files.length > 0 && <Lines added={sum("added")} removed={sum("removed")} />}
+      </span>
+      {turn?.startedAt && (
+        <span className="caption shrink-0 tabular-nums">{when(timestampMs(turn.startedAt))}</span>
+      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-mr-2 shrink-0 max-md:h-11 pointer-coarse:h-11"
+        onClick={() => look(room, { one: false })}
+      >
+        {m.work_all()}
+      </Button>
+    </div>
+  )
+  if (!steps)
+    return (
+      <>
+        {head}
+        <Until of={{ error, refetch: retry }} />
+      </>
+    )
   return (
     <>
-      <div className="label flex min-h-10 shrink-0 items-center gap-2 border-b px-4 text-muted-foreground max-md:min-h-11">
-        <span className="min-w-0 flex-1 truncate">
-          {files.length > 0 ? m.turn_files({ count: files.length }) : m.work_turn_none()}
-          {files.length > 0 && <Lines added={sum("added")} removed={sum("removed")} />}
-        </span>
-        {turn?.startedAt && (
-          <span className="caption shrink-0 tabular-nums">{when(timestampMs(turn.startedAt))}</span>
-        )}
-      </div>
+      {head}
       <Listed marks={groups.flatMap((g) => g.files.map((f) => `turn\n${f.path}`))}>
         {groups.map(({ directory: at, files: some }) => (
           <Group key={at} title={plain(at) || m.work_top()} code={!!at}>
