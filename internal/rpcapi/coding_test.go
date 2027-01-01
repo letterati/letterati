@@ -125,15 +125,15 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	if _, err := places.Invite(ctx, connect.NewRequest(&letterativ1.InviteRequest{RoomId: room, AgentId: ada})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Both of you.", To: []string{ada, agent}, Quote: &letterativ1.Quote{Path: "a", Line: 3, Text: "y\n", Removed: true}})); err != nil {
+	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "Both of you, a:3.", To: []string{ada, agent}, Marks: []*letterativ1.Mark{{Start: 13, End: 16, Of: &letterativ1.Mark_Place{Place: &letterativ1.Place{Path: "a", Line: 3, Removed: true}}}}})); err != nil {
 		t.Fatal(err)
 	}
 	said, err = talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q := said.Msg.GetEvents()[2].GetMessage().GetQuote(); q.GetPath() != "a" || q.GetLine() != 3 || q.GetText() != "y" || !q.GetRemoved() || said.Msg.GetEvents()[0].GetMessage().GetQuote() != nil {
-		t.Errorf("it is about %v", q)
+	if marks := said.Msg.GetEvents()[2].GetMessage().GetMarks(); len(marks) != 1 || marks[0].GetStart() != 13 || marks[0].GetPlace().GetPath() != "a" || marks[0].GetPlace().GetLine() != 3 || !marks[0].GetPlace().GetRemoved() {
+		t.Errorf("it has the marks %v", marks)
 	}
 	of := said.Msg.GetEvents()[2]
 	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "I mean this.", ReplyTo: of.GetId()})); err != nil {
@@ -141,11 +141,8 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	}
 	if replied, err := talks.ListEvents(ctx, connect.NewRequest(&letterativ1.ListEventsRequest{ConversationId: room})); err != nil {
 		t.Fatal(err)
-	} else if r := replied.Msg.GetEvents()[3].GetMessage().GetReplyTo(); r.GetEventId() != of.GetId() || r.GetBy() != letterativ1.Reply_BY_USER || r.GetText() != "Both of you." || of.GetMessage().GetReplyTo() != nil {
+	} else if r := replied.Msg.GetEvents()[3].GetMessage().GetReplyTo(); r.GetEventId() != of.GetId() || r.GetBy() != letterativ1.Reply_BY_USER || r.GetText() != "Both of you, a:3." || of.GetMessage().GetReplyTo() != nil {
 		t.Errorf("it is a reply to %v", r)
-	}
-	if _, err := talks.Say(ctx, connect.NewRequest(&letterativ1.SayRequest{Id: uuid.NewString(), ConversationId: room, Text: "x", Quote: &letterativ1.Quote{Path: "a"}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
-		t.Errorf("about no line: %v", err)
 	}
 	if both := said.Msg.GetEvents()[2]; !slices.Equal(both.GetMessage().GetTo(), []string{ada, agent}) || both.GetMessage().GetToUser() || said.Msg.GetEvents()[1].GetJoined() != ada {
 		t.Errorf("events %v", said.Msg.GetEvents())

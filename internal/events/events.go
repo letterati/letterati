@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -133,7 +132,7 @@ type Message struct {
 	// then. A message of the user's with neither is from a room where only one was to
 	// hear it, or from before there was this.
 	All bool `json:"all,omitempty"`
-	// Quote is the line of a file that the user speaks of.
+	// Quote is the line of a file that the user speaks of, in an older message.
 	Quote *Quote `json:"quote,omitempty"`
 	// ReplyTo is the message that this one is a reply to; nil when it is none.
 	ReplyTo *Reply `json:"reply_to,omitempty"`
@@ -307,7 +306,8 @@ type NamedFile struct {
 	Emoji string `json:"emoji,omitempty"`
 }
 
-// Quote is a line of a file where a coding agent works, as the user saw it. Path is
+// Quote is a line of a file where a coding agent works, as the user saw it. Only older messages
+// have one: a Mark in the text has taken its place, and there can be several. Path is
 // from the directory of that one if it is below it, or else absolute.
 type Quote struct {
 	Path string `json:"path"`
@@ -316,22 +316,6 @@ type Quote struct {
 	// Removed says that the line was in the file before it was changed, and that
 	// Line counts there.
 	Removed bool `json:"removed,omitempty"`
-}
-
-const (
-	// maxQuotedPath and maxQuoted are how much there is of each, in characters.
-	maxQuotedPath = 1000
-	maxQuoted     = 500
-)
-
-// Clean makes a quote fit to be kept and to stand on one line, and reports whether
-// it is one. A long line is cut short.
-func (q *Quote) Clean() bool {
-	q.Path, q.Text = oneLine(q.Path), strings.TrimRight(oneLine(q.Text), " \t")
-	if r := []rune(q.Text); len(r) > maxQuoted {
-		q.Text = string(r[:maxQuoted]) + "…"
-	}
-	return q.Path != "" && utf8.RuneCountInString(q.Path) <= maxQuotedPath && q.Line > 0
 }
 
 // oneLine leaves out what ends a line and what cannot be seen but moves the rest.

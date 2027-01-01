@@ -53,8 +53,8 @@ type Said struct {
 	// ID is the page's own for it. It counts once, however often it comes.
 	ID   uuid.UUID
 	Text string
-	// Marks are where the page found the names of some of those it is for, each by their own
-	// id as in To, or by Nil for everybody. Of anybody else they do not count.
+	// Marks are where the page found files, and the names of some of those it is for, each by
+	// their own id as in To, or by Nil for everybody. Of anybody else they do not count.
 	Marks []events.Mark
 	TZ    string
 	// To are the agents and coding agents it is for, by their own ids. With none it
@@ -69,8 +69,6 @@ type Said struct {
 	JoiningCoding *Coming
 	// Files are sent along, and may be all there is to it.
 	Files []uuid.UUID
-	// Quote is the line of a file that it is about, if it is about one.
-	Quote *events.Quote
 	// ReplyTo is the message that it is a reply to, if it is one. In a room it is then for
 	// whoever said that, besides those it names.
 	ReplyTo *ReplyTo
@@ -102,7 +100,7 @@ func (m *Said) clean() error {
 	if m.Text != typed {
 		m.Marks = nil // they are somewhere else now, and it says the same without them
 	}
-	if m.Text == "" && len(m.Files)+len(m.Named) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText || m.Quote != nil && !m.Quote.Clean() {
+	if m.Text == "" && len(m.Files)+len(m.Named) == 0 || len(m.Files) > events.MaxFiles || utf8.RuneCountInString(m.Text) > maxText {
 		return ErrInvalid
 	}
 	return nil
@@ -197,19 +195,19 @@ func Say(ctx context.Context, tx pgx.Tx, m Said, now time.Time) error {
 			w.to = []uuid.UUID{one.ID}
 		}
 	}
-	msg := events.Message{Text: m.Text, Emoji: m.Emoji, Files: sent, Named: m.Named, Quote: m.Quote, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.outside()}
+	msg := events.Message{Text: m.Text, Emoji: m.Emoji, Files: sent, Named: m.Named, ReplyTo: reply, Via: m.Via, ForwardedFrom: m.ForwardedFrom, Whisper: p.outside()}
 	// Whom it is for is a matter only where there are several. In a group others may come,
 	// and none of them is ever to find it.
 	if len(p.others()) > 1 || len(named) > 0 || p.group {
 		msg.To, msg.All = w.to, w.all
-		for _, one := range m.Marks {
-			if one.Member != uuid.Nil {
-				if one.Member = p.of(one.Member); one.Member == uuid.Nil {
-					continue // or it would name everybody
-				}
+	}
+	for _, one := range m.Marks {
+		if one.File == nil && one.Member != uuid.Nil {
+			if one.Member = p.of(one.Member); one.Member == uuid.Nil {
+				continue // or it would name everybody
 			}
-			msg.Marks = append(msg.Marks, one)
 		}
+		msg.Marks = append(msg.Marks, one)
 	}
 	n := events.New{
 		RequestID: request, Kind: events.KindMessage, Conversation: p.ID, Author: w.by,
