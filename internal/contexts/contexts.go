@@ -340,7 +340,7 @@ func Rebuild(ctx context.Context, pool *pgxpool.Pool, a agents.Agent, roomsAt st
 				r.Tells = TellsSame
 			}
 		} else {
-			r.Tells = TellsUnknown
+			r.Tells, v.Before = TellsUnknown, true // that was before anybody wrote down how
 			if v.Names, err = rooms.Names(ctx, tx, row.ConversationID, a.ID, v.Say("user"), v.Say("you"), v.Address); err != nil {
 				return err
 			}

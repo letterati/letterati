@@ -96,7 +96,7 @@ func TestAnAgentSeesPictures(t *testing.T) {
 	cat, plan := h.stores("cat.png", tests3.PNG(60, 40)), h.stores("plan.txt", []byte("the plan"))
 	h.shows(home, "", cat, plan)
 	seen := latest(h.asked("Ada"))
-	if got := last(seen); got != fmt.Sprintf(`{"time":"2026-12-23 Wed 17:00","from":"Kim","files":[{"id":"file_%d","name":"cat.png","kind":"picture","pixels":"60 × 40","size":"%d B","you_see_it":true},{"id":"file_%d","name":"plan.txt","kind":"text/plain","size":"8 B"}]}`, cat.Number, cat.Size, plan.Number) {
+	if got := last(seen); got != fmt.Sprintf("<message time=\"2026-12-23 Wed 17:00\" from=\"Kim\">\n<file id=\"file_%d\" name=\"cat.png\" kind=\"picture\" pixels=\"60 × 40\" size=\"%d B\" you_see_it=\"true\"/>\n<file id=\"file_%d\" name=\"plan.txt\" kind=\"text/plain\" size=\"8 B\"/>\n</message>", cat.Number, cat.Size, plan.Number) {
 		t.Errorf("she hears %q", got)
 	}
 	if got := pictures(t, seen); !slices.Equal(got, []string{cat.ID.String()}) {
@@ -188,10 +188,10 @@ func TestAModelThatSeesNothing(t *testing.T) {
 	}
 	h.blind = true
 	h.shows(home, "Look.", cat)
-	asks("a blind model", 0, `"you_see_it":false`)
+	asks("a blind model", 0, `you_see_it="false"`)
 	h.blind = false
 	h.shows(home, "And now?")
-	asks("another one", 1, `"you_see_it":true`)
+	asks("another one", 1, `you_see_it="true"`)
 
 	// One that refuses them is asked without, and then not again with them.
 	refused := 0
@@ -204,7 +204,7 @@ func TestAModelThatSeesNothing(t *testing.T) {
 	}
 	h.shows(home, "What is it?")
 	h.shows(home, "What else?")
-	asks("one that refuses", 0, `"you_see_it":false`)
+	asks("one that refuses", 0, `you_see_it="false"`)
 	if a := h.home("Ada"); refused != 1 || a.Problem != nil {
 		t.Errorf("refused %d times, %+v", refused, a.Problem)
 	}
@@ -221,7 +221,7 @@ func TestAModelThatSeesNothing(t *testing.T) {
 	}
 	h.shows(home, "And what is that?")
 	h.shows(home, "And that?")
-	asks("one that fails", 0, `"you_see_it":false`)
+	asks("one that fails", 0, `you_see_it="false"`)
 	if a := h.home("Ada"); refused != 2 || a.Problem != nil { // such a failure is mostly over at once
 		t.Errorf("failed %d times, %+v", refused, a.Problem)
 	}
@@ -235,12 +235,12 @@ func TestAModelThatSeesNothing(t *testing.T) {
 	h.stop()
 	h.run() // the next core tries the model again
 	h.shows(home, "The dog.", dog)
-	asks("one is lost", 1, `"you_see_it":false`)
+	asks("one is lost", 1, `you_see_it="false"`)
 	h.stop()
 	h.storage = "http://a:b@127.0.0.1:1/none"
 	h.run()
 	h.shows(home, "Still there?")
-	asks("without the storage", 0, `"you_see_it":false`)
+	asks("without the storage", 0, `you_see_it="false"`)
 	if a := h.home("Ada"); a.Problem != nil {
 		t.Errorf("%+v", a.Problem)
 	}
@@ -323,7 +323,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 	w.mind("Ada", "room: Who has it?", call("say", map[string]any{"text": "I do.", "to": []string{"Bea"}, "files": []string{"a.txt"}, "space": "Test"}))
 	room := w.open("Who has it?", "Ada", "Bea")
 	w.passed()
-	if got := last(latest(w.asked("Bea"))); !strings.Contains(got, `"from":"Ada","to":["you"],"files":[{"id":"file_`) || !strings.Contains(got, "\"name\":\"a.txt\",\"kind\":\"text/plain\",\"size\":\"4 B\"}]}\nI do.") || w.sent(room) != "a.txt" {
+	if got := last(latest(w.asked("Bea"))); !strings.Contains(got, "from=\"Ada\" to=\"you\">\n<file id=\"file_") || !strings.Contains(got, "name=\"a.txt\" kind=\"text/plain\" size=\"4 B\"/>\nI do.") || w.sent(room) != "a.txt" {
 		t.Errorf("Bea hears %q", got)
 	}
 }
@@ -357,7 +357,7 @@ func TestACoreIsKilledWhileFilesAreSent(t *testing.T) {
 	restart()
 	for n := range rounds {
 		name := fmt.Sprintf("round-%d-", n)
-		w.mind("Ada", "home: }\n"+name, sayWith(name, "a.txt"))
+		w.mind("Ada", "home: >\n"+name, sayWith(name, "a.txt"))
 		var once sync.Once
 		killed := make(chan struct{})
 		k.kill = func() { once.Do(func() { close(killed) }) }

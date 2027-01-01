@@ -185,7 +185,7 @@ func TestTheWakesOfARoomThatIsStopped(t *testing.T) {
 		}
 	}
 	h.before = func(ctx context.Context, _ string, req llm.Request) error {
-		if inRoom(req) && strings.HasSuffix(last(req), "Which colour?") {
+		if inRoom(req) && strings.Contains(last(req), "\nWhich colour?\n") {
 			close(thinks)
 			<-ctx.Done()
 			return ctx.Err()

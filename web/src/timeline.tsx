@@ -15,7 +15,7 @@ import { platformName } from "@/lib/im"
 import { forwarded, lacking } from "@/lib/lines"
 import { locale } from "@/lib/look"
 import { briefly, providerName, useModels, written } from "@/lib/models"
-import { brief, headed } from "@/lib/head"
+import { beside, brief, headed } from "@/lib/head"
 import { plain } from "@/lib/plain"
 import { portraitOf } from "@/lib/portrait"
 import { languageOf } from "@/lib/script"
@@ -719,26 +719,36 @@ export function Words({
   pick: Pick
 }) {
   const [open, setOpen] = useState(false)
-  const { text: passage, whole } = useRest(id, of, pick)
-  if (!passage) return null
+  const { text, whole } = useRest(id, of, pick)
+  if (!text) return null
   // Only what Letterati told is opened. What somebody wrote has no head here.
-  const { head, told, words: text } = long ? headed(passage) : { words: passage }
+  const told = long ? headed(text) : []
   const entire = use(Entire)
+  if (told.length > 0)
+    return (
+      <>
+        {told.map(({ head, facts, parts, words }, i) => (
+          // oxlint-disable-next-line react/no-array-index-key -- they stay in their order
+          <Fragment key={i}>
+            <Facts of={{ ...head, ...facts, ...beside(parts) }} />
+            {words && <p className={cn(className, "wrap-anywhere whitespace-pre-wrap")}>{words}</p>}
+          </Fragment>
+        ))}
+        {whole}
+      </>
+    )
   const folds = !long && !entire && (text.length > characters || text.split("\n").length > lines)
   return (
     <>
-      {head && <Facts of={{ ...head, ...told }} />}
-      {text && (
-        <p
-          className={cn(
-            className,
-            "wrap-anywhere whitespace-pre-wrap",
-            folds && !open && "line-clamp-8",
-          )}
-        >
-          {emoji ? <Typed text={whole ? uncut(text) : text} emoji={emoji} /> : text}
-        </p>
-      )}
+      <p
+        className={cn(
+          className,
+          "wrap-anywhere whitespace-pre-wrap",
+          folds && !open && "line-clamp-8",
+        )}
+      >
+        {emoji ? <Typed text={whole ? uncut(text) : text} emoji={emoji} /> : text}
+      </p>
       {folds && (
         <Quiet press={() => setOpen(!open)}>{open ? m.timeline_less() : m.timeline_more()}</Quiet>
       )}

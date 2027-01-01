@@ -254,11 +254,11 @@ func TestARoundInARoom(t *testing.T) {
 		!strings.Contains(bea.System, "- Kim: the user\n- Ada: About Ada.") || strings.Contains(bea.System, "- Bea") {
 		t.Errorf("Bea is told %s", bea.System)
 	}
-	if got := last(bea); got != "{\"time\":\"2026-12-23 Wed 17:00\",\"from\":\"Ada\",\"to\":[\"you\"]}\nBlue." {
+	if got := last(bea); got != "<message time=\"2026-12-23 Wed 17:00\" from=\"Ada\" to=\"you\">\nBlue.\n</message>" {
 		t.Errorf("Bea hears last %q", got)
 	}
 	ada := h.asked("Ada")
-	if got := last(ada[len(ada)-2]); got != "{\"time\":\"2026-12-23 Wed 17:00\",\"from\":\"Bea\",\"to\":[\"you\"]}\nWhy blue?" {
+	if got := last(ada[len(ada)-2]); got != "<message time=\"2026-12-23 Wed 17:00\" from=\"Bea\" to=\"you\">\nWhy blue?\n</message>" {
 		t.Errorf("Ada hears last %q", got)
 	}
 
@@ -463,7 +463,7 @@ func TestStoppingWhileOneThinks(t *testing.T) {
 	if got := h.talk(room); got != "Kim: Hello.|Kim: Which colour?|Kim stopped|Kim: Go on.|Ada: Gladly.|Kim: The light one.|Bea: Sky, then." {
 		t.Errorf("they said %s", got)
 	}
-	if asked := h.asked("Ada"); !strings.Contains(all(asked[len(asked)-1]), `"by":"Kim","stopped":["everyone in this room"]`) {
+	if asked := h.asked("Ada"); !strings.Contains(all(asked[len(asked)-1]), `{"stopped":["everyone in this room"]}`) {
 		t.Errorf("Ada sees %s", all(asked[len(asked)-1]))
 	}
 }
@@ -513,7 +513,7 @@ func TestStoppingAtHome(t *testing.T) {
 	home := h.home("Ada").Conversation
 	thinks := make(chan struct{})
 	h.before = func(ctx context.Context, name string, req llm.Request) error {
-		if name == "Ada" && !inRoom(req) && strings.HasSuffix(last(req), "Which colour?") {
+		if name == "Ada" && !inRoom(req) && strings.Contains(last(req), "\nWhich colour?\n") {
 			close(thinks)
 			<-ctx.Done()
 			return ctx.Err()
@@ -546,7 +546,7 @@ func TestStoppingAtHome(t *testing.T) {
 	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Which colour?|Kim: Quickly.|Kim stopped|Ada: At once.") {
 		t.Errorf("at home %s", got)
 	}
-	if got := all(latest(slices.DeleteFunc(h.asked("Ada"), inRoom))); !strings.Contains(got, `"event":"stopped","by":"Kim"`) || !strings.Contains(got, `"still_holds":"what Kim said before that and you see only now"`) {
+	if got := all(latest(slices.DeleteFunc(h.asked("Ada"), inRoom))); !strings.Contains(got, `from="Letterati" by="Kim">`) || !strings.Contains(got, `"still_holds":"what Kim said before that and you see only now"`) {
 		t.Errorf("Ada sees %s", tail(got))
 	}
 }
@@ -667,7 +667,7 @@ func TestAnAnswerNamesWhoeverAsked(t *testing.T) {
 func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	h.mind("Ada", "room: Hello, Ada.", sayTo("Hello."), call("invite", map[string]any{"name": "Bea"}))
-	h.mind("Bea", "room: \"event\":\"joined\",\"who\":\"you\",\"by\":\"Ada\"", sayTo("Hello, all."))
+	h.mind("Bea", "room: by=\"Ada\">\n{\"who\":\"you\"}", sayTo("Hello, all."))
 	room := h.open("Hello, Ada.", "Ada")
 	h.passed()
 	if got := h.talk(room); got != "Kim: Hello, Ada.|Ada: Hello.|Ada joined|Bea: Hello, all." {
@@ -691,7 +691,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 	h.tells(room, "Alone again.")
 	h.passed()
 	ada = h.asked("Ada")
-	if got := all(ada[len(ada)-1]); !strings.Contains(got, `"event":"taken_out","who":"Bea","by":"Kim"`) || strings.Contains(got, `"event":"joined"`) {
+	if got := all(ada[len(ada)-1]); !strings.Contains(got, "by=\"Kim\">\n{\"who\":\"Bea\"}") || strings.Contains(got, `type="joined"`) {
 		t.Errorf("Ada sees %s", got)
 	}
 	if got := len(h.asked("Bea")); got != 3 {
@@ -867,7 +867,7 @@ func TestARoomAnAgentOpens(t *testing.T) {
 	}
 	ada := h.asked("Ada")
 	i := slices.IndexFunc(ada, inRoom)
-	if i < 0 || unnumbered(ada[i].Messages[0].Text) != "{\"time\":\"2026-12-23 Wed 17:00\",\"from\":\"you\",\"to\":[\"Bea\"]}\nWhich colour, Bea?" || last(ada[i]) != "{\"time\":\"2026-12-23 Wed 17:00\",\"from\":\"Bea\",\"to\":[\"you\"]}\nGreen." {
+	if i < 0 || unnumbered(ada[i].Messages[0].Text) != "<message time=\"2026-12-23 Wed 17:00\" from=\"you\" to=\"Bea\">\nWhich colour, Bea?\n</message>" || last(ada[i]) != "<message time=\"2026-12-23 Wed 17:00\" from=\"Bea\" to=\"you\">\nGreen.\n</message>" {
 		t.Errorf("Ada wakes in the room with %+v", ada[i].Messages)
 	}
 }
@@ -891,7 +891,7 @@ func TestAPassBringsNoNap(t *testing.T) {
 	h.tells(room, "And this.")
 	h.passed()
 	asked = h.asked("Ada")
-	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("{\"time\":\"%s\",\"event\":\"passed_on\",\"from\":\"you\",\"in\":{\"kind\":\"room\",\"room\":\"room_%s\",\"topic\":\"Note this.\",\"link\":\"/rooms/%s\"},\"note\":\"not something Kim said\"}\nKim likes green.", got[len(`{"time":"`):len(`{"time":"2026-12-23 Wed 17:00`)], room.String()[:8], room) {
+	if got := last(asked[len(asked)-1]); got != fmt.Sprintf("<event type=\"passed_on\" time=\"%s\" from=\"you\">\n{\"in\":{\"kind\":\"room\",\"room\":\"room_%s\",\"topic\":\"Note this.\",\"link\":\"/rooms/%s\"},\"note\":\"not something Kim said\"}\nKim likes green.\n</event>", got[len(`<event type="passed_on" time="`):len(`<event type="passed_on" time="2026-12-23 Wed 17:00`)], room.String()[:8], room) {
 		t.Errorf("last heard %q", got)
 	}
 	h.passes(5 * time.Hour)
@@ -922,10 +922,10 @@ func TestANudge(t *testing.T) {
 	h.until("Bea has spoken", func() bool { return h.talk(room) == "Kim: Which colour?|Ada: Blue.|Kim nudge|Bea: Not blue." }) // no time goes by
 	h.passed()
 	first := h.asked("Bea")[n]
-	if got := all(first); !strings.Contains(got, "\"from\":\"Kim\",\"to\":[\"Ada\"]}\nWhich colour?") || !strings.Contains(got, "\"from\":\"Ada\"}\nBlue.") {
+	if got := all(first); !strings.Contains(got, "from=\"Kim\" to=\"Ada\">\nWhich colour?") || !strings.Contains(got, "from=\"Ada\">\nBlue.") {
 		t.Errorf("Bea sees %s", got)
 	}
-	if got := last(first); !strings.HasPrefix(got, `{"time":"2026-12-23 Wed 17:00","event":"nudge","from":"Kim",`) {
+	if got := last(first); !strings.HasPrefix(got, `<event type="nudge" time="2026-12-23 Wed 17:00" from="Letterati" by="Kim">`) {
 		t.Errorf("last she sees %q", got)
 	}
 
@@ -943,7 +943,7 @@ func TestANudge(t *testing.T) {
 	h.tells(room, "Meanwhile.", "Ada")
 	h.nudges(room, "Bea")
 	h.nudges(room, "Bea")
-	h.mind("Bea", `room: "event":"nudge"`, sayTo("Round."))
+	h.mind("Bea", `room: type="nudge"`, sayTo("Round."))
 	close(thought)
 	h.passed()
 	if got := h.talk(room); !strings.HasSuffix(got, "|Kim: Which shape?|Kim: Meanwhile.|Kim nudge|Bea: Round.") {
@@ -995,7 +995,7 @@ func TestMuchHasPiledUp(t *testing.T) {
 			}
 			left := c.said - c.shown
 			before := h.count(fmt.Sprintf("SELECT id FROM events WHERE payload->>'text' LIKE 'Note %d.%%'", left+1))
-			h.mind("Bea", `room: "event":"nudge"`, history(map[string]any{"before": before, "turn": nil}))
+			h.mind("Bea", `room: type="nudge"`, history(map[string]any{"before": before, "turn": nil}))
 			h.nudges(room, "Bea")
 			h.passed()
 			asked := h.asked("Bea")[n:]
@@ -1003,14 +1003,14 @@ func TestMuchHasPiledUp(t *testing.T) {
 				t.Fatalf("Bea was asked %d times", len(asked))
 			}
 			got := all(asked[0])
-			if strings.Contains(got, "}\nWhich colour?") || strings.Contains(got, fmt.Sprintf("Note %d.", left)) || strings.Count(got, "Note ") != c.shown {
+			if strings.Contains(got, ">\nWhich colour?") || strings.Contains(got, fmt.Sprintf("Note %d.", left)) || strings.Count(got, "Note ") != c.shown {
 				t.Errorf("%d are shown: %s", strings.Count(got, "Note "), tail(got))
 			}
 			// The one the room was opened with is left out as well.
 			if want := fmt.Sprintf("%d earlier messages that others said to each other here are left out. To read them, use room_history with before = %d.", left+1, before); strings.Count(got, want) != 1 {
 				t.Errorf("she is not told %q: %s", want, tail(got))
 			}
-			if !strings.Contains(got, "\"from\":\"Kim\",\"to\":[\"you\"]}\nFor Bea.") {
+			if !strings.Contains(got, "from=\"Kim\" to=\"you\">\nFor Bea.") {
 				t.Errorf("what was for her is not there: %s", tail(got))
 			}
 			if got := last(asked[1]); !strings.Contains(got, fmt.Sprintf("Note %d.", left)) || strings.Contains(got, fmt.Sprintf("Note %d.", left+1)) {

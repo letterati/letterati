@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react"
 import { Fragment, useMemo, useState } from "react"
 
 import { Block } from "@/code"
-import { brief, type Facts, headed, inline, type Value } from "@/lib/head"
+import { brief, type Facts, headed, inline, type Part, type Value } from "@/lib/head"
 import { plain, pretty } from "@/lib/plain"
 import { languageOf } from "@/lib/script"
 import { pressable } from "@/page"
@@ -12,6 +12,9 @@ import { type ContextItem, RequestPart } from "@rpc/letterati/v1/contexts_pb"
 
 /** Prose is read in lines of this length, however much room there is. */
 const prose = "ui max-w-[46em] wrap-anywhere whitespace-pre-wrap"
+
+/** Several of the same kind below each other. */
+const apart = "grid grid-cols-[minmax(0,1fr)] gap-2 border-t pt-3 first:border-t-0 first:pt-0"
 
 /** One text of a request, taken apart as far as it has parts. This is where one looks up
  * what a model was really sent: nothing in it is left out or put in other words, and it
@@ -41,17 +44,37 @@ export function ContextText({
   }
 }
 
+/** What is within the tags of a text stands below their names. */
 function Words({ text }: { text: string }) {
-  const { head, told, words } = headed(text)
-  if ((head && !exact(head)) || (told && !exact(told))) return <Block whole code={text} />
-  return (
-    <>
-      {head && <Values of={head} />}
-      {told && <Values of={told} />}
+  const told = headed(text)
+  if (told.length === 0) return text && <p className={prose}>{plain(text)}</p>
+  if (!told.every(({ head, facts = {} }) => exact(head) && exact(facts)))
+    return <Block whole code={text} />
+  return told.map(({ tag, head, facts, parts, words }, i) => (
+    // oxlint-disable-next-line react/no-array-index-key -- they stay in their order
+    <section key={i} className={apart}>
+      {tag && <h3 className="code">{tag}</h3>}
+      <Values of={head} />
+      {facts && <Values of={facts} />}
+      <Parts of={parts} />
       {words && <p className={prose}>{plain(words)}</p>}
-    </>
-  )
+    </section>
+  ))
 }
+
+const Parts = ({ of }: { of: Part[] }) =>
+  of.map(({ tag, of: head, parts, words }, i) => (
+    <section
+      // oxlint-disable-next-line react/no-array-index-key -- the same may be there twice
+      key={i}
+      className="grid grid-cols-[minmax(0,1fr)] gap-2 border-l pl-3.5"
+    >
+      <h4 className="code">{tag}</h4>
+      <Values of={head} />
+      <Parts of={parts} />
+      {words && <p className={prose}>{plain(words)}</p>}
+    </section>
+  ))
 
 /** Whether JSON still says what it did once it was read: a very long number loses its last
  * digits. */
@@ -139,7 +162,7 @@ function Step({ text, calls: count }: { text: string; calls: number }) {
 }
 
 const Call = ({ name, args }: { name: string; args: Facts }) => (
-  <section className="grid grid-cols-[minmax(0,1fr)] gap-2 border-t pt-3 first:border-t-0 first:pt-0">
+  <section className={apart}>
     <h3 className="code">{plain(name)}</h3>
     <Values
       of={args}

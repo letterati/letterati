@@ -7,6 +7,9 @@ import "github.com/google/uuid"
 // With this it can be told again, and whether that comes out the same.
 type Sent struct {
 	Language string `json:"language"`
+	// Form is how what was said and what happened was written; 0 for a line of JSON with the
+	// words below it, as it was at first.
+	Form int `json:"form,omitempty"`
 	// Name is what the agent was called, and User what it called the user.
 	Name string `json:"name"`
 	User string `json:"user,omitempty"`
@@ -34,3 +37,6 @@ type Sent struct {
 	Digest string `json:"digest"`
 	Before string `json:"before,omitempty"`
 }
+
+// FormTags is the Form in which messages and events are tags.
+const FormTags = 1

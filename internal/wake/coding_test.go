@@ -72,7 +72,7 @@ func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
 			w.mind("Ada", "room: Whole.", call("pass_on", map[string]any{"text": "The door is mended."}))
 			w.mind("Ada", "home: The door is mended.", say("It opens again."))
 			w.before = func(_ context.Context, _ string, req llm.Request) error {
-				if found := turnID.FindStringSubmatch(last(req)); inRoom(req) && found != nil && strings.HasSuffix(last(req), "}\nHalf done.") {
+				if found := turnID.FindStringSubmatch(last(req)); inRoom(req) && found != nil && strings.Contains(last(req), ">\nHalf done.\n") {
 					w.mind("Ada", "room: Half done.", history(map[string]any{"before": nil, "turn": found[1]}), sayTo("run cat a.txt >> b.txt\nsay Whole.", name))
 				}
 				return nil
@@ -95,10 +95,10 @@ func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
 			ada := w.asked("Ada")
 			i := slices.IndexFunc(ada, inRoom)
 			first := ada[i]
-			if !strings.HasPrefix(unnumbered(first.Messages[0].Text), `{"time":"2026-12-23 Wed 17:00","from":"you","to":["`+name+"\"]}\nsay I look.") {
+			if !strings.HasPrefix(unnumbered(first.Messages[0].Text), `<message time="2026-12-23 Wed 17:00" from="you" to="`+name+"\">\nsay I look.") {
 				t.Errorf("she wakes there with %s", first.Messages[0].Text)
 			}
-			if got := last(first); !regexp.MustCompile(`^\{"time":"2026-12-23 Wed 17:\d\d","from":"` + name + `","to":\["you"\],"turn":\{"id":"turn_[0-9a-f]{8}","state":"done","took":"[\dms.]+","commands":1,"commands_failed":1,"files":\[\{"path":"a\.txt","new":true,"added":1,"removed":0\}\]\}\}\nHalf done\.$`).MatchString(got) {
+			if got := last(first); !regexp.MustCompile(`^<message time="2026-12-23 Wed 17:\d\d" from="` + name + `" to="you">\nHalf done\.\n</message>\n<event type="turn_ended" time="2026-12-23 Wed 17:\d\d" from="Letterati" by="` + name + `">\n\{"turn":"turn_[0-9a-f]{8}","state":"done","took":"[\dms.]+","commands":1,"commands_failed":1,"files":\[\{"path":"a\.txt","new":true,"added":1,"removed":0\}\]\}\n</event>$`).MatchString(got) {
 				t.Errorf("she wakes for %s", got)
 			}
 			if tools := toolNames(first); strings.Contains(tools, "invite") || !strings.Contains(first.System, "# Working with "+name) || !strings.Contains(first.System, "It works in "+w.Machine.Home+"/work in the Space “Test”") {
@@ -268,7 +268,7 @@ func TestAnAgentInvitesACodingAgent(t *testing.T) {
 				if tools := toolNames(then); strings.Contains(tools, "invite") || !strings.Contains(toolsOf(then), "to read what a coding agent did in that turn") || !strings.Contains(then.System, "# Working with "+name) {
 					t.Errorf("she can %s, and is told %s", tools, then.System)
 				}
-				if got := all(then); !strings.Contains(got, "The door creaks.") || !strings.Contains(got, `"working":false`) || !strings.HasSuffix(last(then), "}\nOiled.") {
+				if got := all(then); !strings.Contains(got, "The door creaks.") || !strings.Contains(got, `"working":false`) || !strings.Contains(last(then), ">\nOiled.\n") {
 					t.Errorf("she remembers %s", got)
 				}
 			})
@@ -415,8 +415,8 @@ func TestACoreIsKilledWhileTheyWorkTogether(t *testing.T) {
 			for n := 1 + len(vendor)%5; n <= kills; n += 5 {
 				round := fmt.Sprintf("r%d", n)
 				w.mind("Ada", "home: Do "+round+".", openWith(round, "run echo one >> "+round+"\nsay First "+round+".", nil, nil, name))
-				w.mind("Ada", "room: }\nFirst "+round+".", sayTo("run echo two >> "+round+"\nsay Second "+round+".", name))
-				w.mind("Ada", "room: }\nSecond "+round+".", call("pass_on", map[string]any{"text": "Done " + round + "."}))
+				w.mind("Ada", "room: >\nFirst "+round+".", sayTo("run echo two >> "+round+"\nsay Second "+round+".", name))
+				w.mind("Ada", "room: >\nSecond "+round+".", call("pass_on", map[string]any{"text": "Done " + round + "."}))
 				w.mind("Ada", "home: Done "+round+".", say("It is "+round+"."))
 				killed := make(chan struct{})
 				k.kill = sync.OnceFunc(func() { close(killed) })

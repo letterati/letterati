@@ -78,7 +78,7 @@ func TestTheUserChangesAnAgent(t *testing.T) {
 	if got := ada[i].System; !strings.HasPrefix(got, "You are Ferney.\n\n# Who you are\n\nDry wit.") {
 		t.Errorf("at home it is told %.200s", got)
 	}
-	const note = `{"by":"Kim","name":{"before":"Ada","now":"Ferney"},"about":"written anew: it stands at the very beginning","you_call_user":{"before":"Kim","now":"Wren"}}`
+	const note = `{"name":{"before":"Ada","now":"Ferney"},"about":"written anew: it stands at the very beginning","you_call_user":{"before":"Kim","now":"Wren"}}`
 	if got := all(ada[i]); strings.Count(got, note) != 1 || strings.Count(got, "Dry wit") != 1 {
 		t.Errorf("at home it sees %s", got)
 	}
@@ -88,7 +88,7 @@ func TestTheUserChangesAnAgent(t *testing.T) {
 	if got := ada[i]; !strings.HasPrefix(got.System, "You are Ferney.") || strings.Contains(all(got), "name_changed") {
 		t.Errorf("in the room it is told %.200s and sees %s", got.System, all(got))
 	}
-	if got := all(latest(h.asked("Bea"))); strings.Count(got, `"event":"name_changed","before":"Ada","now":"Ferney"`) != 1 {
+	if got := all(latest(h.asked("Bea"))); strings.Count(got, `{"before":"Ada","now":"Ferney"}`) != 1 {
 		t.Errorf("Bea sees %s", got)
 	}
 	if got := latest(h.asked("Cleo")); strings.Contains(all(got), "Ferney") {
@@ -123,7 +123,7 @@ func TestAnAgentIsChangedWhileItThinks(t *testing.T) {
 	h.tells(home, "Think.")
 	h.passed()
 	for _, req := range h.asked("Ada")[was:] {
-		if !strings.HasPrefix(req.System, "You are Ada.") || strings.Contains(all(req), `"event":"you_were_changed"`) {
+		if !strings.HasPrefix(req.System, "You are Ada.") || strings.Contains(all(req), `type="you_were_changed"`) {
 			t.Errorf("in the same wake it is told %.100s and sees %s", req.System, all(req))
 		}
 	}
@@ -132,7 +132,7 @@ func TestAnAgentIsChangedWhileItThinks(t *testing.T) {
 	}
 	h.tells(home, "And now?")
 	h.passed()
-	if got := latest(h.asked("Ada")); !strings.HasPrefix(got.System, "You are Ferney.") || strings.Count(all(got), `"event":"you_were_changed"`) != 1 {
+	if got := latest(h.asked("Ada")); !strings.HasPrefix(got.System, "You are Ferney.") || strings.Count(all(got), `type="you_were_changed"`) != 1 {
 		t.Errorf("then it is told %.100s and sees %s", got.System, all(got))
 	}
 }
@@ -180,7 +180,7 @@ func TestAnAgentChangesItself(t *testing.T) {
 	h.tells(home, "Again.")
 	h.passed()
 	ada = latest(h.asked("Ada"))
-	if got := results(ada, "change_self"); !strings.HasPrefix(ada.System, "You are Ferney.") || !strings.HasPrefix(got[len(got)-1], `{"error":"invalid_name"`) || strings.Contains(all(ada), `"event":"you_were_changed"`) {
+	if got := results(ada, "change_self"); !strings.HasPrefix(ada.System, "You are Ferney.") || !strings.HasPrefix(got[len(got)-1], `{"error":"invalid_name"`) || strings.Contains(all(ada), `type="you_were_changed"`) {
 		t.Errorf("she is told %.100s and answered %q", ada.System, got)
 	}
 	for _, each := range []struct {
@@ -217,7 +217,7 @@ func TestAnAgentHearsOfItsHandle(t *testing.T) {
 	}
 	h.tells(h.home("Ada").Conversation, "Who are you?")
 	h.passed()
-	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, `{"by":"Kim","handle":{"before":null,"now":"ada-1"}}`) || strings.Contains(got, "are refused") {
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, `{"handle":{"before":null,"now":"ada-1"}}`) || strings.Contains(got, "are refused") {
 		t.Errorf("she is told %s", got)
 	}
 }
@@ -275,7 +275,7 @@ func TestAnAgentIsWhatItWas(t *testing.T) {
 	h.tells(home, "Who were you?")
 	h.passed()
 	req := latest(h.asked("Ada"))
-	if got := all(req); !strings.Contains(got, `{"by":"Kim","back_to_version":1,"about":[{"taken_out":"I like rain."}],"you_call_user":{"before":"Wren","now":"Kim"}}`) {
+	if got := all(req); !strings.Contains(got, `{"back_to_version":1,"about":[{"taken_out":"I like rain."}],"you_call_user":{"before":"Wren","now":"Kim"}}`) {
 		t.Errorf("she sees %s", got)
 	}
 	got := results(req, "change_self")
@@ -330,11 +330,11 @@ func TestTheUserIsInAnotherZone(t *testing.T) {
 		return all(latest(h.asked("Ada")))
 	}
 	const moved = "Kim is in another time zone now: Asia/Tokyo, and no longer Asia/Shanghai."
-	if got := says("Hello.", "Asia/Shanghai"); strings.Contains(got, "zone_changed") || !strings.Contains(got, `{"time":"2026-12-23 Wed 17:00","event":"now","from":"Letterati","zone":"Asia/Shanghai"}`) {
+	if got := says("Hello.", "Asia/Shanghai"); strings.Contains(got, "zone_changed") || !strings.Contains(got, "<event type=\"now\" time=\"2026-12-23 Wed 17:00\" from=\"Letterati\">\n{\"zone\":\"Asia/Shanghai\"}\n</event>") {
 		t.Errorf("at home she sees %s", got)
 	}
 	for _, text := range []string{"Landed.", "At the hotel."} {
-		if got := says(text, "Asia/Tokyo"); strings.Count(got, moved) != 1 || !strings.Contains(got, `{"time":"2026-12-23 Wed 18:00","event":"now","from":"Letterati","zone":"Asia/Tokyo"}`) {
+		if got := says(text, "Asia/Tokyo"); strings.Count(got, moved) != 1 || !strings.Contains(got, "<event type=\"now\" time=\"2026-12-23 Wed 18:00\" from=\"Letterati\">\n{\"zone\":\"Asia/Tokyo\"}\n</event>") {
 			t.Errorf("after %q she sees %s", text, got)
 		}
 	}
@@ -375,7 +375,7 @@ func TestTheUserSaysWhoTheyAre(t *testing.T) {
 	h.tells(h.home("Bea").Conversation, "Hello again.")
 	h.passed()
 	bea := latest(h.asked("Bea"))
-	if got := all(bea); strings.Count(got, `{"by":"Kim Lee","name":{"before":"Kim","now":"Kim Lee"},"time_zone":{"before":null,"now":"Europe/Berlin"}`) != 1 || !strings.Contains(got, "2026-12-23 Wed 10:") {
+	if got := all(bea); strings.Count(got, `{"name":{"before":"Kim","now":"Kim Lee"},"time_zone":{"before":null,"now":"Europe/Berlin"}`) != 1 || !strings.Contains(got, "2026-12-23 Wed 10:") {
 		t.Errorf("Bea sees %s", got)
 	}
 	if !strings.Contains(bea.System, "Kim Lee lives in the time zone Europe/Berlin") || !strings.Contains(bea.System, "The public bio of Kim Lee: “Gardener. Has a cat (Biscuit).”") || !strings.Contains(bea.System, "set up by Kim Lee") {

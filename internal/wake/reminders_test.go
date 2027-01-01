@@ -74,7 +74,7 @@ func (h *house) heard(name string) []string {
 	var out []string
 	for _, req := range h.asked(name) {
 		for _, m := range req.Messages[:req.History] {
-			if m.Role == llm.RoleUser && strings.Contains(m.Text, `"event":"reminder"`) && !slices.Contains(out, m.Text) {
+			if m.Role == llm.RoleUser && strings.Contains(m.Text, `<event type="reminder"`) && !slices.Contains(out, m.Text) {
 				out = append(out, m.Text)
 			}
 		}
@@ -109,7 +109,7 @@ func TestAReminderComesWhereItWasSet(t *testing.T) {
 	}
 
 	h.at("2026-12-23 18:00")
-	if got := h.heard("Ada"); len(got) != 1 || got[0] != "{\"time\":\"2026-12-23 Wed 18:00\",\"event\":\"reminder\",\"id\":\"reminder_2\",\"from\":\"you\",\"set_at\":\"2026-12-23 Wed 17:00\",\"note\":\"not something Kim said\"}\nKim wants tea now." {
+	if got := h.heard("Ada"); len(got) != 1 || got[0] != "<event type=\"reminder\" time=\"2026-12-23 Wed 18:00\" from=\"you\">\n{\"reminder\":\"reminder_2\",\"set_at\":\"2026-12-23 Wed 17:00\",\"note\":\"not something Kim said\"}\nKim wants tea now.\n</event>" {
 		t.Fatalf("at home Ada hears %q", got)
 	}
 	if got := h.talk(home); got != "Kim: Tea at six, please.|Ada: I will.|Ada: Tea!" {
@@ -121,7 +121,7 @@ func TestAReminderComesWhereItWasSet(t *testing.T) {
 	h.at("2026-12-23 19:01")
 	h.passed()
 	got := h.heard("Ada")
-	if len(got) != 2 || !strings.HasPrefix(got[1], `{"time":"2026-12-23 Wed 19:00","event":"reminder","id":"reminder_3","from":"you","set_at":"2026-12-23 Wed 17:00","seen_by":"you alone"}`) {
+	if len(got) != 2 || !strings.HasPrefix(got[1], "<event type=\"reminder\" time=\"2026-12-23 Wed 19:00\" from=\"you\">\n"+`{"reminder":"reminder_3","set_at":"2026-12-23 Wed 17:00","seen_by":"you alone"}`) {
 		t.Fatalf("in the room Ada hears %q", got)
 	}
 	if got := h.talk(room); got != "Kim: Paint at seven.|Ada: Then.|Ada: Now we paint." {
@@ -194,7 +194,7 @@ func TestAReminderComesAfterAStop(t *testing.T) {
 	}
 	h.at("2026-12-23 18:01")
 	h.passes(30 * time.Minute)
-	if got := h.heard("Ada"); len(got) != 1 || !strings.Contains(got[0], `18:00","event":"reminder","id":"reminder_2"`) || strings.Contains(got[0], "late") {
+	if got := h.heard("Ada"); len(got) != 1 || !strings.Contains(got[0], "18:00\" from=\"you\">\n{\"reminder\":\"reminder_2\"") || strings.Contains(got[0], "late") {
 		t.Errorf("Ada hears %q", got)
 	}
 }
@@ -217,8 +217,8 @@ func TestWhatWasMissedComesOnce(t *testing.T) {
 	h.at("2026-12-27 18:00")
 	h.passed()
 	want := []string{
-		`{"time":"2026-12-27 Sun 18:00","event":"reminder","id":"reminder_2","from":"you","set_at":"2026-12-23 Wed 17:00","note":"not something Kim said","was_due":"2026-12-23 Wed 18:00","late":"4d","why_late":"Letterati was not running, or you were paused"}` + "\nKim wants tea now.",
-		`{"time":"2026-12-27 Sun 18:00","event":"reminder","id":"reminder_3","from":"you","set_at":"2026-12-23 Wed 17:00","note":"not something Kim said","repeat":"daily","until":"2026-12-29","next":"2026-12-28 Mon 08:00","was_due":"2026-12-24 Thu 08:00","late":"3d10h","why_late":"Letterati was not running, or you were paused"}` + "\nWater the plants.",
+		"<event type=\"reminder\" time=\"2026-12-27 Sun 18:00\" from=\"you\">\n" + `{"reminder":"reminder_2","set_at":"2026-12-23 Wed 17:00","note":"not something Kim said","was_due":"2026-12-23 Wed 18:00","late":"4d","why_late":"Letterati was not running, or you were paused"}` + "\nKim wants tea now.\n</event>",
+		"<event type=\"reminder\" time=\"2026-12-27 Sun 18:00\" from=\"you\">\n" + `{"reminder":"reminder_3","set_at":"2026-12-23 Wed 17:00","note":"not something Kim said","repeat":"daily","until":"2026-12-29","next":"2026-12-28 Mon 08:00","was_due":"2026-12-24 Thu 08:00","late":"3d10h","why_late":"Letterati was not running, or you were paused"}` + "\nWater the plants.\n</event>",
 	}
 	if got := h.heard("Ada"); !slices.Equal(got, want) {
 		t.Fatalf("Ada hears %q", got)
@@ -227,7 +227,7 @@ func TestWhatWasMissedComesOnce(t *testing.T) {
 	h.at("2026-12-29 08:00")
 	h.passed()
 	got := h.heard("Ada")
-	if len(got) != 4 || !strings.Contains(got[2], `{"time":"2026-12-28 Mon 08:00",`) || strings.Contains(got[2], "late") || !strings.Contains(got[3], `{"time":"2026-12-29 Tue 08:00",`) || !strings.Contains(got[3], `"last_time":true`) {
+	if len(got) != 4 || !strings.Contains(got[2], `<event type="reminder" time="2026-12-28 Mon 08:00" from="you">`) || strings.Contains(got[2], "late") || !strings.Contains(got[3], `<event type="reminder" time="2026-12-29 Tue 08:00" from="you">`) || !strings.Contains(got[3], `"last_time":true`) {
 		t.Fatalf("on the last days Ada hears %q", got[2:])
 	}
 	h.passes(48 * time.Hour)
@@ -271,8 +271,8 @@ func TestARepeatedReminderMovesWithTheUser(t *testing.T) {
 		t.Errorf("next they come at %v", due)
 	}
 	got := h.heard("Ada")
-	if len(got) != 3 || !strings.HasPrefix(got[0], `{"time":"2026-12-23 Wed 18:30","event":"reminder","id":"reminder_3"`) ||
-		!strings.HasPrefix(got[1], `{"time":"2026-12-23 Wed 19:00","event":"reminder","id":"reminder_2"`) || !strings.Contains(got[1], `"next":"2026-12-24 Thu 08:00"`) || !strings.HasPrefix(got[2], `{"time":"2026-12-24 Thu 08:00","event":"reminder","id":"reminder_2"`) {
+	if len(got) != 3 || !strings.HasPrefix(got[0], "<event type=\"reminder\" time=\"2026-12-23 Wed 18:30\" from=\"you\">\n"+`{"reminder":"reminder_3"`) ||
+		!strings.HasPrefix(got[1], "<event type=\"reminder\" time=\"2026-12-23 Wed 19:00\" from=\"you\">\n"+`{"reminder":"reminder_2"`) || !strings.Contains(got[1], `"next":"2026-12-24 Thu 08:00"`) || !strings.HasPrefix(got[2], "<event type=\"reminder\" time=\"2026-12-24 Thu 08:00\" from=\"you\">\n"+`{"reminder":"reminder_2"`) {
 		t.Errorf("Ada hears %q", got)
 	}
 }
@@ -329,8 +329,8 @@ func TestTheDailyWakeBringsNoNap(t *testing.T) {
 func TestEveryAgentHasADailyReminder(t *testing.T) {
 	t.Parallel()
 	for language, want := range map[string]string{
-		"en":      `{"time":"2026-12-24 Thu 17:00","event":"reminder","id":"reminder_1","from":"Letterati","there_from_the_start":true,"note":"not something Kim said","repeat":"daily","next":"2026-12-25 Fri 17:00"}` + "\nNobody wants anything of you now",
-		"zh-Hans": `{"time":"2026-12-24 Thu 17:00","event":"reminder","id":"reminder_1","from":"Letterati","there_from_the_start":true,"note":"not something Kim said","repeat":"daily","next":"2026-12-25 Fri 17:00"}` + "\n现在没有人找你",
+		"en":      "<event type=\"reminder\" time=\"2026-12-24 Thu 17:00\" from=\"Letterati\">\n" + `{"reminder":"reminder_1","there_from_the_start":true,"note":"not something Kim said","repeat":"daily","next":"2026-12-25 Fri 17:00"}` + "\nNobody wants anything of you now",
+		"zh-Hans": "<event type=\"reminder\" time=\"2026-12-24 Thu 17:00\" from=\"Letterati\">\n" + `{"reminder":"reminder_1","there_from_the_start":true,"note":"not something Kim said","repeat":"daily","next":"2026-12-25 Fri 17:00"}` + "\n现在没有人找你",
 	} {
 		t.Run(language, func(t *testing.T) {
 			w := newWorld(t, calls(say("Hello.")), rests, writes("We said hello."), rests, calls(call("cancel_wake", map[string]any{"id": "reminder_1"})), rests, writes("We met again."), rests)
