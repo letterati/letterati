@@ -202,11 +202,13 @@ func (s Search) Past(ctx context.Context, q dbq.DBTX) (Result, error) {
 			seq: r.Seq, member: r.MemberID, nth: r.Nth, near: []int64{r.Hit},
 		}
 		var emoji []events.File
-		var to []uuid.UUID
-		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Emoji, &emoji), json.Unmarshal(r.NamedTo, &to), json.Unmarshal(r.Named, &e.Named), json.Unmarshal(r.ForwardedFrom, &e.ForwardedFrom)); err != nil {
+		var message *events.Message // has the words without the tags of their marks
+		if err := errors.Join(json.Unmarshal(r.Files, &e.Files), json.Unmarshal(r.Emoji, &emoji), json.Unmarshal(r.Message, &message), json.Unmarshal(r.Named, &e.Named), json.Unmarshal(r.ForwardedFrom, &e.ForwardedFrom)); err != nil {
 			return Result{}, fmt.Errorf("read what was found: %w", err)
 		}
-		e.Text, _ = events.Words(e.Text, to, r.NamedAll)
+		if message != nil {
+			e.Text = lineBreaks.Replace(strings.TrimSpace(message.Text))
+		}
 		e.Text = events.WithoutTags(e.Text, emoji)
 		if r.ConversationID == s.Here {
 			e.Number = r.Number

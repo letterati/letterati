@@ -100,8 +100,8 @@ message SayRequest {
   repeated string file_ids = 6;
   // It is for everybody in the room. Nobody is named then.
   bool to_all = 7;
-  // The line of a file that it is about. There have to be words or files as well.
-  Quote quote = 8;
+  reserved 8;
+  reserved "quote";
   // The event of the message that it is a reply to; 0 when it is none. In a room it is
   // then for whoever said that as well. When there is no such message, it is said all the
   // same.
@@ -138,10 +138,23 @@ message Mark {
     string member_id = 3;
     // It names everybody.
     bool everybody = 4;
+    // It is where a file is, as its words say, perhaps after an @. Any other does not count.
+    Place place = 5;
   }
 }
 
-// Quote is a line of a file where a coding agent works, as the user saw it.
+// Place is a file where a coding agent works, or a line of it, as the user saw it.
+message Place {
+  // From the coding agent's directory if it is below it, or else absolute.
+  string path = 1;
+  // 0 for all of the file.
+  int32 line = 2;
+  // The line was in the file before it was changed, and its number counts there.
+  bool removed = 3;
+}
+
+// Quote is a line of a file where a coding agent works, as the user saw it. Only older
+// messages have one.
 message Quote {
   // From the coding agent's directory if it is below it, or else absolute.
   string path = 1;

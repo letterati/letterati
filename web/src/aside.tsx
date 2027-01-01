@@ -15,6 +15,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
+import { flushSync } from "react-dom"
 
 import { Changes } from "@/aside-changes"
 import { Details } from "@/aside-details"
@@ -24,12 +25,15 @@ import { useWork, Work } from "@/aside-work"
 import { besides, fitting, kept, look, narrowest, type Tab, useView, wanted } from "@/lib/aside"
 import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
-import { type Quote, setQuote } from "@/lib/quote"
+import type { Place } from "@/lib/marks"
+import { addLine } from "@/lib/places"
+import type { Quote } from "@/lib/quote"
 import type { StepAt } from "@/lib/steps"
 import { isToggle } from "@/lib/terminal-page"
 import type { Turns } from "@/lib/weave"
 import { readAgain, type StepPlace } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
+import { Opening } from "@/place-name"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 import { Button } from "@/ui/button"
@@ -82,6 +86,8 @@ export interface Pane {
   /** It lies over the conversation, since there is no room beside it. */
   covers: boolean
   open(tab?: Tab): void
+  /** Opens a file that the words of a message name, at the line they name. */
+  openPlace(place: Place): void
   close(): void
   /** Uncovers the conversation, if it is covered, and then does something there. */
   leave(then: () => void): void
@@ -152,6 +158,14 @@ export function usePane(room: string): Pane {
     const { state } = router.state.location
     void navigate({ to: ".", search: { agent: named(place) }, state, replace: true })
   }
+  function openTabs(tab?: Tab) {
+    if (tab) look(room, { tab })
+    drop()
+    if (tabs) return
+    if (beside) return kept.change((now) => ({ ...now, open: true }))
+    from.current = document.activeElement
+    void navigate({ to: ".", search: { pane: true }, state: { pane: true } })
+  }
   return {
     shown,
     tabs,
@@ -177,13 +191,10 @@ export function usePane(room: string): Pane {
       else turnTo(place)
     },
     closeAgent,
-    open(tab) {
-      if (tab) look(room, { tab })
-      drop()
-      if (tabs) return
-      if (beside) return kept.change((now) => ({ ...now, open: true }))
-      from.current = document.activeElement
-      void navigate({ to: ".", search: { pane: true }, state: { pane: true } })
+    open: openTabs,
+    openPlace(sought) {
+      look(room, { sought })
+      openTabs("files")
     },
     close,
     leave(then) {
@@ -239,7 +250,7 @@ export function Beside({
   page?: ReactNode
   children: ReactNode
 }) {
-  const { shown, covers, big, talk, uncovered } = pane
+  const { shown, covers, big, talk, uncovered, openPlace } = pane
   const over = covers || big
   const box = useRef<HTMLDivElement>(null)
   const side = useRef<HTMLElement>(null)
@@ -271,7 +282,7 @@ export function Beside({
   return (
     <div ref={box} className="relative flex h-full min-w-0">
       <div ref={talk} inert={over} className="h-full min-w-0 flex-1">
-        {children}
+        <Opening value={openPlace}>{children}</Opening>
       </div>
       {begun && (
         <aside
@@ -462,8 +473,15 @@ export function Aside({
   const on = {
     ...work,
     quote(quote: Quote) {
-      setQuote(`rooms/${roomId}`, quote)
-      leave(() => !touch && talk.current?.querySelector("textarea")?.focus({ preventScroll: true }))
+      // It is in the field at once, so that whatever is typed next comes below it.
+      flushSync(() => addLine(`rooms/${roomId}`, quote))
+      leave(() => {
+        const field = talk.current?.querySelector("textarea")
+        if (touch || !field) return
+        field.focus({ preventScroll: true })
+        field.setSelectionRange(field.value.length, field.value.length)
+        field.scrollTop = field.scrollHeight
+      })
     },
     toStep,
   }

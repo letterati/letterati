@@ -407,6 +407,41 @@ test("the files where it works are read, and a page there runs shut in", async (
   run("mv code/garden/other.html code/garden/page.html")
 })
 
+test("lines of a file are put among the words, and lead back to it", async ({ page }) => {
+  await open(page, "Codex", "~/code/garden", "say Ready.")
+  await expect(log(page).getByText("Ready.", { exact: true })).toBeVisible()
+  const pane = await aside.open(page, "Files")
+  await pane.getByRole("button", { name: /^beds/ }).click()
+  await pane.getByRole("button", { name: /^roses.txt/ }).click()
+  await pane.getByRole("button", { name: "Quote line 3", exact: true }).click()
+  await pane.getByRole("button", { name: "Quote line 38", exact: true }).click()
+  await aside.open(page, "Changes")
+  await pane.getByRole("button", { name: /^roses.txt/ }).click()
+  await pane.getByRole("button", { name: "Quote removed line 20" }).click()
+  // The cursor is below them.
+  await page.keyboard.type("say Why?")
+  const written = [
+    "> beds/roses.txt:3\n> `rose 3`",
+    "> beds/roses.txt:38\n> `rose 38`",
+    "> beds/roses.txt:20 (removed line)\n> `rose 20`",
+    "say Why?",
+  ].join("\n\n")
+  await expect(box(page)).toHaveValue(written)
+  await page.keyboard.press("Enter")
+  await expect(log(page).getByText("Why?", { exact: true })).toBeVisible()
+
+  await page.reload()
+  const line = (number: number) =>
+    log(page).getByRole("button", { name: `beds/roses.txt:${number}`, exact: true })
+  await expect(line(20)).toBeVisible()
+  const last = aside.panel(page).getByText("rose 38", { exact: true })
+  await line(38).click()
+  await expect(last).toBeInViewport()
+  await line(3).click()
+  await expect(last).not.toBeInViewport()
+  await expect(aside.panel(page).getByText("rose 3", { exact: true })).toBeInViewport()
+})
+
 test("an agent brings one into its own Space, where it asks nobody", async ({ page }) => {
   const provider = await connected(page)
   const will = (tool: string, args: object) =>

@@ -1577,7 +1577,7 @@
   "work_full": "全屏",
   "quoted": "{path}第{line}行",
   "quoted_removed": "{path}删除的第{line}行",
-  "quote_remove": "移除引用",
+  "line_removed": "{place}（已删除的行）",
   "coding_change_failed": "无法更改，已恢复为原来的选择。{why}",
   "coding_change_refused": "该机器上的{name}不接受这项设置。",
   "coding_change_gone": "{name}已不在此聊天室。",

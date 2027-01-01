@@ -26,12 +26,11 @@ import { mention, named, type Person } from "@/lib/mention"
 import { portraitOf } from "@/lib/portrait"
 import { insert } from "@/lib/speech"
 import { add, clear, mostFiles, useUploads } from "@/lib/uploads"
-import { setQuote, useQuote } from "@/lib/quote"
+import { clearPlaces, pointed, usePlaces } from "@/lib/places"
 import { setReply, useReply } from "@/lib/reply"
 import type { About } from "@/lib/talk"
 import { type Back, setCameBack, setWords, useCameBack, useWords } from "@/lib/words"
 import { m } from "@/paraglide/messages"
-import { Quoted } from "@/quoted"
 import { Recipient } from "@/recipient"
 import { Replied, saidBy } from "@/replied"
 import { Microphone, Recorded, useSpeaking } from "@/speak"
@@ -145,7 +144,7 @@ export function Composer({
   const speaksTo = people.find((p) => p.id === recipient)
   const back = useCameBack(draft)
   const uploads = useUploads(draft)
-  const quote = useQuote(draft)
+  const places = usePlaces(draft)
   const reply = useReply(draft)
   // A reply is for whoever said what it answers, as if it named them.
   const answered = several ? people.find((p) => p.id === reply?.who) : undefined
@@ -165,7 +164,7 @@ export function Composer({
     ...(comers?.who.filter((p) => joins.includes(p) || comers.together([...joins, p])) ?? nobody),
   ]
   // Who is only nudged, since nothing is said to them.
-  const only = !whispers && bare && joins.length === 0 && uploads.length === 0 && !quote && !reply
+  const only = !whispers && bare && joins.length === 0 && uploads.length === 0 && !reply
   const nudged = (all ? people : to).filter((p) => !p.away)
 
   const list = useId()
@@ -273,7 +272,8 @@ export function Composer({
     if (!only) {
       const those = names || !several ? whom : [speaksTo ?? []].flat()
       const files = uploads.flatMap((u) => u.kept ?? [])
-      const { marks } = names ? named(words.trim(), known) : { marks: [] }
+      const said = words.trim()
+      const marks = [...(names ? named(said, known).marks : []), ...pointed(said, places)]
       const coming = joining?.coding
       if (coming) {
         // It has an id of its own only from now on.
@@ -285,7 +285,7 @@ export function Composer({
         those.filter((p) => !p.joins).map((p) => p.id),
         files,
         all,
-        { marks, quote, reply, joining },
+        { marks, reply, joining },
       )
       setTried(gone === false ? "long" : undefined)
       if (!gone) return
@@ -295,7 +295,7 @@ export function Composer({
       Promise.all(nudged.map((p) => nudge(p.id))).catch(() => setTried("lost"))
     }
     setWords(draft, "")
-    setQuote(draft)
+    clearPlaces(draft)
     setReply(draft)
     setCameBack(draft, undefined)
     clear(draft)
@@ -306,7 +306,7 @@ export function Composer({
   const asking = useRef(false)
   function shorten(words: string) {
     if (compactCommand(words) === "extra") return setTried("extra")
-    if (uploads.length > 0 || quote || reply) return setTried("carries")
+    if (uploads.length > 0 || reply) return setTried("carries")
     if (asking.current) return
     asking.current = true
     setTried(undefined)
@@ -474,7 +474,6 @@ export function Composer({
           joins.length > 0 ||
           uploads.length > 0 ||
           speaking.now ||
-          quote ||
           reply ? (
             <>
               {above}
@@ -487,11 +486,6 @@ export function Composer({
               {reply && (
                 <Subject name={m.reply_remove()} remove={() => setReply(draft)} back={refocus}>
                   <Replied of={reply} by={saidBy(reply, called)} agent={name} className="flex-1" />
-                </Subject>
-              )}
-              {quote && (
-                <Subject name={m.quote_remove()} remove={() => setQuote(draft)} back={refocus}>
-                  <Quoted of={quote} className="flex-1" />
                 </Subject>
               )}
               {uploads.length > 0 && <Attached draft={draft} uploads={uploads} />}

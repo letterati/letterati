@@ -160,13 +160,13 @@ func TestWhereItWorks(t *testing.T) {
 
 	// It is told which line the user means.
 	if err := pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
-		return rooms.Say(ctx, tx, rooms.Said{Conversation: d.room, ID: uuid.New(), Text: "Why?", Quote: &events.Quote{Path: "a", Line: 2, Text: "b"}}, d.clock.Now())
+		return rooms.Say(ctx, tx, rooms.Said{Conversation: d.room, ID: uuid.New(), Text: "> a:2\n> `b`\n\nWhy?", Marks: []events.Mark{{Start: 2, End: 5, File: &events.Place{Path: "a", Line: 2}}}}, d.clock.Now())
 	}); err != nil {
 		t.Fatal(err)
 	}
 	d.Bell.Ring()
 	d.until("it to hear that", func() bool {
-		return strings.Contains(strings.Join(d.left("heard"), "\n"), "Why?__[About_this_line]_>_a:2:_b")
+		return strings.Contains(strings.Join(d.left("heard"), "\n"), "_a:2_>_`b`__Why?")
 	})
 
 	// And which message.
