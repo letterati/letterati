@@ -69,7 +69,8 @@ const Time = ({ at }: { at?: Timestamp }) =>
     </span>
   )
 
-const toView = (row: HTMLElement | null) => row?.scrollIntoView({ block: "nearest" })
+/** Whoever comes by a link finds it in a long list. */
+export const toView = (row: HTMLElement | null) => row?.scrollIntoView({ block: "nearest" })
 
 /** One of it, by its name. */
 export function Thing({
@@ -88,7 +89,7 @@ export function Thing({
   /** What it is about, in two lines at most. */
   children?: string
 }) {
-  // Whoever comes by a link finds it in a long list. Later on the list stays where it is.
+  // Later on the list stays where it is.
   const [sought] = useState(chosen)
   return (
     <Entry to={to} id={name} chosen={chosen} ref={sought ? toView : undefined}>

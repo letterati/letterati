@@ -227,7 +227,8 @@ export const ringed =
 let held: ReturnType<typeof setTimeout> | undefined
 
 /** The arrows go from line to line of the list they are pressed in, which are those with a
- * `data-line`, and choose the one they come to where one sees at once what is in it. While
+ * `data-line`, and choose the one they come to where one sees at once what is in it, but for
+ * one that opens and closes. While
  * a key is held down only the last of them is chosen: each may ask the core for something,
  * and a browser takes only so many addresses in a while. */
 export function walk(event: KeyboardEvent, choose: boolean) {
@@ -243,7 +244,7 @@ export function walk(event: KeyboardEvent, choose: boolean) {
   if (!next) return
   next.focus()
   clearTimeout(held)
-  if (!choose) return
+  if (!choose || next.ariaExpanded !== null) return
   if (event.repeat) held = setTimeout(() => next.click(), 150)
   else next.click()
 }
