@@ -430,6 +430,8 @@ type words struct {
 	// Changes are those of its memory, and Outdated is what it saw, that were made elsewhere.
 	Changes  []memory.Changed
 	Outdated []Outdated
+	// Instructed is how its system prompt and its tools are otherwise than before.
+	Instructed Instructed
 	// Stickers is what a call was about that had to do with the agent's library.
 	Stickers Stickers
 }
@@ -917,6 +919,26 @@ func (o Outdated) Of() string {
 // SeenChanged tells the agent what it saw there and is no longer as it was.
 func (v Voice) SeenChanged(all []Outdated) string {
 	return v.write("seen_changed", words{Outdated: all})
+}
+
+// Instructed is how the system prompt and the tools of an agent differ from those that it had
+// before in the same conversation.
+type Instructed struct {
+	// System and Tools say which of the two do. Of a tool that may be no more than its words.
+	System, Tools bool
+	// New and Gone are tools, and the others parameters of those that were there before and
+	// still are, each behind the name of its tool, as in say.voice.
+	New, Gone, NewParameters, GoneParameters []string
+}
+
+// Listed reports whether something can be named that came or went.
+func (i Instructed) Listed() bool {
+	return len(i.New)+len(i.Gone)+len(i.NewParameters)+len(i.GoneParameters) > 0
+}
+
+// InstructionsChanged tells the agent that it has another system prompt or other tools.
+func (v Voice) InstructionsChanged(i Instructed) string {
+	return v.write("instructions_changed", words{Instructed: i})
 }
 
 // Nap tells the agent that it may look back, and how many characters its list

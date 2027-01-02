@@ -203,6 +203,8 @@ background: what the call would have been answered with. */}}
 {{define "note"}}{{.Notice .Event}}
 {{theirs .Text}}
 </event>{{end}}
+{{/* What came and went of the agent's tools, at the head of the note about that. */}}
+{{define "instructions_facts"}}{{with .Instructed}}{{facts "new_tools?" .New "gone_tools?" .Gone "new_parameters?" .NewParameters "gone_parameters?" .GoneParameters}}{{end}}{{end}}
 {{define "now"}}{{.Notice "now"}}
 {{facts "zone" .Zone}}
 </event>{{end}}

@@ -615,6 +615,13 @@ Added:{{range .Come}}
 - {{if .Of}}your memory about {{.Of}}{{else}}{{.Name}}{{end}}{{if .Gone}} (deleted){{end}}
 {{- end}}{{end}}
 
+{{/* Why this is told is in internal/wake/instructions.go. Without its last sentence gpt-6.1-sol and
+gpt-6.3-astra never owned up to what they had really been wrong about, in 36 trials, and often put
+it down to the change. With it they did in all of 24. In Chinese 没列出的以前就有 in its place did
+not do for gpt-6.1-sol. */}}
+{{define "instructions_changed"}}{{with .Instructed}}{{if .Listed}}{{template "instructions_facts" $}}
+{{end}}Your {{if .System}}system prompt {{if .Tools}}and {{end}}{{end}}{{if .Tools}}{{if .Listed}}tools {{else}}tool descriptions {{end}}{{end}}{{if .Tools}}have{{else}}has{{end}} been updated. The conversation so far took place before that, when things may have been different. {{if .Listed}}All tools added or removed are listed above; any others were already there.{{else}}No tools were added or removed.{{end}}{{end}}{{end}}
+
 {{define "models_changed"}}{{if .Arranged.ByUser}}{{template "user" .}} has changed your thinking models.{{else}}Your thinking models have changed.{{end}} This is the current order, used from first to last:{{template "model_rows" .}}{{end}}
 
 {{define "effort_refused"}}{{with .Arranged}}{{plain .Model}} does not support the effort {{plain .Given}} you set, so it has reverted to {{.Has}}.{{end}}{{end}}

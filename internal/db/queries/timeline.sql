@@ -1,6 +1,10 @@
 -- name: OpenContext :one
 SELECT * FROM contexts WHERE member_id = @member_id AND closed_at IS NULL;
 
+-- name: FollowedContext :one
+-- The instructions of the context that a context came after.
+SELECT before.system, before.tools FROM contexts c JOIN contexts before ON before.id = c.follows WHERE c.id = @id;
+
 -- name: CloseContext :exec
 UPDATE contexts SET closed_at = @now::timestamptz WHERE member_id = @member_id AND closed_at IS NULL;
 

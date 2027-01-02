@@ -166,6 +166,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	some[0].Changes = []memory.Changed{{Which: memory.ThePrivate, Gone: []string{"- a"}, Come: []string{"- b", "- c"}}, {Which: memory.ThePublic, Blank: true}}
 	some[1].Changes = []memory.Changed{{Which: memory.ThePublic, Come: []string{"- b"}, Whole: "- b"}}
 	some[0].Outdated, some[1].Outdated = []Outdated{{Name: "note:a"}}, []Outdated{{Name: "drive:/a.md", Gone: true}, {Name: "room_1a2b3c4d"}}
+	some[0].Instructed, some[1].Instructed = Instructed{System: true}, Instructed{System: true, Tools: true, New: []string{"draw_picture"}, NewParameters: []string{"say.voice"}}
 	some[1].Via = &events.Via{Platform: "carrier", Name: "Carrier"}
 	routes := []im.Route{{Why: im.WhyWeb}, {Why: im.WhyAsked}, {Via: some[1].Via, Platform: "Carrier"}, {Via: some[1].Via, Platform: "Carrier", Stuck: true}, {Via: some[1].Via, Platform: "Carrier", Away: true}, {Why: im.WhyUnpaired, Platform: "Carrier"}, {Why: im.WhyDisconnected, Platform: "Carrier"}}
 	about := []events.IM{{What: events.IMConnected}, {What: events.IMPaired, User: "Kim"}, {What: events.IMPaired}, {What: events.IMUnpaired, Unsent: 2}, {What: events.IMDisconnected, Unsent: 1}}

@@ -406,6 +406,22 @@ func Open(ctx context.Context, q dbq.DBTX, member uuid.UUID) (Context, bool, err
 	return c, true, nil
 }
 
+// Followed returns the system prompt and the tools of the context that a context came after;
+// false when that is the first.
+func Followed(ctx context.Context, q dbq.DBTX, c uuid.UUID) (system string, tools []llm.Tool, found bool, err error) {
+	r, err := dbq.New(q).FollowedContext(ctx, c)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, false, nil
+	}
+	if err != nil {
+		return "", nil, false, fmt.Errorf("read the context before %s: %w", c, err)
+	}
+	if err := json.Unmarshal(r.Tools, &tools); err != nil {
+		return "", nil, false, fmt.Errorf("the tools of the context before %s: %w", c, err)
+	}
+	return r.System, tools, true, nil
+}
+
 // Items returns what a context shows, in order.
 func Items(ctx context.Context, q dbq.DBTX, c uuid.UUID) ([]Entry, error) {
 	rows, err := dbq.New(q).ContextEntries(ctx, c)

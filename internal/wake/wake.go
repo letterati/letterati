@@ -331,6 +331,10 @@ func (w *wake) look() error {
 		if !unanswered(w.items) && !slices.ContainsFunc(inbox, func(d dbq.InboxRow) bool { return d.Wakes }) {
 			return nil
 		}
+		instructed, err := w.tellInstructions(tx, t)
+		if err != nil {
+			return err
+		}
 		told, err := w.tellSkills(tx, t)
 		if err != nil {
 			return err
@@ -347,7 +351,7 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
-		if len(inbox) == 0 && !told && !changed && !watched && !moved.is {
+		if len(inbox) == 0 && !instructed && !told && !changed && !watched && !moved.is {
 			return nil
 		}
 		if moved.is {
@@ -521,7 +525,8 @@ func (w *wake) moved(inbox []dbq.InboxRow) (moves, error) {
 }
 
 // open reads the context in use. When there is none, or it has other
-// instructions than those of now, another begins that shows the same.
+// instructions than those of now, another begins that shows the same. The
+// agent is told of that before its next step (tellInstructions).
 func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 	system := w.voice.Say("system")
 	c, found, err := timeline.Open(w.ctx, tx, w.agent.Member)
