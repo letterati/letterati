@@ -320,6 +320,10 @@ Printed:
 {{define "code_calls_many"}}{{json "error" "too_many_calls" "max" .Most}}{{end}}
 {{define "code_searches_many"}}{{json "error" "too_many_searches" "max" .Most}}{{end}}
 {{define "code_pictures_many"}}{{json "error" "too_many_pictures" "max" .Most}}{{end}}
+{{/* describe_function */}}
+{{define "function_described"}}{{json "ok" true "function" .Function.Name}}
+{{template "function_shown" .}}{{end}}
+{{define "function_unknown"}}{{json "error" "function_not_found" "function" .Function.Name "allowed" .Function.Others}}{{end}}
 {{/* change_sticker and delete_sticker, which are only there for a program. */}}
 {{define "sticker_changed"}}{{with .Stickers.Item}}{{json "ok" true "name" .Name "note?" .Note "favorite" .Favorite}}{{end}}{{end}}
 {{define "sticker_deleted"}}{{json "ok" true "deleted" .Stickers.Name}}{{end}}

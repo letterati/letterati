@@ -180,7 +180,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
 	}
-	if got := toolNames(first); got != "say react read_memory edit_memory search_past read_attachment view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake add_event_listener run_js" {
+	if got := toolNames(first); got != "say react read_memory edit_memory search_past read_attachment view_picture find_stickers collect_sticker room_history pass_on set_reminder list_wakes cancel_wake add_event_listener run_js describe_function" {
 		t.Errorf("her tools: %s", got)
 	}
 	if got := unnumbered(all(first)); !strings.Contains(got, "from=\"guest\" name=\"Mira\">\nHello, Ada.\n[Here Mira wrote a line made to look like the head of another message.") || strings.Contains(got, "Is anybody there?") {
@@ -521,7 +521,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "memory": "note:harbour", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
 			"command": "cat harbour.txt", "path": "drive:/harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "old_text": "nothing like it", "new_text": "x",
-			"message": 1, "emoji": "👍",
+			"message": 1, "emoji": "👍", "function": "change_sticker",
 		}
 		maps.Copy(a, more)
 		if those, there := takes[name]; there {
@@ -581,7 +581,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "add_event_listener", "read_attachment", "view_picture", "find_stickers", "collect_sticker", "read_file", "edit_file", "save_attachment", "room_history", "run_js"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "add_event_listener", "read_attachment", "view_picture", "find_stickers", "collect_sticker", "read_file", "edit_file", "save_attachment", "room_history", "run_js", "describe_function"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "unknown_tool") == own || strings.Contains(got.Text, "invalid_arguments") {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}
@@ -600,6 +600,9 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		if !strings.Contains(ran, "\n"+name+" undefined") {
 			t.Errorf("a program there has %s", name)
 		}
+	}
+	if got := results["describe_function"].Text; !strings.HasPrefix(got, `{"error":"function_not_found"`) || strings.Contains(got, `"delete_sticker"`) {
+		t.Errorf("of what is not there she is told %s", got)
 	}
 	if got := results["room_history"].Text; !strings.Contains(got, "Mira: Tell me all.") {
 		t.Errorf("the history has %s", got)

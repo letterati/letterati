@@ -33,7 +33,8 @@ import (
 // That is so whatever a model may be able to do, and holds for everything that somebody else
 // reads as the agent's words.
 const (
-	toolRunJS = "run_js"
+	toolRunJS    = "run_js"
+	toolDescribe = "describe_function"
 	// These are there for a program alone.
 	toolChangeSticker = "change_sticker"
 	toolDeleteSticker = "delete_sticker"
@@ -50,7 +51,7 @@ var spoken = []string{toolSay, toolReact, toolPassOn, toolOpenRoom, toolInvite}
 
 // looking are those that change nothing, and are not told of when a program fails.
 var looking = []string{
-	toolReadMemory, toolSearchPast, toolListRooms, toolRoomHistory, toolListWakes, toolReadAttachment, toolViewPicture, toolFindStickers, toolWebSearch, toolCodingStatus,
+	toolReadMemory, toolSearchPast, toolListRooms, toolRoomHistory, toolListWakes, toolReadAttachment, toolViewPicture, toolFindStickers, toolWebSearch, toolCodingStatus, toolDescribe,
 	spacetools.ReadOutput, spacetools.ReadFile,
 }
 
@@ -87,30 +88,52 @@ type within struct {
 	said string
 }
 
-// functions are the tools as a program has them. The definitions say no more than their
-// names and parameters: what they give back stands in the text of run_js. Where people from
-// outside speak it has those of that conversation and no others.
+// programTools are those by which an agent writes programs.
+func (w *wake) programTools() []llm.Tool {
+	return []llm.Tool{w.tool(toolRunJS, param{"code", typeText}), w.tool(toolDescribe, param{"function", typeText})}
+}
+
+// functions are the tools as a program has them. The text of run_js has no more than an
+// example of those that are there for a program alone, and describe_function says the rest.
+// Where people from outside speak it has those of that conversation and no others.
 func (w *wake) functions() []llm.Tool {
-	only := func(name string, params ...string) llm.Tool {
-		has := map[string]struct{}{}
-		for _, p := range params {
-			has[p] = struct{}{}
-		}
-		all, _ := json.Marshal(map[string]any{"properties": has, "required": append([]string{}, params...)}) // texts always encode
-		return llm.Tool{Name: name, Parameters: all}
-	}
 	out := slices.DeleteFunc(slices.Clone(w.tools), func(t llm.Tool) bool { return t.Name == toolRunJS || slices.Contains(spoken, t.Name) })
 	if w.voice.Drive {
-		out = append(out, only(spacetools.MoveFile, "from_path", "to_path", "replace"), only(spacetools.DeleteFile, "path"))
+		out = append(out, w.tool(spacetools.MoveFile, param{"from_path", typeText}, param{"to_path", typeText}, param{"replace", typeYesOrNull}),
+			w.tool(spacetools.DeleteFile, param{"path", typeText}))
 	}
 	if w.outside() {
 		return out
 	}
-	out = append(out, only(toolChangeSticker, "name", "new_name", "note", "favorite"), only(toolDeleteSticker, "name"))
+	out = append(out, w.tool(toolChangeSticker, param{"name", typeText}, param{"new_name", typeTextOrNull}, param{"note", typeTextOrNull}, param{"favorite", typeYesOrNull}),
+		w.tool(toolDeleteSticker, param{"name", typeText}))
 	if w.voice.MeetsCoders {
-		out = append(out, only(toolCodingStatus))
+		out = append(out, w.tool(toolCodingStatus))
 	}
 	return out
+}
+
+// describe says all there is to say of a function that a program can call.
+func (w *wake) describe(c llm.ToolCall) error {
+	var args struct {
+		Function string `json:"function"`
+	}
+	bad := json.Unmarshal(c.Args, &args) != nil
+	all := w.tools
+	if w.in == nil {
+		all = w.functions()
+	}
+	i := slices.IndexFunc(all, func(t llm.Tool) bool { return t.Name == strings.TrimSpace(args.Function) })
+	return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) {
+		switch {
+		case bad:
+			return w.voice.Say("bad_arguments"), false, nil
+		case i < 0:
+			return w.voice.NoFunction(args.Function, all), false, nil
+		}
+		told, err := w.voice.Function(all[i])
+		return told, true, err
+	})
 }
 
 // runJS runs a program of the agent's to its end.

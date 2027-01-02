@@ -52,8 +52,7 @@ func (w *wake) outsideTools() []llm.Tool {
 	}, w.reminderTools(), []llm.Tool{ // it listens to nothing but this conversation, where no coding agent is
 		w.tool(toolListen, param{"event", `"string","enum":["` + events.OnMessage + `","` + events.OnReaction + `"]`}, param{"filter", typeTextOrNull},
 			param{"once", typeYesOrNull}, param{"text", typeText}),
-		w.tool(toolRunJS, param{"code", typeText}),
-	})
+	}, w.programTools())
 }
 
 // actOutside is act there. Whatever the model calls, also by what an earlier context
@@ -70,6 +69,9 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 	}
 	if c.Name == toolRunJS && w.offered(c.Name) && c.Raw == "" {
 		return w.runJS(step, i, c)
+	}
+	if c.Name == toolDescribe && w.offered(c.Name) && c.Raw == "" {
+		return w.describe(c)
 	}
 	var args struct {
 		Text    texts  `json:"text"`

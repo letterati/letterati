@@ -39,7 +39,7 @@ func TestAnAgentRunsAProgram(t *testing.T) {
 		stickers.New{Name: "cat", File: h.stores("cat.png", tests3.PNG(8, 8)).ID, Is: events.Sticker{Format: events.StickerStatic, Emoji: "😽"}}, 0); err != nil {
 		t.Fatal(err)
 	}
-	h.mind("Ada", "home: Look around.", program(`
+	h.mind("Ada", "home: Look around.", call("describe_function", map[string]any{"function": "change_sticker"}), call("describe_function", map[string]any{"function": "say"}), program(`
 const { rooms } = await list_rooms();
 const { room, link } = rooms.find((r) => r.topic === "Paint the wall.");
 const { messages, before } = await room_history({ room });
@@ -61,6 +61,11 @@ return [messages.map((m) => m.from + ": " + m.text), before, past.found, past.me
 		!strings.Contains(got[0], `["Kim: Paint the wall.","you: Which one?"],null,1,true,"- the wall","kitten",true,"/rooms/`+paint.String()+`"]`) ||
 		!strings.HasSuffix(got[0], "Printed:\nundefined,undefined,undefined,undefined,undefined,undefined") {
 		t.Errorf("she is told %s", got)
+	}
+	told := results(ada, "describe_function")
+	if len(told) != 2 || !strings.HasPrefix(told[0], "{\"ok\":true,\"function\":\"change_sticker\"}\nchange_sticker({ name: string, new_name: string | null, note: string | null, favorite: boolean | null }): { ok: true }\n") ||
+		strings.Count(told[0], "\n- ") != 4 || !strings.HasPrefix(told[1], `{"error":"function_not_found","function":"say","allowed":["add_event_listener",`) || strings.Contains(told[1], `"react"`) {
+		t.Errorf("she is told of functions %s", told)
 	}
 	if n := len(pictures(t, ada)); n != 1 {
 		t.Errorf("she sees %d pictures", n)
