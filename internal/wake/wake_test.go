@@ -121,6 +121,9 @@ type world struct {
 	// painters are the models that draw, if there are any, and draws has one do it.
 	painters []llm.Target
 	draws    func(context.Context, llm.Target, llm.Drawing) (*llm.Drawn, error)
+	// grace is how long a core waits for a call before that is left for something else; zero
+	// for as long as it does.
+	grace time.Duration
 	// logs is where the core's log goes; nil for nowhere.
 	logs slog.Handler
 	// others are what the model does as the agents that have a target of
@@ -230,7 +233,7 @@ func (w *world) run() {
 		Voices:  aloud,
 		Push:    tells,
 		Notices: notices.New(pool, w.clock, log, w.bell),
-		Pool:    pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Presence: w.pages, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Files: kept,
+		Pool:    pool, Clock: w.clock, Log: log, Spaces: tools, Skills: ways, Coding: w.coding, IM: w.im, Presence: w.pages, Bell: w.bell, Agents: w.agents, Model: w, MaxContext: w.long, Keep: w.keep, Grace: w.grace, Files: kept,
 		Outages: w.outages,
 		Searchers: func(context.Context, uuid.UUID) ([]llm.Target, bool, error) {
 			w.mu.Lock()

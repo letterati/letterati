@@ -65,7 +65,9 @@ func Is(tool string) bool {
 
 const (
 	// DefaultWait is how long a call waits for its command before that goes on
-	// in the background, and MaxWait the longest an agent can ask for.
+	// in the background, and MaxWait the longest an agent can ask for. A command
+	// is the only thing it calls that may never end, as a server does not, and it
+	// alone knows which do: the others are waited for as long as they take.
 	DefaultWait = 10 * time.Second
 	MaxWait     = 2 * time.Minute
 	// answerWithin is how long a machine has to answer. One that stopped
@@ -170,6 +172,9 @@ type Call struct {
 	// Code says that a program of the agent's makes the call. It is given more at once, and
 	// a file as it is.
 	Code bool
+	// Hurry closes when the agent is not to wait any longer for a command, however long it
+	// wanted to, which goes on without it; may be nil.
+	Hurry <-chan struct{}
 	// Zone is the time zone in which the agent is told of times.
 	Zone string
 	// Within is the directory of the Drive that is all the agent has where it makes the call, in
@@ -320,6 +325,10 @@ func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
 	}
 	return told(res), err
 }
+
+// GoesOn reports whether it is about a command that goes on in the background. However that
+// ends the agent is told by itself.
+func (r Result) GoesOn() bool { return r.begun != nil }
 
 // Pictures are those a result shows the agent.
 func (r Result) Pictures() []events.File {

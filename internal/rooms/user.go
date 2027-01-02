@@ -660,11 +660,11 @@ func (p place) quiet(ctx context.Context, tx pgx.Tx, everything bool, but uuid.U
 		return 0, err
 	}
 	// What an agent runs here ends with this, also while it rests (internal/wake).
-	programs, err := q.CountProgramsIn(ctx, dbq.CountProgramsInParams{ConversationID: p.ID, But: but})
+	calls, err := q.CountCallsIn(ctx, dbq.CountCallsInParams{ConversationID: p.ID, But: but})
 	if err != nil {
 		return 0, err
 	}
-	return going + unseen + seen + dropped + programs, q.ClearProblemsOf(ctx, p.ID)
+	return going + unseen + seen + dropped + calls, q.ClearProblemsOf(ctx, p.ID)
 }
 
 // Archive stops a room and takes it off the list. It is said that it was

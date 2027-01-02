@@ -57,6 +57,14 @@ type Avatar struct {
 	CreatedAt    time.Time
 }
 
+type BackgroundCall struct {
+	ProcessID string
+	MemberID  uuid.UUID
+	Step      int64
+	Place     int32
+	StartedAt time.Time
+}
+
 type BackgroundCommand struct {
 	ProcessID string
 	SpaceID   uuid.UUID
@@ -74,15 +82,6 @@ type BackgroundJob struct {
 	Tries     int32
 	DueAt     time.Time
 	ExpiresAt time.Time
-}
-
-type BackgroundProgram struct {
-	ProcessID string
-	MemberID  uuid.UUID
-	Step      int64
-	Place     int32
-	Code      string
-	StartedAt time.Time
 }
 
 type ChatgptClient struct {

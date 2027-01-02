@@ -246,7 +246,7 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if wrong, is := notation.Mistake(c.Args); is && w.offered(c.Name) {
 		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.WrongID(wrong), false, nil })
 	}
-	if do, is := w.ofPrograms(c); is {
+	if do, is := w.ofCalls(c); is {
 		return do()
 	}
 	if w.outside() {
@@ -323,9 +323,21 @@ func (w *wake) offered(tool string) bool {
 
 // answer writes the result of a call, and in the same transaction what work
 // does. That returns what the call is answered with, and whether it did what it
-// was asked to.
+// was asked to. Where the agent does not wait for the call any longer, it is told that as an
+// event (background.go).
 func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (string, bool, error)) error {
-	return w.write(func(tx pgx.Tx, t *timeline.Writer) error {
+	d := w.doing
+	if w.in != nil {
+		d = nil // it is the program that is answered
+	}
+	if d != nil {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.shut {
+			return errTaken
+		}
+	}
+	err := w.write(func(tx pgx.Tx, t *timeline.Writer) error {
 		// Nobody stops the agent until this is written.
 		if err := dbq.New(tx).LockInstallation(w.ctx); err != nil {
 			return err
@@ -334,7 +346,15 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 		if err := w.stands(tx); err != nil {
 			return err
 		}
-		w.pictures = nil
+		away := d != nil && d.away.Load()
+		if away {
+			if mine, err := w.takes(tx, d.id); err != nil {
+				return err
+			} else if !mine {
+				return errHalted
+			}
+		}
+		w.pictures, w.still = nil, false
 		answer, ok, err := work(tx, t)
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Name, err)
@@ -346,9 +366,19 @@ func (w *wake) answer(c llm.ToolCall, work func(tx pgx.Tx, t *timeline.Writer) (
 		if w.lastBut && (ok || c.Name == toolReact) {
 			answer = w.voice.Last(answer)
 		}
+		if away {
+			if w.still {
+				return nil
+			}
+			return w.ended(tx, d.id, c, d.took(), answer, false)
+		}
 		_, err = t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, timeline.Result{CallID: c.ID, Name: c.Name, Text: answer, Error: !ok, Pictures: w.pictures})
 		return err
 	})
+	if d != nil && err == nil {
+		d.answered = true
+	}
+	return err
 }
 
 // run returns what the call is answered with, and whether it did what it was

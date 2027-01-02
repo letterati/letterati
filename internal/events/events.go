@@ -624,16 +624,19 @@ type Command struct {
 	// Room is what the room was called that the command was started in, when
 	// the agent is told elsewhere: it is not there any more.
 	Room string `json:"room,omitempty"`
-	// Code is there when it was no command in a Space but a program that the agent wrote
-	// (run_js). Of the rest it has the ID, how long it took and the Room, and Command is its
-	// beginning.
+	// Code is there when it was no command in a Space but a call of the agent's own that went
+	// on in the background, as at first only a program did that it wrote (run_js). Of the rest
+	// it has the ID, how long it took and the Room, and Command is the beginning of what it
+	// was given.
 	Code *Code `json:"code,omitempty"`
 }
 
-// Code is what came of a program of an agent's that went on in the background.
+// Code is what came of a call of an agent's that went on in the background.
 type Code struct {
-	// Result is what the call would have been answered with that ran it: a line of facts, and
-	// below that what it returned and printed.
+	// Tool is which was called; empty for run_js.
+	Tool string `json:"tool,omitempty"`
+	// Result is what the call would have been answered with: a line of facts, and below that
+	// what there is to read.
 	Result string `json:"result"`
 	// Pictures are those that it shows the agent.
 	Pictures []File `json:"pictures,omitempty"`

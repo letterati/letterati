@@ -394,7 +394,8 @@ func (q *Queries) HurryWakesOf(ctx context.Context, arg HurryWakesOfParams) erro
 
 const inbox = `-- name: Inbox :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of, d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for,
-    (d.wakes AND d.slow_for IS NOT NULL AND d.due_at > $1::timestamptz)::boolean AS later
+    (d.wakes AND d.slow_for IS NOT NULL AND d.due_at > $1::timestamptz)::boolean AS later,
+    (d.wakes AND d.slow_for IS NULL AND COALESCE(d.due_at <= $1::timestamptz, true))::boolean AS calls
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
@@ -413,9 +414,11 @@ type InboxRow struct {
 	Author     *uuid.UUID
 	CountedFor uuid.UUID
 	Later      bool
+	Calls      bool
 }
 
-// counted_for is as in Reasons. later says that it comes at intervals and is not due yet.
+// counted_for is as in Reasons. later says that it comes at intervals and is not due yet,
+// and calls that the member is to wake for it now, and by no rule for intervals.
 func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]InboxRow, error) {
 	rows, err := q.db.Query(ctx, inbox, arg.Now, arg.MemberID)
 	if err != nil {
@@ -439,6 +442,7 @@ func (q *Queries) Inbox(ctx context.Context, arg InboxParams) ([]InboxRow, error
 			&i.Author,
 			&i.CountedFor,
 			&i.Later,
+			&i.Calls,
 		); err != nil {
 			return nil, err
 		}
@@ -734,6 +738,28 @@ func (q *Queries) MessageIn(ctx context.Context, arg MessageInParams) (Event, er
 		&i.BecauseOf,
 	)
 	return i, err
+}
+
+const nextCall = `-- name: NextCall :one
+SELECT COALESCE(d.due_at, e.occurred_at)::timestamptz AS due_at
+FROM deliveries d JOIN events e ON e.id = d.event_id
+WHERE d.member_id = $1 AND d.state = 'pending' AND d.wakes AND d.slow_for IS NULL
+  AND (NOT $2::boolean OR e.kind IN ('message', 'nudge'))
+ORDER BY d.due_at NULLS FIRST LIMIT 1
+`
+
+type NextCallParams struct {
+	MemberID uuid.UUID
+	Said     bool
+}
+
+// When the first is due of what calls in Inbox, or of what somebody says among that; no row
+// when there is none.
+func (q *Queries) NextCall(ctx context.Context, arg NextCallParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, nextCall, arg.MemberID, arg.Said)
+	var due_at time.Time
+	err := row.Scan(&due_at)
+	return due_at, err
 }
 
 const putOff = `-- name: PutOff :exec
