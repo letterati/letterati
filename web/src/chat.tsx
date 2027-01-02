@@ -29,10 +29,7 @@ export function Chat({ agent }: { agent: Agent }) {
       who={() => agent}
       present={[agent]}
       since={workingSince}
-      place={agent.workingIn}
-      searching={agent.searching}
       farewell={leaving}
-      told={!leaving}
       head={
         <Link
           to="/agents/$agentId/profile"

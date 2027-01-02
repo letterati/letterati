@@ -19,6 +19,7 @@ import (
 	"github.com/letterati/letterati/internal/stickers"
 	"github.com/letterati/letterati/internal/tests3"
 	"github.com/letterati/letterati/internal/timeline"
+	"github.com/letterati/letterati/internal/wake"
 )
 
 func program(code string) llm.ToolCall { return call("run_js", map[string]any{"code": code}) }
@@ -274,7 +275,10 @@ func TestAProgramInTheBackgroundOfAGroup(t *testing.T) {
 	m.hasty()
 	m.mind("Ada", "home: Find out.", program("await web_search({ question: \"Why?\" });"))
 	m.tells(m.home("Ada").Conversation, "Find out.")
-	m.until("she searches", func() bool { m.clock.Advance(100 * time.Millisecond); return m.runner.Searching(m.home("Ada").Member) })
+	m.until("she searches", func() bool {
+		m.clock.Advance(100 * time.Millisecond)
+		return m.runner.Work(m.home("Ada").Member).Doing == wake.Searching
+	})
 	m.tells(m.home("Ada").Conversation, "So?")
 	m.passed()
 	ran := results(latest(m.asked("Ada")), "run_js")

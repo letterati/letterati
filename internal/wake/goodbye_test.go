@@ -297,7 +297,7 @@ func TestAGoodbyeEnds(t *testing.T) {
 					t.Errorf("that took %s", a.DormantSince.Sub(a.GoodbyeAt))
 				}
 			}
-			h.until("she does no more", func() bool { return h.runner.WorkingSince(h.home("Ada").Member).IsZero() })
+			h.until("she does no more", func() bool { return h.runner.Work(h.home("Ada").Member).Since.IsZero() })
 			if a := h.home("Ada"); a.Problem != nil {
 				t.Errorf("she has a problem: %+v", a.Problem)
 			}
@@ -366,8 +366,8 @@ func TestAGoodbyeWhileOneThinks(t *testing.T) {
 	h.goodbye("Ada", "Goodbye.")
 	there, _ := h.room(room)
 	member := there.Agents[0].ID
-	h.until("she does no more in the room", func() bool { return h.runner.WorkingSince(member).IsZero() })
-	if h.runner.WorkingSince(h.home("Ada").Member).IsZero() {
+	h.until("she does no more in the room", func() bool { return h.runner.Work(member).Since.IsZero() })
+	if h.runner.Work(h.home("Ada").Member).Since.IsZero() {
 		t.Error("she has stopped at home")
 	}
 	close(goOn)

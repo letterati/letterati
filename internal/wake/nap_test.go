@@ -83,7 +83,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 	var w *world
 	unseen := func(next reply) reply {
 		return func(ctx context.Context, req llm.Request) (llm.Result, error) {
-			if since := w.runner.WorkingSince(w.agent().Member); !since.IsZero() {
+			if since := w.runner.Work(w.agent().Member).Since; !since.IsZero() {
 				t.Error("the page is told that it works")
 			}
 			return next(ctx, req)
@@ -162,7 +162,7 @@ func TestAMessageDuringANapIsAnswered(t *testing.T) {
 			return llm.Result{Text: "We said hello."}, nil
 		},
 		func(_ context.Context, req llm.Request) (llm.Result, error) {
-			if !strings.Contains(last(req), "Awake?") || w.runner.WorkingSince(w.agent().Member).IsZero() {
+			if !strings.Contains(last(req), "Awake?") || w.runner.Work(w.agent().Member).Since.IsZero() {
 				t.Errorf("last heard %q", last(req))
 			}
 			return llm.Result{ToolCalls: []llm.ToolCall{say("Yes.")}}, nil

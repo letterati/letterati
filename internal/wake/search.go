@@ -52,9 +52,9 @@ func (w *wake) searchWeb(c llm.ToolCall) error {
 	if refused != "" {
 		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.Say(refused), false, nil })
 	}
-	w.searches(true)
+	w.turnsTo(Searching)
 	found, err := w.find(args.Question, strings.TrimSpace(args.Model))
-	w.searches(false)
+	w.turnsBack()
 	if err != nil {
 		return err
 	}

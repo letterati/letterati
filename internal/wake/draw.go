@@ -79,8 +79,10 @@ func (w *wake) drawPicture(step int64, i int, c llm.ToolCall) error {
 	case want.Aspect != "" && !aspects.MatchString(want.Aspect):
 		return refuse("draw_aspect_invalid")
 	}
+	w.turnsTo(Drawing)
 	told, shown, err := w.draw(step, i, c, want)
 	w.goesTo("")
+	w.turnsBack()
 	if err != nil {
 		return err
 	}
@@ -128,6 +130,7 @@ func (w *wake) draw(step int64, i int, c llm.ToolCall, want drawing) (told promp
 		want.References = append(want.References, one)
 	}
 
+	w.goesTo("") // where the pictures to go by were
 	told.Model = called[n]
 	told.Others = slices.Delete(called, n, n+1)
 	began, log := w.r.Clock.Now(), w.r.Log.With("agent", w.agent.ID, "model", told.Model)
