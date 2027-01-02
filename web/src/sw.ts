@@ -5,6 +5,7 @@
 import { notification_new, notification_test } from "@/paraglide/messages"
 
 import { pickLocale } from "./lib/pick-locale"
+import { languageKept } from "./lib/worker"
 
 /** What the core sends: internal/push. */
 interface Told {
@@ -49,7 +50,6 @@ interface Surroundings {
     openWindow(url: string): Promise<unknown>
     claim(): Promise<void>
   }
-  skipWaiting(): Promise<void>
   addEventListener(kind: "fetch", does: (event: Asked) => void): void
   addEventListener(
     kind: "install" | "activate" | "push" | "notificationclick",
@@ -64,19 +64,19 @@ interface Surroundings {
 }
 const here = globalThis as unknown as Surroundings
 
-/** The language of the pages, which registered it by this address. */
-const locale = pickLocale(new URLSearchParams(location.search).get("lang"), navigator.languages)
+/** The language of the pages, or the browser's before one was told. */
+async function language() {
+  const told = await caches.match("/", { cacheName: languageKept }).catch(() => {})
+  return pickLocale((await told?.text()) ?? null, navigator.languages)
+}
 
 const pages = () => here.clients.matchAll({ type: "window", includeUncontrolled: true })
 
-// Notifications do not wait for a shell that could not be had.
-here.addEventListener("install", (event) =>
-  event.waitUntil(
-    store()
-      .catch(() => {})
-      .then(() => here.skipWaiting()),
-  ),
-)
+// Notifications do not wait for a shell that could not be had. It does not call skipWaiting: a
+// page that was open before an upgrade goes on to others of its own build, which the core has no
+// more and only the old one's cache. So a new one begins once no page is open, and until then the
+// old one gives what the new has kept, too.
+here.addEventListener("install", (event) => event.waitUntil(store().catch(() => {})))
 here.addEventListener("activate", (event) => event.waitUntil(begin()))
 
 const prefix = "letterati.shell."
@@ -148,17 +148,22 @@ async function givePage(event: Asked) {
 
 /** What is built has its hash in its name, and never changes. */
 async function giveFile(event: Asked) {
-  const kept = await shell()
-  const found = await kept.match(event.request)
+  const found = await caches.match(event.request)
   if (found) return found
   const answer = await fetch(event.request)
-  if (answer.status === 200)
-    event.waitUntil(kept.put(event.request, answer.clone()).catch(() => {}))
+  if (answer.status === 200) {
+    const copy = answer.clone()
+    event.waitUntil(
+      shell()
+        .then((kept) => kept.put(event.request, copy))
+        .catch(() => {}),
+    )
+  }
   return answer
 }
 
 // A browser takes the right to push from who shows nothing, so that comes first, whatever was
-// sent, and nothing it waits for.
+// sent, and it waits for nothing but what is at hand.
 here.addEventListener("push", (event) => {
   let told: Partial<Told> = {}
   try {
@@ -170,6 +175,7 @@ here.addEventListener("push", (event) => {
 })
 
 async function show({ test, agent, handle, name, event, unread }: Partial<Told>) {
+  const locale = await language()
   await here.registration.showNotification(name || "Letterati", {
     body: test ? notification_test({}, { locale }) : notification_new({}, { locale }),
     icon: "/icon-512.png",
