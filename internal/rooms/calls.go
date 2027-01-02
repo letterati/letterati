@@ -134,6 +134,8 @@ type Listed struct {
 	LastAt    time.Time
 	// Coding says that a coding agent is there, and Here that the agent is in it now.
 	Coding, Here bool
+	// Main says that it is no room, but the agent's main conversation.
+	Main bool
 	// From is where the agent opened it, as far as it is a conversation of its own.
 	From Origin
 	// Works is where it works.
@@ -690,15 +692,22 @@ func (c Call) room(ctx context.Context, tx pgx.Tx, id string) (in, bool, error) 
 
 var noRoom = Result{Say: "room_none", Refused: true}
 
+// noName refuses a call that does not say which conversation it means: nothing is meant
+// without its name, since in another tool, or elsewhere, it would have been another one.
+var noName = Result{Say: "room_which", Refused: true}
+
 // onlyRooms refuses to change a private chat or a group. The agent is in it and gave the
 // right id, so it does not hear that there is none.
 func onlyRooms(group bool) Result {
 	return Result{Say: "room_only", Refused: true, Room: Listed{Group: group}}
 }
 
-// mainName is what an agent calls its main conversation where others are called by their
-// ids.
-const mainName = "main"
+// What an agent calls some of its conversations by, where others are called by their ids: its
+// main one, and the one that it is in.
+const (
+	mainName = "main"
+	hereName = "here"
+)
 
 // origin is where a room was opened, for an agent: among the rooms it is in, or in its
 // main conversation.
@@ -732,26 +741,21 @@ func (c Call) opened(ctx context.Context, q dbq.DBTX, room dbq.Conversation) (Or
 	return origin(room, main, its), nil
 }
 
-// Pass tells the agent itself something in another of its conversations. From a room
-// that is, when it names none, the one in which it opened that, or else its main one, and
-// from a private chat or a group always the main one. However much agents have said there, it waits
+// Pass tells the agent itself something in another of its conversations. From a private chat
+// or a group that is always the main one. However much agents have said there, it waits
 // for nothing. A room that is archived is open again then.
 func (c Call) Pass(ctx context.Context, tx pgx.Tx, room, text string) (Result, error) {
 	here, err := enter(ctx, tx, c.Conversation)
 	if err != nil {
 		return Result{}, err
 	}
-	room = strings.ToLower(strings.TrimSpace(room))
-	if here.outside() {
+	switch room = strings.ToLower(strings.TrimSpace(room)); {
+	case here.outside():
 		room = mainName
-	} else if room == "" && !here.main {
-		from, err := c.opened(ctx, tx, here.Conversation)
-		if err != nil {
-			return Result{}, err
-		}
-		if room = mainName; from.room != uuid.Nil {
-			room = from.room.String()
-		}
+	case room == "":
+		return noName, nil
+	case room == hereName:
+		return Result{Say: "pass_here", Refused: true}, nil
 	}
 	res := Result{Say: "passed_to_main", Room: listed(here.Conversation)}
 	var target uuid.UUID
@@ -1012,13 +1016,22 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 	return res, nil
 }
 
-// Where is the room a call is about: the one the agent is in, unless it names another in
-// which it is too, or a private chat or a group of its. In its main conversation it has to,
-// and from a private chat or a group it reaches no other. It reports false when there is none.
+// Where is the conversation a call is about: one that the agent is in, whether that is a room,
+// its main one, or a private chat or a group of its. From a private chat or a group it reaches
+// no other than that. It reports false when there is none.
 func (c Call) Where(ctx context.Context, tx pgx.Tx, room string) (dbq.Conversation, bool, error) {
+	room = strings.ToLower(strings.TrimSpace(room))
 	here, err := dbq.New(tx).GetConversation(ctx, c.Conversation)
-	if err != nil || here.Outside != "" || !here.Main && strings.TrimSpace(room) == "" {
+	if err != nil || here.Outside != "" || room == hereName || room == mainName && here.Main {
 		return here.Conversation, true, err
+	}
+	if room == mainName {
+		main, err := dbq.New(tx).MainConversation(ctx, c.Agent)
+		if err != nil {
+			return dbq.Conversation{}, false, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
+		}
+		there, err := dbq.New(tx).GetConversation(ctx, main)
+		return there.Conversation, err == nil, err
 	}
 	r, found, err := c.room(ctx, tx, room)
 	return r.Conversation, found, err
@@ -1102,6 +1115,9 @@ func (c Call) Join(ctx context.Context, tx pgx.Tx, room string) (Result, error) 
 
 // History reads what happened in a room, the latest first and then backwards.
 func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64) (Result, error) {
+	if !c.Apart && strings.TrimSpace(room) == "" {
+		return noName, nil
+	}
 	in, found, err := c.Reads(ctx, tx, room)
 	if err != nil {
 		return Result{}, err
@@ -1121,6 +1137,16 @@ func (c Call) History(ctx context.Context, tx pgx.Tx, room string, before int64)
 		for i := range res.Page.Lines {
 			res.Page.Lines[i].Number = 0 // it can only reply where it is
 		}
+	}
+	main, err := dbq.New(tx).MainConversation(ctx, c.Agent)
+	if err != nil {
+		return Result{}, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
+	}
+	if res.Room.Main = main == in.ID; res.Room.Main {
+		for i := range res.Page.Lines {
+			res.Page.Lines[i].Private = res.Page.Lines[i].Kind == events.KindStopped // it was this agent, and no room
+		}
+		return res, nil
 	}
 	p, err := PrivateHere(ctx, tx, in.ID)
 	if err == nil {
@@ -1345,6 +1371,10 @@ func LineOf(e events.Event, called map[uuid.UUID]Called) (Line, error) {
 		if m.Topic != nil {
 			l.Thread = cmp.Or(Plain(m.Topic.Name, MaxTopic), Plain(m.Topic.ID, MaxTopic))
 		}
+	case events.KindLetter: // the first that was said in a main conversation
+		var m events.Letter
+		err = e.Decode(&m)
+		l.Kind, l.Text = events.KindMessage, Breaks(m.Text)
 	case events.KindReaction:
 		var r events.Reaction
 		err = e.Decode(&r)

@@ -197,7 +197,7 @@ func TestTheWakesOfARoomThatIsStopped(t *testing.T) {
 		<-ctx.Done()
 		return llm.Result{}, ctx.Err()
 	})
-	h.mind("Ada", "room: Which shape?", sayTo("I look."), search("Why?"), call("pass_on", map[string]any{"text": "Round."}))
+	h.mind("Ada", "room: Which shape?", sayTo("I look."), search("Why?"), call("pass_on", map[string]any{"room": "main", "text": "Round."}))
 	h.mind("Ada", "room: Go on.", sayTo("Gladly."))
 	ada := h.ids["Ada"]
 	room := h.open("Which colour?", "Ada")

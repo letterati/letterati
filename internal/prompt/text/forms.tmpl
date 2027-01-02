@@ -37,7 +37,7 @@ message now. */}}
 {{/* Another conversation, and when and where something wakes an agent. */}}
 {{define "other"}}{{if .OtherPrivate}}the private chat with{{else if .OtherGroup}}the group{{else}}the room{{end}} “{{.Other}}”{{end}}
 {{define "every"}}{{if eq .Repeat "daily"}}every day{{else if eq .Repeat "weekdays"}}Monday to Friday{{else if eq .Repeat "weekly"}}every week{{else if eq .Repeat "monthly"}}every month{{else}}every {{.Repeat}}{{end}}{{if .Until}} until {{.Until}}{{end}}{{end}}
-{{define "listener_place"}}{{if .Main}} in your main conversation{{else}} in {{if .Private}}the private chat with {{plain .Topic}}{{else if .Group}}the group “{{plain .Topic}}”{{else}}the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{end}}{{end}}
+{{define "listener_place"}}{{if .Main}} in main{{else}} in {{if .Private}}the private chat with {{plain .Topic}}{{else if .Group}}the group “{{plain .Topic}}”{{else}}the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{end}}{{end}}
 
 {{/* What stands in the place of a text that was too long. */}}
 {{define "left_out"}}[Letterati left something out here: this is too long for your model. Characters left out: {{.Text}}.]{{end}}
@@ -114,7 +114,7 @@ one by one. */}}
 {{if .Gap}}…
 {{end}}{{if .Hit}}» {{end}}{{with .Number}}{{id "message" .}}, {{end}}{{$.Time .At $.Memory.Found.Zone}}, {{if .Room}}{{if .Private}}private chat with {{else if .Group}}group {{end}}“{{.Room}}”{{if .Private}},{{end}} {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from another conversation{{end}}{{else if .Called}}“{{plain .Called}}” there{{else if .ByExternal}}they{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{if .Whisper}} (whispered){{end}}{{if .Edited}}, who edited it to{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "named" .Named}}: {{.Text}}{{end}}{{end}}
 {{define "room_rows"}}{{range .Room.Listed}}
-“{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .From}}{{if or .Main .ID}}; opened from {{if .Main}}your main conversation{{else}}the room “{{plain .Topic}}” ({{id "room" .ID}}){{end}}{{end}}{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{if .Here}}; the one you are in now{{end}}{{end}}{{end}}
+“{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .From}}{{if or .Main .ID}}; opened from {{if .Main}}main{{else}}the room “{{plain .Topic}}” ({{id "room" .ID}}){{end}}{{end}}{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{if .Here}}; the one you are in now{{end}}{{end}}{{end}}
 {{define "agentless_rows"}}{{range .Room.Agentless}}
 “{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{end}}{{end}}
 {{define "listed_rows"}}{{range .Space.Listed}}
@@ -134,7 +134,7 @@ one by one. */}}
 {{define "default_rows"}}{{range .Defaults}}
 - {{if .Speaker}}speaker {{.Speaker}}{{else}}{{.On}}{{end}}: {{template "rule_how" .}}{{end}}{{end}}
 {{define "rule_how"}}{{if eq .How "quiet"}}quiet, {{length .Quiet}}{{else if eq .How "slow"}}slow, gap {{length .Gap}}{{if .MaxGap}}, max_gap {{length .MaxGap}}{{end}}{{else}}{{.How}}{{end}}{{end}}
-{{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}place {{.Place}}{{else}}everywhere{{end}}{{end}}
+{{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}in {{.Place}}{{else}}everywhere{{end}}{{end}}
 {{define "listener_one"}}{{id "listener" .Number}}: {{.On}}{{if .ID}}{{template "listener_place" .}}{{else}} everywhere{{end}}{{if .Once}}, once{{end}}{{end}}
 {{define "listener_rows"}}{{range .Room.Listeners}}
 - {{template "listener_one" .}}. You wrote: {{indent .Text}}{{if .Filter}}
@@ -148,16 +148,16 @@ coding_agent: { at, text: "Tests pass.", failed: false, files: [{ path: "src/mai
 name that is not here is one that real models guess. What stands as a bare name is as it was
 shown before. */}}
 {{define "code_given"}}{{$here := or .Private .Group}}room_history: { room: "room_1a2b3c4d", topic: "Paint", messages: [{ message: "message_4821", kind: "message", at: "2027-01-18T09:00:00+08:00", from: "Lee", account: "@lee", text: "Is it out?", files: [{ file: "file_7", name: "plan.pdf", type: "application/pdf", bytes: 1200, sticker: false }], reply_to: "message_4820" }], before: 4711{{if and .KnowsCoding (not $here)}}, coding_agent: { name: "Codex", state: "working", doing: "command: make", asks: [] }{{end}} } // {{if not $here}}message: null for what was said elsewhere than here; {{end}}from: "you" for yourself; before: null at the beginning; kind: also pass, {{if not $here}}turn, {{end}}joined, …
-search_past: { found: 212, messages: [{ message, kind, at, from, account, text, files{{if not $here}}, room, topic{{end}} }] } // the {{maxCodeHits}} best, or the first {{maxCodeListed}} by time{{if not $here}}; room: null for your main conversation
+search_past: { found: 212, messages: [{ message, kind, at, from, account, text, files{{if not $here}}, room, topic{{end}} }] } // the {{maxCodeHits}} best, or the first {{maxCodeListed}} by time{{if not $here}}; room: or main
 list_rooms: { rooms: [{ room, topic, members: ["Ada"], last_at, archived: false, here: false, opened_from: "main", space, directory }], without_agents: [], private: [{ room, name: "Lee", account, platform, last_at }], groups: [{ room, topic, platform, last_at }] }{{end}}
 read_memory: { text, next: 120 } // next: the line to read on from, or null
 list_wakes: { reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text{{if not $here}}, room{{end}} }], listeners: [{ listener: "listener_3", event{{if not $here}}, place{{end}}, once: false, text, filter }]{{if not $here}}, rules: [{ event, speaker, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h"{{end}} }
 find_stickers: { stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set{{if not $here}}, note{{end}}, favorite: false, file: "file_9" }] } // kind: or custom_emoji{{if and .Search (not $here)}}
 web_search: { text, sources: [{ title, url }] }{{end}}{{if and .Spaces (not $here)}}
-run_command: { state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "/path", process: "process_abcdefgh" } // state: running when it goes on in the background{{end}}{{if .Drive}}
+run_command: { state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "{{(index .Spaces 0).Name}}:/path", process: "process_abcdefgh" } // state: running when it goes on in the background{{end}}{{if .Drive}}
 read_file: { text, first: 1, last: 80, next: null } // text: without line numbers; of a directory: { entries: [{ name: "plan.md", directory: false, bytes: 1200, modified: "2027-01-18T09:00:00+08:00" }], next: null }
-move_file({ space: "drive", path, new_path, replace }): { ok: true } // only here, and only in the Drive
-delete_file({ space: "drive", path }): { ok: true } // likewise{{end}}
+move_file({ from_path: "drive:/plan.md", to_path: "drive:/garden/plan.md", replace }): { ok: true } // only here, and only in the Drive
+delete_file({ path: "drive:/plan.md" }): { ok: true } // likewise{{end}}
 read_attachment: { text, first: 1, last: 80, next: 81 } // text: without line numbers; next: the line to read on from, or null at the end
 view_picture: { ok: true } // shown to you once the program has ended, up to {{maxPictures}}{{if not $here}}
 change_sticker({ name, new_name, note, favorite }): { ok: true } // only here; null for what stays

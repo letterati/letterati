@@ -263,10 +263,12 @@ func (c Call) Wakes(ctx context.Context, tx pgx.Tx) (Result, error) {
 // placed finds the place that an agent named.
 func (c Call) placed(ctx context.Context, tx pgx.Tx, name string, at *dbq.PutWakeRuleParams) (bool, error) {
 	switch name {
-	case "", InMain, InRooms, InPrivate, InGroups:
+	case everywhere:
+		return true, nil // it names none
+	case InMain, InRooms, InPrivate, InGroups:
 		at.Place = name
 		return true, nil
-	case "here":
+	case hereName:
 		here, err := enter(ctx, tx, c.Conversation)
 		if at.Place = InMain; !here.main {
 			at.Place, at.ConversationID = "", &c.Conversation

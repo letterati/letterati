@@ -16,16 +16,12 @@ import (
 // and nobody else has it.
 func TestTheDriveKeepsFiles(t *testing.T) {
 	b := newBench(t)
-	at := func(tool string, a args) spacetools.Call {
-		a["space"] = "drive"
-		return b.call(tool, a)
-	}
 	read := func(path string) spacetools.Result {
 		t.Helper()
-		return b.make(at(spacetools.ReadFile, args{"path": path}))
+		return b.make(b.call(spacetools.ReadFile, args{"path": "drive:" + path}))
 	}
 	edit := func(path, old, text string) spacetools.Call {
-		return at(spacetools.EditFile, args{"path": path, "old_text": old, "new_text": text})
+		return b.call(spacetools.EditFile, args{"path": "drive:" + path, "old_text": old, "new_text": text})
 	}
 	want := func(say string, got spacetools.Result) {
 		t.Helper()
@@ -36,7 +32,7 @@ func TestTheDriveKeepsFiles(t *testing.T) {
 	if got := read("/"); got.Say != "file_directory" || len(got.Listed) != 0 {
 		t.Errorf("an empty one: %+v", got)
 	}
-	if got := b.make(edit("garden/plan.md", "", "peas\n")); got.Say != "edit_created" || got.File.Path != "/garden/plan.md" {
+	if got := b.make(edit("garden/plan.md", "", "peas\n")); got.Say != "edit_created" || got.File.Path != "drive:/garden/plan.md" {
 		t.Errorf("made: %+v", got)
 	}
 	want("edit_exists", b.make(edit("~/garden//plan.md", "", "beans\n")))
@@ -76,12 +72,12 @@ func TestTheDriveKeepsFiles(t *testing.T) {
 	}
 
 	want("edit_created", b.make(edit("garden/old/note.md", "", "x")))
-	want("file_moved", b.make(at(spacetools.MoveFile, args{"path": "garden/old/note.md", "new_path": "note.md"})))
-	want("file_there", b.make(at(spacetools.MoveFile, args{"path": "note.md", "new_path": "garden/plan.md"})))
+	want("file_moved", b.make(b.call(spacetools.MoveFile, args{"from_path": "drive:garden/old/note.md", "to_path": "drive:"})))
+	want("file_there", b.make(b.call(spacetools.MoveFile, args{"from_path": "drive:/note.md", "to_path": "drive:garden/plan.md"})))
 	if got := read(""); len(got.Listed) != 2 || got.Listed[0].Name != "garden" || !got.Listed[0].Dir || got.Listed[1].Name != "note.md" {
 		t.Errorf("the top: %+v", got)
 	}
-	want("file_deleted", b.make(at(spacetools.DeleteFile, args{"path": "note.md"})))
+	want("file_deleted", b.make(b.call(spacetools.DeleteFile, args{"path": "drive:note.md"})))
 	want("file_missing", read("note.md"))
 
 	// It lasts, and only that is left of all that was taken in.
@@ -89,7 +85,7 @@ func TestTheDriveKeepsFiles(t *testing.T) {
 	if err := b.files.Clear(t.Context()); err != nil || b.count("SELECT count(*) FROM files") != 1 {
 		t.Errorf("%d files are left, %v", b.count("SELECT count(*) FROM files"), err)
 	}
-	ids, res := b.send("Drive", "garden/plan.md")
+	ids, res := b.send("Drive:garden/plan.md")
 	if res.Refused || len(ids) != 1 {
 		t.Fatalf("sent: %+v", res)
 	}
@@ -103,20 +99,20 @@ func TestTheDriveKeepsFiles(t *testing.T) {
 
 	// To a machine and back.
 	b.Connect()
-	move := func(from, path, to, as string, replace bool) spacetools.Result {
+	move := func(from, to string, replace bool) spacetools.Result {
 		t.Helper()
-		return b.make(b.call(spacetools.CopyFile, args{"from_space": from, "from_path": path, "to_space": to, "to_path": as, "replace": replace}))
+		return b.make(b.call(spacetools.CopyFile, args{"from_path": from, "to_path": to, "replace": replace}))
 	}
-	want("file_copied", move("drive", "garden/plan.md", "Test", "plan.md", false))
+	want("file_copied", move("drive:garden/plan.md", "Test:plan.md", false))
 	b.run("echo corn >> plan.md", nil)
-	want("file_there", move("Test", "plan.md", "drive", "garden/", false))
-	want("file_copied", move("Test", "plan.md", "drive", "garden/", true))
+	want("file_there", move("Test:plan.md", "drive:garden/", false))
+	want("file_copied", move("Test:plan.md", "drive:garden/", true))
 	if got := read("garden/plan.md"); got.File.Text != "1\tbeans\n2\tcorn" {
 		t.Errorf("came back: %+v", got)
 	}
-	want("file_missing", move("Test", "nothing", "drive", "a", false))
-	want("space_refused", move("Test", ".", "drive", "a", false))
-	want("space_which", move("", "plan.md", "drive", "a", false))
+	want("file_missing", move("Test:nothing", "drive:a", false))
+	want("space_refused", move("Test:.", "drive:a", false))
+	want("file_nowhere", move("plan.md", "drive:a", false))
 	all, err := drive.All(t.Context(), b.Pool, drive.Of{Agent: b.agent.ID})
 	if err != nil || len(all) != 1 || all[0].ID == uuid.Nil || all[0].Size != int64(len("beans\ncorn\n")) || strings.HasPrefix(all[0].Path, "/") {
 		t.Errorf("in the end: %+v %v", all, err)

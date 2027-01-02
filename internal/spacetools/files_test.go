@@ -2,6 +2,7 @@ package spacetools_test
 
 import (
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,9 +39,9 @@ func (b *bench) hearsOf(fs ...events.File) {
 	}
 }
 
-func (b *bench) send(in string, paths ...string) ([]uuid.UUID, spacetools.Result) {
+func (b *bench) send(paths ...string) ([]uuid.UUID, spacetools.Result) {
 	b.t.Helper()
-	ids, res, err := b.tools.Send(b.t.Context(), b.call("say", nil), in, paths)
+	ids, res, err := b.tools.Send(b.t.Context(), b.call("say", nil), paths)
 	if err != nil {
 		b.t.Fatalf("send %v: %v", paths, err)
 	}
@@ -67,14 +68,14 @@ func (b *bench) in(id uuid.UUID) (string, string) {
 
 func TestFilesLeaveASpace(t *testing.T) {
 	b := newBench(t)
-	if ids, res := b.send("Test", "a"); res.Say != "space_unknown" || !res.Refused || ids != nil {
+	if ids, res := b.send("Test:a"); res.Say != "file_unplaced" || !res.Refused || ids != nil {
 		t.Errorf("without a Space: %+v", res)
 	}
 	b.Connect()
 	home := b.Machine.Home
 	b.run("mkdir -p out; echo one > out/a.txt; echo two > 'b c.txt'; ln -s out/a.txt link.md; mkfifo pipe; head -c 1048577 /dev/zero > big; echo no > shut; chmod 0 shut; : > empty", nil)
 
-	ids, res := b.send("Test", "out/a.txt", home+"/b c.txt", "~/link.md", "empty")
+	ids, res := b.send("Test:out/a.txt", "test:"+home+"/b c.txt", "Test:~/link.md", "Test:empty")
 	if res.Refused || len(ids) != 4 {
 		t.Fatalf("sent %v: %+v", ids, res)
 	}
@@ -90,21 +91,20 @@ func TestFilesLeaveASpace(t *testing.T) {
 		at     string
 		reason string
 	}{
-		{[]string{"out/a.txt", "nothing"}, "file_missing", home + "/nothing", ""},
-		{[]string{"out/a.txt", "out"}, "file_refused", home + "/out", "is not a regular file"},
-		{[]string{"pipe"}, "file_refused", home + "/pipe", "file"},
-		{[]string{"shut"}, "file_refused", home + "/shut", "permission denied"},
-		{[]string{"out/a.txt", "big"}, "file_too_big", home + "/big", ""},
+		{[]string{"Test:out/a.txt", "Test:nothing"}, "file_missing", "Test:nothing", ""},
+		{[]string{"Test:out/a.txt", "Test:out"}, "file_refused", "Test:out", "is not a regular file"},
+		{[]string{"Test:pipe"}, "file_refused", "Test:pipe", "file"},
+		{[]string{"Test:shut"}, "file_refused", "Test:shut", "permission denied"},
+		{[]string{"Test:out/a.txt", "Test:big"}, "file_too_big", "Test:" + home + "/big", ""},
 		{[]string{" "}, "file_no_path", "", ""},
-		{strings.Split(strings.Repeat("empty ", events.MaxFiles+1), " ")[:events.MaxFiles+1], "files_many", "", ""},
+		{[]string{"Test:out/a.txt", "out/a.txt"}, "file_nowhere", "out/a.txt", ""},
+		{[]string{"elsewhere:out/a.txt"}, "file_unplaced", "", ""},
+		{slices.Repeat([]string{"Test:empty"}, events.MaxFiles+1), "files_many", "", ""},
 	} {
-		ids, res := b.send("Test", c.paths...)
-		if ids != nil || !res.Refused || res.Say != c.say || !strings.HasSuffix(c.at, res.File.Path) || !strings.Contains(res.Reason, c.reason) {
+		ids, res := b.send(c.paths...)
+		if ids != nil || !res.Refused || res.Say != c.say || res.File.Path != c.at || !strings.Contains(res.Reason, c.reason) {
 			t.Errorf("%v: %v %+v", c.paths, ids, res)
 		}
-	}
-	if _, res := b.send("elsewhere", "out/a.txt"); res.Say != "space_unknown" {
-		t.Errorf("a Space there is not: %+v", res)
 	}
 
 	// All of it was only for messages, and nobody said one.
@@ -123,10 +123,10 @@ func TestAFileComesIntoASpace(t *testing.T) {
 	home := b.Machine.Home
 	save := func(a args) spacetools.Result { return b.make(b.call(spacetools.SaveAttachment, a)) }
 
-	if got := save(args{"file": plan.Number}); got.Say != "file_saved" || got.File.Path != home+"/"+plan.Name || got.Files[0].ID != plan.ID {
+	if got := save(args{"file": plan.Number, "path": "Test:"}); got.Say != "file_saved" || got.File.Path != "Test:"+home+"/"+plan.Name || got.Files[0].ID != plan.ID {
 		t.Fatalf("saved: %+v", got)
 	}
-	if got := save(args{"file": sheet.Number, "path": "deep/er/b.csv"}); got.Say != "file_saved" {
+	if got := save(args{"file": sheet.Number, "path": "Test:deep/er/b.csv"}); got.Say != "file_saved" {
 		t.Errorf("into a directory: %+v", got)
 	}
 	if got := b.run("cat 'Plan für Oslo.txt'; wc -c < deep/er/b.csv", nil).Command.Output; got != "the plan800000" {
@@ -134,13 +134,13 @@ func TestAFileComesIntoASpace(t *testing.T) {
 	}
 	// What is there stays, unless the agent says otherwise.
 	b.run("echo mine > 'Plan für Oslo.txt'", nil)
-	if got := save(args{"file": plan.Number}); got.Say != "file_there" || !got.Refused {
+	if got := save(args{"file": plan.Number, "path": "Test:~/"}); got.Say != "file_there" || !got.Refused {
 		t.Errorf("over a file: %+v", got)
 	}
 	if got := b.run("cat 'Plan für Oslo.txt'", nil).Command.Output; got != "mine" {
 		t.Errorf("there is %q", got)
 	}
-	if got := save(args{"file": plan.Number, "replace": true}); got.Say != "file_saved" || b.run("cat 'Plan für Oslo.txt'", nil).Command.Output != "the plan" {
+	if got := save(args{"file": plan.Number, "path": "Test:", "replace": true}); got.Say != "file_saved" || b.run("cat 'Plan für Oslo.txt'", nil).Command.Output != "the plan" {
 		t.Errorf("over a file, as it was told: %+v", got)
 	}
 	if n := b.count("SELECT count(*) FROM space_log WHERE kind = 'create' AND state = 'done'"); n != 2 {
@@ -149,13 +149,13 @@ func TestAFileComesIntoASpace(t *testing.T) {
 
 	// Nobody gets at what was said elsewhere, or not at all.
 	for _, n := range []int64{secret.Number, 0, 999} {
-		if got := save(args{"file": n}); got.Say != "file_unknown" || got.Files[0].Number != n {
+		if got := save(args{"file": n, "path": "Test:"}); got.Say != "file_unknown" || got.Files[0].Number != n {
 			t.Errorf("file %d: %+v", n, got)
 		}
 	}
 	bea := b.somebody("Bea")
 	b.Give(b.ID, bea.ID, space.Authorized)
-	c := b.call(spacetools.SaveAttachment, args{"file": plan.Number})
+	c := b.call(spacetools.SaveAttachment, args{"file": plan.Number, "path": "Test:"})
 	c.Agent, c.Member = bea.ID, bea.Member
 	if got := b.make(c); got.Say != "file_unknown" {
 		t.Errorf("of another agent's conversation: %+v", got)
@@ -167,8 +167,8 @@ func TestAPictureInASpace(t *testing.T) {
 	b.Connect()
 	f := b.keep("chart.png", string(tests3.PNG(300, 200)))
 	b.hearsOf(f)
-	b.make(b.call(spacetools.SaveAttachment, args{"file": f.Number}))
-	got := b.make(b.call(spacetools.ReadFile, args{"path": "chart.png"}))
+	b.make(b.call(spacetools.SaveAttachment, args{"file": f.Number, "path": "Test:"}))
+	got := b.make(b.call(spacetools.ReadFile, args{"path": "Test:chart.png"}))
 	if got.Say != "file_picture" || got.Refused || len(got.Pictures()) != 1 || got.Pictures()[0].Copy == "" || got.Pictures()[0].Width != 300 {
 		t.Fatalf("a picture: %+v", got)
 	}
@@ -182,7 +182,7 @@ func TestAPictureInASpace(t *testing.T) {
 	}
 	b.run("head -c 60 chart.png > half.png; { cat chart.png; head -c 1048576 /dev/zero; } > huge.png", nil)
 	for _, path := range []string{"half.png", "huge.png"} {
-		if got := b.make(b.call(spacetools.ReadFile, args{"path": path})); got.Say != "file_picture_shut" || !got.Refused || got.Pictures() != nil {
+		if got := b.make(b.call(spacetools.ReadFile, args{"path": "Test:" + path})); got.Say != "file_picture_shut" || !got.Refused || got.Pictures() != nil {
 			t.Errorf("%s: %+v", path, got)
 		}
 	}

@@ -558,7 +558,7 @@
   "space_moved": "At another host or port you have to confirm the fingerprint again. What runs on the machine before goes on.",
   "space_save": "Save",
   "space_leave": "Leave it",
-  "space_no_name": "A name has 1 to 40 characters, in one line.",
+  "space_no_name": "A name has 1 to 40 characters, in one line and without a colon.",
   "space_name_taken": "Another Space has this name.",
   "space_name_reserved": "“drive” is what the Drive of an agent is called. Choose another name.",
   "space_no_host": "Only a name or an address, without https://, a user or a port.",

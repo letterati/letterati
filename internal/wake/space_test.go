@@ -84,14 +84,14 @@ func TestACallWithWrongArgumentsDoesNothingAndSaysWhatIsWrong(t *testing.T) {
 		return c
 	}
 	w.mind("Ada", "home: Work.",
-		given("edit_file", "one", map[string]any{"path": "made", "old_string": "a", "new_string": "b", "space": "Test"}),
-		given("read_file", "two", map[string]any{"path": "made", "start_line": "two", "lines": nil, "space": "Test", "encoding": nil}),
+		given("edit_file", "one", map[string]any{"path": "Test:made", "old_string": "a", "new_string": "b"}),
+		given("read_file", "two", map[string]any{"path": "Test:made", "start_line": "two", "lines": nil, "encoding": nil}),
 		llm.ToolCall{ID: "three", Name: "run_command", Raw: `{"command": touch made}`})
 	w.tells(w.home("Ada").Conversation, "Work.")
 	w.passed()
 	got := all(latest(w.asked("Ada")))
 	for _, want := range []string{
-		`{"error":"invalid_arguments","unknown":["new_string","old_string"],"allowed":["space","path","old_text","new_text"]}`,
+		`{"error":"invalid_arguments","unknown":["new_string","old_string"],"allowed":["path","old_text","new_text"]}`,
 		`{"error":"invalid_arguments","expected":{"start_line":["integer","null"]}}`,
 		`{"error":"invalid_arguments","reason":"not_a_json_object"}`,
 	} {
@@ -223,7 +223,7 @@ func TestACommandInARoom(t *testing.T) {
 		t.Error("Bea woke for it")
 	}
 	// Only Ada finds it in what happened there.
-	history := call("room_history", map[string]any{"before": nil})
+	history := call("room_history", map[string]any{"room": "here", "before": nil})
 	w.mind("Ada", "room: Look back.", history)
 	w.mind("Bea", "room: Look back.", history)
 	w.asks(room, "Look back.")

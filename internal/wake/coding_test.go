@@ -69,11 +69,11 @@ func TestAnAgentGivesWorkToACodingAgent(t *testing.T) {
 			w := newForge(t)
 			w.Machine.Root("mkdir " + w.Machine.Home + "/work && chown " + w.Machine.User + " " + w.Machine.Home + "/work")
 			w.mind("Ada", "home: Fix the door.", openWith("The door", "say I look.\nrun echo creak; exit 3\nedit a.txt oil\nsay Half done.", nil, "work", strings.ToLower(name)), say("It is at it."))
-			w.mind("Ada", "room: Whole.", call("pass_on", map[string]any{"text": "The door is mended."}))
+			w.mind("Ada", "room: Whole.", call("pass_on", map[string]any{"room": "main", "text": "The door is mended."}))
 			w.mind("Ada", "home: The door is mended.", say("It opens again."))
 			w.before = func(_ context.Context, _ string, req llm.Request) error {
 				if found := turnID.FindStringSubmatch(last(req)); inRoom(req) && found != nil && strings.Contains(last(req), ">\nHalf done.\n") {
-					w.mind("Ada", "room: Half done.", history(map[string]any{"before": nil, "turn": found[1]}), sayTo("run cat a.txt >> b.txt\nsay Whole.", name))
+					w.mind("Ada", "room: Half done.", history(map[string]any{"room": "here", "before": nil, "turn": found[1]}), sayTo("run cat a.txt >> b.txt\nsay Whole.", name))
 				}
 				return nil
 			}
@@ -188,10 +188,10 @@ func TestACodingAgentCannotBeBrought(t *testing.T) {
 func TestAnAgentGoesOnInARoomOfItsOwn(t *testing.T) {
 	w := newForge(t)
 	w.Machine.Root("mkdir " + w.Machine.Home + "/work && chown " + w.Machine.User + " " + w.Machine.Home + "/work")
-	archive := call("archive_room", map[string]any{"room": nil})
+	archive := call("archive_room", map[string]any{"room": "here"})
 	w.mind("Ada", "home: Fix the door.", openWith("The door", "Look at the hinges.", nil, "work"), say("I go there."))
 	w.mind("Ada", "room: Look at the hinges.", command("pwd > here", nil),
-		call("read_file", map[string]any{"path": "here", "from": nil, "lines": nil, "space": "Test"}), archive, sayTo("They creak.", "Kim"))
+		call("read_file", map[string]any{"path": "Test:here", "from": nil, "lines": nil}), archive, sayTo("They creak.", "Kim"))
 	home := w.home("Ada").Conversation
 	w.tells(home, "Fix the door.")
 	w.coded()
@@ -416,7 +416,7 @@ func TestACoreIsKilledWhileTheyWorkTogether(t *testing.T) {
 				round := fmt.Sprintf("r%d", n)
 				w.mind("Ada", "home: Do "+round+".", openWith(round, "run echo one >> "+round+"\nsay First "+round+".", nil, nil, name))
 				w.mind("Ada", "room: >\nFirst "+round+".", sayTo("run echo two >> "+round+"\nsay Second "+round+".", name))
-				w.mind("Ada", "room: >\nSecond "+round+".", call("pass_on", map[string]any{"text": "Done " + round + "."}))
+				w.mind("Ada", "room: >\nSecond "+round+".", call("pass_on", map[string]any{"room": "main", "text": "Done " + round + "."}))
 				w.mind("Ada", "home: Done "+round+".", say("It is "+round+"."))
 				killed := make(chan struct{})
 				k.kill = sync.OnceFunc(func() { close(killed) })

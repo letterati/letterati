@@ -258,11 +258,8 @@ type args struct {
 	New       string          `json:"new_text"`
 	File      notation.Number `json:"file"`
 	Replace   bool            `json:"replace"`
-	FromSpace string          `json:"from_space"`
 	FromPath  string          `json:"from_path"`
-	ToSpace   string          `json:"to_space"`
 	ToPath    string          `json:"to_path"`
-	NewPath   string          `json:"new_path"`
 }
 
 // Do does what a call asks for, without a transaction. An error means that
@@ -300,9 +297,9 @@ func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
 	}
 	if r, ok := errors.AsType[refusal](err); ok {
 		r.Refused = true
-		return r.Result, nil
+		return told(r.Result), nil
 	}
-	return res, err
+	return told(res), err
 }
 
 // Pictures are those a result shows the agent.
@@ -387,8 +384,9 @@ func (t *Tools) Interrupted(ctx context.Context, tx pgx.Tx, c Call) (Result, err
 			t.goesOn(ctx, q, command{id, was.SpaceID, was.Name, line(a.Command, maxCommand), c.Member})
 	case EditFile, SaveAttachment, CopyFile, MoveFile, DeleteFile:
 		var a args
-		_ = json.Unmarshal(c.Args, &a) // what cannot be read did nothing
-		if name := rooms.Plain(a.Space+a.ToSpace, maxShown); name == "" || strings.EqualFold(name, drive.Name) {
+		_ = json.Unmarshal(c.Args, &a)             // what cannot be read did nothing
+		at := strings.TrimSpace(a.Path + a.ToPath) // none has both
+		if _, in := begins(at, drive.Name); in || at == "" {
 			return Result{Say: "edit_undone", Refused: true}, nil
 		}
 		return Result{Say: "edit_uncertain", Refused: true}, nil
@@ -448,16 +446,12 @@ func (h here) under(name string) string {
 // at finds the Space a call names, and refuses when nothing can be done there. None is
 // meant without its name: which one it would have been is easily mistaken.
 func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
-	all, err := t.Spaces.As(c.Agent).Spaces(ctx)
+	all, names, err := t.spaces(ctx, c)
 	if err != nil {
 		return here{}, err
 	}
 	if len(all) == 0 {
 		return here{}, no(Result{Say: "space_none"})
-	}
-	names := make([]string, len(all))
-	for i, s := range all {
-		names[i] = Called(s)
 	}
 	if name = rooms.Plain(name, maxShown); name == "" {
 		return here{}, no(Result{Say: "space_which", Field: "space", Names: names})
@@ -466,12 +460,30 @@ func (t *Tools) at(ctx context.Context, c Call, name string) (here, error) {
 	if i < 0 {
 		return here{}, no(Result{Say: "space_unknown", Field: "space", Space: rooms.Plain(name, 60), Names: names})
 	}
+	return t.there(ctx, c, all[i])
+}
+
+// spaces are those that the agent of a call has, and what it calls them.
+func (t *Tools) spaces(ctx context.Context, c Call) ([]space.Granted, []string, error) {
+	all, err := t.Spaces.As(c.Agent).Spaces(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	names := make([]string, len(all))
+	for i, s := range all {
+		names[i] = Called(s)
+	}
+	return all, names, nil
+}
+
+// there is start, where the room that the call is made in works.
+func (t *Tools) there(ctx context.Context, c Call, s space.Granted) (here, error) {
 	// Read each time: a call before this one may have said it.
 	place, err := rooms.PlaceOf(ctx, t.Pool, c.Conversation)
 	if err != nil {
 		return here{}, err
 	}
-	h, err := t.start(ctx, c, all[i])
+	h, err := t.start(ctx, c, s)
 	if h.id == place.Space {
 		h.directory = place.Directory
 	}

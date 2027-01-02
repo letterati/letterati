@@ -87,8 +87,13 @@ func pictures(t *testing.T, req llm.Request) []string {
 	return out
 }
 
+// sayWith says something with files of the Space.
 func sayWith(text string, files ...string) llm.ToolCall {
-	return call("say", map[string]any{"text": text, "files": files, "space": "Test"})
+	there := make([]string, len(files))
+	for i, f := range files {
+		there[i] = "Test:" + f
+	}
+	return call("say", map[string]any{"text": text, "files": there})
 }
 
 func TestAnAgentSeesPictures(t *testing.T) {
@@ -307,10 +312,10 @@ func TestTooManyPicturesAreSummedUp(t *testing.T) {
 func TestAnAgentSendsFromItsDrive(t *testing.T) {
 	w := newWorkshop(t, "Ada")
 	home := w.home("Ada").Conversation
-	w.mind("Ada", "home: Plan it.", program(`const made = await edit_file({ space: "drive", path: "draft.md", old_text: "", new_text: "peas" })
-await move_file({ space: "drive", path: "draft.md", new_path: "garden/plan.md" })
-return (await read_file({ space: "drive", path: "garden" })).entries[0].name`),
-		call("say", map[string]any{"text": "Here it is.", "files": []string{"garden/plan.md"}, "space": "drive"}))
+	w.mind("Ada", "home: Plan it.", program(`const made = await edit_file({ path: "drive:/draft.md", old_text: "", new_text: "peas" })
+await move_file({ from_path: "drive:/draft.md", to_path: "drive:/garden/plan.md" })
+return (await read_file({ path: "drive:/garden" })).entries[0].name`),
+		call("say", map[string]any{"text": "Here it is.", "files": []string{"drive:/garden/plan.md"}}))
 	w.tells(home, "Plan it.")
 	w.passed()
 	if got := w.sent(home); got != "plan.md" {
@@ -369,7 +374,7 @@ func TestAnAgentSendsFiles(t *testing.T) {
 	w.before = nil
 
 	// In a room the others hear of the file, and one who comes later too.
-	w.mind("Ada", "room: Who has it?", call("say", map[string]any{"text": "I do.", "to": []string{"Bea"}, "files": []string{"a.txt"}, "space": "Test"}))
+	w.mind("Ada", "room: Who has it?", call("say", map[string]any{"text": "I do.", "to": []string{"Bea"}, "files": []string{"Test:a.txt"}}))
 	room := w.open("Who has it?", "Ada", "Bea")
 	w.passed()
 	if got := last(latest(w.asked("Bea"))); !strings.Contains(got, "from=\"Ada\" to=\"you\">\n<file id=\"file_") || !strings.Contains(got, "name=\"a.txt\" kind=\"text/plain\" size=\"4 B\"/>\nI do.") || w.sent(room) != "a.txt" {

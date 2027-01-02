@@ -233,9 +233,12 @@ func (m *Manager) RenameOwn(ctx context.Context, tx pgx.Tx, agent uuid.UUID, nam
 
 // called has a machine called what its agent is, or that with the first number behind
 // it that is free. try says how many rows it changed: none when the name is taken. An
-// agent may be called Drive, but no Space, or its tools would never get there.
+// agent may be called Drive, or have a colon in its name, but no Space (checkName).
 func called(name string, try func(name string) (int64, error)) error {
-	name = strings.Join(strings.Fields(Clean(name)), " ")
+	name = strings.Join(strings.Fields(strings.ReplaceAll(Clean(name), ":", " ")), " ")
+	if name == "" {
+		name = "Space"
+	}
 	first := 1
 	if strings.EqualFold(name, drive.Name) {
 		first = 2

@@ -484,7 +484,7 @@ func TestNoCallRunsAfterAStop(t *testing.T) {
 		}
 		return nil
 	}
-	h.mind("Ada", "room: Which colour?", sayTo("Blue."), call("pass_on", map[string]any{"text": "Blue."}))
+	h.mind("Ada", "room: Which colour?", sayTo("Blue."), call("pass_on", map[string]any{"room": "main", "text": "Blue."}))
 	h.mind("Ada", "room: Never mind.")
 	room = uuid.New()
 	if err := h.rooms.Open(t.Context(), rooms.Opening{ID: room, With: []uuid.UUID{h.ids["Ada"]}, Text: "Which colour?"}); err != nil {
@@ -792,7 +792,7 @@ func TestACoreIsKilledAtAnyMoment(t *testing.T) {
 			h.stop()
 			h.mind("Ada", "room: Which colour?", sayTo("Blue.", "Bea"))
 			h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
-			h.mind("Ada", "room: Why blue?", call("pass_on", map[string]any{"text": "Kim likes blue."}), sayTo("Kim likes it.", "Bea"))
+			h.mind("Ada", "room: Why blue?", call("pass_on", map[string]any{"room": "main", "text": "Kim likes blue."}), sayTo("Kim likes it.", "Bea"))
 			h.mind("Bea", "room: Kim likes it.", sayTo("Fine."))
 			h.mind("Ada", "home: Kim likes blue.", call("edit_memory", map[string]any{"name": nil, "old_text": "", "new_text": "- likes blue"}), say("You like blue."))
 			room := h.open("Which colour?", "Ada", "Bea")
@@ -878,7 +878,7 @@ func TestAPassBringsNoNap(t *testing.T) {
 	h := newHouse(t, "Ada")
 	h.tells(h.home("Ada").Conversation, "Hello.")
 	h.passed()
-	h.mind("Ada", "room: Note this.", call("pass_on", map[string]any{"text": "Kim likes blue."}))
+	h.mind("Ada", "room: Note this.", call("pass_on", map[string]any{"room": "main", "text": "Kim likes blue."}))
 	room := h.open("Note this.", "Ada")
 	h.passed()
 	h.until("a nap", func() bool { h.clock.Advance(time.Minute); return h.count(naps) == 1 })
@@ -887,7 +887,7 @@ func TestAPassBringsNoNap(t *testing.T) {
 	if got := last(asked[len(asked)-1]); !strings.Contains(got, "you can rest now") {
 		t.Errorf("last heard %q", got)
 	}
-	h.mind("Ada", "room: And this.", call("pass_on", map[string]any{"text": "Kim likes green."}))
+	h.mind("Ada", "room: And this.", call("pass_on", map[string]any{"room": "main", "text": "Kim likes green."}))
 	h.tells(room, "And this.")
 	h.passed()
 	asked = h.asked("Ada")
@@ -949,7 +949,7 @@ func TestANudge(t *testing.T) {
 	if got := h.talk(room); !strings.HasSuffix(got, "|Kim: Which shape?|Kim: Meanwhile.|Kim nudge|Bea: Round.") {
 		t.Errorf("they said %s", got)
 	}
-	h.mind("Ada", "room: What was said?", history(map[string]any{"before": nil, "turn": nil}))
+	h.mind("Ada", "room: What was said?", history(map[string]any{"room": "here", "before": nil, "turn": nil}))
 	h.tells(room, "What was said?", "Ada")
 	h.passed()
 	for _, req := range h.asked("Ada") {
@@ -995,7 +995,7 @@ func TestMuchHasPiledUp(t *testing.T) {
 			}
 			left := c.said - c.shown
 			before := h.count(fmt.Sprintf("SELECT id FROM events WHERE payload->>'text' LIKE 'Note %d.%%'", left+1))
-			h.mind("Bea", `room: type="nudge"`, history(map[string]any{"before": before, "turn": nil}))
+			h.mind("Bea", `room: type="nudge"`, history(map[string]any{"room": "here", "before": before, "turn": nil}))
 			h.nudges(room, "Bea")
 			h.passed()
 			asked := h.asked("Bea")[n:]
@@ -1027,4 +1027,31 @@ func TestMuchHasPiledUp(t *testing.T) {
 func tail(s string) string {
 	s = regexp.MustCompile("x{100,}").ReplaceAllString(s, "x…")
 	return s[max(0, len(s)-4_000):]
+}
+
+// Its main conversation has events that no room has, such as a new day, and it reads what was
+// said there all the same.
+func TestItReadsItsMainConversationFromARoom(t *testing.T) {
+	h := newHouse(t, "Ada")
+	home := h.home("Ada").Conversation
+	h.mind("Ada", "home: The locker is B47.", say("Noted."))
+	h.tells(home, "The locker is B47.")
+	h.passed()
+	h.mind("Ada", "home: Open one.", call("open_room", map[string]any{"topic": "Moving", "with": []string{}, "text": "About moving."}))
+	h.tells(home, "Open one.")
+	h.passed()
+	if h.count("SELECT count(*) FROM events WHERE kind = 'daily'") == 0 {
+		t.Fatal("no day has begun")
+	}
+	var room uuid.UUID
+	if err := h.pool.QueryRow(t.Context(), "SELECT id FROM conversations WHERE topic = 'Moving'").Scan(&room); err != nil {
+		t.Fatal(err)
+	}
+	h.mind("Ada", "room: What did I say?", history(map[string]any{"room": "main", "before": nil, "turn": nil}))
+	h.tells(room, "What did I say?", "Ada")
+	h.passed()
+	got := results(latest(h.asked("Ada")), "room_history")
+	if len(got) != 1 || !strings.HasPrefix(got[0], `{"room":"main",`) || !strings.Contains(got[0], "Kim: Hello.\n") || !strings.Contains(got[0], "Kim: The locker is B47.\n") {
+		t.Errorf("she reads %q", got)
+	}
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
-	"github.com/letterati/letterati/internal/drive"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/files"
 	"github.com/letterati/letterati/internal/im"
@@ -67,16 +66,10 @@ const (
 	typeYesOrNull    = `["boolean","null"]`
 )
 
-// oneOf is a parameter that is one of some names, whatever those are, and orNull one that may
-// be null as well.
+// oneOf is a parameter that is one of some names, whatever those are.
 func oneOf(names []string) string {
 	all, _ := json.Marshal(names) // texts always encode
 	return `"string","enum":` + string(all)
-}
-
-func orNull(names []string) string {
-	all, _ := json.Marshal(names) // texts always encode
-	return `["string","null"],"enum":` + strings.TrimSuffix(string(all), "]") + `,null]`
 }
 
 // oneOrNull is a parameter that is one of a few words, or null.
@@ -141,17 +134,14 @@ func (w *wake) definitions() []llm.Tool {
 		}
 	}
 	if w.voice.Drive {
-		places := append(slices.Clone(spaces), drive.Name)
-		where := param{"space", oneOf(places)}
-		say = append(say, param{"files", typeTextsOrNull}, param{"space", orNull(places)})
+		say = append(say, param{"files", typeTextsOrNull})
 		there = append(there,
-			tool(spacetools.ReadFile, where, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
-			tool(spacetools.EditFile, where, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
-			tool(spacetools.SaveAttachment, param{"file", typeText}, where, param{"path", typeTextOrNull}, param{"replace", typeYesOrNull}),
+			tool(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
+			tool(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
+			tool(spacetools.SaveAttachment, param{"file", typeText}, param{"path", typeText}, param{"replace", typeYesOrNull}),
 		)
 		if len(spaces) > 0 {
-			there = append(there, tool(spacetools.CopyFile, param{"from_space", oneOf(places)}, param{"from_path", typeText},
-				param{"to_space", oneOf(places)}, param{"to_path", typeText}, param{"replace", typeYesOrNull}))
+			there = append(there, tool(spacetools.CopyFile, param{"from_path", typeText}, param{"to_path", typeText}, param{"replace", typeYesOrNull}))
 		}
 	}
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
@@ -165,13 +155,13 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	read := tool(toolReadMemory, reading...)
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
-	wakes := append(w.reminderTools(), tool(toolSetWakeRule, param{"event", oneOrNull(append(w.voice.Ruled(), rooms.OnNap))}, param{"speaker", oneOrNull(w.voice.Speakers())}, param{"place", typeTextOrNull},
+	wakes := append(w.reminderTools(), tool(toolSetWakeRule, param{"event", oneOrNull(append(w.voice.Ruled(), rooms.OnNap))}, param{"speaker", oneOrNull(w.voice.Speakers())}, param{"place", typeText},
 		param{"wake", `"string","enum":["now","quiet","slow","never","default"]`}, param{"quiet", typeTextOrNull}, param{"gap", typeTextOrNull}, param{"max_gap", typeTextOrNull}))
 	listened := events.Listened
 	if !w.voice.KnowsCoding {
 		listened = slices.DeleteFunc(slices.Clone(listened), func(on string) bool { return on == events.OnCoding })
 	}
-	wakes = append(wakes, tool(toolListen, param{"event", `"string","enum":["` + strings.Join(listened, `","`) + `"]`}, param{"place", typeTextOrNull},
+	wakes = append(wakes, tool(toolListen, param{"event", `"string","enum":["` + strings.Join(listened, `","`) + `"]`}, param{"place", typeText},
 		param{"filter", typeTextOrNull}, param{"once", typeYesOrNull}, param{"text", typeText}))
 	if w.voice.Search {
 		of := []param{{"question", typeText}}
@@ -193,10 +183,10 @@ func (w *wake) definitions() []llm.Tool {
 		works = where
 	}
 	open := tool(toolOpenRoom, append([]param{{"topic", typeText}, {"with", typeTexts}, {"text", typeText}}, works...)...)
-	change := func(which string) []llm.Tool {
-		of := []llm.Tool{tool(toolArchiveRoom, param{"room", which})}
+	change := func() []llm.Tool {
+		of := []llm.Tool{tool(toolArchiveRoom, param{"room", typeText})}
 		if w.voice.KnowsCoding {
-			of = append(of, tool(toolRemoveCoding, param{"room", which}))
+			of = append(of, tool(toolRemoveCoding, param{"room", typeText}))
 		}
 		if w.voice.SeesAgentless {
 			of = append(of, tool(toolJoinRoom, param{"room", typeText}))
@@ -206,9 +196,9 @@ func (w *wake) definitions() []llm.Tool {
 	program := tool(toolRunJS, param{"code", typeText})
 	if w.agent.Room {
 		tools := slices.Concat([]llm.Tool{tool(toolSay, say...), w.reactTool(), read, search}, w.sentTools(), wakes)
-		tools = append(tools, open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeTextOrNull}}, history...)...),
-			tool(toolPassOn, param{"room", typeTextOrNull}, param{"text", typeText}))
-		tools = append(tools, change(typeTextOrNull)...)
+		tools = append(tools, open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
+			tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
+		tools = append(tools, change()...)
 		if len(w.voice.Others) > 0 || w.voice.Coders {
 			tools = append(tools, tool(toolInvite, append([]param{{"name", typeText}}, coding...)...))
 		}
@@ -224,7 +214,7 @@ func (w *wake) definitions() []llm.Tool {
 	tools = append(slices.Concat(tools, w.sentTools(), wakes), open,
 		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
 		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
-	return append(slices.Concat(tools, change(typeText), there), program)
+	return append(slices.Concat(tools, change(), there), program)
 }
 
 // act runs one call. Its work and its result are written in one transaction,

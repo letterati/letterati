@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -88,7 +87,7 @@ type args = map[string]any
 
 // call is one of the agent's. Where it does not say so, it is for the Space that Connect gives.
 func (b *bench) call(name string, a args) spacetools.Call {
-	if _, said := a["space"]; !said && slices.Contains([]string{spacetools.RunCommand, spacetools.ReadFile, spacetools.EditFile, spacetools.SaveAttachment}, name) {
+	if _, said := a["space"]; !said && name == spacetools.RunCommand {
 		if a = maps.Clone(a); a == nil {
 			a = args{}
 		}
@@ -300,14 +299,14 @@ func TestFiles(t *testing.T) {
 	b := newBench(t)
 	b.Connect()
 	read := func(path string, more args) spacetools.Result {
-		a := args{"path": path}
+		a := args{"path": "Test:" + path}
 		for k, v := range more {
 			a[k] = v
 		}
 		return b.make(b.call(spacetools.ReadFile, a))
 	}
 	edit := func(path, old, text string) spacetools.Result {
-		return b.make(b.call(spacetools.EditFile, args{"path": path, "old_text": old, "new_text": text}))
+		return b.make(b.call(spacetools.EditFile, args{"path": "Test:" + path, "old_text": old, "new_text": text}))
 	}
 	want := func(say string, got spacetools.Result) {
 		t.Helper()
@@ -317,7 +316,7 @@ func TestFiles(t *testing.T) {
 	}
 	made := edit("new/a.txt", "", "one\ntwo\nthree\ntwo\n")
 	want("edit_created", made)
-	if made.File.Lines != 4 || made.File.Path != b.Machine.Home+"/new/a.txt" {
+	if made.File.Lines != 4 || made.File.Path != "Test:"+b.Machine.Home+"/new/a.txt" {
 		t.Errorf("made %+v", made.File)
 	}
 	want("edit_exists", edit("new/a.txt", "", "other"))
@@ -363,7 +362,7 @@ func TestFiles(t *testing.T) {
 	b.Machine.Root("chown " + b.Machine.User + " " + b.Machine.Home + "/dir")
 	want("edit_created", edit("dir/a.txt", "", "one"))
 	b.Machine.Root("mkdir " + b.Machine.Home + "/dir/b")
-	if got := read("dir", nil); got.Say != "file_directory" || got.File.Path != b.Machine.Home+"/dir" || len(got.Listed) != 2 || got.Listed[0].Name != "a.txt" || got.Listed[0].Size != 3 || !got.Listed[1].Dir {
+	if got := read("dir", nil); got.Say != "file_directory" || got.File.Path != "Test:"+b.Machine.Home+"/dir" || len(got.Listed) != 2 || got.Listed[0].Name != "a.txt" || got.Listed[0].Size != 3 || !got.Listed[1].Dir {
 		t.Errorf("a directory: %+v", got)
 	}
 	if got := b.Machine.Root("stat -c %U " + b.Machine.Home + "/new/a.txt"); got != b.Machine.User {
@@ -508,9 +507,9 @@ func TestACallWithoutAResult(t *testing.T) {
 		t.Errorf("told %+v", c)
 	}
 	for say, c := range map[string]spacetools.Call{
-		"edit_uncertain":    b.call(spacetools.EditFile, args{"path": "a"}),
+		"edit_uncertain":    b.call(spacetools.EditFile, args{"path": "Test:a"}),
 		"process_uncertain": b.call(spacetools.StopProcess, args{}),
-		"interrupted":       b.call(spacetools.ReadFile, args{"path": "a"}),
+		"interrupted":       b.call(spacetools.ReadFile, args{"path": "Test:a"}),
 	} {
 		if got := broken(c); got.Say != say {
 			t.Errorf("want %s: %+v", say, got)

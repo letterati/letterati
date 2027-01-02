@@ -50,7 +50,7 @@ func (b *bench) closed() (e spacetools.Entry) {
 
 func (b *bench) write(path, old, text string) spacetools.Result {
 	b.t.Helper()
-	return b.make(b.call(spacetools.EditFile, args{"path": path, "old_text": old, "new_text": text}))
+	return b.make(b.call(spacetools.EditFile, args{"path": "Test:" + path, "old_text": old, "new_text": text}))
 }
 
 func TestTheLogOfASpace(t *testing.T) {
@@ -102,7 +102,7 @@ func TestTheLogOfASpace(t *testing.T) {
 
 	// To look at something is no deed, nor is what never got as far.
 	deeds := b.count("SELECT count(*) FROM space_log")
-	b.make(b.call(spacetools.ReadFile, args{"path": "nothing"}))
+	b.make(b.call(spacetools.ReadFile, args{"path": "Test:nothing"}))
 	b.run(" ", nil)
 	b.write("nothing", "x", "y")
 	if n := b.count("SELECT count(*) FROM space_log"); n != deeds {

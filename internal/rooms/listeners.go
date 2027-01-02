@@ -26,7 +26,7 @@ const (
 	// maxLast is how much of what was said it is told, in characters. The rest it can read
 	// where that was said.
 	maxLast = 2_000
-	// everywhere is what an agent writes for a listener that is for no one place.
+	// everywhere is what an agent writes for a listener or a rule that is for no one place.
 	everywhere = "everywhere"
 )
 
@@ -48,8 +48,7 @@ type Listener struct {
 	member uuid.UUID // the agent, where it set this
 }
 
-// Listening is what an agent wants to listen for, as it wrote it. Place is empty for the
-// conversation it is in.
+// Listening is what an agent wants to listen for, as it wrote it.
 type Listening struct {
 	On, Place, Filter, Text string
 	Once                    bool
@@ -92,7 +91,7 @@ func (c Call) Listen(ctx context.Context, tx pgx.Tx, l Listening) (Result, error
 	}
 	place := strings.TrimSpace(l.Place)
 	if c.Apart {
-		place = ""
+		place = hereName
 	}
 	if place != everywhere {
 		at, found := c.Conversation, true
@@ -102,7 +101,7 @@ func (c Call) Listen(ctx context.Context, tx pgx.Tx, l Listening) (Result, error
 				return Result{}, fmt.Errorf("the main conversation of agent %s: %w", c.Agent, err)
 			}
 			at = main
-		} else if place != "" && place != "here" {
+		} else if place != hereName {
 			there, ok, err := c.room(ctx, tx, place)
 			if err != nil {
 				return Result{}, err

@@ -239,12 +239,12 @@ Where none of yours matches:{{template "default_rows" .}}{{end}}
 {{define "rule_no_speaker"}}{{$all := list}}{{range .Speakers}}{{$all = push $all .}}{{end}}{{$all = push $all nil}}
 {{- json "error" "unknown_speaker" "given" .Room.Name "allowed" $all}}{{end}}
 {{define "listener_no_event"}}{{json "error" "unknown_event" "given" .Room.Name "allowed" listened}}{{end}}
-{{define "rule_no_place"}}{{$all := list "main" "rooms"}}{{if .Outside}}{{$all = push $all "private"}}{{end}}{{if .Grouped}}{{$all = push $all "groups"}}{{end}}{{$all = push $all "here"}}{{$all = push $all "room_…"}}{{$all = push $all nil}}
+{{define "rule_no_place"}}{{$all := list "everywhere" "main" "rooms"}}{{if .Outside}}{{$all = push $all "private"}}{{end}}{{if .Grouped}}{{$all = push $all "groups"}}{{end}}{{$all = push $all "here"}}{{$all = push $all "room_…"}}
 {{- json "error" "place_not_found" "allowed" $all}}{{end}}
 {{define "listener_no_place"}}{{json "error" "place_not_found" "allowed" (list "here" "main" "room_…" "everywhere")}}{{end}}
 {{define "rule_no_wake"}}{{json "error" "invalid_wake" "allowed" (list "now" "quiet" "slow" "never" "default")}}{{end}}
 {{define "nap_no_wake"}}{{json "error" "invalid_wake" "allowed" (list "quiet" "never" "default")}}{{end}}
-{{define "nap_no_place"}}{{json "error" "nap_takes_no_place"}}{{end}}
+{{define "nap_no_place"}}{{json "error" "nap_only_in_main" "field" "place" "allowed" (list "main")}}{{end}}
 {{define "rule_no_quiet"}}{{json "error" "invalid_quiet" "min" "1s" "max" maxQuiet}}{{end}}
 {{define "rule_no_gap"}}{{json "error" "invalid_gap" "min" "1s" "max" maxQuiet}}{{end}}
 {{define "rule_no_max_gap"}}{{json "error" "invalid_max_gap" "min" "gap" "max" maxQuiet}}{{end}}
@@ -340,12 +340,13 @@ Printed:
 
 {{json "groups_refused" .ShutGroups "shown" (len .Groups)}}{{template "group_refused_rows" $}}{{end}}{{end}}{{end}}
 {{define "room_none"}}{{json "error" "room_not_found"}}{{end}}
-{{define "room_only"}}{{if .Room.Room.Group}}{{json "error" "not_a_room" "is" "group"}}{{else}}{{json "error" "not_a_room" "is" "private"}}{{end}}{{end}}
+{{define "room_which"}}{{json "error" "room_required" "allowed" (list "here" "main" "room_…")}}{{end}}
+{{define "room_only"}}{{if .Room.Room.Main}}{{json "error" "not_a_room" "is" "main"}}{{else if .Room.Room.Group}}{{json "error" "not_a_room" "is" "group"}}{{else}}{{json "error" "not_a_room" "is" "private"}}{{end}}{{end}}
 {{define "private_none"}}{{json "error" "person_not_found" "name" .Room.Name}}{{end}}
 {{define "private_several"}}{{json "error" "several_people" "name" .Room.Name "rooms" (ids "room" .Room.Names)}}{{end}}
 {{define "history"}}{{json (.Gives "history_of") "zone" .Room.Page.Zone "before" (maybe .Room.Page.Before)}}{{template "history_lines" .}}{{end}}
 {{define "history_none"}}{{json (.Gives "history_of") "shown" 0 "before" nil}}{{end}}
-{{define "history_of"}}{{with .Room.Room}}{{if .ID}}{{if .Group}}{{json "room" (id "room" .ID) "group" .Topic "platform" ($.On .Platform)}}{{else if .Platform}}{{json "room" (id "room" .ID) "private" .Topic "platform" ($.On .Platform)}}{{else}}{{json "room" (id "room" .ID) "topic" .Topic}}{{end}}{{end}}{{end}}{{end}}
+{{define "history_of"}}{{with .Room.Room}}{{if .Main}}{{json "room" "main"}}{{else if .ID}}{{if .Group}}{{json "room" (id "room" .ID) "group" .Topic "platform" ($.On .Platform)}}{{else if .Platform}}{{json "room" (id "room" .ID) "private" .Topic "platform" ($.On .Platform)}}{{else}}{{json "room" (id "room" .ID) "topic" .Topic}}{{end}}{{end}}{{end}}{{end}}
 {{define "pass_here"}}{{json "error" "already_here"}}{{end}}
 {{define "passed_to_main"}}{{json "ok" true "to" "main" "wakes" (not .Room.Unwoken)}}{{end}}
 {{define "passed_to_room"}}{{with .Room}}{{json "ok" true "to" (id "room" .Room.ID) "wakes" (not .Unwoken) "reopened?" .Room.Archived}}{{end}}{{end}}
@@ -417,8 +418,8 @@ models often left out where it is, and "your page" they took for the user's. */}
 {{- else if eq .State "lost"}}{{json "state" "unknown" "reason" (or .Reason "the machine was restarted, or the program that watched it was ended")}}
 {{- else}}{{json "state" .State "took" (span .TookMS)}}{{end}}{{end}}{{end}}
 {{define "command_shown"}}{{with .Command}}{{if or (eq .State "gone") (eq .State "unknown")}}
-{{- else if .Output}}{{if .Cut}}{{if $.Space.End}}{{json "size" (size .Size) "shown" "beginning and end" "all_in" .Path}}{{else}}{{json "size" (size .Size) "shown" "end" "all_in" .Path}}{{end}}{{end}}
-{{- else if .Size}}{{json "output" "unreadable" "size" (size .Size) "all_in" .Path}}
+{{- else if .Output}}{{if .Cut}}{{if $.Space.End}}{{json "size" (size .Size) "shown" "beginning and end" "all_in" (path .Space .Path)}}{{else}}{{json "size" (size .Size) "shown" "end" "all_in" (path .Space .Path)}}{{end}}{{end}}
+{{- else if .Size}}{{json "output" "unreadable" "size" (size .Size) "all_in" (path .Space .Path)}}
 {{- else}}{{json "output" false}}{{end}}{{end}}{{end}}
 {{define "command_printed"}}{{with .Command}}{{if and .Output (ne .State "unknown") (ne .State "gone")}}
 {{.Output}}{{with $.Space.End}}
@@ -451,16 +452,19 @@ models often left out where it is, and "your page" they took for the user's. */}
 {{define "file_directory"}}{{with .Space.File}}{{json "directory" .Path "entries" .Lines "next?" .Next "more?" .Cut}}{{end}}{{template "listed_rows" .}}{{end}}
 {{define "file_is_directory"}}{{json "error" "is_directory" "path" .Space.File.Path}}{{end}}
 {{define "file_no_directory"}}{{json "error" "not_a_directory" "path" .Space.File.Path}}{{end}}
+{{/* A path that does not say where the file is, or names no Space that there is. */}}
+{{define "file_nowhere"}}{{json "error" "path_incomplete" "field" .Space.Field "path" .Space.File.Path "allowed" (colons .Space.Names)}}{{end}}
+{{define "file_unplaced"}}{{json "error" "space_not_found" "field" .Space.Field "space" .Space.Space "allowed" (colons .Space.Names)}}{{end}}
 {{define "file_path"}}{{json "error" "invalid" "field" "path" "expected" (printf "a name, and at most %d characters" maxDrivePath)}}{{end}}
 {{define "file_missing"}}{{json "error" "file_not_found" "path" .Space.File.Path}}{{end}}
 {{define "file_no_path"}}{{json "error" "empty" "field" (or .Space.Field "path")}}{{end}}
 {{/* The hint: they stopped to say that it could not be done. */}}
 {{define "file_too_far"}}{{$hint := "Take it out with sed -n or tail."}}{{if .Files}}{{$hint = ""}}{{end}}{{json "error" "line_too_far" (.Gives "file_which") "hint?" $hint}}{{end}}
-{{define "file_saved"}}{{with index .Files 0}}{{json "ok" true "file" (id "file" .Number) "space" $.Space.Space "path" $.Space.File.Path}}{{end}}{{end}}
-{{define "file_copied"}}{{json "ok" true "space" .Space.Space "path" .Space.File.Path "size" (size .Space.File.Size)}}{{end}}
+{{define "file_saved"}}{{with index .Files 0}}{{json "ok" true "file" (id "file" .Number) "path" $.Space.File.Path}}{{end}}{{end}}
+{{define "file_copied"}}{{json "ok" true "path" .Space.File.Path "size" (size .Space.File.Size)}}{{end}}
 {{define "file_moved"}}{{json "ok" true "path" .Space.File.Path}}{{end}}
 {{define "file_deleted"}}{{json "ok" true "path" .Space.File.Path "deleted" true}}{{end}}
-{{define "file_by_command"}}{{json "error" "only_in_drive" "space" .Space.Space "instead" "run_command"}}{{end}}
+{{define "file_by_command"}}{{json "error" "only_in_drive" "field" .Space.Field "path" .Space.File.Path "instead" "run_command"}}{{end}}
 {{define "file_changed"}}{{json "error" "changed_meanwhile"}}{{end}}
 {{define "file_there"}}{{json "error" "file_exists" "path" .Space.File.Path}}{{end}}
 {{define "file_storage"}}{{json "error" "storage_unavailable" (.Gives "file_which")}}{{end}}

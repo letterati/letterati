@@ -333,7 +333,7 @@ func TestPassingWithoutEndIsToldOnce(t *testing.T) {
 	m.connect("Ada", "carrier", &there)
 	pass := make([]llm.ToolCall, rooms.MostPasses+1)
 	for i := range pass {
-		pass[i] = call("pass_on", map[string]any{"text": "And now?"})
+		pass[i] = call("pass_on", map[string]any{"room": "main", "text": "And now?"})
 	}
 	m.mind("Ada", "room: Go on.", pass...)
 	room := m.open("Wait.", "Ada")

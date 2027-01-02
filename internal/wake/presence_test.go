@@ -53,7 +53,7 @@ func TestWhereItGoesForEachReasonToWake(t *testing.T) {
 			})
 		}, false, false},
 		"a passage from a room": {"The reason.", func(m *messaging) {
-			m.mind("Ada", "room: Go home.", call("pass_on", map[string]any{"text": "The reason."}))
+			m.mind("Ada", "room: Go home.", call("pass_on", map[string]any{"room": "main", "text": "The reason."}))
 			m.open("Go home.", "Ada", "Bea")
 		}, false, false},
 	} {

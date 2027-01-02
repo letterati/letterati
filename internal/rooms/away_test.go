@@ -139,7 +139,7 @@ func TestWhatWaitsForTheUserIsTold(t *testing.T) {
 	w.must(w.rooms.Archive(t.Context(), other))
 	w.want("where it goes on, and an archived room", told(), "")
 
-	w.want("set", w.listens("Ada", hers, rooms.Listening{On: events.OnCoding, Text: "Look."}), "listener_set")
+	w.want("set", w.listens("Ada", hers, rooms.Listening{On: events.OnCoding, Place: "here", Text: "Look."}), "listener_set")
 	ends(hers, hersCodex, "done", "Fixed.", user)
 	w.want("what she listens for herself", told(), "")
 

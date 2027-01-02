@@ -47,8 +47,9 @@ export function PlaceForm({
   const [port, setPort] = useState(String(place?.port ?? 22))
   const [user, setUser] = useState(place?.user ?? "")
   const [name, setName] = useState(place?.name)
-  // Until it has a name of its own, a machine is called what its host is.
-  const byHost = host.trim().slice(0, longestName)
+  // Until it has a name of its own, a machine is called what its host is. A name has no colon,
+  // and an IPv6 address has.
+  const byHost = host.trim().replaceAll(":", ".").slice(0, longestName)
   // The core says that this is none.
   const number = /^\d{1,5}$/.test(port.trim()) ? Number(port) : 0
   const moved = !named && place && (host.trim() !== place.host || number !== place.port)
