@@ -12,6 +12,7 @@ import (
 
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/wake"
 )
 
 func search(question string) llm.ToolCall {
@@ -58,12 +59,12 @@ func TestAnAgentSearchesTheWeb(t *testing.T) {
 			return false
 		}
 	})
-	if !h.runner.Searching(home.Member) || h.runner.WorkingIn(home.Member) != "" {
+	if h.runner.Work(home.Member).Doing != wake.Searching || h.runner.Work(home.Member).Space != "" {
 		t.Error("nobody can see that she searches")
 	}
 	close(answer)
 	h.passed()
-	if h.runner.Searching(home.Member) {
+	if h.runner.Work(home.Member).Doing == wake.Searching {
 		t.Error("she still searches")
 	}
 	// The question is all that goes out.

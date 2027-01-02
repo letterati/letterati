@@ -87,20 +87,19 @@ message Agent {
   // Whether a model has ever answered as this agent. Until then there is
   // only the letter.
   bool awake = 5;
-  // Since when it has been thinking or acting, if it is.
+  // Since when it has been thinking or acting, if it is. Once it rests, that is since
+  // when what it has in the background there goes on, but for commands in a Space.
   google.protobuf.Timestamp working_since = 6;
   // Why it cannot go on, if it cannot.
   ModelProblem problem = 7;
   // The one it has with the user alone.
   string main_conversation_id = 8;
-  reserved 9, 17, 18;
-  reserved "model", "backups", "stand_in";
+  reserved 9, 12, 17, 18;
+  reserved "model", "backups", "stand_in", "searching";
   // How many messages the user has not read in its main conversation.
   int32 unread = 10;
   // The Space it is at work in at the moment, by name, if it is in one.
   string working_in = 11;
-  // Whether it is searching the web at the moment.
-  bool searching = 12;
   // What it calls the user; may be empty.
   string user_name = 13;
   // Which of its versions this is: name, about and user_name.
@@ -133,6 +132,8 @@ message Agent {
   // How the models it talks with stand, where it or the user has put them otherwise than its
   // list has them.
   ModelArrangement arranged = 29;
+  // What it is at beside being at work in a Space.
+  Doing doing = 30;
 }
 
 message AgentVersion {
@@ -177,6 +178,20 @@ message WriteFirstLetterRequest {
     // The id of a Space that nobody has. It stays when the letter is taken back.
     string space_id = 9;
   }
+}
+
+// What an agent is at while it works.
+enum Doing {
+  // It thinks, or is about to say something.
+  DOING_UNSPECIFIED = 0;
+  // It searches the web.
+  DOING_SEARCHING = 1;
+  // It has a picture drawn.
+  DOING_DRAWING = 2;
+  // A program of its own runs.
+  DOING_RUNNING = 3;
+  // Something else goes on, and it writes nothing.
+  DOING_BUSY = 4;
 }
 
 enum NewMachine {

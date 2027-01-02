@@ -143,10 +143,8 @@ type blindness struct {
 
 type state struct {
 	workingSince time.Time
-	// workingIn is the Space it is at work in now; empty when it is in none.
-	workingIn string
-	// searching says that it is searching the web now.
-	searching bool
+	// doing is the call that it waits for, if it waits for one.
+	doing *doing
 	// mark is the last event that ended the member's work before this wake
 	// (rooms.Standing), and halt ends this one when another comes.
 	mark int64
@@ -418,71 +416,90 @@ func (r *Runner) notify(ctx context.Context, member uuid.UUID, n notices.Notice)
 	r.Notices.Post(ctx, n)
 }
 
-// WorkingSince returns since when an agent has been thinking or acting; zero
-// when it is not.
-func (r *Runner) WorkingSince(member uuid.UUID) time.Time {
+// Work is what an agent does in a conversation just now, as the pages say it.
+type Work struct {
+	// Since is when it began, and zero when the agent does nothing.
+	Since time.Time
+	// Space is the one it is at work in, by name; empty when it is in none.
+	Space string
+	Doing Doing
+}
+
+// Doing is what an agent is at beside that.
+type Doing int
+
+const (
+	// Writing is that it thinks, or is about to say something.
+	Writing Doing = iota
+	Searching
+	Drawing
+	// Running is that a program of its own runs.
+	Running
+	// Busy is any other call that goes on while the agent writes nothing.
+	Busy
+)
+
+// Work returns what an agent does in a conversation just now. Once it rests, that is what it
+// has in the background there, which the user can still stop: of several, what began first. A
+// command that goes on in a Space is none of it, since a server may run for days, and the
+// user's stopping the agent does not end it either.
+func (r *Runner) Work(member uuid.UUID) Work {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if s := r.awake[member]; s != nil {
-		return s.workingSince
+	if s := r.awake[member]; s != nil && !s.workingSince.IsZero() {
+		now := Work{Since: s.workingSince}
+		if s.doing != nil {
+			now.Space, now.Doing = s.doing.space, s.doing.does
+		}
+		return now
 	}
-	return time.Time{}
+	var first *doing
+	for _, d := range r.calls {
+		if d.at.agent.Member == member && (first == nil || d.began.Before(first.began)) {
+			first = d
+		}
+	}
+	if first == nil {
+		return Work{}
+	}
+	now := Work{Since: first.began, Space: first.space, Doing: first.does}
+	if now.Doing == Writing {
+		now.Doing = Busy
+	}
+	return now
 }
 
-// WorkingIn returns the Space an agent is at work in at the moment, by name;
-// empty when it is in none.
-func (r *Runner) WorkingIn(member uuid.UUID) string {
+// waitsFor says which call the agent waits for now; nil is none.
+func (r *Runner) waitsFor(member uuid.UUID, d *doing) {
+	r.changes(func() {
+		if s := r.awake[member]; s != nil {
+			s.doing = d
+		}
+	}, member)
+}
+
+// goesTo says that the call that is at work begins to work in a Space, or, without a name, that
+// it is done there. turnsTo says what it does beside that, and turnsBack that this is over.
+func (w *wake) goesTo(space string) { w.shows(func(d *doing) { d.space = space }) }
+
+func (w *wake) turnsTo(what Doing) { w.shows(func(d *doing) { d.does = what }) }
+
+func (w *wake) turnsBack() { w.shows(func(d *doing) { d.does = d.usual() }) }
+
+func (w *wake) shows(change func(*doing)) {
+	if d := w.doing; d != nil {
+		w.r.changes(func() { change(d) }, w.agent.Member)
+	}
+}
+
+// changes makes a change under the runner's mu, and has the pages look again if it changed
+// what a member does.
+func (r *Runner) changes(change func(), member uuid.UUID) {
+	before := r.Work(member)
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if s := r.awake[member]; s != nil {
-		return s.workingIn
-	}
-	return ""
-}
-
-// Searching reports whether an agent is searching the web at the moment.
-func (r *Runner) Searching(member uuid.UUID) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	s := r.awake[member]
-	return s != nil && s.searching
-}
-
-// goesTo says that the agent begins to work in a Space, or, without a name,
-// that it is done there.
-func (r *Runner) goesTo(member uuid.UUID, space string) {
-	r.does(member, func(s *state) { s.workingIn = space })
-}
-
-// goesTo and searches say so for the call that is at work now. One in the background is not
-// what the agent is at.
-func (w *wake) goesTo(space string) {
-	if w.doing == nil || !w.doing.away.Load() {
-		w.r.goesTo(w.agent.Member, space)
-	}
-}
-
-func (w *wake) searches(now bool) {
-	if w.doing == nil || !w.doing.away.Load() {
-		w.r.searches(w.agent.Member, now)
-	}
-}
-
-// searches says that the agent begins to search the web, or is done with that.
-func (r *Runner) searches(member uuid.UUID, now bool) {
-	r.does(member, func(s *state) { s.searching = now })
-}
-
-func (r *Runner) does(member uuid.UUID, what func(*state)) {
-	r.mu.Lock()
-	changed := false
-	if s := r.awake[member]; s != nil {
-		place, searching := s.workingIn, s.searching
-		what(s)
-		changed = s.workingIn != place || s.searching != searching
-	}
+	change()
 	r.mu.Unlock()
-	if changed {
+	if r.Work(member) != before {
 		r.Bell.Ring()
 	}
 }

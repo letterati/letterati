@@ -313,7 +313,6 @@ function ContactTalk({ agent, contact }: { agent: Agent; contact: Contact }) {
       present={[agent]}
       since={workingSince}
       room
-      told
       between={{ agent, external }}
       back={{ to: "/agents/$agentId/contacts", params: { agentId: agent.id } }}
       head={

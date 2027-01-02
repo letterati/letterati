@@ -74,7 +74,7 @@ func TestTwoAgentsAreAwakeAtOnce(t *testing.T) {
 			return false
 		}
 	})
-	if a, _ := w.find(ferney.ID); a.Problem != nil || w.runner.WorkingSince(a.Member).IsZero() {
+	if a, _ := w.find(ferney.ID); a.Problem != nil || w.runner.Work(a.Member).Since.IsZero() {
 		t.Errorf("the one that thinks: %+v", a)
 	}
 	// Nor does the one that thinks keep the other from going on.
@@ -82,7 +82,7 @@ func TestTwoAgentsAreAwakeAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.until("the other has spoken", func() bool { a, _ := w.find(voltaire.Agent); return a.Unread == 1 && a.Problem == nil })
-	if w.runner.WorkingSince(ferney.Member).IsZero() {
+	if w.runner.Work(ferney.Member).Since.IsZero() {
 		t.Error("the first no longer thinks")
 	}
 	close(thought)
@@ -201,7 +201,7 @@ func TestAWakeWhoseAgentIsGoneEndsQuietly(t *testing.T) {
 				t.Fatal(err)
 			}
 			close(answer)
-			w.until("it ends", func() bool { return w.runner.WorkingSince(a.Member).IsZero() })
+			w.until("it ends", func() bool { return w.runner.Work(a.Member).Since.IsZero() })
 			w.nothingLeft()
 		})
 	}

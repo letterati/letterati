@@ -206,7 +206,6 @@ export function CodingRoom({
           present={rest.present}
           since={working?.workingSince}
           room={named}
-          told
           nudge={nudging}
           people={people}
           // Where it waits for somebody else, it is not at work.

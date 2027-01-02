@@ -92,9 +92,8 @@ func (o Options) member(m rooms.Member) (*letterativ1.RoomMember, error) {
 		return nil, err
 	}
 	one := &letterativ1.RoomMember{AgentId: m.Agent.String(), Problem: problem(p)}
-	if since := o.Runner.WorkingSince(m.ID); !since.IsZero() {
-		one.WorkingSince, one.WorkingIn = timestamppb.New(since), o.Runner.WorkingIn(m.ID)
-		one.Searching = o.Runner.Searching(m.ID)
+	if now := o.Runner.Work(m.ID); !now.Since.IsZero() {
+		one.WorkingSince, one.WorkingIn, one.Doing = timestamppb.New(now.Since), now.Space, doings[now.Doing]
 	}
 	return one, nil
 }

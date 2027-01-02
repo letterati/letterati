@@ -20,6 +20,7 @@ import (
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/voices"
+	"github.com/letterati/letterati/internal/wake"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -63,9 +64,8 @@ func (o Options) agent(a agents.Agent, lists models.Lists, speak []voices.Voice)
 		hue := int32(*a.Hue) //nolint:gosec // 0 to 359
 		out.Hue = &hue
 	}
-	if since := o.Runner.WorkingSince(a.Member); !since.IsZero() {
-		out.WorkingSince, out.WorkingIn = timestamppb.New(since), o.Runner.WorkingIn(a.Member)
-		out.Searching = o.Runner.Searching(a.Member)
+	if now := o.Runner.Work(a.Member); !now.Since.IsZero() {
+		out.WorkingSince, out.WorkingIn, out.Doing = timestamppb.New(now.Since), now.Space, doings[now.Doing]
 	}
 	if !a.DormantSince.IsZero() {
 		out.DormantSince = timestamppb.New(a.DormantSince)
@@ -75,6 +75,13 @@ func (o Options) agent(a agents.Agent, lists models.Lists, speak []voices.Voice)
 	}
 	out.Problem = problem(a.Problem)
 	return out
+}
+
+var doings = map[wake.Doing]letterativ1.Doing{
+	wake.Searching: letterativ1.Doing_DOING_SEARCHING,
+	wake.Drawing:   letterativ1.Doing_DOING_DRAWING,
+	wake.Running:   letterativ1.Doing_DOING_RUNNING,
+	wake.Busy:      letterativ1.Doing_DOING_BUSY,
 }
 
 func problem(p *agents.Problem) *letterativ1.ModelProblem {

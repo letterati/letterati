@@ -3,6 +3,7 @@ syntax = "proto3";
 package letterati.v1;
 
 import "google/protobuf/timestamp.proto";
+import "letterati/v1/agents.proto";
 import "letterati/v1/coding_agents.proto";
 import "letterati/v1/models.proto";
 
@@ -111,16 +112,16 @@ message RoomPlace {
 
 message RoomMember {
   string agent_id = 1;
-  // Since when it has been thinking or acting there, if it is.
+  // Since when it has been thinking or acting there, if it is, as in Agent.
   google.protobuf.Timestamp working_since = 2;
   // Why it cannot go on there, if it cannot.
   ModelProblem problem = 3;
   // The Space it is at work in at the moment, by name, if it is in one.
   string working_in = 4;
-  // Whether it is searching the web at the moment.
-  bool searching = 5;
-  reserved 6;
-  reserved "stand_in";
+  reserved 5, 6;
+  reserved "searching", "stand_in";
+  // What it is at beside that.
+  Doing doing = 7;
 }
 
 message OpenRequest {

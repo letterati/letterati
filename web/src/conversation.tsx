@@ -134,11 +134,8 @@ export function Conversation({
   who,
   present = nobody,
   since,
-  place,
-  searching = false,
   farewell = false,
   room = false,
-  told = false,
   nudge,
   people,
   between,
@@ -163,16 +160,10 @@ export function Conversation({
   present?: readonly Person[]
   /** Since when they are. */
   since?: Timestamp
-  /** The Space they are at work in just now, if they are in one. */
-  place?: string
-  /** Whether they are searching the web just now. */
-  searching?: boolean
   /** Whether they are saying goodbye to the user, whatever they do for it. */
   farewell?: boolean
   /** Several may speak, so that everything said has a name over it. */
   room?: boolean
-  /** What is being done stands in the box one writes in. */
-  told?: boolean
   nudge?: Nudges
   /** Those who can be named there, where there are several. */
   people?: Person[]
@@ -307,19 +298,11 @@ export function Conversation({
             <output className="label min-w-0 flex-1 truncate text-foreground">
               {farewell ? (
                 <span className="block py-1.5">{m.agent_leaving()}</span>
-              ) : since && present[0] && !told ? (
-                place ? (
-                  m.chat_working_in({ name: present[0].name, space: place })
-                ) : searching ? (
-                  m.chat_searching({ name: present[0].name })
-                ) : (
-                  m.chat_writing({ name: present[0].name })
-                )
               ) : (
                 <span className="block py-1.5 text-muted-foreground empty:hidden">{status}</span>
               )}
             </output>
-            {since && present[0] && !told && (
+            {farewell && since && (
               <span className="label py-1.5">
                 <Elapsed from={timestampMs(since)} />
               </span>

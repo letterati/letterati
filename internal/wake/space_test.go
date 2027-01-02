@@ -119,7 +119,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w.tells(home.Conversation, "Build it.")
 	w.until("she is at work there", func() bool {
 		w.clock.Advance(100 * time.Millisecond)
-		return w.runner.WorkingIn(home.Member) == "Test"
+		return w.runner.Work(home.Member).Space == "Test"
 	})
 	w.has("built-runs")
 	w.touch("built")
@@ -131,7 +131,7 @@ func TestAnAgentWorksInItsSpace(t *testing.T) {
 	if got := all(ada); !strings.Contains(got, `{"state":"exited","exit_code":0,`) || !strings.Contains(got, "}\nwent") {
 		t.Errorf("she sees %s", got)
 	}
-	if got := w.runner.WorkingIn(home.Member); got != "" {
+	if got := w.runner.Work(home.Member).Space; got != "" {
 		t.Errorf("she is still in %q", got)
 	}
 	for _, tool := range ada.Tools {

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/letterati/letterati/internal/wake"
 )
 
 // Whoever speaks while an agent waits for a picture is answered first. What was to come after
@@ -41,8 +43,14 @@ func TestWhoeverSpeaksDoesNotWaitForAPicture(t *testing.T) {
 	if got := w.talk(home); got != "Kim: Draw.|Kim: So?|Ada: On it." {
 		t.Errorf("they said %s", got)
 	}
+	// Nobody could stop what no page shows.
+	member := w.home("Ada").Member
+	if now := w.runner.Work(member); now.Since.IsZero() || now.Doing != wake.Drawing {
+		t.Errorf("while she rests the user sees %+v", now)
+	}
 	held <- struct{}{}
 	w.alone()
+	w.until("the user sees nothing any more", func() bool { return w.runner.Work(member) == wake.Work{} })
 	if got := latest(w.asked("Ada")); told(`type="call_ended"`) != 1 || told(`"ok":true,"path":"drive:/cat.png"`) != 1 || len(pictures(t, got)) != 1 {
 		t.Errorf("she is told %s, and sees %d pictures", all(got), len(pictures(t, got)))
 	}

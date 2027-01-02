@@ -1,7 +1,7 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { type ReactNode, useState } from "react"
 
-import type { Agent } from "@rpc/letterati/v1/agents_pb"
+import { type Agent, Doing as Does } from "@rpc/letterati/v1/agents_pb"
 import type { Room, RoomMember } from "@rpc/letterati/v1/rooms_pb"
 
 import { Aside, Beside, PaneButton, usePane } from "@/aside"
@@ -85,13 +85,16 @@ export function Rests({
 /** What an agent does just now. */
 export const doingOf = (
   { name }: Person,
-  { workingIn, searching }: Pick<RoomMember, "workingIn" | "searching">,
-) =>
-  workingIn
-    ? m.chat_working_in({ name, space: workingIn })
-    : searching
-      ? m.chat_searching({ name })
-      : m.chat_writing({ name })
+  { workingIn, doing }: Pick<RoomMember, "workingIn" | "doing">,
+) => (workingIn ? m.chat_working_in({ name, space: workingIn }) : does[doing]({ name }))
+
+const does = {
+  [Does.UNSPECIFIED]: m.chat_writing,
+  [Does.SEARCHING]: m.chat_searching,
+  [Does.DRAWING]: m.chat_drawing,
+  [Does.RUNNING]: m.chat_running,
+  [Does.BUSY]: m.chat_busy,
+}
 
 /** What is done where several can be at work, and since when. */
 export function AllDoing({
@@ -150,7 +153,6 @@ export function RoomTalk({
         present={present}
         since={working[0]?.workingSince}
         room
-        told
         nudge={nudging}
         people={people}
         head={

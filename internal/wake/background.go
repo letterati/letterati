@@ -100,6 +100,10 @@ type doing struct {
 	program atomic.Pointer[program]
 	// away says that it is in the background.
 	away atomic.Bool
+	// space and does are what it is at, as the pages say it (Work). The runner's mu guards
+	// both.
+	space string
+	does  Doing
 
 	// mu is held while its answer is written, and by whoever decides where that goes.
 	// answered says that there is one, and shut that there shall be none any more.
@@ -123,6 +127,8 @@ func (w *wake) perform(step int64, i int, c llm.ToolCall) (left bool, err error)
 	// for it, it ends with that.
 	d.ctx, d.halt = context.WithCancelCause(w.r.life)
 	of.ctx, of.doing = d.ctx, d
+	d.does = d.usual()
+	w.r.waitsFor(w.agent.Member, d)
 	w.r.wg.Go(func() {
 		defer close(d.over)
 		defer func() {
@@ -188,6 +194,7 @@ func (w *wake) resumes(d *doing) error {
 	ctx := w.ctx
 	*w = *d.of
 	w.ctx, w.doing = ctx, nil
+	w.r.waitsFor(w.agent.Member, nil)
 	return d.err
 }
 
@@ -291,9 +298,7 @@ func (w *wake) leaves(d *doing) (bool, error) {
 	w.r.calls[d.id] = d
 	w.r.mu.Unlock()
 	d.away.Store(true)
-	// Whatever it is at now, the agent is not.
-	w.r.goesTo(w.agent.Member, "")
-	w.r.searches(w.agent.Member, false)
+	w.r.waitsFor(w.agent.Member, nil)
 	err := w.answer(d.call, func(tx pgx.Tx, _ *timeline.Writer) (string, bool, error) {
 		err := dbq.New(tx).PutCallInBackground(w.ctx, dbq.PutCallInBackgroundParams{
 			ProcessID: d.id, MemberID: w.agent.Member, Step: d.step, Place: int32(d.place), StartedAt: d.began, //nolint:gosec // one of a few
@@ -315,6 +320,14 @@ func (w *wake) leaves(d *doing) (bool, error) {
 	r := w.r // w goes on changing
 	r.wg.Go(func() { r.sees(d) })
 	return true, nil
+}
+
+// usual is what the pages say that a call is at, where it says nothing else itself.
+func (d *doing) usual() Doing {
+	if d.call.Name == toolRunJS {
+		return Running
+	}
+	return Writing
 }
 
 // gist is the beginning of what a call was given, on one line, by which the agent knows it

@@ -198,7 +198,7 @@ func TestPausingWhileOneThinks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return h.runner.WorkingSince(h.home("Ada").Member).IsZero() && h.runner.WorkingSince(list[0].Agents[0].ID).IsZero()
+		return h.runner.Work(h.home("Ada").Member).Since.IsZero() && h.runner.Work(list[0].Agents[0].ID).Since.IsZero()
 	})
 	away.Store(true)
 	h.passes(time.Hour)
