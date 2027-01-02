@@ -74,9 +74,8 @@ type Caller struct {
 	started uuid.UUID
 	// called is what the Space is called.
 	called string
-	// parting says that the user has said goodbye to it, and dormant that it is paused, or
-	// that they have parted.
-	parting, dormant bool
+	// parting says that the user has said goodbye to it.
+	parting bool
 	// within says that the program was started in Conversation, and that it said so.
 	within bool
 }
@@ -129,7 +128,7 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 		return refuse("asked_namesakes")
 	}
 	one := have[0]
-	by = Caller{Agent: one.ID, Space: in, Conversation: one.MainConversationID, called: one.Space, parting: one.Parting, dormant: one.Dormant}
+	by = Caller{Agent: one.ID, Space: in, Conversation: one.MainConversationID, called: one.Space, parting: one.Parting}
 	if conversation != "" {
 		id, err := uuid.Parse(conversation)
 		if err != nil {
@@ -158,7 +157,7 @@ func who(ctx context.Context, db dbq.DBTX, in uuid.UUID, agent, conversation str
 }
 
 // named are those that are called so by one of their names, letter case aside, and the @
-// that `letterati self` shows a handle with.
+// that a handle is written with.
 func named(all []dbq.AgentsInRow, called func(dbq.AgentsInRow) string, so string) []dbq.AgentsInRow {
 	bare := func(s string) string { return strings.TrimPrefix(strings.TrimSpace(s), "@") }
 	so = bare(so) // when nothing is left, nobody is called so: most have no handle

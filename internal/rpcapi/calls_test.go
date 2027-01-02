@@ -21,7 +21,6 @@ import (
 
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/calls"
-	"github.com/letterati/letterati/internal/command"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/rpcapi"
@@ -144,16 +143,14 @@ func TestThePagesHaveTheCallsOfModels(t *testing.T) {
 	if _, problem, err := mouth.Speak(ctx, ada, "Good morning."); problem != "" || err != nil {
 		t.Errorf("she said nothing: %s %v", problem, err)
 	}
-	if got, err := command.Draw(command.Drawings{
-		Pool: c.pool, Clock: c.clock, Log: log, Files: kept, Spaces: c.spaces, Dir: t.TempDir(),
-		Client: llm.NewClient(func(context.Context, string) (llm.Access, error) {
-			return llm.Access{Key: "key", BaseURL: provider.URL}, nil
-		}, log),
-		Models: func(context.Context, uuid.UUID) ([]llm.Target, error) {
-			return []llm.Target{{Provider: llm.ProviderOpenAI, Model: "gpt-image-2"}}, nil
-		},
-	})(ctx, command.Caller{Agent: ada}, json.RawMessage(`{"prompt":"A boat.","directory":"/"}`)); !got.Failed || err != nil {
-		t.Errorf("she was told %q %v", got.Text, err)
+	painter, target := llm.NewClient(func(context.Context, string) (llm.Access, error) {
+		return llm.Access{Key: "key", BaseURL: provider.URL}, nil
+	}, log), llm.Target{Provider: llm.ProviderOpenAI, Model: "gpt-image-2"}
+	if _, err := calls.Do(ctx, calls.Store{Pool: c.pool, Clock: c.clock, Log: log}, calls.Call{Agent: ada, Purpose: calls.Draw, Model: target}, func() (*llm.Drawn, calls.Outcome, error) {
+		picture, err := painter.Draw(ctx, target, llm.Drawing{Prompt: "A boat."}, t.TempDir())
+		return picture, calls.Outcome{}, err
+	}); err == nil {
+		t.Error("there is a picture that was refused")
 	}
 	// A core that was killed has left this one.
 	if _, err := dbq.New(c.pool).BeginCall(ctx, dbq.BeginCallParams{AgentID: &ada, Purpose: calls.Draw, Provider: llm.ProviderOpenAI, Model: "gpt-image-2", Now: c.clock.Now()}); err != nil {

@@ -22,7 +22,7 @@ func (h *Host) Status(ctx context.Context, agent uuid.UUID) ([]prompt.CodingSpac
 	}
 	now, out := h.Clock.Now(), make([]prompt.CodingSpace, len(all))
 	for i, in := range all {
-		one := prompt.CodingSpace{Name: spacetools.Called(in.Space), Own: in.Space.Mode == space.Exclusive}
+		one := prompt.CodingSpace{Name: spacetools.Called(in.Space)}
 		if in.Space.State != space.StateConnected {
 			one.State = in.Space.State
 		}

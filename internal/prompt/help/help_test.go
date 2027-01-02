@@ -10,8 +10,6 @@ func TestEveryText(t *testing.T) {
 	about := struct {
 		Path, Agent, Name, Detail string
 		MaxEvent, MaxWaiting      int
-		MaxDrawPrompt             int
-		MaxReferences             int
 		MaxSkillName, MaxSkillMB  int
 		MaxSkillDescription       int
 		MaxSkillEntries           int

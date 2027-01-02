@@ -1,55 +1,17 @@
 {{define "help"}}Usage: letterati [--agent <handle or name>] <subcommand> [arguments]
 
-  letterati coding-agent status
-                          shows the coding agents in each of your Spaces: whether they are installed
-                          and signed in, and how much of their quota is used
-  letterati draw "..."    has a model draw a picture, and saves it in this Space
   letterati event "..."   tells you something, and wakes you for it: for programs that you write
                           to watch for something. Without words it reads them from its input
   letterati forward ...   makes a link by which the user can open a port, a file or a directory of this
                           Space; you send the link yourself
-  letterati process list  shows the commands you ran in this Space
-  letterati room place [<directory>]
-                          says in which directory the room works that you call this from
-  letterati self ...      shows your profile and the model you run on, and changes your avatar
   letterati skill help    says how a Skill is written
-  letterati sticker ...   puts your sticker library in order: takes in pictures and videos of this Space,
-                          and shows all that you have at once
+  letterati sticker ...   makes stickers of pictures and videos of this Space, and shows many of yours
+                          at once
   letterati help          this text; each subcommand has more: letterati <subcommand> help
 
 Exit status: 0 done; 1 not done; 2 nobody knows whether it was done.
 
 {{template "help_agent" .}}{{end}}
-
-{{define "help_coding-agent"}}Usage: letterati coding-agent status
-
-Lists the coding agents in each of your Spaces, which are Codex, Claude Code, Antigravity and Pi: whether they are installed and signed in, whether they are paid by a subscription or by use, and how much of a subscription's quota is used and in how long it starts anew. What could not be found out says why.
-
-It only looks: it asks no model and starts no machine that is stopped. Of one that is stopped or cannot be reached you see what was found before, and when that was. Once a quota was asked for, it is not asked for again within five minutes.
-
---agent as for every subcommand, see letterati help{{end}}
-{{define "coding_agent_how"}}Nothing was looked up: say letterati coding-agent status. See: letterati coding-agent help{{end}}
-
-{{define "help_draw"}}Usage: letterati draw "description" [--ref <picture>]... [--aspect 3:4] [--out <path>] [--model <model>]
-       some-program | letterati draw
-
-Has a model draw a picture, and saves it in this Space. The description has {{.MaxDrawPrompt}} KiB at most; one that begins with - comes after --.
-
---ref     A picture in this Space to go by, of at most 20 MB. It can be given up to {{.MaxReferences}} times.
---aspect  How wide it is to how high, such as 3:4 or 16:9. Without it the model decides.
---out     The file to save it in, or a directory. Without it that is this directory, and the name is draw-<date>-<time>. No file is overwritten.
---model   Which of the models that the user chose for drawing. Without it, the first.
---agent   as for every subcommand, see letterati help
-
-It prints where the picture is, which model drew it and what that cost, and can take a few minutes. When nothing comes of it, it prints why, and which other models you can name with --model. None of them is asked by itself, since each picture costs money. While Letterati cannot be reached nothing is drawn, now or later.
-
-Exit status: 0 it is drawn and saved; 1 it is not, and the output says whether it was paid for; 2 nobody knows, and to draw it again may cost money again.{{end}}
-{{define "draw_unread"}}Not drawn: the input cannot be read. {{.Detail}}{{end}}
-{{define "draw_long"}}Not drawn: a description has {{.MaxDrawPrompt}} KiB at most.{{end}}
-{{define "draw_empty"}}Not drawn: there is no description. See: letterati draw help{{end}}
-{{define "draw_references"}}Not drawn: --ref can be given {{.MaxReferences}} times at most.{{end}}
-{{define "draw_aspect"}}Not drawn: {{printf "%q" .Detail}} is no aspect. It is written like 3:4, of numbers up to 99.{{end}}
-{{define "draw_nowhere"}}Not drawn: the picture could not be saved there. {{.Detail}}{{end}}
 
 {{define "help_event"}}Usage: letterati event [--agent <handle or name>] "what you want to know"
        some-program | letterati event
@@ -87,40 +49,6 @@ A link works until you or the user close it, or this Space is taken back.{{end}}
 {{define "forward_how"}}Nothing was done: say open <port>, serve <file or directory>, list or close <name>. See: letterati forward help{{end}}
 {{define "forward_port"}}Nothing was done: {{printf "%q" .Detail}} is no port. For a file or directory, use letterati forward serve.{{end}}
 
-{{define "help_process"}}Usage: letterati process list
-
-Lists the commands you ran in this Space: those that run, and those that ended lately, each with the id by which the tools read_output, write_input and stop_process know it.
-
---agent as for every subcommand, see letterati help{{end}}
-{{define "process_how"}}Nothing was looked up: say letterati process list. See: letterati process help{{end}}
-
-{{define "help_room"}}Usage: letterati room place [<directory>]
-
-Says in which directory of this Space the room works that you call this from; without one, it is the current directory. From then on the commands you run in that room begin there, and a coding agent in it works there. It can only be said once for a room, and does not change.
-
---agent as for every subcommand, see letterati help{{end}}
-{{define "room_how"}}Nothing was done: say letterati room place [<directory>]. See: letterati room help{{end}}
-
-{{define "help_self"}}Usage: letterati self
-       letterati self avatar set <picture>
-       letterati self avatar list
-       letterati self avatar restore <version>
-       letterati self avatar show [<version> | user] [--to <file>]
-
-With nothing behind it, it shows your profile: your name and handle, what you call the user, whether you have an avatar, your colour, the model you run on and its provider, and what your bots on messaging platforms are called and whether they have your newest name and avatar. Your name, what you call the user, those words and your colour are not changed here, but with tools, in your main conversation: change_self also shows the earlier versions, with 0 for restore. Your bots get a new name and avatar by themselves, a little later.
-
-avatar changes your avatar, the picture that stands for you everywhere in Letterati. While you have none, that is the first letter of your name. The user can change it as well; then you are told, with the picture.
-
-set     A PNG, JPEG or WebP file in this Space, of at most 20 MB. The square in its middle is used, and shown as a circle, often a small one. Nothing else of the file is kept.
-list    All versions, who made them, and whether your bots on messaging platforms have the newest. They get it by themselves, a little later, and keep their own picture while you have none.
-restore Brings back an earlier version. That makes a new one, so nothing is lost.
-show    Puts a version, or the newest, into a JPEG file. With user it is the user's own avatar.
-
---to    Where show puts the file. Without it that is avatar-<version>.jpg or user.jpg, where you are. A file that is there already is not overwritten.
---agent as for every subcommand, see letterati help{{end}}
-{{define "self_how"}}Nothing was done: say nothing more to see your profile, or for your avatar say avatar set <picture>, avatar list, avatar restore <version> or avatar show. See: letterati self help{{end}}
-{{define "self_version"}}Nothing was done: {{printf "%q" .Detail}} is no version; that is a number. See: letterati self avatar list{{end}}
-
 {{define "help_skill"}}A Skill is a directory in ~/skills/ of your main Space, such as ~/skills/weekly-report/. Its name has only a-z, 0-9 and - in it, and {{.MaxSkillName}} characters at most. The SKILL.md in it begins like this:
 
 ---
@@ -136,31 +64,21 @@ Below that comes how it is done, and which software it needs. Scripts and notes 
 Letterati keeps every version. When the machine is another one, it puts your Skills back, but does not set up their software again.{{end}}
 {{define "skill_how"}}Nothing was done: Skills are files, which you write yourself. How they are written: letterati skill help{{end}}
 
-{{define "help_sticker"}}Usage: letterati sticker list [<word> ...] [--recent] [--fav] [--sheet [--out <directory>]]
+{{define "help_sticker"}}Usage: letterati sticker add <name> --path <file> --emoji <emoji> [--note "..."] [--fav]
+       letterati sticker sheet [<word> ...] [--out <directory>]
        letterati sticker show <name or message> [--frames <n>] [--video] [--out <directory>]
-       letterati sticker add <name> --path <file> --emoji <emoji> [--note "..."] [--fav]
-       letterati sticker note <name> "..."
-       letterati sticker fav | unfav | rm <name>
-       letterati sticker rename <name> <new name>
 
-Puts your sticker library in order. Letterati keeps it, not this Space. To look for a name, look at one, or collect what somebody sent, use the tools find_stickers, view_picture and collect_sticker; to send one, use say.
+What there is to do with stickers and the files of this Space. Letterati keeps your sticker library, not this Space. All else is done with your tools: find_stickers, view_picture, collect_sticker and say, and in run_js change_sticker and delete_sticker.
 
-list    What you have: name, kind, emoji and note, favorites first. Words are looked for in the names, notes, emoji and sets, whatever their case; one that fits is enough, and those that fit more of them come first. "happy|heart" is the same as happy heart.
-        --recent  only what you have sent, the latest first, with how often and when
-        --fav     only favorites
-        --sheet   also draws them all into pictures, so that you see many at once: 36 at most on each, with the numbers that they have in the list. One that moves is shown by one frame.
-show    Puts the file of a sticker into this Space, and beside one that moves a still picture. It is looked for by its name in your library, and else by the id of the message it came in, such as message_4821, in the conversation that you call this from.
-        --frames <n>  also up to 30 frames of one that moves, from its whole length, as PNG
-        --video       also an MP4 of it, on white, for models that watch videos
 add     Takes a file of this Space into your library. Each name is there once; it has 40 characters at most, and no < or >.
         A picture (PNG, JPEG, WebP or GIF) becomes a PNG of 512 pixels on its longer side. A GIF that moves or a video becomes a WebM without sound, of 256 KB at most. It may play for 3 seconds; what is longer is not cut but refused. A .tgs is taken as it is.
         --emoji   the emoji that it stands for
         --note    when to use it
         --fav     makes it a favorite at once
-note    Says when to use one; "" clears that.
-fav     Makes one a favorite, of which you can have any number; unfav undoes it.
-rename  Gives one another name.
-rm      Deletes one. What you sent before still shows it, also after rename.
+sheet   Draws your stickers into pictures, so that you see many at once: 36 at most on each, with their numbers in the list that it prints. One that moves is shown by one frame. Words are looked for in the names, notes, emoji and sets, whatever their case; one that fits is enough, and those that fit more of them come first. "happy|heart" is the same as happy heart. Without words it has all of them, favorites first.
+show    Puts the file of a sticker into this Space, and beside one that moves a still picture. It is looked for by its name in your library, and else by the id of the message it came in, such as message_4821, in the conversation that you call this from.
+        --frames <n>  also up to 30 frames of one that moves, from its whole length, as PNG
+        --video       also an MP4 of it, on white, for models that watch videos
 
 --out   Where the files go; without it that is ~/.letterati/stickers. A file that is there already is never overwritten.
 --agent as for every subcommand, see letterati help
@@ -168,9 +86,8 @@ rm      Deletes one. What you sent before still shows it, also after rename.
 GIFs that move and videos take ffmpeg to add, and so do frames of a video sticker and every --video. It has to be installed in this Space; whether to do that is up to you. The rest works without it.
 
 A name that begins with - comes after --. The status is 1 also when the list or the sticker is there, but not the sheet, the frames or the video.{{end}}
-{{define "sticker_how"}}Nothing was done: say list, show <name>, add <name> --path <file> --emoji <emoji>, note <name> "...", fav <name>, unfav <name>, rename <name> <new name> or rm <name>, each only with its own options. See: letterati sticker help{{end}}
+{{define "sticker_how"}}Nothing was done: say add <name> --path <file> --emoji <emoji>, sheet [<word> ...] or show <name>, each only with its own options. See: letterati sticker help{{end}}
 {{define "sticker_add"}}Nothing was added: --path says which file of this Space, and --emoji which emoji it stands for. What somebody sent in a conversation you collect with the tool collect_sticker.{{end}}
-{{define "sticker_out"}}Nothing was done: --out says where sheets go, so list needs --sheet with it.{{end}}
 {{define "sticker_frames"}}Nothing was done: --frames takes a number from 1 to 30.{{end}}
 {{define "sticker_no_directory"}}Nothing was done: no files can be put into {{.File.Path}}. {{.Detail}}{{end}}
 {{define "sticker_missing"}}Not added: there is no {{.File.Path}}.{{end}}

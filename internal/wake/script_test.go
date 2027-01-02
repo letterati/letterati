@@ -205,10 +205,10 @@ func TestAProgramGoesOnInTheBackground(t *testing.T) {
 	}
 
 	id := begins("Find out.")
-	h.mind("Ada", "home: How far?", program("return await read_output({ process: \""+id+"\" });"))
+	h.mind("Ada", "home: How far?", program("const { processes: [one] } = await list_processes();\nreturn [one.kind, one.process, await read_output({ process: one.process })];"))
 	h.tells(home, "How far?")
 	h.passed()
-	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, `\"calls\":2`) && !strings.Contains(got, `"calls":2,"wakes_you":true`) {
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, `"program","process_`) || !strings.Contains(got, `"calls":2,"wakes_you":true`) {
 		t.Errorf("she sees %s", got)
 	}
 	h.mind("Ada", "home: Found.\n", say("Because."))
@@ -229,7 +229,7 @@ func TestAProgramGoesOnInTheBackground(t *testing.T) {
 			ran = append(ran, n)
 		}
 	}
-	if !slices.Equal(ran, []int{1, 3}) {
+	if !slices.Equal(ran, []int{2, 3}) {
 		t.Errorf("the wakes have %v of its calls", ran)
 	}
 

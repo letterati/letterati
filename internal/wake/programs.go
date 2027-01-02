@@ -246,9 +246,8 @@ func (r *Runner) orphan(ctx context.Context, row dbq.BackgroundProgram) error {
 	})
 }
 
-// running are the ids of the programs that an agent has in the background, those that run
-// longest first.
-func (r *Runner) running(agent uuid.UUID) []string {
+// running are the programs that an agent has in the background, those that run longest first.
+func (r *Runner) running(agent uuid.UUID) []*program {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var all []*program
@@ -258,11 +257,7 @@ func (r *Runner) running(agent uuid.UUID) []string {
 		}
 	}
 	slices.SortFunc(all, func(a, b *program) int { return a.began.Compare(b.began) })
-	out := make([]string, len(all))
-	for i, p := range all {
-		out[i] = p.id
-	}
-	return out
+	return all
 }
 
 // ofProgram finds the program in the background that a call names. Where people from outside

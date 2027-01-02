@@ -60,12 +60,23 @@ func (a Agent) List(ctx context.Context, space uuid.UUID, path string) (files []
 
 // Stat looks at what is at a path, through links (ErrMissing).
 func (a Agent) Stat(ctx context.Context, space uuid.UUID, path string) (File, error) {
+	return a.stat(ctx, space, &spacev1.StatFileRequest{Path: path})
+}
+
+// MayWrite is Stat for a path where a file is to be put, or into the directory that is
+// there: an *InvalidError that is not ErrMissing says that nothing can be written there.
+// Nobody knows that for certain before it is, but what it finds out costs nothing.
+func (a Agent) MayWrite(ctx context.Context, space uuid.UUID, path string) (File, error) {
+	return a.stat(ctx, space, &spacev1.StatFileRequest{Path: path, ForWriting: true})
+}
+
+func (a Agent) stat(ctx context.Context, space uuid.UUID, what *spacev1.StatFileRequest) (File, error) {
 	c, used, err := a.connection(ctx, space, "")
 	if err != nil {
 		return File{}, err
 	}
 	defer used()
-	res, err := c.client.StatFile(ctx, connect.NewRequest(&spacev1.StatFileRequest{Path: path}))
+	res, err := c.client.StatFile(ctx, connect.NewRequest(what))
 	if err != nil {
 		return File{}, c.failed(err)
 	}

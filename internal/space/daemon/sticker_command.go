@@ -19,15 +19,11 @@ type StickerCall struct {
 	// Name is the one in the library that is meant, or what a new one is to be called. For
 	// StickerShow it may be the number of a message with a sticker, where this was called.
 	Name string `json:"name,omitempty"`
-	// Words are what StickerList looks for, as they were written, Recent wants only what
-	// was sent, and Favorite only favorites. For StickerAdd that makes it one.
-	Words    []string `json:"words,omitempty"`
-	Recent   bool     `json:"recent,omitempty"`
-	Favorite bool     `json:"favorite,omitempty"`
+	// Words are what StickerSheet looks for, as they were written; without any it has all.
+	Words []string `json:"words,omitempty"`
 	// Directory is where the core writes files, by its absolute path: for StickerShow the
-	// sticker and, if it moves, a still picture of it. For StickerList it is empty unless
-	// there is to be a sheet; then the core writes a file to be drawn for each in the list.
-	// Their paths come back in this order.
+	// sticker and, if it moves, a still picture of it, and for StickerSheet a file to be
+	// drawn for each that it lists. Their paths come back in this order.
 	Directory string `json:"directory,omitempty"`
 	// Path is the file for StickerAdd, made ready, and Still a picture of one that moves,
 	// if there could be made any.
@@ -35,19 +31,14 @@ type StickerCall struct {
 	Still string `json:"still,omitempty"`
 	Emoji string `json:"emoji,omitempty"`
 	Note  string `json:"note,omitempty"`
-	// NewName is for StickerRename.
-	NewName string `json:"new_name,omitempty"`
+	// Favorite makes a new one a favorite at once.
+	Favorite bool `json:"favorite,omitempty"`
 }
 
 const (
-	StickerList   = "list"
-	StickerShow   = "show"
-	StickerAdd    = "add"
-	StickerNote   = "note"
-	StickerFavor  = "fav"
-	StickerUnfav  = "unfav"
-	StickerRename = "rename"
-	StickerRemove = "rm"
+	StickerSheet = "sheet"
+	StickerShow  = "show"
+	StickerAdd   = "add"
 )
 
 // maxFrames is how many frames of a sticker one may ask for.
@@ -68,19 +59,18 @@ func (c *cli) refuseFor(p *problem) int {
 	return exitNotDone
 }
 
-// sticker is `letterati sticker`: the agent puts the library of its stickers in order,
-// takes files of the Space into it, and looks at those that move or at all of them at
-// once.
+// sticker is `letterati sticker`: the agent takes files of the Space into the library of its
+// stickers, and looks at those that move or at many of them at once. That takes programs and
+// files of this machine; what does not, such as giving one another name, it has functions for
+// in run_js.
 func (c *cli) sticker(args []string) int {
 	var call StickerCall
-	var sheet, video bool
+	var video bool
 	var frames int
 	var out string
 	given := map[string]bool{}
 	fs := c.set()
-	fs.BoolVar(&call.Recent, "recent", false, "")
 	fs.BoolVar(&call.Favorite, "fav", false, "")
-	fs.BoolVar(&sheet, "sheet", false, "")
 	fs.StringVar(&out, "out", "", "")
 	fs.IntVar(&frames, "frames", 0, "")
 	fs.BoolVar(&video, "video", false, "")
@@ -107,23 +97,17 @@ func (c *cli) sticker(args []string) int {
 	}
 	right := false
 	switch call.Action {
-	case StickerList:
-		right, call.Words = fits("recent fav sheet out"), words
+	case StickerSheet:
+		right, call.Words = fits("out"), words
 	case StickerShow:
 		right = fits("out frames video") && len(words) == 1
 	case StickerAdd:
 		right = fits("path emoji note fav") && len(words) == 1
-	case StickerNote:
-		right = fits("") && len(words) >= 2
-	case StickerRename:
-		right = fits("") && len(words) == 2
-	case StickerFavor, StickerUnfav, StickerRemove:
-		right = fits("") && len(words) == 1
 	}
 	if !right {
 		return c.refuse("sticker_how", "")
 	}
-	if call.Action != StickerList {
+	if call.Action != StickerSheet {
 		call.Name = words[0]
 	}
 	dir := c.l.stickers()
@@ -142,10 +126,6 @@ func (c *cli) sticker(args []string) int {
 	}
 	ctx := context.Background()
 	switch call.Action {
-	case StickerNote:
-		call.Note = strings.Join(words[1:], " ")
-	case StickerRename:
-		call.NewName = words[1]
 	case StickerAdd:
 		if call.Path == "" || strings.TrimSpace(call.Emoji) == "" {
 			return c.refuse("sticker_add", "")
@@ -156,13 +136,8 @@ func (c *cli) sticker(args []string) int {
 		}
 		defer ready.clear()
 		call.Path, call.Still = ready.path, ready.still
-	case StickerList:
-		if given["out"] && !sheet {
-			return c.refuse("sticker_out", "")
-		}
-		if sheet {
-			return c.stickerSheet(ctx, call, dir)
-		}
+	case StickerSheet:
+		return c.stickerSheet(ctx, call, dir)
 	case StickerShow:
 		if given["frames"] && (frames < 1 || frames > maxFrames) {
 			return c.refuse("sticker_frames", "")

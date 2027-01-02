@@ -19,8 +19,8 @@ import (
 	"github.com/letterati/letterati/internal/tests3"
 )
 
-// TestSticker: an agent takes files of its Space into its library, looks at them there and
-// puts them in order. Nothing is in it twice, and what is no sticker is not in it at all,
+// TestSticker: an agent takes files of its Space into its library, and looks at them there.
+// Nothing is in it twice, and what is no sticker is not in it at all,
 // whatever the machine says of it.
 func TestSticker(t *testing.T) {
 	b := newBench(t)
@@ -61,7 +61,7 @@ func TestSticker(t *testing.T) {
 		code int
 		want string
 	}{
-		{"letterati sticker list", 0, "library is empty"},
+		{"letterati sticker sheet", 0, "library is empty"},
 		{"letterati sticker add cat --path cat.png --emoji 😽 --note 'when happy' --fav", 0, "Added: ★ “cat” (sticker, 😽)"},
 		{"letterati sticker add kitten --path cat.png --emoji 😽", 1, "you have the same file already: ★ “cat”"},
 		{"letterati sticker add cat --path dog.png --emoji 🐶", 1, "something called “cat” already"},
@@ -69,11 +69,8 @@ func TestSticker(t *testing.T) {
 		{"letterati sticker add dog --path dog.png --emoji woof", 1, "one emoji"},
 		{"letterati sticker add spin --path spin.tgs --emoji 🌀", 1, `does not have "tgs": 1`},
 		{"letterati sticker add spin --path right.tgs --emoji 🌀", 0, "Added: “spin” (sticker, moves, 🌀)"},
-		{"letterati sticker note spin 'round and round'", 0, "is now: round and round"},
-		{"letterati sticker list", 0, "Name|Kind|Emoji|Favorite|Note\ncat|sticker|😽|yes|when happy\nspin|sticker, moves|🌀|round and round"},
-		{"letterati sticker list 'ROUND|dog' cat", 0, "Found: 2."},
-		{"letterati sticker list --recent", 0, "Found: none."},
-		{"letterati sticker list --sheet --out out", 0, "\nSheet: " + home + "/out/sheet-"},
+		{"letterati sticker sheet --out out", 0, "\nNo.|Name|Kind|Emoji|Favorite|Note\n1|cat|sticker|😽|yes|when happy\n2|spin|sticker, moves|🌀\nSheet: " + home + "/out/sheet-"},
+		{"letterati sticker sheet '🌀|dog' --out out", 0, "Found: 1."},
 		{"ls -A out | grep -v sheet-", 0, "cat.png"},
 		{"letterati sticker show cat --out out", 0, "\nFile: " + home + "/out/cat-2.png"},
 		{"cat out/cat.png", 0, "mine"},
@@ -83,23 +80,14 @@ func TestSticker(t *testing.T) {
 		{fmt.Sprintf("letterati sticker show %d", without), 1, "no message with that id that has a sticker"},
 		{fmt.Sprintf("letterati sticker show %d", other), 1, "no message with that id that has a sticker"},
 		{fmt.Sprintf("LETTERATI_CONVERSATION= letterati sticker show %d", with), 1, "no message with that id that has a sticker"},
-		{"letterati sticker rename spin cat", 1, "already"},
-		{"letterati sticker rename spin top", 0, "“spin” is called “top” now"},
-		{"letterati sticker fav top", 0, "a favorite now"},
-		{"letterati sticker unfav top", 0, "no favorite any more"},
-		{"letterati sticker rm top", 0, "Deleted: “top”"},
-		{"letterati sticker rm top", 1, "nothing called “top”"},
-		{"letterati --agent eve sticker list", 1, "eve"},
+		{"letterati --agent eve sticker sheet", 1, "eve"},
 	} {
 		c := b.runs(ada, there[0], step.line)
 		if c.ExitCode != step.code || !strings.Contains(cells(c.Output), step.want) {
 			t.Errorf("%s: %d %q", step.line, c.ExitCode, c.Output)
 		}
 	}
-	if all, err := stickers.All(t.Context(), b.Pool, ada.ID); err != nil || len(all) != 1 || all[0].File.Copy == "" {
+	if all, err := stickers.All(t.Context(), b.Pool, ada.ID); err != nil || len(all) != 2 || all[0].File.Copy == "" || all[1].File.Copy != "image/png" {
 		t.Errorf("at the end the library has %+v, %v", all, err)
-	}
-	if ever, err := stickers.Ever(t.Context(), b.Pool, ada.ID); err != nil || len(ever) != 2 || ever[0].Name != "top" || ever[0].File.Copy != "image/png" {
-		t.Errorf("it ever had %+v, %v", ever, err)
 	}
 }

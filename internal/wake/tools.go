@@ -49,6 +49,7 @@ const (
 	toolFindStickers   = "find_stickers"
 	toolCollectSticker = "collect_sticker"
 	toolWebSearch      = "web_search"
+	toolDrawPicture    = "draw_picture"
 
 	maxSay = rooms.MaxSaid
 )
@@ -171,6 +172,13 @@ func (w *wake) definitions() []llm.Tool {
 	if w.r.Models != nil {
 		wakes = append(wakes, tool(toolArrangeModels, param{"models", w.typeModels()}))
 	}
+	if w.voice.Draws {
+		of := []param{{"prompt", typeText}, {"references", typeTextsOrNull}, {"aspect", typeTextOrNull}}
+		if len(w.voice.Painters) > 0 {
+			of = append(of, param{"model", typeTextOrNull})
+		}
+		there = append([]llm.Tool{tool(toolDrawPicture, append(of, param{"path", typeText})...)}, there...)
+	}
 	if w.voice.Search {
 		of := []param{{"question", typeText}}
 		if len(w.voice.Searchers) > 0 {
@@ -227,7 +235,7 @@ func (w *wake) definitions() []llm.Tool {
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space or the Drive, or fetched from there, is different (space.go), what has to be asked there
-// (coding.go), what is searched on the web (search.go), how it thinks (models.go), what is said aloud (aloud.go),
+// (coding.go), what is searched on the web (search.go) or drawn (draw.go), how it thinks (models.go), what is said aloud (aloud.go),
 // pictures and stickers (stickers.go), what was sent (attachment.go), and a program, whose calls come here one by one
 // (script.go). What is called where
 // people from outside speak goes no further than actOutside (outside.go).
@@ -251,12 +259,22 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 		switch c.Name {
 		case toolWebSearch:
 			return w.searchWeb(c)
+		case toolDrawPicture:
+			return w.drawPicture(step, i, c)
 		case toolRunJS:
 			return w.runJS(step, i, c)
 		case toolDescribe:
 			return w.describe(c)
 		case toolCodingStatus:
 			return w.codingStatus(c)
+		case toolProcesses:
+			return w.listProcesses(c)
+		case toolSetDirectory:
+			return w.setRoomDirectory(step, i, c)
+		case toolChangeAvatar:
+			return w.changeAvatar(step, i, c)
+		case toolSaveAvatar:
+			return w.saveAvatar(step, i, c)
 		case toolArrangeModels:
 			return w.arrangeModels(step, c)
 		}

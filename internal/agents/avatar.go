@@ -67,14 +67,36 @@ func avatar(r dbq.Avatar) Avatar {
 
 // SetAvatar gives an agent or TheUser another avatar: a file that files.Store.Avatar
 // has made and nothing else has. Without one the user has none from then on; an agent
-// always keeps one. bySelf says that the agent wants it. What the user changes the
-// agents are told, of their own only the one it is, with the picture; nobody wakes
-// for it.
-func (s *Store) SetAvatar(ctx context.Context, whose uuid.UUID, file *uuid.UUID, bySelf bool) (Avatar, error) {
+// always keeps one. What the user changes the agents are told, of their own only the one
+// it is, with the picture; nobody wakes for it.
+func (s *Store) SetAvatar(ctx context.Context, whose uuid.UUID, file *uuid.UUID) (Avatar, error) {
 	if file == nil && whose != TheUser {
 		return Avatar{}, ErrInvalid
 	}
-	return s.addAvatar(ctx, whose, bySelf, func(q *dbq.Queries, _ []dbq.Avatar) (Avatar, error) {
+	return s.addAvatar(ctx, whose, another(ctx, file))
+}
+
+// RestoreAvatar brings back an avatar that an agent or TheUser had in some version.
+// That is a change like any other.
+func (s *Store) RestoreAvatar(ctx context.Context, whose uuid.UUID, version int) (Avatar, error) {
+	return s.addAvatar(ctx, whose, earlier(version))
+}
+
+// ChangeAvatar is SetAvatar for an agent that gives itself a file, or RestoreAvatar where it
+// gives a version, as part of what else the transaction writes down.
+func ChangeAvatar(ctx context.Context, tx pgx.Tx, agent uuid.UUID, file *uuid.UUID, version int, now time.Time) (Avatar, error) {
+	next := earlier(version)
+	if file != nil {
+		next = another(ctx, file)
+	}
+	return addAvatar(ctx, tx, agent, true, now, next)
+}
+
+// nextAvatar is what comes after those that somebody had.
+type nextAvatar func(q *dbq.Queries, have []dbq.Avatar) (Avatar, error)
+
+func another(ctx context.Context, file *uuid.UUID) nextAvatar {
+	return func(q *dbq.Queries, _ []dbq.Avatar) (Avatar, error) {
 		if file == nil {
 			return Avatar{}, nil
 		}
@@ -83,25 +105,35 @@ func (s *Store) SetAvatar(ctx context.Context, whose uuid.UUID, file *uuid.UUID,
 			err = rooms.ErrFiles // it was cleared away
 		}
 		return Avatar{File: file}, err
-	})
+	}
 }
 
-// RestoreAvatar brings back an avatar that an agent or TheUser had in some version.
-// That is a change like any other.
-func (s *Store) RestoreAvatar(ctx context.Context, whose uuid.UUID, version int, bySelf bool) (Avatar, error) {
-	return s.addAvatar(ctx, whose, bySelf, func(_ *dbq.Queries, have []dbq.Avatar) (Avatar, error) {
+func earlier(version int) nextAvatar {
+	return func(_ *dbq.Queries, have []dbq.Avatar) (Avatar, error) {
 		i := slices.IndexFunc(have, func(a dbq.Avatar) bool { return int(a.Version) == version && a.FileID != nil })
 		if i < 0 {
 			return Avatar{}, ErrNoAvatar
 		}
 		return Avatar{File: have[i].FileID, RestoredFrom: version}, nil
-	})
+	}
 }
 
-func (s *Store) addAvatar(ctx context.Context, whose uuid.UUID, bySelf bool, next func(*dbq.Queries, []dbq.Avatar) (Avatar, error)) (Avatar, error) {
+// addAvatar is what the user does.
+func (s *Store) addAvatar(ctx context.Context, whose uuid.UUID, next nextAvatar) (Avatar, error) {
 	var a Avatar
-	now := s.clock.Now()
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		a, err = addAvatar(ctx, tx, whose, false, s.clock.Now(), next)
+		return err
+	})
+	if err == nil {
+		s.bell.Ring()
+	}
+	return a, err
+}
+
+func addAvatar(ctx context.Context, tx pgx.Tx, whose uuid.UUID, bySelf bool, now time.Time, next nextAvatar) (Avatar, error) {
+	var a Avatar
+	err := func() error {
 		q, theUsers, tell := dbq.New(tx), whose == TheUser, []uuid.UUID{whose}
 		// The agent comes before the installation, as when it does something itself.
 		if !theUsers {
@@ -162,13 +194,12 @@ func (s *Store) addAvatar(ctx context.Context, whose uuid.UUID, bySelf bool, nex
 			}
 		}
 		return nil
-	})
+	}()
 	if errors.Is(err, ErrNobody) || errors.Is(err, ErrNoAvatar) || errors.Is(err, rooms.ErrFiles) {
 		return Avatar{}, err
 	}
 	if err != nil {
 		return Avatar{}, fmt.Errorf("change an avatar: %w", err)
 	}
-	s.bell.Ring()
 	return a, nil
 }

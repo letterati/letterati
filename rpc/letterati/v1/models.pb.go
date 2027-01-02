@@ -159,8 +159,8 @@ type GetModelsResponse struct {
 	// These do what Letterati does by itself with a model, such as to give a room a title.
 	// Without any it is those that an agent talks with.
 	Background *ModelList `protobuf:"bytes,12,opt,name=background,proto3" json:"background,omitempty"`
-	// These draw pictures for agents, with "letterati draw" in a Space. Without any that is
-	// connected no agent can.
+	// These draw pictures for agents. Without any that is connected no agent can have one
+	// drawn.
 	Draw *ModelList `protobuf:"bytes,11,opt,name=draw,proto3" json:"draw,omitempty"`
 	// These turn what the user says into words, for all agents. Until the user has chosen
 	// it is one of Gemini's or OpenAI's, if either is connected. Without any nothing is

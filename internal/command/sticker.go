@@ -1,7 +1,6 @@
 package command
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -36,7 +35,7 @@ type Stickers struct {
 
 const (
 	// maxStickerWords is how many words are looked for at once, and maxListed how many
-	// stickers a list has, on a sheet or not.
+	// stickers there are on the sheets of one call.
 	maxStickerWords = 20
 	maxListed       = 500
 	// maxStickerNames is how many names are tried for a file in the Space, and
@@ -45,6 +44,10 @@ const (
 	writtenAtOnce   = 8
 )
 
+// errUsage means that what was asked for is nothing that Letterati knows, such as by a
+// command that is older or newer than it.
+var errUsage = errors.New("no such use")
+
 // errNumber means that where the program was started there is no message of this number, or
 // none with a sticker, that the agent may find.
 var errNumber = errors.New("no such sticker in the conversation")
@@ -52,11 +55,11 @@ var errNumber = errors.New("no such sticker in the conversation")
 // errEmoji means that what a sticker is to stand for is no emoji.
 var errEmoji = errors.New("no emoji")
 
-// Sticker answers `letterati sticker`: the agent looks at its library and puts it in order,
-// with files that the command made ready there or is to draw. As with every subcommand,
-// another agent of the Space can say that it is this one; nothing that is in a library is
-// ever lost by that. A sticker out of a conversation is only given to a program that was
-// started there, by which nobody gets at what was sent elsewhere.
+// Sticker answers `letterati sticker`: the agent takes files of its Space into its library,
+// and has those that are in it put there to be looked at. As with every subcommand, another
+// agent of the Space can say that it is this one; it can add to a library, and nothing that is
+// in there is changed or lost by that. A sticker out of a conversation is only given to a
+// program that was started there, by which nobody gets at what was sent elsewhere.
 func Sticker(s Stickers) Handler {
 	return func(ctx context.Context, by Caller, arguments json.RawMessage) (space.Answer, error) {
 		var call daemon.StickerCall
@@ -106,117 +109,46 @@ func Sticker(s Stickers) Handler {
 	}
 }
 
-// do returns the text for what was done. No step is known for a change, since a program
+// do returns the text for what was done. No step is known for what is added, since a program
 // can go on long after the agent started it.
 func (s Stickers) do(ctx context.Context, by Caller, call daemon.StickerCall, told *prompt.Library) (done string, err error) {
 	switch call.Action {
-	case daemon.StickerList:
-		return "library_list", s.list(ctx, by, call, told)
+	case daemon.StickerSheet:
+		return "library_list", s.sheet(ctx, by, call, told)
 	case daemon.StickerShow:
 		return "library_shown", s.show(ctx, by, call, told)
 	case daemon.StickerAdd:
 		return "library_added", s.add(ctx, by, call, told)
-	case daemon.StickerNote:
-		if err := s.Library.Note(ctx, s.Pool, by.Agent, call.Name, strings.TrimSpace(call.Note), 0); err != nil {
-			return "", err
-		}
-		told.One, err = stickers.Named(ctx, s.Pool, by.Agent, call.Name)
-		return "library_noted", err
-	case daemon.StickerFavor, daemon.StickerUnfav:
-		changed, err := s.Library.Favor(ctx, s.Pool, by.Agent, call.Name, call.Action == daemon.StickerFavor, 0)
-		if err != nil {
-			return "", err
-		}
-		told.Same = !changed
-		told.One, err = stickers.Named(ctx, s.Pool, by.Agent, call.Name)
-		return "library_favored", err
-	case daemon.StickerRename:
-		to := strings.TrimSpace(call.NewName)
-		told.Was = call.Name
-		if told.Same = to == call.Name; !told.Same {
-			if err := s.Library.Rename(ctx, s.Pool, by.Agent, call.Name, to, 0); err != nil {
-				if !errors.Is(err, stickers.ErrNone) {
-					told.Name = to
-				}
-				return "", err
-			}
-		}
-		told.One, err = stickers.Named(ctx, s.Pool, by.Agent, to)
-		return "library_renamed", err
-	case daemon.StickerRemove:
-		if told.One, err = stickers.Named(ctx, s.Pool, by.Agent, call.Name); err != nil {
-			return "", err
-		}
-		return "library_deleted", s.Library.Delete(ctx, s.Pool, by.Agent, call.Name, 0)
 	}
 	return "", errUsage
 }
 
-func (s Stickers) list(ctx context.Context, by Caller, call daemon.StickerCall, told *prompt.Library) error {
-	if call.Directory != "" && !path.IsAbs(call.Directory) {
+// sheet lists those that were looked for, and writes a file to be drawn for each.
+func (s Stickers) sheet(ctx context.Context, by Caller, call daemon.StickerCall, told *prompt.Library) error {
+	if !path.IsAbs(call.Directory) {
 		return errUsage
 	}
 	all, err := stickers.All(ctx, s.Pool, by.Agent)
 	if err != nil {
 		return err
 	}
-	told.Total, told.Recent, told.Favorites, told.Numbered = len(all), call.Recent, call.Favorite, call.Directory != ""
+	told.Total = len(all)
 	told.Words = stickers.Words(strings.Join(call.Words, " "))
 	if len(told.Words) > maxStickerWords {
 		told.Words = told.Words[:maxStickerWords]
 	}
-	var used map[string]prompt.LibraryItem
-	if call.Recent {
-		if used, err = s.used(ctx, by); err != nil {
-			return err
-		}
-	}
-	found := stickers.Find(all, told.Words)
-	found = slices.DeleteFunc(found, func(f stickers.Found) bool {
-		_, sent := used[f.ID.String()]
-		return call.Favorite && !f.Favorite || call.Recent && !sent
-	})
-	for _, f := range found {
-		one := used[f.ID.String()]
-		one.Item, one.By = f.Item, f.By
-		told.Found = append(told.Found, one)
-	}
-	if call.Recent {
-		slices.SortStableFunc(told.Found, func(a, b prompt.LibraryItem) int {
-			// More words first, as ever, but then when it was, and not what is a favorite.
-			return cmp.Or(cmp.Compare(len(b.By), len(a.By)), b.Last.Compare(a.Last))
-		})
-	}
+	told.Found = stickers.Find(all, told.Words)
 	if told.More = max(0, len(told.Found)-maxListed); told.More > 0 {
 		told.Found = told.Found[:maxListed]
 	}
-	if told.Numbered {
-		told.Paths = s.toDraw(ctx, by, call.Directory, told.Found)
-	}
+	told.Paths = s.toDraw(ctx, by, call.Directory, told.Found)
 	return nil
-}
-
-// used are those that the agent has sent, by their ids, with nothing but that.
-func (s Stickers) used(ctx context.Context, by Caller) (map[string]prompt.LibraryItem, error) {
-	uses, err := stickers.Used(ctx, s.Pool, by.Agent)
-	if err != nil {
-		return nil, err
-	}
-	zone, err := dbq.New(s.Pool).UserZone(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("where the user is: %w", err)
-	}
-	out := map[string]prompt.LibraryItem{}
-	for id, u := range uses {
-		out[id.String()] = prompt.LibraryItem{Times: u.Times, Last: u.At, When: prompt.Command.Time(u.At, zone)}
-	}
-	return out, nil
 }
 
 // toDraw writes a file for each of these into a directory of the command's, and returns
 // their paths, which are empty for those that could not be written: the command says which
 // they are.
-func (s Stickers) toDraw(ctx context.Context, by Caller, dir string, found []prompt.LibraryItem) []string {
+func (s Stickers) toDraw(ctx context.Context, by Caller, dir string, found []stickers.Found) []string {
 	paths := make([]string, len(found))
 	var all sync.WaitGroup
 	room := make(chan struct{}, writtenAtOnce)

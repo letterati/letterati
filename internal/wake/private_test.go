@@ -463,6 +463,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	m := w.messaging()
 	w.mu.Lock()
 	w.searchers = []llm.Target{{Provider: "openai", Model: "searcher"}}
+	w.painters = []llm.Target{{Provider: "openai", Model: "painter"}} // nothing draws, so to ask one would panic
 	w.mu.Unlock()
 	for _, name := range []string{"Ada", "Bea"} {
 		m.connect(name, "carrier", &there)
@@ -501,7 +502,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			names[tool.Name] = true
 		}
 	}
-	for _, name := range []string{"list_spaces", "open_room", "web_search", "change_self", "invite", "arrange_models"} {
+	for _, name := range []string{"list_spaces", "open_room", "web_search", "change_self", "invite", "arrange_models", "draw_picture"} {
 		names[name] = true
 	}
 	for _, name := range []string{"run_command", "read_file", "list_rooms", "view_picture"} {
@@ -521,7 +522,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "memory": "note:harbour", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
 			"command": "cat harbour.txt", "path": "drive:/harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "old_text": "nothing like it", "new_text": "x",
-			"message": 1, "emoji": "👍", "function": "change_sticker", "process": "abcdefgh",
+			"message": 1, "emoji": "👍", "function": "change_sticker", "process": "abcdefgh", "prompt": "harbour", "references": nil, "aspect": nil,
 		}
 		maps.Copy(a, more)
 		if those, there := takes[name]; there {
@@ -544,11 +545,14 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		plan = append(plan, again)
 	}
 	// A program there has what she has there herself but for what speaks, and finds no more.
+	atHomeAlone := []string{
+		"change_sticker", "delete_sticker", "coding_agent_status", "list_processes", "set_room_directory", "change_avatar", "save_avatar", "say", "pass_on", "run_js",
+	}
 	code := ""
 	for _, c := range plan[1:] {
 		code += fmt.Sprintf("try { console.log(%q, \"gives\", await %s(%s)); } catch (e) { console.log(%q, \"throws\", String(e)); }\n", c.ID, c.Name, c.Args, c.ID)
 	}
-	for _, name := range []string{"change_sticker", "delete_sticker", "coding_agent_status", "say", "pass_on", "run_js"} {
+	for _, name := range atHomeAlone {
 		code += fmt.Sprintf("console.log(%q, typeof %s);\n", name, name)
 	}
 	// It cannot see what she has before her, and is given that as well.
@@ -597,7 +601,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	if !strings.Contains(ran, "\nshe asks Mira") {
 		t.Errorf("a program there finds %s", ran)
 	}
-	for _, name := range []string{"change_sticker", "delete_sticker", "coding_agent_status", "say", "pass_on", "run_js"} {
+	for _, name := range atHomeAlone {
 		if !strings.Contains(ran, "\n"+name+" undefined") {
 			t.Errorf("a program there has %s", name)
 		}

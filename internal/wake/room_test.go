@@ -125,7 +125,7 @@ func isDone(req llm.Request, r llm.ToolResult) bool {
 	if says(`"ran":false`, `"error":"said_meanwhile"`) {
 		return false
 	}
-	return inPrivate(req) || slices.Contains([]string{"open_room", "pass_on", "invite", "room_history", "read_attachment", "view_picture", "change_self", "edit_memory", "run_js"}, r.Name) ||
+	return inPrivate(req) || slices.Contains([]string{"open_room", "pass_on", "invite", "room_history", "read_attachment", "view_picture", "change_self", "edit_memory", "run_js", "draw_picture"}, r.Name) ||
 		r.Name == "say" && !says(`"error":"answer_expected"`, `"error":"already_said"`)
 }
 

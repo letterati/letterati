@@ -63,25 +63,33 @@ func TestAvatars(t *testing.T) {
 		}
 	}
 
+	// What an agent does itself is part of what its call writes down.
+	itself := func(whose uuid.UUID, file *uuid.UUID, version int) (a agents.Avatar, err error) {
+		err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) (err error) {
+			a, err = agents.ChangeAvatar(ctx, tx, whose, file, version, clk.Now())
+			return err
+		})
+		return a, err
+	}
 	first, second := picture("ready"), picture("ready")
-	if a, err := s.SetAvatar(ctx, ada, first, true); err != nil || a.Version != 1 {
+	if a, err := itself(ada, first, 0); err != nil || a.Version != 1 {
 		t.Fatal(a, err)
 	}
-	if a, err := s.SetAvatar(ctx, ada, second, false); err != nil || a.Version != 2 {
+	if a, err := s.SetAvatar(ctx, ada, second); err != nil || a.Version != 2 {
 		t.Fatal(a, err)
 	}
-	if a, err := s.RestoreAvatar(ctx, ada, 1, false); err != nil || a.Version != 3 || a.RestoredFrom != 1 || *a.File != *first {
+	if a, err := s.RestoreAvatar(ctx, ada, 1); err != nil || a.Version != 3 || a.RestoredFrom != 1 || *a.File != *first {
 		t.Fatal(a, err)
 	}
 	for what, no := range map[string]struct {
 		err, want error
 	}{
-		"a version that never was": {outcome(s.RestoreAvatar(ctx, ada, 9, true)), agents.ErrNoAvatar},
-		"one of nobody's":          {outcome(s.RestoreAvatar(ctx, bea, 1, true)), agents.ErrNoAvatar},
-		"none for an agent":        {outcome(s.SetAvatar(ctx, ada, nil, false)), agents.ErrInvalid},
-		"a file that went away":    {outcome(s.SetAvatar(ctx, ada, picture("gone"), false)), rooms.ErrFiles},
-		"one that has not woken":   {outcome(s.SetAvatar(ctx, asleep, second, false)), agents.ErrNobody},
-		"nobody":                   {outcome(s.SetAvatar(ctx, uuid.New(), second, false)), agents.ErrNobody},
+		"a version that never was": {outcome(itself(ada, nil, 9)), agents.ErrNoAvatar},
+		"one of nobody's":          {outcome(itself(bea, nil, 1)), agents.ErrNoAvatar},
+		"none for an agent":        {outcome(s.SetAvatar(ctx, ada, nil)), agents.ErrInvalid},
+		"a file that went away":    {outcome(s.SetAvatar(ctx, ada, picture("gone"))), rooms.ErrFiles},
+		"one that has not woken":   {outcome(s.SetAvatar(ctx, asleep, second)), agents.ErrNobody},
+		"nobody":                   {outcome(s.SetAvatar(ctx, uuid.New(), second)), agents.ErrNobody},
 	} {
 		if !errors.Is(no.err, no.want) {
 			t.Errorf("%s: %v", what, no.err)
@@ -96,10 +104,10 @@ func TestAvatars(t *testing.T) {
 	}
 
 	is(agents.TheUser)
-	if _, err := s.SetAvatar(ctx, agents.TheUser, picture("ready"), false); err != nil {
+	if _, err := s.SetAvatar(ctx, agents.TheUser, picture("ready")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetAvatar(ctx, agents.TheUser, nil, false); err != nil {
+	if _, err := s.SetAvatar(ctx, agents.TheUser, nil); err != nil {
 		t.Fatal(err)
 	}
 	is(agents.TheUser, "user none", "user")

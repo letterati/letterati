@@ -1415,8 +1415,12 @@ func (x *File) GetModifiedAt() *timestamppb.Timestamp {
 }
 
 type StatFileRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Path  string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// A file is to be put there, or into the directory that is there: refused where
+	// nobody here may write one, and with NotFound where nothing is there yet and
+	// one may. Nothing is made for it.
+	ForWriting    bool `protobuf:"varint,2,opt,name=for_writing,json=forWriting,proto3" json:"for_writing,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1456,6 +1460,13 @@ func (x *StatFileRequest) GetPath() string {
 		return x.Path
 	}
 	return ""
+}
+
+func (x *StatFileRequest) GetForWriting() bool {
+	if x != nil {
+		return x.ForWriting
+	}
+	return false
 }
 
 type StatFileResponse struct {
@@ -4436,9 +4447,11 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x04size\x18\x03 \x01(\x03R\x04size\x12\x12\n" +
 	"\x04mode\x18\x04 \x01(\rR\x04mode\x12;\n" +
 	"\vmodified_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"modifiedAt\"%\n" +
+	"modifiedAt\"F\n" +
 	"\x0fStatFileRequest\x12\x12\n" +
-	"\x04path\x18\x01 \x01(\tR\x04path\"@\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1f\n" +
+	"\vfor_writing\x18\x02 \x01(\bR\n" +
+	"forWriting\"@\n" +
 	"\x10StatFileResponse\x12,\n" +
 	"\x04file\x18\x01 \x01(\v2\x18.letterati.space.v1.FileR\x04file\"*\n" +
 	"\x14ListDirectoryRequest\x12\x12\n" +

@@ -238,7 +238,7 @@ func (w words) Remembering(p memory.Past) words {
 
 // Sticking is described at Telling.
 func (w words) Sticking(i stickers.Item) words {
-	w.Stickers.Item = i
+	w.Stickers.Item, w.Stickers.Use = i, w.Stickers.Uses[i.ID]
 	return w
 }
 

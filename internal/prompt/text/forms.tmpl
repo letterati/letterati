@@ -153,8 +153,9 @@ for. */}}
 {{define "gives_list_rooms"}}{ rooms: [{ room, topic, link, members: ["Ada"], last_at, archived: false, here: false, opened_from: "main", space, directory }], without_agents: [], private: [{ room, name: "Lee", account, platform, last_at }], groups: [{ room, topic, platform, last_at }] }{{end}}
 {{define "gives_read_memory"}}{ text, next: 120 } // next: the line to read on from, or null{{end}}
 {{define "gives_list_wakes"}}{{$here := or .Private .Group}}{ reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text{{if not $here}}, room{{end}} }], listeners: [{ listener: "listener_3", event{{if not $here}}, place{{end}}, once: false, text, filter }]{{if not $here}}, rules: [{ event, speaker, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h"{{end}} }{{end}}
-{{define "gives_find_stickers"}}{{$here := or .Private .Group}}{ stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set{{if not $here}}, note{{end}}, favorite: false, file: "file_9" }] } // kind: or custom_emoji{{end}}
+{{define "gives_find_stickers"}}{{$here := or .Private .Group}}{ stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set{{if not $here}}, note{{end}}, favorite: false, file: "file_9"{{if not $here}}, times_sent: 3, last_sent{{end}} }] } // kind: or custom_emoji{{end}}
 {{define "gives_web_search"}}{ text, sources: [{ title, url }] }{{end}}
+{{define "gives_draw_picture"}}{ ok: true, path: "drive:/cat.png", model, cost: 0.04, type: "image/png", width, height, bytes } // cost: in dollars, null where nobody knows; shown to you once the program has ended, up to {{maxPictures}}{{end}}
 {{define "gives_run_command"}}{ state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "{{with .Spaces}}{{(index . 0).Name}}{{end}}:/path", process: "process_abcdefgh" } // state: running when it goes on in the background{{end}}
 {{define "gives_read_file"}}{ text, first: 1, last: 80, next: null } // text: without line numbers; of a directory: { entries: [{ name: "plan.md", directory: false, bytes: 1200, modified: "2027-01-18T09:00:00+08:00" }], next: null }{{end}}
 {{define "gives_move_file"}}{ ok: true }{{end}}
@@ -164,6 +165,10 @@ for. */}}
 {{define "gives_change_sticker"}}{ ok: true }{{end}}
 {{define "gives_delete_sticker"}}{ ok: true }{{end}}
 {{define "gives_coding_agent_status"}}{ spaces: [{ space: "Laptop", connected: true, coding_agents: [{ name: "Codex", signed_in: true, plan: "pro", windows: [{ models: null, used: 13, length: "5h", resets_in: "3h5m" }], unknown: null }] }] }{{end}}
+{{define "gives_list_processes"}}{ processes: [{ process: "process_abcdefgh", {{with .Spaces}}kind: "command", code: null, space: "{{(index . 0).Name}}", command: "make"{{else}}kind: "program", code: "const all = …", space: null, command: null{{end}}, state: "running", exit_code: null, took: "3m", reason: null }], unreachable: [{ space, state }] }{{if .Spaces}} // kind: or "program", with how its code begins{{end}}{{end}}
+{{define "gives_change_avatar"}}{ ok: true, version: 3, restored_from: null } // with restore: 0, { versions: [{ version: 3, time, by: "you", restored_from: null }] }, the newest first{{end}}
+{{define "gives_save_avatar"}}{ ok: true, path: "drive:/avatar-3.jpg", bytes }{{end}}
+{{define "gives_set_room_directory"}}{ ok: true, path: "{{with .Spaces}}{{(index . 0).Name}}{{end}}:/path" }{{end}}
 {{define "gives_others"}}{ ok: true, … }{{end}}
 {{/* These give back more than that it was done, which describe_function alone says. */}}
 {{define "gives_edit_memory"}}{ ok: true, memory, characters: 812, max: 4000 }{{end}}
@@ -185,7 +190,8 @@ list_rooms: {{template "gives_list_rooms" .}}{{end}}
 read_memory: {{template "gives_read_memory" .}}
 list_wakes: {{template "gives_list_wakes" .}}
 find_stickers: {{template "gives_find_stickers" .}}{{if and .Search (not $here)}}
-web_search: {{template "gives_web_search" .}}{{end}}{{if and .Spaces (not $here)}}
+web_search: {{template "gives_web_search" .}}{{end}}{{if and .Draws (not $here)}}
+draw_picture: {{template "gives_draw_picture" .}}{{end}}{{if and .Spaces (not $here)}}
 run_command: {{template "gives_run_command" .}}{{end}}{{if .Drive}}
 read_file: {{template "gives_read_file" .}}
 move_file({ from_path: "drive:/plan.md", to_path: "drive:/garden/plan.md", replace }): {{template "gives_move_file" .}} // only here, and only in the Drive
@@ -194,7 +200,11 @@ read_attachment: {{template "gives_read_attachment" .}}
 view_picture: {{template "gives_view_picture" .}}{{if or $here (not .Spaces)}}
 stop_process({ process: "process_abcdefgh" }): {{template "gives_stop_process" .}} // only here; a program in the background{{end}}{{if not $here}}
 change_sticker({ name, new_name, note, favorite }): {{template "gives_change_sticker" .}} // only here; null for what stays
-delete_sticker({ name }): {{template "gives_delete_sticker" .}} // only here{{if .MeetsCoders}}
+delete_sticker({ name }): {{template "gives_delete_sticker" .}} // only here{{if .Drive}}
+change_avatar({ path, restore }): {{template "gives_change_avatar" .}} // only here
+save_avatar({ whose: "you", version: null, path: "drive:/" }): {{template "gives_save_avatar" .}} // only here; whose: or user{{end}}
+list_processes(): {{template "gives_list_processes" .}} // only here; your commands and programs in the background{{if .Settles}}
+set_room_directory({ path: "{{with .Spaces}}{{(index . 0).Name}}{{end}}:~/garden" }): {{template "gives_set_room_directory" .}} // only here; for good{{end}}{{if .MeetsCoders}}
 coding_agent_status(): {{template "gives_coding_agent_status" .}} // only here; used: percent of the quota{{end}}{{end}}
 others: {{template "gives_others" .}}{{end}}
 {{/* All there is to say of one of them, in the form of the list above. */}}
@@ -206,11 +216,6 @@ others: {{template "gives_others" .}}{{end}}
 {{define "letterati_uses"}}letterati event "..."  # wakes you; for programs that watch something
 letterati forward serve <path>  # prints a link that {{template "user" .}} can open; for a port: forward open <port>
 letterati sticker add <name> --path <file> --emoji 🎉  # of a picture or a video
-{{if .Draws}}letterati draw "..."  # saves a picture here
-{{end}}letterati process list  # your commands that still run
-{{if and .InRoom (not .Works.Directory)}}letterati room place  # from now on this room works in the current directory
-{{end}}{{if .MeetsCoders}}letterati coding-agent status  # the quota that is left of each
-{{end}}letterati self avatar set <picture>  # your avatar
 letterati help  # more of each{{end}}
 {{define "tried_rows"}}{{range .Room.Tried.Shown}}
 - {{$.Time .At $.Room.Page.Zone}}, {{id "room" .ID}}{{if eq .On "coding_agent"}}, {{if .Failed}}failed{{else}}done{{end}}{{range $i, $f := .Files}}{{if lt $i 3}}, {{plain $f.Path}}{{else if eq $i 3}}, …{{end}}{{end}}{{else}}, {{plain .From}}{{with .Account}} ({{plain .}}){{end}}{{if eq .On "reaction"}}, {{if .Emoji}}{{join .Emoji " "}} on{{else}}took it back from{{end}} {{id "message" .Message}}{{else}}, {{id "message" .Message}}{{end}}{{end}}{{if .Text}}: {{short .Text}}{{end}}{{end}}{{end}}

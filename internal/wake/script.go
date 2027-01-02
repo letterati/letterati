@@ -40,6 +40,10 @@ const (
 	toolChangeSticker = "change_sticker"
 	toolDeleteSticker = "delete_sticker"
 	toolCodingStatus  = "coding_agent_status"
+	toolChangeAvatar  = "change_avatar"
+	toolSaveAvatar    = "save_avatar"
+	toolProcesses     = "list_processes"
+	toolSetDirectory  = "set_room_directory"
 
 	// maxKept is how much is kept of what a program's call was answered with, for the user to
 	// look at, and maxGiven how much of a text that it was given, in characters.
@@ -52,17 +56,17 @@ var spoken = []string{toolSay, toolReact, toolPassOn, toolOpenRoom, toolInvite}
 
 // looking are those that change nothing, and are not told of when a program fails.
 var looking = []string{
-	toolReadMemory, toolSearchPast, toolListRooms, toolRoomHistory, toolListWakes, toolReadAttachment, toolViewPicture, toolFindStickers, toolWebSearch, toolCodingStatus, toolDescribe,
+	toolReadMemory, toolSearchPast, toolListRooms, toolRoomHistory, toolListWakes, toolReadAttachment, toolViewPicture, toolFindStickers, toolWebSearch, toolCodingStatus, toolProcesses, toolDescribe,
 	spacetools.ReadOutput, spacetools.ReadFile,
 }
 
 // together are those of which several may run at the same time. They take long, and what one
 // does is nothing to another; whoever runs two commands at once wants just that.
-var together = []string{toolWebSearch, toolCodingStatus, toolReadAttachment, spacetools.RunCommand, spacetools.ReadOutput, spacetools.ReadFile}
+var together = []string{toolWebSearch, toolDrawPicture, toolCodingStatus, toolProcesses, toolReadAttachment, spacetools.RunCommand, spacetools.ReadOutput, spacetools.ReadFile}
 
 // uncertain are those whose work is done before it is written down, since it takes long or is
 // done elsewhere. That they begin is written down first.
-var uncertain = []string{spacetools.RunCommand, spacetools.WriteInput, spacetools.StopProcess, spacetools.EditFile, spacetools.SaveAttachment, spacetools.CopyFile, toolWebSearch}
+var uncertain = []string{spacetools.RunCommand, spacetools.WriteInput, spacetools.StopProcess, spacetools.EditFile, spacetools.SaveAttachment, spacetools.CopyFile, toolWebSearch, toolDrawPicture, toolSaveAvatar}
 
 // program is one that is running.
 type program struct {
@@ -90,6 +94,7 @@ type program struct {
 	mu        sync.Mutex
 	calls     int
 	searches  int
+	drawings  int
 	made      []prompt.Made
 	pictures  []events.File
 	strangers bool
@@ -125,6 +130,14 @@ func (w *wake) functions() []llm.Tool {
 	}
 	out = append(out, w.tool(toolChangeSticker, param{"name", typeText}, param{"new_name", typeTextOrNull}, param{"note", typeTextOrNull}, param{"favorite", typeYesOrNull}),
 		w.tool(toolDeleteSticker, param{"name", typeText}))
+	if w.voice.Drive {
+		out = append(out, w.tool(toolChangeAvatar, param{"path", typeTextOrNull}, param{"restore", typeNumberOrNull}),
+			w.tool(toolSaveAvatar, param{"whose", oneOf([]string{avatarOwn, avatarUsers})}, param{"version", typeNumberOrNull}, param{"path", typeText}))
+	}
+	out = append(out, w.tool(toolProcesses))
+	if w.voice.Settles() {
+		out = append(out, w.tool(toolSetDirectory, param{"path", typeText}))
+	}
 	if w.voice.MeetsCoders {
 		out = append(out, w.tool(toolCodingStatus))
 	}
@@ -170,7 +183,11 @@ func (w *wake) runJS(step int64, i int, c llm.ToolCall) error {
 	case args.Wait != nil && *args.Wait < 0:
 		refused = w.voice.Space(spacetools.Result{Say: "negative", Field: "wait_seconds"})
 	case len(others) >= maxPrograms:
-		refused = w.voice.ManyPrograms(maxPrograms, others)
+		ids := make([]string, len(others))
+		for i, p := range others {
+			ids[i] = p.id
+		}
+		refused = w.voice.ManyPrograms(maxPrograms, ids)
 	}
 	if refused != "" {
 		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return refused, false, nil })
@@ -288,11 +305,16 @@ func (p *program) counted(name string) (tooMany string, most int) {
 		return "code_calls_many", prompt.MaxCalls
 	case name == toolWebSearch && p.searches == prompt.MaxSearches:
 		return "code_searches_many", prompt.MaxSearches
+	case name == toolDrawPicture && p.drawings == prompt.MaxDrawings:
+		return "draw_many", prompt.MaxDrawings
 	}
 	p.calls++
 	if name == toolWebSearch {
 		p.searches++
 		p.strangers = true
+	}
+	if name == toolDrawPicture {
+		p.drawings++
 	}
 	return "", 0
 }
@@ -390,6 +412,9 @@ func (w *wake) unended(tx pgx.Tx, step int64, place int, byItself bool) (string,
 				return "", err
 			}
 			made.Answer = w.voice.Space(known)
+			told.Unsure = append(told.Unsure, made)
+		case c.Open && unsure[c.Name] != "":
+			made.Answer = w.voice.Say(unsure[c.Name])
 			told.Unsure = append(told.Unsure, made)
 		case !c.Open && !c.Error && !slices.Contains(looking, c.Name):
 			told.Made = append(told.Made, made)

@@ -143,7 +143,11 @@ take the pictures of all results of a step only behind the last one, each after 
 {{/* change_self */}}
 {{define "color_chosen"}}{{json "ok" true "hue" .Self.Hue}}{{end}}
 {{define "color_invalid"}}{{json "error" "invalid_hue" "allowed" "0 to 359, or -1 for none"}}{{end}}
-{{define "self_now"}}{{with .Self}}{{json "name" $.Name "handle" (maybe .Handle) "calls_user" (maybe .Calls) "calls_user_chosen" (not .Unsaid) "hue" .Hue "avatar" .Avatar}}{{end}}{{end}}
+{{define "self_now"}}{{with .Self}}{{json "name" $.Name "handle" (maybe .Handle) "calls_user" (maybe .Calls) "calls_user_chosen" (not .Unsaid) "hue" .Hue "avatar" .Avatar ($.Gives "bots_now")}}{{end}}{{end}}
+{{/* Its accounts on messaging platforms get a new name or avatar by themselves, a little later. */}}
+{{define "bots_now"}}{{$all := list}}{{range .Self.Bots}}{{$name := "updates_soon"}}{{if .Name.Has}}{{$name = "up_to_date"}}{{else if .Name.Refused}}{{$name = "refused"}}{{end}}
+{{- $avatar := ""}}{{$why := ""}}{{with .Avatar}}{{$avatar = "updates_soon"}}{{if .Has}}{{$avatar = "up_to_date"}}{{else if .Refused}}{{$avatar = "refused"}}{{end}}{{$why = .Detail}}{{end}}
+{{- $all = push $all (json "platform" .Platform "account" .Called "name_state" $name "name_detail?" (short .Name.Detail) "avatar_state?" $avatar "avatar_detail?" (short $why) "shown_after_review?" .Reviewed)}}{{end}}{{json "bots?" $all}}{{end}}
 {{/* The hint: otherwise they seldom thought of the programs that go by the old name. */}}
 {{define "self_changed"}}{{$old := ""}}{{if .Stale}}{{$old = "Programs and crontab lines that use your old name are refused until you change them."}}{{end}}
 {{- if .Versions}}{{with index .Versions 0}}{{json "ok" true "version" .Number "time" .When "by" (($.By .).Told "version_by") "began?" .Began "effective" "next_wake" "hint?" $old}}{{end}}
@@ -156,6 +160,13 @@ take the pictures of all results of a step only behind the last one, each after 
 {{define "self_invalid"}}{{json "error" "invalid_name" "reason" "several_lines_or_too_long" "max" maxName}}{{end}}
 {{define "self_taken"}}{{json "error" "name_taken" "name" .Text}}{{end}}
 {{define "self_moved"}}{{json "error" "changed_by_user_meanwhile" "by" .Whom "visible" "next_wake"}}{{end}}
+{{/* change_avatar and save_avatar */}}
+{{define "avatar_changed"}}{{with index .Versions 0}}{{json "ok" true "version" .Number "restored_from?" .Restored}}{{end}}{{end}}
+{{define "avatar_nothing"}}{{json "error" "empty" "fields" (list "path" "restore")}}{{end}}
+{{define "avatar_both"}}{{json "error" "only_one_allowed" "fields" (list "path" "restore")}}{{end}}
+{{define "avatar_kind"}}{{json "error" "not_a_picture" "path" .Space.File.Path "allowed" (list "PNG" "JPEG" "WebP")}}{{end}}
+{{define "avatar_none"}}{{if .Most}}{{json "error" "version_not_found" "version" .Most}}{{else}}{{json "error" "no_avatar"}}{{end}}{{end}}
+{{define "avatar_of_user"}}{{json "error" "only_current_avatar" "field" "version"}}{{end}}
 {{define "self_no_version"}}{{json "error" "version_not_found" "version" .Most}}{{end}}
 
 {{/* What it keeps. */}}
@@ -281,6 +292,30 @@ Pages:
 {{define "web_search_interrupted"}}{{json "error" "interrupted"}}{{end}}
 {{define "web_search_empty"}}{{json "error" "empty_or_too_long" "field" "question" "max" maxQuestion}}{{end}}
 
+{{/* draw_picture. What a picture cost is always told, also where nobody knows it, since whoever
+pays for it may ask. "reason" of one that was not saved is what writing the file was answered with. */}}
+{{define "drawn"}}{{json "ok" true "path" .Space.File.Path (.Gives "draw_cost") (.Gives "draw_shown") "type" .Draw.Type "size" (size .Space.File.Size)}}{{end}}
+{{define "draw_cost"}}{{with .Draw}}{{$cost := "unknown"}}{{if .Priced}}{{$cost = printf "$%.4f" .Cost}}{{end}}{{json "model" .Model "cost" $cost "cost_estimated?" .Estimated}}{{end}}{{end}}
+{{define "draw_shown"}}{{with .Draw}}{{if .Width}}{{json "picture" (printf "%d × %d" .Width .Height)}}{{else}}{{json "shown" false}}{{end}}{{end}}{{end}}
+{{define "draw_unsaved"}}{{json "error" "drawn_but_not_saved" "reason" (.Gives .Space.Say) (.Gives "draw_cost") (.Gives "draw_shown")}}{{end}}
+{{define "draw_failed"}}{{with .Draw}}{{$cost := ""}}{{if .Unsure}}{{$cost = "unknown"}}{{end}}{{json "error" "drawing_failed" ($.Gives "draw_why") "model" .Model "others?" .Others "detail?" .Detail "cost?" $cost}}{{end}}{{end}}
+{{define "draw_why"}}{{with .Draw}}
+{{- if eq .Problem "late"}}{{json "reason" "timeout" "after" (printf "%dm" .Minutes)}}
+{{- else if eq .Problem "not_connected"}}{{json "reason" "disconnected" "needs" $.Whom}}
+{{- else if eq .Problem "auth"}}{{json "reason" "key_rejected" "needs" $.Whom}}
+{{- else if eq .Problem "limit"}}{{json "reason" "quota_used_up"}}
+{{- else if eq .Problem "no_model"}}{{json "reason" "model_unavailable" "needs" $.Whom}}
+{{- else if or (eq .Problem "empty") (eq .Problem "rate_limited") (eq .Problem "unavailable") (eq .Problem "unknown")}}{{json "reason" .Problem}}
+{{- else}}{{json "reason" "refused"}}{{end}}{{end}}{{end}}
+{{define "draw_interrupted"}}{{json "error" "interrupted" "drawn" "unknown" "cost" "unknown"}}{{end}}
+{{define "draw_nobody"}}{{json "error" "no_model" "needs" .Whom}}{{end}}
+{{define "draw_unknown_model"}}{{with .Draw}}{{json "error" "unknown_model" "given" .Given "allowed" .Others}}{{end}}{{end}}
+{{define "draw_empty"}}{{json "error" "empty_or_too_long" "field" "prompt" "max" maxDrawing}}{{end}}
+{{define "draw_aspect_invalid"}}{{json "error" "invalid_aspect" "expected" (list "3:4" "16:9" nil)}}{{end}}
+{{define "draw_references_many"}}{{json "error" "too_many_references" "max" maxReferences}}{{end}}
+{{define "draw_no_picture"}}{{json "error" "not_a_picture" "path" .Draw.Reference "allowed" (list "PNG" "JPEG" "WebP" "GIF")}}{{end}}
+{{define "draw_many"}}{{json "error" "too_many_drawings" "max" .Most}}{{end}}
+
 {{/* arrange_models */}}
 {{define "models_arranged"}}{{with .Arranged}}{{$all := list}}{{range .Models}}{{$all = push $all (json "model" .Name "effort" .Effort "efforts" .Efforts)}}{{end}}
 {{- $effort := ""}}{{if .Effort}}{{$effort = "next_step"}}{{end}}{{$order := ""}}{{if .Order}}{{$order = "next_wake"}}{{end}}
@@ -381,6 +416,7 @@ Printed:
 {{define "room_coding_there"}}{{template "coding_with_others" .}}{{end}}
 {{define "room_coding_full"}}{{template "coding_with_others" .}}{{end}}
 {{define "room_coding_archived"}}{{json "error" "room_archived"}}{{end}}
+{{define "room_works_in"}}{{json "ok" true "path" .Space.File.Path}}{{end}}
 {{define "room_placed"}}{{json "error" "directory_fixed" "directory" .Room.Directory}}{{end}}
 {{define "room_placed_elsewhere"}}{{json "error" "directory_in_another_space" "needs" .Whom}}{{end}}
 {{define "coding_dismissed"}}{{json "ok" true "removed" .Room.Name}}{{end}}

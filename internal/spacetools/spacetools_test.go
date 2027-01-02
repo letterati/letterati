@@ -3,7 +3,6 @@ package spacetools_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -222,8 +221,8 @@ func TestCommands(t *testing.T) {
 	if asks.Say != "command_background" || asks.Refused || len(id) != 8 {
 		t.Fatalf("in the background: %+v", asks)
 	}
-	if running, ended, _, err := b.tools.Commands(t.Context(), b.agent.ID, b.ID); err != nil || len(running) != 1 || running[0].ID != id || len(ended) == 0 {
-		t.Errorf("listed: %+v %+v %v", running, ended, err)
+	if all, unreachable, err := b.tools.Processes(t.Context(), b.agent.ID); err != nil || len(all) < 2 || all[0].ID != id || all[0].State != "running" || all[0].Space != "Test" || all[1].State == "running" || len(unreachable) != 0 {
+		t.Errorf("listed: %+v %+v %v", all, unreachable, err)
 	}
 	if got := b.process(spacetools.WriteInput, id, nil); got.Say != "input_empty" {
 		t.Errorf("nothing written: %+v", got)
@@ -253,8 +252,8 @@ func TestCommands(t *testing.T) {
 			t.Errorf("%s by another: %+v", tool, got)
 		}
 	}
-	if running, ended, _, err := b.tools.Commands(t.Context(), b.agent.ID, b.ID); err != nil || len(running)+len(ended) != 0 {
-		t.Errorf("another sees %+v %+v %v", running, ended, err)
+	if all, unreachable, err := b.tools.Processes(t.Context(), b.agent.ID); err != nil || len(all)+len(unreachable) != 0 {
+		t.Errorf("another sees %+v %+v %v", all, unreachable, err)
 	}
 }
 
@@ -290,8 +289,9 @@ func TestWhichSpace(t *testing.T) {
 	if got := whoami("Attic"); got.Say != "space_away" || got.State != space.StateDisabled {
 		t.Errorf("switched off: %+v", got)
 	}
-	if _, _, _, err := b.tools.Commands(t.Context(), b.Agent, other.ID); !errors.Is(err, space.ErrNotConnected) {
-		t.Errorf("listed there: %v", err)
+	// What runs there is not known, which is not the same as nothing.
+	if all, unreachable, err := b.tools.Processes(t.Context(), b.Agent); err != nil || len(all) != 0 || len(unreachable) != 1 || unreachable[0].Space != "Attic" || unreachable[0].State != space.StateDisabled {
+		t.Errorf("listed: %+v %+v %v", all, unreachable, err)
 	}
 }
 

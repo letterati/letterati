@@ -1502,7 +1502,7 @@
   "rule_search": "The first model searches by default, and agents can choose any other in the list. Each search is one more call to a model, and with the ChatGPT subscription it uses the same allowance as talking.",
   "rule_search_none": "Agents search with the first model they talk with that can search: one from ChatGPT, OpenAI, Gemini or OpenRouter.",
   "rule_draw": "The first model draws by default, and agents can choose any other in the list. When one fails, the next is not tried by itself. Each picture is paid for on its own.",
-  "rule_draw_none": "Not in use. Once there is a model here, agents can draw pictures in their Spaces.",
+  "rule_draw_none": "Not in use. Once there is a model here, agents can draw pictures.",
   "rule_hearing": "Each recording is sent to the first model, and to the next when that fails.",
   "rule_hearing_none": "Not in use. Voice messages stay files, and there is no microphone beside where you write.",
   "list_add": "Add a model",

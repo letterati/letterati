@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,16 +130,8 @@ func TestStickerCommand(t *testing.T) {
 		args []string
 		want daemon.StickerCall
 	}{
-		{[]string{"list"}, daemon.StickerCall{Action: "list"}},
-		{[]string{"list", "happy|heart", "--recent", "cat", "--fav"}, daemon.StickerCall{Action: "list", Words: []string{"happy|heart", "cat"}, Recent: true, Favorite: true}},
 		{[]string{"show", "12"}, daemon.StickerCall{Action: "show", Name: "12", Directory: kept}},
 		{[]string{"show", "cat", "--out", "a/../b"}, daemon.StickerCall{Action: "show", Name: "cat", Directory: s.home + "/b"}},
-		{[]string{"note", "cat", "when", "happy"}, daemon.StickerCall{Action: "note", Name: "cat", Note: "when happy"}},
-		{[]string{"note", "cat", ""}, daemon.StickerCall{Action: "note", Name: "cat"}},
-		{[]string{"fav", "cat"}, daemon.StickerCall{Action: "fav", Name: "cat"}},
-		{[]string{"unfav", "cat"}, daemon.StickerCall{Action: "unfav", Name: "cat"}},
-		{[]string{"rename", "--", "-a", "-b"}, daemon.StickerCall{Action: "rename", Name: "-a", NewName: "-b"}},
-		{[]string{"rm", "cat"}, daemon.StickerCall{Action: "rm", Name: "cat"}},
 	} {
 		got, answer := s.ask(one.args...)
 		if !reflect.DeepEqual(got, one.want) {
@@ -150,11 +143,10 @@ func TestStickerCommand(t *testing.T) {
 	}
 	s.file("words.txt", []byte("words"))
 	for line, want := range map[string]string{
-		"":                                      "say list, show <name>",
-		"put cat":                               "say list, show <name>",
-		"rm":                                    "say list, show <name>",
-		"rm cat --fav":                          "say list, show <name>",
-		"list --out a":                          "needs --sheet",
+		"":                                      "say add <name>",
+		"put cat":                               "say add <name>",
+		"show":                                  "say add <name>",
+		"show cat --fav":                        "say add <name>",
 		"show cat --frames 31":                  "from 1 to 30",
 		"add cat --path words.txt":              "--emoji",
 		"add cat --path none.png --emoji 😀":     "there is no " + s.home + "/none.png",
@@ -255,10 +247,13 @@ func TestStickerFiles(t *testing.T) {
 		t.Errorf("without paths: %+v", r)
 	}
 
-	call, answer := s.ask("list", "--sheet", "--out", dir)
+	call, answer := s.ask("sheet", "happy|heart", "--out", dir, "cat")
 	files := make([]string, 37)
 	for i := range files {
 		files[i] = filepath.Join(call.Directory, string(rune('a'+i%26))+".png")
+	}
+	if call.Action != daemon.StickerSheet || !slices.Equal(call.Words, []string{"happy|heart", "cat"}) {
+		t.Errorf("a sheet: asked %+v", call)
 	}
 	if filepath.Dir(call.Directory) != dir {
 		t.Errorf("the files for a sheet go to %s", call.Directory)

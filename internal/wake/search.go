@@ -63,8 +63,8 @@ func (w *wake) searchWeb(c llm.ToolCall) error {
 	})
 }
 
-// searchers are what the agent calls the models that may search, where it can choose.
-func searchers(list []llm.Target) []string {
+// named are what the agent calls the models that may search or draw, where it can choose.
+func named(list []llm.Target) []string {
 	if len(list) < 2 {
 		return nil
 	}
@@ -98,7 +98,7 @@ func (w *wake) find(question, name string) (prompt.Found, error) {
 	if len(list) == 0 {
 		return prompt.Found{Problem: "none"}, nil
 	}
-	target, others := list[0], searchers(list)
+	target, others := list[0], named(list)
 	if name != "" {
 		// What it was offered may be another list than that of now.
 		i := slices.IndexFunc(list, func(t llm.Target) bool { return t.String() == name })
