@@ -41,7 +41,7 @@ func TestAnAgentRunsAProgram(t *testing.T) {
 	}
 	h.mind("Ada", "home: Look around.", program(`
 const { rooms } = await list_rooms();
-const { room } = rooms.find((r) => r.topic === "Paint the wall.");
+const { room, link } = rooms.find((r) => r.topic === "Paint the wall.");
 const { messages, before } = await room_history({ room });
 const asked: any = messages.find((m) => m.from === "Kim");
 const past = await search_past({ words: "wall", from: asked.at, to: asked.at });
@@ -52,13 +52,13 @@ const { stickers } = await find_stickers({});
 await view_picture({ id: stickers[0].file });
 await archive_room({ room });
 console.log([typeof say, typeof react, typeof pass_on, typeof open_room, typeof invite, typeof run_js].join());
-return [messages.map((m) => m.from + ": " + m.text), before, past.found, past.messages[0].room === room, text, stickers[0].name, stickers[0].favorite];`), say("Done."))
+return [messages.map((m) => m.from + ": " + m.text), before, past.found, past.messages[0].room === room, text, stickers[0].name, stickers[0].favorite, link];`), say("Done."))
 	h.tells(home.Conversation, "Look around.")
 	h.passed()
 	ada := latest(h.asked("Ada"))
 	got := results(ada, "run_js")
 	if len(got) != 1 || !strings.HasPrefix(got[0], `{"ok":true,"calls":9,"returned":true,"pictures":["file_`) ||
-		!strings.Contains(got[0], `["Kim: Paint the wall.","you: Which one?"],null,1,true,"- the wall","kitten",true]`) ||
+		!strings.Contains(got[0], `["Kim: Paint the wall.","you: Which one?"],null,1,true,"- the wall","kitten",true,"/rooms/`+paint.String()+`"]`) ||
 		!strings.HasSuffix(got[0], "Printed:\nundefined,undefined,undefined,undefined,undefined,undefined") {
 		t.Errorf("she is told %s", got)
 	}
