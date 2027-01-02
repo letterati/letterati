@@ -4,7 +4,7 @@ import { type Agent, AgentService } from "@rpc/letterati/v1/agents_pb"
 
 import { listen, transport } from "./core"
 import { settleDrafts } from "./draft"
-import { setModels, type Target, type Use } from "./models"
+import { arrangeModels, setModels, type Target, type Use } from "./models"
 import { keep, recall } from "./preference"
 import { store } from "./store"
 import { settleWords } from "./words"
@@ -41,6 +41,11 @@ export const write = (letter: Parameters<typeof api.writeFirstLetter>[0]) =>
 /** Gives an agent models of its own for a use, or without a list the default ones. */
 export const setOwnModels = (agentId: string, use: Use, list?: Target[]) =>
   known(() => setModels(use, list, agentId))
+
+/** Puts the models that an agent talks with in order for it, or without a list as they are in
+ * its list. */
+export const arrange = (agentId: string, list?: Target[]) =>
+  known(() => arrangeModels(agentId, list))
 
 /** Makes an agent somebody else, from a version of it on, or gives it a handle. */
 export const change = (to: Parameters<typeof api.change>[0]) => known(() => api.change(to))

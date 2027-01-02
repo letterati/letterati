@@ -92,14 +92,12 @@ func (s *modelService) SetModels(ctx context.Context, req *connect.Request[lette
 	if agent != nil && req.Msg.List == nil {
 		err = s.Models.Follow(ctx, *agent, req.Msg.GetUsage())
 	} else {
-		var list, keeps []llm.Target
-		for _, m := range req.Msg.GetList().GetModels() {
-			t := *target(m)
-			if list = append(list, t); m.Effort == nil {
-				keeps = append(keeps, t)
-			}
+		list, keeps := targets(req.Msg.GetList())
+		if of := req.Msg.GetEverywhere(); agent == nil && of != nil {
+			err = s.Models.SetEverywhere(ctx, req.Msg.GetUsage(), *target(of), list, keeps...)
+		} else {
+			err = s.Models.SetList(ctx, agent, req.Msg.GetUsage(), list, keeps...)
 		}
-		err = s.Models.SetList(ctx, agent, req.Msg.GetUsage(), list, keeps...)
 	}
 	if err != nil {
 		return nil, modelError(err)
@@ -107,6 +105,34 @@ func (s *modelService) SetModels(ctx context.Context, req *connect.Request[lette
 	s.Bell.Ring() // a page shows the lists of its agents
 	s.tryAgain(ctx)
 	return connect.NewResponse(&letterativ1.SetModelsResponse{}), nil
+}
+
+// targets are the models of a list, and those of them that keep the effort they have.
+func targets(of *letterativ1.ModelList) (list, keeps []llm.Target) {
+	for _, m := range of.GetModels() {
+		t := *target(m)
+		if list = append(list, t); m.Effort == nil {
+			keeps = append(keeps, t)
+		}
+	}
+	return list, keeps
+}
+
+func (s *modelService) ArrangeModels(ctx context.Context, req *connect.Request[letterativ1.ArrangeModelsRequest]) (*connect.Response[letterativ1.ArrangeModelsResponse], error) {
+	agent, err := uuid.Parse(req.Msg.GetAgentId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	list, keeps := targets(req.Msg.GetList())
+	if req.Msg.List != nil && list == nil {
+		return nil, modelError(models.ErrOthers) // and not as without a list
+	}
+	if err := s.Models.Arrange(ctx, agent, list, keeps...); err != nil {
+		return nil, modelError(err)
+	}
+	s.Bell.Ring()
+	s.tryAgain(ctx)
+	return connect.NewResponse(&letterativ1.ArrangeModelsResponse{}), nil
 }
 
 func provider(p models.Provider) *letterativ1.Provider {
@@ -264,7 +290,7 @@ func modelError(err error) error {
 	if errors.Is(err, chatgpt.ErrNotCallback) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	if errors.Is(err, chatgpt.ErrExpired) {
+	if errors.Is(err, chatgpt.ErrExpired) || errors.Is(err, models.ErrOthers) {
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	if errors.Is(err, chatgpt.ErrDenied) {

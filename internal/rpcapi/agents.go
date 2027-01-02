@@ -25,8 +25,10 @@ import (
 
 type agentService struct{ Options }
 
-// agent is one as a page knows it, with the lists of models it has of its own, and its voices.
-func (o Options) agent(a agents.Agent, own map[string][]llm.Target, speak []voices.Voice) *letterativ1.Agent {
+// agent is one as a page knows it, with the lists of models it has of its own, how those it
+// talks with were arranged, and its voices.
+func (o Options) agent(a agents.Agent, lists models.Lists, speak []voices.Voice) *letterativ1.Agent {
+	own := lists.Own[a.ID]
 	out := &letterativ1.Agent{
 		Id: a.ID.String(), Name: a.Name, About: a.About, Awake: a.Awake, MainConversationId: a.Conversation.String(),
 		Language: a.Language, UserName: a.UserName, Handle: a.Handle, Version: int32(a.Version), //nolint:gosec // counted in 32 bits
@@ -47,6 +49,9 @@ func (o Options) agent(a agents.Agent, own map[string][]llm.Target, speak []voic
 	}
 	if list, is := own[models.Background]; is {
 		out.Background = modelList(list)
+	}
+	if arranged, is := lists.Arranged[a.ID]; is {
+		out.Arranged = &letterativ1.ModelArrangement{List: modelList(arranged.Models), ByAgent: arranged.ByAgent, At: timestamppb.New(arranged.At)}
 	}
 	for _, v := range speak {
 		out.Voices = append(out.Voices, &letterativ1.Voice{Provider: v.Provider, Id: v.ID, Name: v.Name})

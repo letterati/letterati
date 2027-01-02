@@ -90,7 +90,6 @@ func TestWhoIsAskedInWhichOrder(t *testing.T) {
 		list  []llm.Target
 		want  error
 	}{
-		"too many":  {nil, models.Chat, append(many, llm.Target{Provider: llm.ProviderOpenAI, Model: "m-5"}), models.ErrList},
 		"none":      {nil, models.Chat, nil, models.ErrList},
 		"twice":     {nil, models.Chat, []llm.Target{claude, claude}, models.ErrList},
 		"no model":  {nil, models.Chat, []llm.Target{{Provider: llm.ProviderOpenAI}}, models.ErrUnknown},
@@ -107,7 +106,7 @@ func TestWhoIsAskedInWhichOrder(t *testing.T) {
 	}
 	expect("nothing has changed", ada, mini)
 	set(nil, many...)
-	expect("as many as there may be", ada, many...)
+	expect("as many as there are", ada, many...)
 
 	// Without their provider they keep their places, and are passed over.
 	set(&ada, claude, haiku)

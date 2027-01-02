@@ -33,6 +33,10 @@ const (
 // tellChanged tells the agent, before its next step, what it keeps has changed elsewhere. It
 // is no reason to wake.
 func (w *wake) tellChanged(tx pgx.Tx, t *timeline.Writer) (bool, error) {
+	told, err := w.tellModels(tx, t)
+	if err != nil {
+		return false, err
+	}
 	seen, err := t.Seen(w.ctx, w.now.ID)
 	if err != nil {
 		return false, err
@@ -62,7 +66,7 @@ func (w *wake) tellChanged(tx pgx.Tx, t *timeline.Writer) (bool, error) {
 
 	var old []prompt.Outdated
 	for _, name := range slices.Sorted(maps.Keys(seen)) {
-		if name == memory.ThePrivate || name == memory.ThePublic {
+		if name == memory.ThePrivate || name == memory.ThePublic || name == seenModels {
 			continue
 		}
 		version, err := w.versionOf(tx, name)
@@ -82,7 +86,7 @@ func (w *wake) tellChanged(tx pgx.Tx, t *timeline.Writer) (bool, error) {
 	}
 
 	if maps.Equal(was, seen) {
-		return false, nil
+		return told, nil
 	}
 	for _, n := range notes {
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindNote, 0, n); err != nil {

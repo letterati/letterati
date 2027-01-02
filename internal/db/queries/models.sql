@@ -32,12 +32,32 @@ DELETE FROM model_lists WHERE agent_id IS NOT DISTINCT FROM sqlc.narg(agent_id):
 INSERT INTO model_lists (agent_id, usage, place, provider, model, effort) VALUES (sqlc.narg(agent_id), @usage, @place, sqlc.narg(provider), sqlc.narg(model), @effort);
 
 -- name: AddModelIfNone :exec
--- Puts one at the end of a default list of which none is connected, if there is room.
+-- Puts one at the end of a default list of which none is connected.
 INSERT INTO model_lists (usage, place, provider, model)
 SELECT @usage::text, COALESCE(max(l.place), 0) + 1, @provider::text, @model::text
 FROM model_lists l LEFT JOIN providers p ON p.id = l.provider
 WHERE l.agent_id IS NULL AND l.usage = @usage
-HAVING count(p.id) = 0 AND count(*) < @most::integer;
+HAVING count(p.id) = 0;
+
+-- name: ListArrangements :many
+SELECT * FROM model_arrangements;
+
+-- name: GetArrangement :one
+SELECT * FROM model_arrangements WHERE agent_id = @agent_id;
+
+-- name: PutArrangement :exec
+-- The agent does not know of it before it is told (KnowsModels).
+INSERT INTO model_arrangements (agent_id, by_agent, at, models, ordered, known)
+VALUES (@agent_id, @by_agent, @at, @models, @ordered, '')
+ON CONFLICT (agent_id) DO UPDATE SET by_agent = excluded.by_agent, at = excluded.at, models = excluded.models, ordered = excluded.ordered;
+
+-- name: KnowsModels :exec
+UPDATE model_arrangements SET known = @known WHERE agent_id = @agent_id;
+
+-- name: ForgetArrangement :exec
+-- An agent whose models stand as in its list again, and that knows it, need not hear of what
+-- becomes of the list.
+DELETE FROM model_arrangements WHERE agent_id = @agent_id AND models = '[]';
 
 -- name: DeleteModelsOfProvider :exec
 DELETE FROM model_lists WHERE provider = @provider::text;

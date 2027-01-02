@@ -18,8 +18,8 @@ import (
 const (
 	// Chat is talking with the owner. Its list is never empty once there was a model.
 	Chat = "chat"
-	// Search is searching the web for an agent. Without any model of its own the one
-	// that the agent talks with does it, if it can.
+	// Search is searching the web for an agent. Without any model of its own the first that
+	// the agent talks with and that can does it.
 	Search = "search"
 	// Draw is drawing pictures for an agent. Without any model of its own nobody does.
 	Draw = "draw"
@@ -27,7 +27,8 @@ const (
 	// model of its own that is done as Chat is.
 	Outside = "outside"
 	// Background is what Letterati does by itself with a model (internal/jobs). Without any
-	// model of its own that is done as Chat is.
+	// model of its own that is done as Chat is, but as the user has that: an agent that thinks
+	// as hard as it can would have a title thought about just as hard.
 	Background = "background"
 	// Hearing is turning the user's recordings into words. It is one for the whole
 	// installation, and no agent has a list of its own for it.
@@ -37,13 +38,9 @@ const (
 // Uses are all of them, in the order in which the user is shown them.
 var Uses = []string{Chat, Outside, Background, Search, Draw, Hearing}
 
-// MaxModels is how many models a list may have.
-const MaxModels = 6
-
 var (
-	// ErrList means that a list is too long, has a model twice, or lacks one where
-	// there has to be one.
-	ErrList = fmt.Errorf("a list has up to %d models, each of them once, and at least one to talk with", MaxModels)
+	// ErrList means that a list has a model twice, or lacks one where there has to be one.
+	ErrList = errors.New("a list has each model once, and at least one to talk with")
 	// ErrNoSearch means that a model cannot search the web.
 	ErrNoSearch = errors.New("this model cannot search the web")
 	// ErrNoDrawing means that no pictures are drawn with a model's provider.
@@ -60,6 +57,17 @@ type Lists struct {
 	Default map[string][]llm.Target
 	// Own are those of the agents that have any of their own.
 	Own map[uuid.UUID]map[string][]llm.Target
+	// Arranged is how the models for Chat stand for the agents for which they stand otherwise
+	// than in their list.
+	Arranged map[uuid.UUID]Arranged
+}
+
+// Talks are the models that an agent talks with, in the order in which they are asked.
+func (l Lists) Talks(agent uuid.UUID) []llm.Target {
+	if a, is := l.Arranged[agent]; is {
+		return a.Models
+	}
+	return l.before(&agent, Chat)
 }
 
 // Lists returns all of them.
@@ -86,6 +94,23 @@ func readLists(ctx context.Context, db dbq.DBTX) (Lists, error) {
 			of[r.Usage] = append(of[r.Usage], llm.Target{Provider: *r.Provider, Model: *r.Model, Effort: r.Effort})
 		}
 	}
+	set, err := dbq.New(db).ListArrangements(ctx)
+	if err != nil {
+		return Lists{}, fmt.Errorf("list how agents have their models: %w", err)
+	}
+	for _, row := range set {
+		a, err := read(row)
+		if err != nil {
+			return Lists{}, err
+		}
+		if !a.any() {
+			continue
+		}
+		if out.Arranged == nil {
+			out.Arranged = map[uuid.UUID]Arranged{}
+		}
+		out.Arranged[a.AgentID] = a.of(inUse{all: out.before(&a.AgentID, Chat)})
+	}
 	return out, nil
 }
 
@@ -110,8 +135,17 @@ func (l Lists) before(agent *uuid.UUID, usage string) []llm.Target {
 // told what is missing.
 func (s *Service) Line(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error) {
 	l, err := s.list(ctx, agent, usage)
-	if err == nil && len(l.all) == 0 && usage != Chat {
+	talks := usage == Chat
+	if err == nil && len(l.all) == 0 && !talks {
 		l, err = s.list(ctx, agent, Chat)
+		talks = usage == Outside
+	}
+	if err == nil && talks {
+		var a arrangement
+		if a, err = arrangementOf(ctx, s.pool, agent); err == nil {
+			of := a.of(l)
+			l.all, l.connected = of.Models, of.Connected
+		}
 	}
 	if len(l.connected) == 0 {
 		return l.all, err
@@ -120,19 +154,23 @@ func (s *Service) Line(ctx context.Context, agent uuid.UUID, usage string) ([]ll
 }
 
 // Searchers are the models that an agent may have search the web, the one that does it
-// by default first. Where its list is empty it is the first one that the agent talks
-// with, if that can. chosen tells the two apart: when none of those that were chosen is
-// connected, nobody searches.
+// by default first. Where its list is empty it is the first of those that the agent talks
+// with that can: the agent may have put one first that cannot. chosen tells the two apart:
+// when none of those that were chosen is connected, nobody searches.
 func (s *Service) Searchers(ctx context.Context, agent uuid.UUID) (list []llm.Target, chosen bool, err error) {
 	l, err := s.list(ctx, agent, Search)
 	if err != nil || len(l.all) > 0 {
 		return l.connected, true, err
 	}
 	line, err := s.Line(ctx, agent, Chat)
-	if err != nil || len(line) == 0 || !line[0].Searches() {
+	if err != nil {
 		return nil, false, err
 	}
-	return line[:1], false, nil
+	i := slices.IndexFunc(line, llm.Target.Searches)
+	if i < 0 {
+		return nil, false, nil
+	}
+	return line[i : i+1], false, nil
 }
 
 // Painters are the models that an agent may have draw, the one that does it by default
@@ -172,8 +210,12 @@ type inUse struct {
 }
 
 // list is an agent's own for a use, or else the default.
-func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l inUse, err error) {
-	rows, err := dbq.New(s.pool).ModelsOf(ctx, dbq.ModelsOfParams{Usage: usage, AgentID: &agent})
+func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (inUse, error) {
+	return listIn(ctx, s.pool, agent, usage)
+}
+
+func listIn(ctx context.Context, db dbq.DBTX, agent uuid.UUID, usage string) (l inUse, err error) {
+	rows, err := dbq.New(db).ModelsOf(ctx, dbq.ModelsOfParams{Usage: usage, AgentID: &agent})
 	if err != nil {
 		return l, fmt.Errorf("read the models for %s of agent %s: %w", usage, agent, err)
 	}
@@ -196,11 +238,25 @@ func (s *Service) list(ctx context.Context, agent uuid.UUID, usage string) (l in
 //
 // Those that are in keeps as well have the effort they had there, whatever list says:
 // whoever only adds or moves one need not know of the others' efforts.
+//
+// What an agent has arranged of its own list stays when models are only added to that or taken
+// out of it, and otherwise goes: the list is then as the user wants it.
 func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, list []llm.Target, keeps ...llm.Target) error {
+	return s.setList(ctx, agent, usage, list, keeps, nil)
+}
+
+// SetEverywhere replaces the default list for a use, and has one model be in the lists that
+// agents have of their own for it as it is in this one: there, or not. An agent that is left
+// without any to talk with has the default list again.
+func (s *Service) SetEverywhere(ctx context.Context, usage string, of llm.Target, list []llm.Target, keeps ...llm.Target) error {
+	return s.setList(ctx, nil, usage, list, keeps, &of)
+}
+
+func (s *Service) setList(ctx context.Context, agent *uuid.UUID, usage string, list, keeps []llm.Target, everywhere *llm.Target) error {
 	if !slices.Contains(Uses, usage) || usage == Hearing && agent != nil {
 		return ErrUnknown
 	}
-	if len(list) > MaxModels || usage == Chat && len(list) == 0 {
+	if usage == Chat && len(list) == 0 {
 		return ErrList
 	}
 	for i, t := range list {
@@ -248,12 +304,11 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 		if err != nil {
 			return err
 		}
-		list := slices.Clone(list)
-		for i, t := range list {
-			if slices.ContainsFunc(keeps, t.Same) {
-				list[i].Effort = effortOf(t, now.before(agent, usage))
-			}
+		list, was := slices.Clone(list), now.before(agent, usage)
+		if agent != nil && usage == Chat {
+			was = now.Talks(*agent)
 		}
+		keep(list, keeps, was)
 		for _, t := range list {
 			// A provider may have been disconnected since the page was drawn. A compatible one
 			// does not come back, and nor would the model go away again.
@@ -263,8 +318,50 @@ func (s *Service) SetList(ctx context.Context, agent *uuid.UUID, usage string, l
 				}
 			}
 		}
-		return put(ctx, tx, agent, usage, list)
+		if agent != nil && usage == Chat {
+			a, err := arrangementOf(ctx, tx, *agent)
+			if err != nil {
+				return err
+			}
+			if shown := list; a.any() && slices.Equal(among(was, list), among(list, was)) {
+				// Only what is in it is another, and stands where the user put it.
+				list = joined(among(now.before(agent, usage), list), list)
+				err = arrange(ctx, tx, *agent, list, shown, a.ByAgent, a.At)
+			} else if a.any() {
+				err = arrange(ctx, tx, *agent, list, list, false, s.clock.Now())
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if err := put(ctx, tx, agent, usage, list); err != nil || everywhere == nil {
+			return err
+		}
+		return likewise(ctx, tx, now, usage, list, *everywhere)
 	})
+}
+
+// likewise has a model be in the agents' own lists for a use as it is in the default one.
+func likewise(ctx context.Context, tx pgx.Tx, now Lists, usage string, list []llm.Target, of llm.Target) error {
+	there := slices.ContainsFunc(list, of.Same)
+	for agent, lists := range now.Own {
+		own, has := lists[usage]
+		if !has || slices.ContainsFunc(own, of.Same) == there {
+			continue
+		}
+		if there {
+			own = joined(own, slices.DeleteFunc(slices.Clone(list), func(t llm.Target) bool { return !t.Same(of) && !slices.ContainsFunc(own, t.Same) }))
+		} else if own = slices.DeleteFunc(slices.Clone(own), of.Same); len(own) == 0 && usage == Chat {
+			if err := dbq.New(tx).ClearModels(ctx, dbq.ClearModelsParams{AgentID: &agent, Usage: usage}); err != nil {
+				return fmt.Errorf("go back to the default models: %w", err)
+			}
+			continue
+		}
+		if err := put(ctx, tx, &agent, usage, own); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // effortOf is the effort that a model has in a list.
@@ -337,7 +434,7 @@ func PutFirst(ctx context.Context, db dbq.DBTX, agent uuid.UUID, first *llm.Targ
 			replaced = true
 			continue
 		}
-		if !t.Same(*first) && len(list) < MaxModels {
+		if !t.Same(*first) {
 			list = append(list, t)
 		}
 	}
@@ -355,7 +452,7 @@ func put(ctx context.Context, db dbq.DBTX, agent *uuid.UUID, usage string, list 
 		}
 	}
 	for i, t := range list {
-		err := q.AddModel(ctx, dbq.AddModelParams{AgentID: agent, Usage: usage, Place: int32(i) + 1, Provider: &t.Provider, Model: &t.Model, Effort: t.Effort}) //nolint:gosec // at most MaxModels
+		err := q.AddModel(ctx, dbq.AddModelParams{AgentID: agent, Usage: usage, Place: int32(i) + 1, Provider: &t.Provider, Model: &t.Model, Effort: t.Effort}) //nolint:gosec // nobody has as many
 		if err := chosen(t.Provider, err); err != nil {
 			return err
 		}

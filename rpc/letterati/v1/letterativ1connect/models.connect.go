@@ -53,6 +53,9 @@ const (
 	ModelServiceListProviderModelsProcedure = "/letterati.v1.ModelService/ListProviderModels"
 	// ModelServiceSetModelsProcedure is the fully-qualified name of the ModelService's SetModels RPC.
 	ModelServiceSetModelsProcedure = "/letterati.v1.ModelService/SetModels"
+	// ModelServiceArrangeModelsProcedure is the fully-qualified name of the ModelService's
+	// ArrangeModels RPC.
+	ModelServiceArrangeModelsProcedure = "/letterati.v1.ModelService/ArrangeModels"
 	// ModelServiceTryModelProcedure is the fully-qualified name of the ModelService's TryModel RPC.
 	ModelServiceTryModelProcedure = "/letterati.v1.ModelService/TryModel"
 	// ModelServiceConfirmModelProcedure is the fully-qualified name of the ModelService's ConfirmModel
@@ -90,10 +93,15 @@ type ModelServiceClient interface {
 	// "draw" and "hearing". A compatible provider's is also tried first: whether it is there
 	// and calls tools, or for "hearing" with a second of silence. That takes minutes where a local
 	// model has to be loaded. One for "draw" has to be in its provider's list of those that
-	// do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+	// do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem
 	// for one that is there twice or cannot do it, for an effort that is none, and for an
 	// empty list to talk with.
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
+	// ArrangeModels puts the models that an agent talks with in another order, and sets how
+	// hard each thinks, as the agent may itself. Which there are does not change: for others
+	// than those of its list it fails with FailedPrecondition. An agent without a list of its
+	// own goes on having the default one.
+	ArrangeModels(context.Context, *connect.Request[v1.ArrangeModelsRequest]) (*connect.Response[v1.ArrangeModelsResponse], error)
 	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
 	// ConfirmModel keeps that the user said a model takes enough for an agent, after it was
@@ -160,6 +168,12 @@ func NewModelServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(modelServiceMethods.ByName("SetModels")),
 			connect.WithClientOptions(opts...),
 		),
+		arrangeModels: connect.NewClient[v1.ArrangeModelsRequest, v1.ArrangeModelsResponse](
+			httpClient,
+			baseURL+ModelServiceArrangeModelsProcedure,
+			connect.WithSchema(modelServiceMethods.ByName("ArrangeModels")),
+			connect.WithClientOptions(opts...),
+		),
 		tryModel: connect.NewClient[v1.TryModelRequest, v1.TryModelResponse](
 			httpClient,
 			baseURL+ModelServiceTryModelProcedure,
@@ -185,6 +199,7 @@ type modelServiceClient struct {
 	disconnect         *connect.Client[v1.DisconnectRequest, v1.DisconnectResponse]
 	listProviderModels *connect.Client[v1.ListProviderModelsRequest, v1.ListProviderModelsResponse]
 	setModels          *connect.Client[v1.SetModelsRequest, v1.SetModelsResponse]
+	arrangeModels      *connect.Client[v1.ArrangeModelsRequest, v1.ArrangeModelsResponse]
 	tryModel           *connect.Client[v1.TryModelRequest, v1.TryModelResponse]
 	confirmModel       *connect.Client[v1.ConfirmModelRequest, v1.ConfirmModelResponse]
 }
@@ -229,6 +244,11 @@ func (c *modelServiceClient) SetModels(ctx context.Context, req *connect.Request
 	return c.setModels.CallUnary(ctx, req)
 }
 
+// ArrangeModels calls letterati.v1.ModelService.ArrangeModels.
+func (c *modelServiceClient) ArrangeModels(ctx context.Context, req *connect.Request[v1.ArrangeModelsRequest]) (*connect.Response[v1.ArrangeModelsResponse], error) {
+	return c.arrangeModels.CallUnary(ctx, req)
+}
+
 // TryModel calls letterati.v1.ModelService.TryModel.
 func (c *modelServiceClient) TryModel(ctx context.Context, req *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error) {
 	return c.tryModel.CallUnary(ctx, req)
@@ -269,10 +289,15 @@ type ModelServiceHandler interface {
 	// "draw" and "hearing". A compatible provider's is also tried first: whether it is there
 	// and calls tools, or for "hearing" with a second of silence. That takes minutes where a local
 	// model has to be loaded. One for "draw" has to be in its provider's list of those that
-	// do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+	// do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem
 	// for one that is there twice or cannot do it, for an effort that is none, and for an
 	// empty list to talk with.
 	SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error)
+	// ArrangeModels puts the models that an agent talks with in another order, and sets how
+	// hard each thinks, as the agent may itself. Which there are does not change: for others
+	// than those of its list it fails with FailedPrecondition. An agent without a list of its
+	// own goes on having the default one.
+	ArrangeModels(context.Context, *connect.Request[v1.ArrangeModelsRequest]) (*connect.Response[v1.ArrangeModelsResponse], error)
 	// TryModel tries one as SetModels does, for a model that is chosen later on.
 	TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error)
 	// ConfirmModel keeps that the user said a model takes enough for an agent, after it was
@@ -335,6 +360,12 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(modelServiceMethods.ByName("SetModels")),
 		connect.WithHandlerOptions(opts...),
 	)
+	modelServiceArrangeModelsHandler := connect.NewUnaryHandler(
+		ModelServiceArrangeModelsProcedure,
+		svc.ArrangeModels,
+		connect.WithSchema(modelServiceMethods.ByName("ArrangeModels")),
+		connect.WithHandlerOptions(opts...),
+	)
 	modelServiceTryModelHandler := connect.NewUnaryHandler(
 		ModelServiceTryModelProcedure,
 		svc.TryModel,
@@ -365,6 +396,8 @@ func NewModelServiceHandler(svc ModelServiceHandler, opts ...connect.HandlerOpti
 			modelServiceListProviderModelsHandler.ServeHTTP(w, r)
 		case ModelServiceSetModelsProcedure:
 			modelServiceSetModelsHandler.ServeHTTP(w, r)
+		case ModelServiceArrangeModelsProcedure:
+			modelServiceArrangeModelsHandler.ServeHTTP(w, r)
 		case ModelServiceTryModelProcedure:
 			modelServiceTryModelHandler.ServeHTTP(w, r)
 		case ModelServiceConfirmModelProcedure:
@@ -408,6 +441,10 @@ func (UnimplementedModelServiceHandler) ListProviderModels(context.Context, *con
 
 func (UnimplementedModelServiceHandler) SetModels(context.Context, *connect.Request[v1.SetModelsRequest]) (*connect.Response[v1.SetModelsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.SetModels is not implemented"))
+}
+
+func (UnimplementedModelServiceHandler) ArrangeModels(context.Context, *connect.Request[v1.ArrangeModelsRequest]) (*connect.Response[v1.ArrangeModelsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.ModelService.ArrangeModels is not implemented"))
 }
 
 func (UnimplementedModelServiceHandler) TryModel(context.Context, *connect.Request[v1.TryModelRequest]) (*connect.Response[v1.TryModelResponse], error) {

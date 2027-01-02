@@ -106,10 +106,14 @@ type world struct {
 	script []reply
 	asked  []llm.Request
 	target llm.Target
+	// spoke are whom the agents were given to think with, one for each request.
+	spoke []llm.Target
 	// behind are asked after target, and outages what is known of all of them; nil
 	// for what the runner itself knows.
 	behind  []llm.Target
 	outages *models.Outages
+	// providers keep which models there are; nil where that is target and behind.
+	providers *models.Service
 	// outside are asked in private chats, if there are any, and target otherwise.
 	outside []llm.Target
 	// searchers are the models that search the web, if there are any.
@@ -121,6 +125,7 @@ type world struct {
 
 func (w *world) Generate(ctx context.Context, t llm.Target, req llm.Request) (llm.Result, error) {
 	w.mu.Lock()
+	w.spoke = append(w.spoke, t)
 	if other := w.others[t.Model]; other != nil {
 		w.mu.Unlock()
 		return other(ctx, req)
@@ -193,6 +198,26 @@ func (w *world) run() {
 			w.t.Fatal(err)
 		}
 	}
+	line := func(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if usage == models.Outside && len(w.outside) > 0 {
+			return w.outside, nil
+		}
+		list, err := w.agents.List(ctx)
+		for _, a := range list {
+			if a.ID == agent && w.others[a.Name] != nil {
+				return []llm.Target{{Provider: "openai", Model: a.Name}}, nil
+			}
+		}
+		if w.target.Provider == "" {
+			return nil, err
+		}
+		return append([]llm.Target{w.target}, w.behind...), err
+	}
+	if w.providers != nil {
+		line = w.providers.Line
+	}
 	w.runner = wake.New(wake.Options{
 		Voices:  aloud,
 		Push:    tells,
@@ -208,23 +233,7 @@ func (w *world) run() {
 			return w.searchers, true, nil
 		},
 		Sees: func(context.Context, llm.Target) bool { return !w.blind },
-		Line: func(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error) {
-			w.mu.Lock()
-			defer w.mu.Unlock()
-			if usage == models.Outside && len(w.outside) > 0 {
-				return w.outside, nil
-			}
-			list, err := w.agents.List(ctx)
-			for _, a := range list {
-				if a.ID == agent && w.others[a.Name] != nil {
-					return []llm.Target{{Provider: "openai", Model: a.Name}}, nil
-				}
-			}
-			if w.target.Provider == "" {
-				return nil, err
-			}
-			return append([]llm.Target{w.target}, w.behind...), err
-		},
+		Line: line, Models: w.providers,
 	})
 	var running sync.WaitGroup
 	running.Go(func() { w.runner.Run(ctx) })

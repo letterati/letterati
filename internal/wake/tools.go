@@ -77,6 +77,13 @@ func oneOrNull(of []string) string {
 	return `["string","null"],"enum":["` + strings.Join(of, `","`) + `",null]`
 }
 
+// typeModels is a list of models, each with an effort, or null.
+func (w *wake) typeModels() string {
+	effort, _ := json.Marshal(w.voice.Say(toolArrangeModels + "_effort")) // a string always encodes
+	return `["array","null"],"items":{"type":"object","properties":{"model":{"type":"string"},"effort":{"type":["string","null"],"description":` + string(effort) +
+		`}},"required":["model","effort"],"additionalProperties":false}`
+}
+
 // reminderTools are those by which an agent has itself woken at a time: all it needs in a
 // private chat or a group, too.
 func (w *wake) reminderTools() []llm.Tool {
@@ -161,6 +168,9 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	wakes = append(wakes, tool(toolListen, param{"event", `"string","enum":["` + strings.Join(listened, `","`) + `"]`}, param{"place", typeText},
 		param{"filter", typeTextOrNull}, param{"once", typeYesOrNull}, param{"text", typeText}))
+	if w.r.Models != nil {
+		wakes = append(wakes, tool(toolArrangeModels, param{"models", w.typeModels()}))
+	}
 	if w.voice.Search {
 		of := []param{{"question", typeText}}
 		if len(w.voice.Searchers) > 0 {
@@ -218,7 +228,7 @@ func (w *wake) definitions() []llm.Tool {
 // act runs one call. Its work and its result are written in one transaction,
 // so there is never a call that may or may not have run. Only what is done in a
 // Space or the Drive, or fetched from there, is different (space.go), what has to be asked there
-// (coding.go), what is searched on the web (search.go), what is said aloud (aloud.go),
+// (coding.go), what is searched on the web (search.go), how it thinks (models.go), what is said aloud (aloud.go),
 // pictures and stickers (stickers.go), what was sent (attachment.go), and a program, whose calls come here one by one
 // (script.go). What is called where
 // people from outside speak goes no further than actOutside (outside.go).
@@ -243,6 +253,8 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 			return w.runJS(step, i, c)
 		case toolCodingStatus:
 			return w.codingStatus(c)
+		case toolArrangeModels:
+			return w.arrangeModels(step, c)
 		}
 	}
 	if w.ofPictures(c) {

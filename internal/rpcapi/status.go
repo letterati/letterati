@@ -155,9 +155,13 @@ func (c chosenModels) checks(here []agents.Agent) []*letterativ1.Check {
 		t, ok := c.first(c.Default[use])
 		asChat := false
 		if t == nil && (use == models.Outside || use == models.Background || use == models.Search) {
-			if t, ok = c.first(c.Default[models.Chat]); t != nil && use == models.Search && !t.Searches() {
-				t, ok = nil, false
+			list := c.Default[models.Chat]
+			if use == models.Search {
+				// The first that can, of those that are asked at all.
+				_, some := c.first(list)
+				list = slices.DeleteFunc(slices.Clone(list), func(t llm.Target) bool { return !t.Searches() || some && !c.connected[t.Provider] })
 			}
+			t, ok = c.first(list)
 			asChat = t != nil
 		}
 		add("", use, t, ok || t == nil && use != models.Chat, asChat)
@@ -261,11 +265,8 @@ func (s *statusService) modelInUse(ctx context.Context, agent uuid.UUID, c chose
 	}
 	used := llm.Target{Provider: step.Provider, Model: step.Model, Effort: step.Effort}
 	out.Model, out.LastAt = chosenModel(used), timestamppb.New(last.KnownAt)
-	list, own := c.Own[agent][models.Chat]
-	if !own {
-		list = c.Default[models.Chat]
-	}
-	out.Place = int32(slices.IndexFunc(list, used.Same)) + 1 //nolint:gosec // at most models.MaxModels
+	list := c.Talks(agent)
+	out.Place = int32(slices.IndexFunc(list, used.Same)) + 1 //nolint:gosec // nobody has as many
 	if out.GetPlace() == 1 || len(list) == 0 {
 		return out, nil
 	}

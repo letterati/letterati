@@ -127,23 +127,42 @@ export const purpose = (use: Use) =>
     hearing: m.use_hearing,
   })[use]()
 
-/** How many a list may have. The core takes no more. */
-export const mostModels = 6
-
 /** The models that everyone has for a use who has none of their own. */
 export const listOf = (all: GetModelsResponse | undefined, use: Use): Target[] =>
   all?.[use]?.models ?? []
 
+const sent = (list: Target[]) => ({
+  models: list.map(({ provider, model: of, effort }) => ({ provider, model: of, effort })),
+})
+
 /** Sets the default list for a use, or an agent's own. Without a list an agent has the
- * default one again. */
-export const setModels = (use: Use, list?: Target[], agentId?: string) =>
+ * default one again. `everywhere` is a model that the agents' own lists are to have as well,
+ * or to lack, as the default one does then. */
+export const setModels = (use: Use, list?: Target[], agentId?: string, everywhere?: Target) =>
   api.setModels({
     usage: use,
     agentId,
-    list: list && {
-      models: list.map(({ provider, model: of, effort }) => ({ provider, model: of, effort })),
-    },
+    list: list && sent(list),
+    everywhere: everywhere && { provider: everywhere.provider, model: everywhere.model },
   })
+
+/** Puts the models that an agent talks with in order for it, and sets how hard each thinks.
+ * Without a list they stand as the user has them in its list again. */
+export const arrangeModels = (agentId: string, list?: Target[]) =>
+  api.arrangeModels({ agentId, list: list && sent(list) })
+
+/** The models that an agent talks with, in the order in which they are asked. */
+export const talksWith = (agent: Agent, all: GetModelsResponse): Target[] =>
+  agent.arranged?.list?.models ?? agent.chat?.models ?? listOf(all, "chat")
+
+/** Those of the agents with a list of their own for a use in which a model is, or is not. */
+export const withOwn = (agents: Agent[], use: Use, of: Target, has: boolean) =>
+  use === "hearing"
+    ? []
+    : agents.filter((agent) => {
+        const own = agent[use]?.models
+        return !!own && own.some((one) => same(one, of)) === has
+      })
 
 /** Whether a model's provider is connected. One that is not is passed over, and keeps its
  * place. */
@@ -172,7 +191,7 @@ export const firstOf = (all: GetModelsResponse | undefined) =>
 export const chooseChat = (to: Target) => {
   const until = firstOf(told())
   const others = listOf(told(), "chat").filter((of) => !same(of, to) && !same(of, until))
-  return setModels("chat", [to, ...others].slice(0, mostModels))
+  return setModels("chat", [to, ...others])
 }
 
 /** Which of a provider's models turns recordings into words. The core knows the same

@@ -77,17 +77,23 @@ func searchers(list []llm.Target) []string {
 
 // find has one model search for the agent: the one it named, or else the first of the
 // list. When that fails no other is asked: which one to ask then is the agent's to say.
-// Where none was chosen for searching, it is the one the agent thinks with now. An error
-// means that the agent is stopped, or is the core's own.
+// Where none was chosen for searching, it is the one the agent thinks with now, or where that
+// cannot, the first of its others that can and is in no trouble. An error means that the agent
+// is stopped, or is the core's own.
 func (w *wake) find(question, name string) (prompt.Found, error) {
 	list, chosen, err := w.r.Searchers(w.ctx, w.agent.ID)
 	if err != nil {
 		return prompt.Found{}, err
 	}
 	if !chosen {
-		if list = nil; w.model.Searches() {
-			list = []llm.Target{w.model}
+		if list, err = w.r.Line(w.ctx, w.agent.ID, usage(w.agent)); err != nil {
+			return prompt.Found{}, err
 		}
+		list = slices.DeleteFunc(slices.Insert(slices.Clone(list), 0, w.model), func(t llm.Target) bool {
+			_, trouble := w.r.Outages.Of(t)
+			return !t.Searches() || trouble && t != w.model
+		})
+		list = list[:min(len(list), 1)]
 	}
 	if len(list) == 0 {
 		return prompt.Found{Problem: "none"}, nil

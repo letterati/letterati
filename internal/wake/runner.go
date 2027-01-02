@@ -60,9 +60,11 @@ type Options struct {
 	Line func(ctx context.Context, agent uuid.UUID, usage string) ([]llm.Target, error)
 	// Outages are which models are in trouble; nil for a memory of its own.
 	Outages *models.Outages
+	// Models keeps how an agent arranges those models itself; nil where none does.
+	Models *models.Service
 	// Searchers returns the models that an agent may have search the web, the one that
 	// does it by default first, and whether they were chosen for that: otherwise it is
-	// just the one the agent talks with. It is nil when nobody searches.
+	// just the first of those the agent talks with that can. It is nil when nobody searches.
 	Searchers func(ctx context.Context, agent uuid.UUID) (list []llm.Target, chosen bool, err error)
 	// Voices say aloud what the agents want said so; nil when nobody can.
 	Voices *voices.Service

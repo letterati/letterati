@@ -13,6 +13,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/models"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -25,7 +26,8 @@ import (
 // thought. The next wake begins with the first again.
 //
 // Nothing is written down of a model that failed, so a core that is killed in between
-// asks again and has done nothing twice.
+// asks again and has done nothing twice. Only an effort that the agent chose and the model
+// refuses is taken back (unfit), and then the same model is asked once more.
 func (w *wake) serve(do func() error) error {
 	var last *llm.Error
 	passes := false
@@ -50,6 +52,13 @@ func (w *wake) serve(do func() error) error {
 		e, ok := errors.AsType[*llm.Error](err)
 		if !ok {
 			return err
+		}
+		if e.Kind == llm.KindEffort {
+			if again, err := w.unfit(t); err != nil {
+				return err
+			} else if again {
+				continue
+			}
 		}
 		if last = e; t.Same(w.first) {
 			w.absent = e
@@ -103,8 +112,14 @@ func (w *wake) line() ([]llm.Target, error) {
 	if len(line) > 0 {
 		first = line[0]
 	}
-	if !first.Same(w.first) { // the user chose another
-		w.first, w.served, w.absent = first, llm.Target{}, nil
+	if !first.Same(w.first) {
+		if goes, err := w.goesOn(line); err != nil {
+			return nil, err
+		} else if goes {
+			first = w.first
+		} else { // the user chose another
+			w.first, w.served, w.absent = first, llm.Target{}, nil
+		}
 	}
 	if first.Provider == "" {
 		w.absent = &llm.Error{Kind: llm.KindNotConnected}
@@ -115,6 +130,17 @@ func (w *wake) line() ([]llm.Target, error) {
 		line = slices.Concat(line[i:i+1], line[:i], line[i+1:])
 	}
 	return line, nil
+}
+
+// goesOn reports whether another model stands first only because the agent has put it there,
+// and not the user. That counts from the next wake on, as long as those of this one are still
+// in the list: it would be another that ends the sentence.
+func (w *wake) goesOn(line []llm.Target) (bool, error) {
+	if w.r.Models == nil || !slices.ContainsFunc(line, w.served.Same) || !slices.ContainsFunc(line, w.first.Same) {
+		return false, nil
+	}
+	now, err := models.ArrangedFor(w.ctx, w.r.Pool, w.agent.ID)
+	return now.ByAgent && !now.At.IsZero(), err
 }
 
 // insteadOf is the first model of the list, where the one in use answers in its place;

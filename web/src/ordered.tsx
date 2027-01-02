@@ -13,23 +13,29 @@ export function Ordered<T>({
   save,
   keyOf,
   nameOf,
-  most,
+  most = Infinity,
   least = 0,
   full,
+  alsoIn,
   renderRow,
   renderAdd,
   renderWhy,
 }: {
   list: T[]
-  save(list: T[]): Promise<unknown>
+  /** `everywhere` is one that is to go out of other lists as well. */
+  save(list: T[], everywhere?: T): Promise<unknown>
   /** Tells one from another. */
   keyOf(one: T): string
   nameOf(one: T): string
-  most: number
+  /** How many there is room for; without it there is no end. */
+  most?: number
   /** How many have to stay in it. */
   least?: number
   /** What to say when there is room for no more. */
-  full: string
+  full?: string
+  /** What to ask before one is taken out that is in other lists as well, if it is, and what it
+   * is called to take it out of this one alone, or of all. */
+  alsoIn?(one: T): { ask: string; only: string; all: string } | undefined
   /** What stands in the line of one, before the buttons that move it. `change` makes it
    * another, and says what was done to those who hear the page. */
   renderRow(one: T, placed: T[], change: (to: T, done: string) => void): ReactNode
@@ -39,7 +45,9 @@ export function Ordered<T>({
   renderWhy(error: unknown): ReactNode
 }) {
   const id = useId()
-  const set = useChange(save)
+  const set = useChange(({ order, everywhere }: { order: T[]; everywhere?: T }) =>
+    save(order, everywhere),
+  )
   const adding = useChange((to: T) => save([...list, to]))
   const [told, setTold] = useState("")
   // The one that is about to be taken out, once the user says so.
@@ -56,7 +64,7 @@ export function Ordered<T>({
   const keys = (of: T[]) => of.map(keyOf).join("\n")
   // The rows stay where they are in the page while one is dragged, since one that is
   // moved there lets go of the pointer. Only what is seen follows it.
-  const placed = set.isPending ? set.variables : list
+  const placed = set.isPending ? set.variables.order : list
   const shown = held?.order ?? placed
   useLayoutEffect(() => {
     if (next.current?.list !== keys(placed)) return
@@ -66,11 +74,11 @@ export function Ordered<T>({
   // One change at a time: each is made to what the one before it left.
   const busy = set.isPending || adding.isPending
 
-  const change = (order: T[], done: string) =>
-    set.mutate(order, {
-      onSuccess: () => setTold(done),
-      onSettled: () => setHeld(undefined),
-    })
+  const change = (order: T[], done: string, everywhere?: T) =>
+    set.mutate(
+      { order, everywhere },
+      { onSuccess: () => setTold(done), onSettled: () => setHeld(undefined) },
+    )
   const moved = (order: T[], to: number) =>
     change(order, m.list_moved({ name: nameOf(order[to]!), place: to + 1, count: order.length }))
 
@@ -91,7 +99,7 @@ export function Ordered<T>({
     setAsked(leave ? keyOf(list[at]!) : undefined)
   }
 
-  function remove(at: number) {
+  function remove(at: number, everywhere?: T) {
     if (busy || held) return
     setAsked(undefined)
     const rest = list.toSpliced(at, 1)
@@ -99,7 +107,7 @@ export function Ordered<T>({
     // One that has to stay has nothing to press.
     const none = after < 0 || rest.length <= least
     next.current = { list: keys(rest), id: none ? `${id}-add` : `${id}-${after}-out` }
-    change(rest, m.list_removed({ name: nameOf(list[at]!) }))
+    change(rest, m.list_removed({ name: nameOf(list[at]!) }), everywhere)
   }
 
   async function append(to: T) {
@@ -153,25 +161,47 @@ export function Ordered<T>({
               size: "icon" as const,
               className: "text-muted-foreground max-md:size-11",
             })
-            if (asked === keyOf(of) && placed.length > least)
+            if (asked === keyOf(of) && placed.length > least) {
+              const also = alsoIn?.(of)
               return (
                 <li
                   key={keyOf(of)}
                   style={{ order: at }}
                   className="flex min-h-12.25 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4.5 py-1.5"
                 >
-                  <p id={`${id}-asked`} className="ui min-w-0 py-1 wrap-anywhere">
-                    {m.list_out_ask({ name })}
+                  <p id={`${id}-asked`} className="ui min-w-0 py-1 text-pretty wrap-anywhere">
+                    {also?.ask ?? m.list_out_ask({ name })}
                   </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="destructive"
-                      className="max-md:h-11"
-                      aria-label={m.list_out({ name })}
-                      onClick={() => remove(i)}
-                    >
-                      {m.list_out_yes()}
-                    </Button>
+                  <div className="flex flex-wrap gap-2">
+                    {also ? (
+                      <>
+                        <Button
+                          variant="destructive"
+                          className="max-md:h-11"
+                          aria-describedby={`${id}-asked`}
+                          onClick={() => remove(i)}
+                        >
+                          {also.only}
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          className="max-md:h-11"
+                          aria-describedby={`${id}-asked`}
+                          onClick={() => remove(i, of)}
+                        >
+                          {also.all}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="destructive"
+                        className="max-md:h-11"
+                        aria-label={m.list_out({ name })}
+                        onClick={() => remove(i)}
+                      >
+                        {m.list_out_yes()}
+                      </Button>
+                    )}
                     <Button
                       id={`${id}-${i}-keep`}
                       variant="ghost"
@@ -184,6 +214,7 @@ export function Ordered<T>({
                   </div>
                 </li>
               )
+            }
             return (
               <li
                 key={keyOf(of)}
@@ -211,7 +242,7 @@ export function Ordered<T>({
                 )}
                 {renderRow(of, placed, (to, done) => {
                   if (!busy && !held)
-                    set.mutate(list.with(i, to), { onSuccess: () => setTold(done) })
+                    set.mutate({ order: list.with(i, to) }, { onSuccess: () => setTold(done) })
                 })}
                 <div className="flex shrink-0">
                   {several && (

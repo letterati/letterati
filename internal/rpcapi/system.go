@@ -142,7 +142,7 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	}
 	res.Profile = &letterativ1.Profile{Name: you.Name, HomeTimeZone: you.TimeZone, Bio: you.Bio}
 	for _, a := range list {
-		res.Agents = append(res.Agents, s.agent(a, lists.Own[a.ID], speak[a.ID]))
+		res.Agents = append(res.Agents, s.agent(a, lists, speak[a.ID]))
 	}
 	if res.Rooms, err = s.rooms(ctx, false); err != nil {
 		return err

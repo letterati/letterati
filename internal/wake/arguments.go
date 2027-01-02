@@ -24,32 +24,56 @@ func (w *wake) misused(c llm.ToolCall) (prompt.Misused, bool) {
 	if c.Raw != "" || len(c.Args) > 0 && json.Unmarshal(c.Args, &given) != nil {
 		return prompt.Misused{NoObject: true}, true
 	}
-	var takes struct {
-		Properties map[string]struct {
-			Type json.RawMessage `json:"type"`
-		} `json:"properties"`
-		// Required are all that there are: what may be left out takes null.
-		Required []string `json:"required"`
-	}
+	var takes fields
 	if json.Unmarshal(w.tools[i].Parameters, &takes) != nil {
 		return prompt.Misused{}, false
 	}
 	wrong := prompt.Misused{}
+	takes.check("", given, &wrong)
+	slices.Sort(wrong.Unknown)
+	return wrong, len(wrong.Unknown)+len(wrong.Expected) > 0
+}
+
+// fields are the parameters of a tool, or what each of a list has that is one of them.
+type fields struct {
+	Properties map[string]struct {
+		Type  json.RawMessage `json:"type"`
+		Items fields          `json:"items"`
+	} `json:"properties"`
+	// Required are all that there are: what may be left out takes null.
+	Required []string `json:"required"`
+}
+
+// check adds what is wrong with an object. Within a list its names have that of the list
+// before them, as in models.effort.
+func (f fields) check(within string, given map[string]json.RawMessage, wrong *prompt.Misused) {
 	for name, value := range given {
-		if p, is := takes.Properties[name]; !is {
+		p, is := f.Properties[name]
+		if !is {
 			// Models fill in what they have no use for, which changes nothing.
-			if !slices.Contains([]string{`null`, `false`, `""`, `[]`, `{}`}, string(value)) {
-				wrong.Unknown, wrong.Allowed = append(wrong.Unknown, name), takes.Required
+			if slices.Contains([]string{`null`, `false`, `""`, `[]`, `{}`}, string(value)) || slices.Contains(wrong.Unknown, within+name) {
+				continue
 			}
-		} else if !fits(name, value, p.Type) {
+			wrong.Unknown, wrong.Allowed = append(wrong.Unknown, within+name), nil
+			for _, one := range f.Required {
+				wrong.Allowed = append(wrong.Allowed, within+one)
+			}
+			continue
+		}
+		if !fits(name, value, p.Type) {
 			if wrong.Expected == nil {
 				wrong.Expected = map[string]json.RawMessage{}
 			}
-			wrong.Expected[name] = p.Type
+			wrong.Expected[within+name] = p.Type
+			continue
+		}
+		var all []map[string]json.RawMessage
+		if len(p.Items.Properties) > 0 && json.Unmarshal(value, &all) == nil {
+			for _, one := range all {
+				p.Items.check(within+name+".", one, wrong)
+			}
 		}
 	}
-	slices.Sort(wrong.Unknown)
-	return wrong, len(wrong.Unknown)+len(wrong.Expected) > 0
 }
 
 // fits reports whether a value is of a type that a parameter has. The tools read more than
