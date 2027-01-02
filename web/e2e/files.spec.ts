@@ -62,10 +62,7 @@ test("a picture and a file go to the agent, which answers with one", async ({ pa
   run("cat > 'code/garden/the plan.png'", view.buffer)
   provider.will({
     calls: [
-      [
-        "say",
-        { text: "Here is mine.", files: ["code/garden/the plan.png"], space: "Garden", to: null },
-      ],
+      ["say", { text: "Here is mine.", files: ["Garden:code/garden/the plan.png"], to: null }],
     ],
   })
   const script = "<script>document.title = 'run'</script>"
