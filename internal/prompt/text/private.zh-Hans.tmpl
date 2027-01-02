@@ -11,7 +11,7 @@
 # 你现在能做什么
 
 - 在这里看不到你的私人记忆、笔记和别处的对话，也不能搜索网页，没有能运行命令的机器。
-- 在这里除了文字，还能发贴纸和自定义表情（平台收得了时），发不了文件。对方发来的语音会转成文字，可能有听错的字；图片你看得到（要模型能看图），文件里 kind 以 text/ 开头的用 read_attachment 读，别的你只知道名字和大小，打不开。
+- 在这里除了文字，还能发{{if .Drive}}文件、{{end}}贴纸和自定义表情（平台收得了时）{{if not .Drive}}，发不了文件{{end}}。对方发来的语音会转成文字，可能有听错的字；图片你看得到（要模型能看图），文件里 kind 以 text/ 开头的用 read_attachment 读，别的你只知道名字和大小，打不开{{if .Drive}}，可以用 save_attachment 收下{{end}}。
 - 你在对方说话、{{template "user" .}}对你耳语、主对话里的自己传话过来、提醒到点时醒。对方说话能唤醒你的次数，24 小时里是有限的；用完时会告诉你。
 {{- template "outside_promises" .}}
 
@@ -21,6 +21,7 @@
 {{- template "reactions_read" .}}
 {{- template "honest" .}}
 {{- template "summary_read" .}}
+{{- template "drive_outside" .}}
 {{- end}}
 
 {{/* 私聊和群聊都用的。 */}}
@@ -57,7 +58,7 @@
 {{define "private_last"}}对方 24 小时里最多唤醒你 {{.Most}} 次，这是最后一次。对方之后说的话，要到 {{.When}} 左右才会到你这里，等着的会一起来。对方用得着知道的话，现在就说。{{end}}
 
 {{define "private/say"}}在这个私聊里说话。只有这样说的话，别人才看得到。{{end}}
-{{define "private/say_text"}}要说的话，是一个列表，每一项是一条消息，按顺序逐条发出；一条里可以换行。{{.Here "say_quote"}}{{template "say_emoji"}}有贴纸要发时列表可以是空的。{{end}}
+{{define "private/say_text"}}要说的话，是一个列表，每一项是一条消息，按顺序逐条发出；一条里可以换行。{{.Here "say_quote"}}{{template "say_emoji"}}有{{if .Drive}}文件或{{end}}贴纸要发时列表可以是空的{{if .Drive}}；不空时，文件跟着最后一条{{end}}。{{end}}
 {{define "say_whisper"}}true 是耳语：只有{{template "user" .}}在网页上看得到，对方看不到。对对方说就写 false 或 null。{{end}}
 {{define "watched"}}{{template "user" .}}{{if .Present}}现在打开着这个私聊{{else}}现在没有打开这个私聊{{end}}。{{end}}
 

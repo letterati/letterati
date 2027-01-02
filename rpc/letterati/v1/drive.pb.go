@@ -67,8 +67,11 @@ func (x *ListDriveFilesRequest) GetAgentId() string {
 }
 
 type ListDriveFilesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Files         []*DriveFile           `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Files []*DriveFile           `protobuf:"bytes,1,rep,name=files,proto3" json:"files,omitempty"`
+	// Of the directories at the top, those that belong to a private chat or a group with people
+	// from outside.
+	Outside       []*DriveDirectory `protobuf:"bytes,2,rep,name=outside,proto3" json:"outside,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -110,6 +113,66 @@ func (x *ListDriveFilesResponse) GetFiles() []*DriveFile {
 	return nil
 }
 
+func (x *ListDriveFilesResponse) GetOutside() []*DriveDirectory {
+	if x != nil {
+		return x.Outside
+	}
+	return nil
+}
+
+type DriveDirectory struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Whom the private chat is with, or what the group is called.
+	Of            string `protobuf:"bytes,2,opt,name=of,proto3" json:"of,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DriveDirectory) Reset() {
+	*x = DriveDirectory{}
+	mi := &file_letterati_v1_drive_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DriveDirectory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DriveDirectory) ProtoMessage() {}
+
+func (x *DriveDirectory) ProtoReflect() protoreflect.Message {
+	mi := &file_letterati_v1_drive_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DriveDirectory.ProtoReflect.Descriptor instead.
+func (*DriveDirectory) Descriptor() ([]byte, []int) {
+	return file_letterati_v1_drive_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DriveDirectory) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DriveDirectory) GetOf() string {
+	if x != nil {
+		return x.Of
+	}
+	return ""
+}
+
 type DriveFile struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// From the top on, without a slash before it.
@@ -126,7 +189,7 @@ type DriveFile struct {
 
 func (x *DriveFile) Reset() {
 	*x = DriveFile{}
-	mi := &file_letterati_v1_drive_proto_msgTypes[2]
+	mi := &file_letterati_v1_drive_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -138,7 +201,7 @@ func (x *DriveFile) String() string {
 func (*DriveFile) ProtoMessage() {}
 
 func (x *DriveFile) ProtoReflect() protoreflect.Message {
-	mi := &file_letterati_v1_drive_proto_msgTypes[2]
+	mi := &file_letterati_v1_drive_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -151,7 +214,7 @@ func (x *DriveFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DriveFile.ProtoReflect.Descriptor instead.
 func (*DriveFile) Descriptor() ([]byte, []int) {
-	return file_letterati_v1_drive_proto_rawDescGZIP(), []int{2}
+	return file_letterati_v1_drive_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DriveFile) GetPath() string {
@@ -195,9 +258,13 @@ const file_letterati_v1_drive_proto_rawDesc = "" +
 	"\n" +
 	"\x18letterati/v1/drive.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"2\n" +
 	"\x15ListDriveFilesRequest\x12\x19\n" +
-	"\bagent_id\x18\x01 \x01(\tR\aagentId\"G\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"\x7f\n" +
 	"\x16ListDriveFilesResponse\x12-\n" +
-	"\x05files\x18\x01 \x03(\v2\x17.letterati.v1.DriveFileR\x05files\"\x9d\x01\n" +
+	"\x05files\x18\x01 \x03(\v2\x17.letterati.v1.DriveFileR\x05files\x126\n" +
+	"\aoutside\x18\x02 \x03(\v2\x1c.letterati.v1.DriveDirectoryR\aoutside\"4\n" +
+	"\x0eDriveDirectory\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x0e\n" +
+	"\x02of\x18\x02 \x01(\tR\x02of\"\x9d\x01\n" +
 	"\tDriveFile\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04size\x18\x02 \x01(\x03R\x04size\x12\x12\n" +
@@ -222,23 +289,25 @@ func file_letterati_v1_drive_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_drive_proto_rawDescData
 }
 
-var file_letterati_v1_drive_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_letterati_v1_drive_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_letterati_v1_drive_proto_goTypes = []any{
 	(*ListDriveFilesRequest)(nil),  // 0: letterati.v1.ListDriveFilesRequest
 	(*ListDriveFilesResponse)(nil), // 1: letterati.v1.ListDriveFilesResponse
-	(*DriveFile)(nil),              // 2: letterati.v1.DriveFile
-	(*timestamppb.Timestamp)(nil),  // 3: google.protobuf.Timestamp
+	(*DriveDirectory)(nil),         // 2: letterati.v1.DriveDirectory
+	(*DriveFile)(nil),              // 3: letterati.v1.DriveFile
+	(*timestamppb.Timestamp)(nil),  // 4: google.protobuf.Timestamp
 }
 var file_letterati_v1_drive_proto_depIdxs = []int32{
-	2, // 0: letterati.v1.ListDriveFilesResponse.files:type_name -> letterati.v1.DriveFile
-	3, // 1: letterati.v1.DriveFile.modified_at:type_name -> google.protobuf.Timestamp
-	0, // 2: letterati.v1.DriveService.ListDriveFiles:input_type -> letterati.v1.ListDriveFilesRequest
-	1, // 3: letterati.v1.DriveService.ListDriveFiles:output_type -> letterati.v1.ListDriveFilesResponse
-	3, // [3:4] is the sub-list for method output_type
-	2, // [2:3] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	3, // 0: letterati.v1.ListDriveFilesResponse.files:type_name -> letterati.v1.DriveFile
+	2, // 1: letterati.v1.ListDriveFilesResponse.outside:type_name -> letterati.v1.DriveDirectory
+	4, // 2: letterati.v1.DriveFile.modified_at:type_name -> google.protobuf.Timestamp
+	0, // 3: letterati.v1.DriveService.ListDriveFiles:input_type -> letterati.v1.ListDriveFilesRequest
+	1, // 4: letterati.v1.DriveService.ListDriveFiles:output_type -> letterati.v1.ListDriveFilesResponse
+	4, // [4:5] is the sub-list for method output_type
+	3, // [3:4] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_drive_proto_init() }
@@ -252,7 +321,7 @@ func file_letterati_v1_drive_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_drive_proto_rawDesc), len(file_letterati_v1_drive_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

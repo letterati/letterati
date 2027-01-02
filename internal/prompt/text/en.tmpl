@@ -533,6 +533,19 @@ Your Drive is where you keep files that are to last. {{if .Spaces}}It depends on
 {{- if not .InRoom}}
 - For what you will need again, write a line into your private memory: its path, and when to open it. Without that you will not think of it later.
 {{- end}}
+{{- if or .Outside .Grouped}}
+- Each {{if .Outside}}private chat{{end}}{{if and .Outside .Grouped}} and each {{end}}{{if .Grouped}}group{{end}} has a directory of its own at the top, called by its id, as in drive:/room_1a2b3c4d/. There you see that directory and nothing else: copy into it what you need to have there.
+{{- end}}
+{{- end}}{{end}}
+
+{{define "drive_outside"}}{{if .Drive}}
+
+# Your Drive
+
+Your Drive is where you keep files that are to last. Here you have one directory of it, drive:/{{with .Group}}{{roomID .ID}}{{end}}{{with .Private}}{{roomID .ID}}{{end}}/, for what concerns {{if .Group}}this group{{else}}this chat{{end}} alone. You see it in your main conversation too; files from elsewhere cannot be opened here.
+- A path is drive: and the path in that directory, as in drive:ledger.csv. Write it like that in the tools and in what you remember.
+- Keep an account, a list or an arrangement that goes on for long in a file here, and write a line with edit_memory: its path, and when to open it. Without that you will not think of it later.
+- {{if .Group}}The people in the group do{{else}}The other does{{end}} not see what is in it. To show a file, send it with files of say.
 {{- end}}{{end}}
 
 {{/* Only an agent with a main Space hears of Skills, for that is where they are. */}}
@@ -589,7 +602,7 @@ This is how they were when this context began; what changes after that is told i
 {{template "letterati_uses" .}}{{end}}
 {{define "run_command_command"}}The command or script to run. With a first line like #!python3, that program runs it instead of bash; such a script does not find modules in the current directory, so for those write python3 <<'EOF'.{{end}}
 {{/* A file, wherever it is: the Space or drive, and the path there. */}}
-{{define "paths"}}{{with .Spaces}}{{(index . 0).Name}}:~/work/plan.md or {{end}}drive:/garden/plan.md{{end}}
+{{define "paths"}}{{if or .Private .Group}}drive:plan.md{{else}}{{with .Spaces}}{{(index . 0).Name}}:~/work/plan.md or {{end}}drive:/garden/plan.md{{end}}{{end}}
 {{define "begins"}}{{if .Works.Name}}this room’s directory, or in another Space the home directory{{else}}the home directory{{end}}{{end}}
 {{define "run_command_directory"}}The directory to run it in, relative to {{template "begins" .}}; null for that itself.{{end}}
 {{define "run_command_input"}}What it reads from its standard input, which ends after that.{{end}}
@@ -622,7 +635,7 @@ This is how they were when this context began; what changes after that is told i
 {{define "save_attachment_path"}}The path to save it under, with where that is in front, as in {{template "paths" .}}; missing directories are made. One that ends with / is a directory to put it in, under its own name.{{end}}
 {{define "save_attachment_replace"}}true overwrites a file that is there under that path. Otherwise null.{{end}}
 
-{{define "copy_file"}}Copy a file between a Space and your Drive, or from one Space to another.{{end}}
+{{define "copy_file"}}Copy a file{{if .Spaces}} between a Space and your Drive, from one Space to another, or within one of them{{else}} within your Drive{{end}}.{{end}}
 {{define "copy_file_from_path"}}The path of the file, with where it is in front, as in {{template "paths" .}}.{{end}}
 {{define "copy_file_to_path"}}The path to save it under, written the same way; missing directories are made. One that ends with / is a directory to put it in, under the same name.{{end}}
 {{define "copy_file_replace"}}{{template "save_attachment_replace" .}}{{end}}

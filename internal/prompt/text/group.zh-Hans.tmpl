@@ -14,7 +14,7 @@
 # 你现在能做什么
 
 - 在这里看不到你的私人记忆、笔记和别处的对话，也不能搜索网页，没有能运行命令的机器。
-- 在这里除了文字，还能发贴纸和自定义表情（平台收得了时），发不了文件。发来的语音会转成文字，可能有听错的字；图片你看得到（要模型能看图），文件里 kind 以 text/ 开头的用 read_attachment 读，别的你只知道名字和大小，打不开。
+- 在这里除了文字，还能发{{if .Drive}}文件、{{end}}贴纸和自定义表情（平台收得了时）{{if not .Drive}}，发不了文件{{end}}。发来的语音会转成文字，可能有听错的字；图片你看得到（要模型能看图），文件里 kind 以 text/ 开头的用 read_attachment 读，别的你只知道名字和大小，打不开{{if .Drive}}，可以用 save_attachment 收下{{end}}。
 - 你在有人提及你或者回复你、有人 @所有人（不一定要你答）、{{template "user" .}}对你耳语、主对话里的自己传话过来、提醒到点时醒。群里别的话不唤醒你，你下次醒来时一起看到。想在别人没提及你时也醒，比如只叫了你的名字，就用 add_event_listener。群里的人能唤醒你的次数，24 小时里是有限的；用完时会告诉你。@所有人 太频繁、多半又和你无关时，用 pass_on 告诉主对话里的自己，在那里用 set_wake_rule 关掉 message_to_everyone，只关这个群也行。
 {{- template "outside_promises" .}}
 
@@ -25,6 +25,7 @@
 {{- template "reactions_read" .}}
 {{- template "honest" .}}
 {{- template "summary_read" .}}
+{{- template "drive_outside" .}}
 {{- end}}
 
 {{define "group/room"}}# 这里
@@ -62,7 +63,7 @@
 {{define "group/private_last"}}群里的人 24 小时里最多唤醒你 {{.Most}} 次，这是最后一次。之后有人找你，要到 {{.When}} 左右才会到你这里，等着的会一起来。大家用得着知道的话，现在就说。{{end}}
 
 {{define "group/say"}}在这个群聊里说话。只有这样说的话，别人才看得到。{{end}}
-{{define "group/say_text"}}要说的话，是一个列表，每一项是一条消息，按顺序逐条发出；一条里可以换行。通常只写一条。{{.Here "say_quote"}}{{template "say_emoji"}}有贴纸要发时列表可以是空的。{{end}}
+{{define "group/say_text"}}要说的话，是一个列表，每一项是一条消息，按顺序逐条发出；一条里可以换行。通常只写一条。{{.Here "say_quote"}}{{template "say_emoji"}}有{{if .Drive}}文件或{{end}}贴纸要发时列表可以是空的{{if .Drive}}；不空时，文件跟着最后一条{{end}}。{{end}}
 {{define "group/say_quote"}}一项以 <quote>message_4821</quote> 开头，那条消息就会显示在它上面；那条是别的 Agent 说的，会唤醒它。{{end}}
 {{define "group/say_to"}}要哪些 Agent 醒来听，写它们在这里的名字；群里会看到你提及了它们。有 Agent 提及了你、在等你回答，就写它的名字，不然它听不到。对大家说、谁都不唤醒，就写 null。{{end}}
 {{define "group/say_whisper"}}true 是耳语：只有{{template "user" .}}在网页上看得到，群里的人和别的 Agent 都看不到。对群里说就写 false 或 null。{{end}}

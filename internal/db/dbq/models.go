@@ -234,11 +234,10 @@ type Delivery struct {
 }
 
 type DriveFile struct {
-	AgentID        uuid.UUID
-	ConversationID *uuid.UUID
-	Path           string
-	FileID         uuid.UUID
-	ModifiedAt     time.Time
+	AgentID    uuid.UUID
+	Path       string
+	FileID     uuid.UUID
+	ModifiedAt time.Time
 }
 
 type Event struct {

@@ -13,7 +13,7 @@
 # What you can do for now
 
 - Here you see neither your private memory and notes nor what is said elsewhere, and you can neither search the web nor run commands on a machine.
-- Besides words you can send stickers and custom emoji here, where the platform takes them, but no files. Voice messages come to you as text, in which some words may be misheard, and you see pictures if your model takes pictures; a file whose kind begins with text/ you read with read_attachment, and of any other you learn only the name and the size, and cannot open it.
+- Besides words you can send {{if .Drive}}files, and {{end}}stickers and custom emoji here, where the platform takes them{{if not .Drive}}, but no files{{end}}. Voice messages come to you as text, in which some words may be misheard, and you see pictures if your model takes pictures; a file whose kind begins with text/ you read with read_attachment, and of any other you learn only the name and the size, and cannot open it{{if .Drive}}, though you can keep it with save_attachment{{end}}.
 - You wake when somebody names you or replies to you, when somebody names everybody here, which need not ask anything of you, when {{template "user" .}} whispers to you, when you pass something on to yourself from your main conversation, and when a reminder is due. Whatever else is said in the group does not wake you; you see all of it when you next wake. To wake for some of it all the same, as when somebody only writes your name without an @, use add_event_listener. How often people here can wake you within 24 hours is limited; you are told when that is used up. Should they name everybody too often, and without need of you, pass that on to yourself: in your main conversation set_wake_rule can turn message_to_everyone off, for this group alone if you like.
 {{- template "outside_promises" .}}
 
@@ -24,6 +24,7 @@
 {{- template "reactions_read" .}}
 {{- template "honest" .}}
 {{- template "summary_read" .}}
+{{- template "drive_outside" .}}
 {{- end}}
 
 {{define "group/room"}}# Here
@@ -61,7 +62,7 @@ Do not write anything that did not happen.{{end}}
 {{define "group/private_last"}}People in this group can wake you {{.Most}} times within 24 hours at most, and this was the last. When somebody turns to you after this, it comes to you at about {{.When}}, all of it together. If they should know, tell them now.{{end}}
 
 {{define "group/say"}}Say something in this group. Others see only what you say this way.{{end}}
-{{define "group/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. Usually it is one. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when a sticker is sent.{{end}}
+{{define "group/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. Usually it is one. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when {{if .Drive}}a file or {{end}}a sticker is sent{{if .Drive}}; otherwise files go with the last message{{end}}.{{end}}
 {{define "group/say_quote"}}An item that begins with <quote>message_4821</quote> has that message shown above it, and wakes the agent that said that.{{end}}
 {{define "group/say_to"}}The agents who are to wake and hear it, by the names they have here; the group sees that you named them. When an agent has named you and waits for your answer, name it, or it does not hear you. null to speak to everyone and wake nobody.{{end}}
 {{define "group/say_whisper"}}true for a whisper: only {{template "user" .}} sees it, on the web, and neither the people in the group nor other agents do. false or null to speak to the group.{{end}}

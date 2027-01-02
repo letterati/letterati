@@ -475,7 +475,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 
 	// The same word is with a secret in each place there is.
 	m.mind("Ada", "home: harbour xyzzy-home", add(nil, "harbour xyzzy-list"), say("harbour xyzzy-said"), remind("2026-12-30 09:00", "harbour xyzzy-reminder"))
-	m.mind("Ada", "home: Another.", add("harbour", "harbour xyzzy-document"))
+	m.mind("Ada", "home: Another.", add("harbour", "harbour xyzzy-document"), call("edit_file", map[string]any{"path": "drive:/harbour.txt", "old_text": "", "new_text": "harbour xyzzy-drive"}))
 	m.mind("Ada", "room: harbour xyzzy-room", sayTo("harbour xyzzy-round"))
 	m.mind("Ada", "chat: I am Noor, harbour xyzzy-noor", add(nil, "harbour xyzzy-notes-noor"), say("harbour xyzzy-to-noor"))
 	m.mind("Bea", "chat: To Bea, harbour xyzzy-bea", add(nil, "harbour xyzzy-notes-bea"), say("harbour xyzzy-from-bea"))
@@ -522,7 +522,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	args := func(name string, more map[string]any) map[string]any {
 		a := map[string]any{
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "about": "Noor", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
-			"command": "cat harbour.txt", "path": "harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
+			"command": "cat harbour.txt", "path": "drive:/harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "old_text": "nothing like it", "new_text": "x",
 			"message": 1, "emoji": "👍",
 		}
@@ -542,7 +542,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			second = fmt.Sprint(picture.Number)
 		}
 		plan = append(plan, call(name, args(name, map[string]any{"id": first})))
-		again := call(name, args(name, map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "id": second, "from": "2026-12-01", "name": nil}))
+		again := call(name, args(name, map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "id": second, "from": "2026-12-01", "name": nil, "path": "Test:~/harbour.txt"}))
 		again.ID += "-again"
 		plan = append(plan, again)
 	}
@@ -584,7 +584,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		}
 	}
 	for _, c := range plan {
-		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "add_event_listener", "read_attachment", "view_picture", "find_stickers", "collect_sticker", "room_history", "run_js"}, c.Name)
+		got, own := results[c.ID], slices.Contains([]string{"say", "react", "read_memory", "edit_memory", "search_past", "set_reminder", "list_wakes", "cancel_wake", "add_event_listener", "read_attachment", "view_picture", "find_stickers", "collect_sticker", "read_file", "edit_file", "save_attachment", "room_history", "run_js"}, c.Name)
 		if got.Text == "" || strings.Contains(got.Text, "unknown_tool") == own || strings.Contains(got.Text, "invalid_arguments") {
 			t.Errorf("%s answers %+v", c.ID, got)
 		}

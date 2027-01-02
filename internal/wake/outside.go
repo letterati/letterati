@@ -17,6 +17,7 @@ import (
 	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -35,13 +36,17 @@ func (w *wake) outsideTools() []llm.Tool {
 	if w.voice.Group != nil && len(w.voice.Group.Agents) > 0 {
 		say = append(say, param{"to", typeTextsOrNull})
 	}
+	var drive []llm.Tool
+	if w.voice.Drive {
+		say, drive = append(say, param{"files", typeTextsOrNull}), w.driveTools()
+	}
 	return slices.Concat([]llm.Tool{
 		w.tool(toolSay, append(say, param{"whisper", typeYesOrNull})...),
 		w.reactTool(),
 		w.tool(toolReadMemory, param{"start_line", typeNumberOrNull}),
 		w.tool(toolEditMemory, param{"old_text", typeText}, param{"new_text", typeText}),
 		w.tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull}),
-	}, w.sentTools(), []llm.Tool{
+	}, w.sentTools(), drive, []llm.Tool{
 		w.tool(toolRoomHistory, param{"before", typeNumberOrNull}),
 		w.tool(toolPassOn, param{"text", typeText}),
 	}, w.reminderTools(), []llm.Tool{ // it listens to nothing but this conversation, where no coding agent is
@@ -54,6 +59,9 @@ func (w *wake) outsideTools() []llm.Tool {
 // actOutside is act there. Whatever the model calls, also by what an earlier context
 // had, only these are run.
 func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
+	if spacetools.Is(c.Name) && w.offered(c.Name) && c.Raw == "" {
+		return w.actInSpace(step, i, c)
+	}
 	if w.ofPictures(c) {
 		return w.usePictures(step, c)
 	}
@@ -103,6 +111,10 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			return err
 		}
 	}
+	ids, done, err := w.fetch(step, i, c)
+	if done || err != nil {
+		return err
+	}
 	return w.answerAloud(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) {
 		no := func(why string) (string, bool, error) { return w.voice.Say(why), false, nil }
 		remembered := func(r memory.Result, err error) (string, bool, error) {
@@ -129,7 +141,11 @@ func (w *wake) actOutside(step int64, i int, c llm.ToolCall) error {
 			if held, err := w.overtaken(tx, step); err != nil || held {
 				return w.voice.Say("say_held"), false, err
 			}
-			all, refused, err := w.sayings(tx, args.Text, args.Voice, nil, args.Sticker)
+			with, err := w.taken(tx, ids...)
+			if err != nil {
+				return "", false, err
+			}
+			all, refused, err := w.sayings(tx, args.Text, args.Voice, with, args.Sticker)
 			if err != nil || refused != "" {
 				return refused, false, err
 			}
@@ -233,13 +249,14 @@ func (w *wake) sayPrivate(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 	if err != nil || res.Refused {
 		return w.voice.Room(res), false, err
 	}
-	if _, err := w.send(tx, t, route, res.Events, all); err != nil {
+	left, err := w.send(tx, t, route, res.Events, all)
+	if err != nil {
 		return "", false, err
 	}
 	if whisper {
 		return w.voice.Whispered(res.Events, present), true, nil
 	}
-	return w.voice.Sent(route, res.Events, nil, false), true, nil
+	return w.voice.Sent(route, res.Events, left, false), true, nil
 }
 
 // sayInGroup says something in the group through the agent's account, to all who are
@@ -305,13 +322,14 @@ func (w *wake) sayInGroup(tx pgx.Tx, t *timeline.Writer, call rooms.Call, all []
 	if err != nil || res.Refused {
 		return w.voice.Room(res), false, err
 	}
-	if _, err := w.send(tx, t, route, res.Events, all); err != nil {
+	left, err := w.send(tx, t, route, res.Events, all)
+	if err != nil {
 		return "", false, err
 	}
 	if whisper {
 		return w.voice.Whispered(res.Events, present), true, nil
 	}
-	return w.voice.SentToGroup(route, res), true, nil
+	return w.voice.SentToGroup(route, res, left), true, nil
 }
 
 // watch looks whether the user has the conversation open. Coming and going wakes nobody:

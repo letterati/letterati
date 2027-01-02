@@ -100,6 +100,15 @@ func (w *wake) tool(name string, params ...param) llm.Tool {
 		`{"type":"object","properties":{` + strings.Join(props, ",") + `},"required":[` + strings.Join(names, ",") + `],"additionalProperties":false}`)}
 }
 
+// driveTools are those that reach the Drive, and the Spaces where the agent has some.
+func (w *wake) driveTools() []llm.Tool {
+	return []llm.Tool{
+		w.tool(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
+		w.tool(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
+		w.tool(spacetools.SaveAttachment, param{"file", typeText}, param{"path", typeText}, param{"replace", typeYesOrNull}),
+	}
+}
+
 // sayParams are the parameters that say has everywhere.
 func (w *wake) sayParams() []param {
 	out := []param{{"text", typeTexts}, {"sticker", typeTextOrNull}}
@@ -135,14 +144,8 @@ func (w *wake) definitions() []llm.Tool {
 	}
 	if w.voice.Drive {
 		say = append(say, param{"files", typeTextsOrNull})
-		there = append(there,
-			tool(spacetools.ReadFile, param{"path", typeText}, param{"start_line", typeNumberOrNull}, param{"lines", typeNumberOrNull}),
-			tool(spacetools.EditFile, param{"path", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
-			tool(spacetools.SaveAttachment, param{"file", typeText}, param{"path", typeText}, param{"replace", typeYesOrNull}),
-		)
-		if len(spaces) > 0 {
-			there = append(there, tool(spacetools.CopyFile, param{"from_path", typeText}, param{"to_path", typeText}, param{"replace", typeYesOrNull}))
-		}
+		there = append(there, w.driveTools()...)
+		there = append(there, tool(spacetools.CopyFile, param{"from_path", typeText}, param{"to_path", typeText}, param{"replace", typeYesOrNull}))
 	}
 	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
 	editing := []param{{"name", typeTextOrNull}, {"old_text", typeText}, {"new_text", typeText}}

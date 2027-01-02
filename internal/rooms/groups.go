@@ -657,6 +657,9 @@ func merge(ctx context.Context, tx pgx.Tx, kept, dropped uuid.UUID, now time.Tim
 		func() error {
 			return q.MoveListeners(ctx, dbq.MoveListenersParams{Kept: kept, ConversationID: dropped})
 		},
+		func() error {
+			return q.MoveDriveDirectory(ctx, dbq.MoveDriveDirectoryParams{Kept: Directory(kept), Directory: Directory(dropped)})
+		},
 		func() error { return q.MoveNotices(ctx, dbq.MoveNoticesParams{Kept: kept, ConversationID: dropped}) },
 		func() error { return q.DropGroupAgents(ctx, dropped) },
 		func() error { return q.DropGroupChat(ctx, dropped) },

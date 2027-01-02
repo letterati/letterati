@@ -9,13 +9,19 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/llm"
+	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
 func (w *wake) spaceCall(step int64, i int, c llm.ToolCall) spacetools.Call {
+	within := ""
+	if w.outside() {
+		within = rooms.Directory(w.agent.Conversation)
+	}
 	return spacetools.Call{
-		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args, Code: w.in != nil, Zone: w.zone,
+		Within: within,
+		Agent:  w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args, Code: w.in != nil, Zone: w.zone,
 		At: func(space string) {
 			w.r.goesTo(w.agent.Member, space)
 			// The machine is there, and nothing was done on it yet: one that was away

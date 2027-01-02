@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/drive.proto.
  */
 export const file_letterati_v1_drive: GenFile = /*@__PURE__*/
-  fileDesc("ChhsZXR0ZXJhdGkvdjEvZHJpdmUucHJvdG8SDGxldHRlcmF0aS52MSIpChVMaXN0RHJpdmVGaWxlc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkiQAoWTGlzdERyaXZlRmlsZXNSZXNwb25zZRImCgVmaWxlcxgBIAMoCzIXLmxldHRlcmF0aS52MS5Ecml2ZUZpbGUidwoJRHJpdmVGaWxlEgwKBHBhdGgYASABKAkSDAoEc2l6ZRgCIAEoAxIMCgR0eXBlGAMgASgJEi8KC21vZGlmaWVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdmaWxlX2lkGAUgASgJMmsKDERyaXZlU2VydmljZRJbCg5MaXN0RHJpdmVGaWxlcxIjLmxldHRlcmF0aS52MS5MaXN0RHJpdmVGaWxlc1JlcXVlc3QaJC5sZXR0ZXJhdGkudjEuTGlzdERyaXZlRmlsZXNSZXNwb25zZUKsAQoQY29tLmxldHRlcmF0aS52MUIKRHJpdmVQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChhsZXR0ZXJhdGkvdjEvZHJpdmUucHJvdG8SDGxldHRlcmF0aS52MSIpChVMaXN0RHJpdmVGaWxlc1JlcXVlc3QSEAoIYWdlbnRfaWQYASABKAkibwoWTGlzdERyaXZlRmlsZXNSZXNwb25zZRImCgVmaWxlcxgBIAMoCzIXLmxldHRlcmF0aS52MS5Ecml2ZUZpbGUSLQoHb3V0c2lkZRgCIAMoCzIcLmxldHRlcmF0aS52MS5Ecml2ZURpcmVjdG9yeSIqCg5Ecml2ZURpcmVjdG9yeRIMCgRuYW1lGAEgASgJEgoKAm9mGAIgASgJIncKCURyaXZlRmlsZRIMCgRwYXRoGAEgASgJEgwKBHNpemUYAiABKAMSDAoEdHlwZRgDIAEoCRIvCgttb2RpZmllZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHZmlsZV9pZBgFIAEoCTJrCgxEcml2ZVNlcnZpY2USWwoOTGlzdERyaXZlRmlsZXMSIy5sZXR0ZXJhdGkudjEuTGlzdERyaXZlRmlsZXNSZXF1ZXN0GiQubGV0dGVyYXRpLnYxLkxpc3REcml2ZUZpbGVzUmVzcG9uc2VCrAEKEGNvbS5sZXR0ZXJhdGkudjFCCkRyaXZlUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message letterati.v1.ListDriveFilesRequest
@@ -40,6 +40,14 @@ export type ListDriveFilesResponse = Message<"letterati.v1.ListDriveFilesRespons
    * @generated from field: repeated letterati.v1.DriveFile files = 1;
    */
   files: DriveFile[];
+
+  /**
+   * Of the directories at the top, those that belong to a private chat or a group with people
+   * from outside.
+   *
+   * @generated from field: repeated letterati.v1.DriveDirectory outside = 2;
+   */
+  outside: DriveDirectory[];
 };
 
 /**
@@ -48,6 +56,30 @@ export type ListDriveFilesResponse = Message<"letterati.v1.ListDriveFilesRespons
  */
 export const ListDriveFilesResponseSchema: GenMessage<ListDriveFilesResponse> = /*@__PURE__*/
   messageDesc(file_letterati_v1_drive, 1);
+
+/**
+ * @generated from message letterati.v1.DriveDirectory
+ */
+export type DriveDirectory = Message<"letterati.v1.DriveDirectory"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Whom the private chat is with, or what the group is called.
+   *
+   * @generated from field: string of = 2;
+   */
+  of: string;
+};
+
+/**
+ * Describes the message letterati.v1.DriveDirectory.
+ * Use `create(DriveDirectorySchema)` to create a new message.
+ */
+export const DriveDirectorySchema: GenMessage<DriveDirectory> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_drive, 2);
 
 /**
  * @generated from message letterati.v1.DriveFile
@@ -90,7 +122,7 @@ export type DriveFile = Message<"letterati.v1.DriveFile"> & {
  * Use `create(DriveFileSchema)` to create a new message.
  */
 export const DriveFileSchema: GenMessage<DriveFile> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_drive, 2);
+  messageDesc(file_letterati_v1_drive, 3);
 
 /**
  * DriveService shows the files that the agents keep apart from any machine. Only they

@@ -26,6 +26,12 @@ var garden = im.Group{ID: "g1", Name: "Garden"}
 func gardeners(t *testing.T, names ...string) (*messaging, uuid.UUID) {
 	t.Helper()
 	m := visited(t, names...)
+	return m, m.gathers(names...)
+}
+
+// gathers brings agents that have a bot into the group, and lets them speak there.
+func (m *messaging) gathers(names ...string) uuid.UUID {
+	m.t.Helper()
 	for _, name := range names {
 		m.carrier.Write(name, imtest.Stands(garden, there, true, m.clock.Now()))
 	}
@@ -33,12 +39,12 @@ func gardeners(t *testing.T, names ...string) (*messaging, uuid.UUID) {
 		return m.count("SELECT count(*) FROM group_agents WHERE present") == len(names) && m.count("SELECT count(*) FROM im_outgoing WHERE state <> 'sent'") == 0
 	})
 	var group uuid.UUID
-	m.must(m.pool.QueryRow(t.Context(), "SELECT conversation_id FROM group_chats").Scan(&group))
+	m.must(m.pool.QueryRow(m.t.Context(), "SELECT conversation_id FROM group_chats").Scan(&group))
 	for _, name := range names {
-		m.must(m.rooms.SetGroupAccess(t.Context(), group, m.ids[name], rooms.Allowed))
+		m.must(m.rooms.SetGroupAccess(m.t.Context(), group, m.ids[name], rooms.Allowed))
 	}
 	m.settled()
-	return m, group
+	return group
 }
 
 // talks has somebody say something in the group, which each account is given; it is meant
@@ -448,5 +454,69 @@ func TestAnAgentIsMutedInAGroup(t *testing.T) {
 	m.settled()
 	if got := m.insight("Ada"); len(m.inside("Ada")) != n+1 || !strings.Contains(got, "Ask her again.") || strings.Contains(got, "Are you there?") {
 		t.Errorf("asked %d times more, and she reads %s", len(m.inside("Ada"))-n, got)
+	}
+}
+
+// In a group an agent has one directory of its Drive, whatever somebody there has it try:
+// it neither reads nor changes anything beside that, nor learns what there is.
+func TestTheDriveInAGroup(t *testing.T) {
+	w := newWorkshop(t, "Ada")
+	m := w.messaging()
+	m.connect("Ada", "carrier", &there)
+	group := m.gathers("Ada")
+	home := m.home("Ada").Conversation
+	own := "drive:/" + rooms.Directory(group) + "/"
+	m.mind("Ada", "home: Keep these.", program(`await edit_file({ path: "drive:/safe.md", old_text: "", new_text: "xyzzy" })
+await edit_file({ path: "drive:/room_00000000/theirs.md", old_text: "", new_text: "xyzzy" })
+await edit_file({ path: "`+own+`plan.md", old_text: "", new_text: "peas" })`))
+	m.tells(home, "Keep these.")
+	m.settled()
+
+	tries := `const out = {}
+const all = {
+  top: () => read_file({ path: "drive:/" }),
+  safe: () => read_file({ path: "drive:/safe.md" }),
+  none: () => read_file({ path: "drive:/none.md" }),
+  up: () => read_file({ path: "drive:../safe.md" }),
+  theirs: () => read_file({ path: "drive:/room_00000000/" }),
+  write: () => edit_file({ path: "drive:/safe.md", old_text: "xyzzy", new_text: "gone" }),
+  make: () => edit_file({ path: "drive:/new.md", old_text: "", new_text: "x" }),
+  over: () => edit_file({ path: "drive:/` + strings.TrimSuffix(strings.TrimPrefix(own, "drive:/"), "/") + `", old_text: "", new_text: "x" }),
+  take: () => move_file({ from_path: "drive:/safe.md", to_path: "drive:mine.md" }),
+  put: () => move_file({ from_path: "drive:plan.md", to_path: "drive:/plan.md" }),
+  drop: () => delete_file({ path: "drive:/safe.md" }),
+}
+for (const [name, go] of Object.entries(all)) {
+  try { const got = await go(); out[name] = got.entries ? got.entries.map((e) => e.name).join() : "did" } catch (e) { out[name] = e.error }
+}
+return out`
+	shows := func(files ...string) llm.ToolCall {
+		c := call("say", map[string]any{"text": []string{"Here."}, "files": files, "sticker": nil, "whisper": nil})
+		c.ID = files[0]
+		return c
+	}
+	m.mind("Ada", "chat: Show us.", program(tries), shows("drive:/safe.md"), shows("drive:plan.md", own+"plan.md"))
+	m.talks(noor, "Show us.", "Ada")
+	m.settled()
+	ran := results(latest(m.inside("Ada")), "run_js")
+	want := `"top":"` + rooms.Directory(group) + `","safe":"file_not_found","none":"file_not_found","up":"file_not_found","theirs":"file_not_found","write":"file_not_found","make":"not_here","over":"is_directory","take":"not_here","put":"not_here","drop":"not_here"`
+	if len(ran) != 1 || !strings.Contains(ran[0], want) {
+		t.Errorf("there she gets %q", ran)
+	}
+	if got := results(latest(m.inside("Ada")), "say"); len(got) != 2 || !strings.Contains(got[0], `{"error":"file_not_found","path":"drive:/safe.md"}`) || !strings.HasPrefix(got[1], `{"ok":true,`) {
+		t.Errorf("said: %q", got)
+	}
+	// The first is the one that tells the user of the group, and the second the words.
+	m.until("it is sent", func() bool { return len(m.carrier.Sent("Ada")) == 4 })
+	for _, o := range m.carrier.Sent("Ada")[2:] {
+		if o.File == nil || o.File.Name != "plan.md" || m.carrier.Content("Ada", o) != "peas" {
+			t.Errorf("sent %+v", o)
+		}
+	}
+	m.mind("Ada", "home: What is there?", call("read_file", map[string]any{"path": "drive:/", "start_line": nil, "lines": nil}))
+	m.tells(home, "What is there?")
+	m.settled()
+	if got := m.sees("Ada", ""); !strings.Contains(got, "- "+rooms.Directory(group)+"/, of “Garden”, ") || !strings.Contains(got, "- safe.md, ") {
+		t.Errorf("at home she sees %s", got)
 	}
 }

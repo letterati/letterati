@@ -118,7 +118,7 @@ one by one. */}}
 {{define "agentless_rows"}}{{range .Room.Agentless}}
 “{{.Topic}}” ({{id "room" .ID}}): {{if .Names}}{{join .Names ", "}}{{else}}nobody else{{end}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Archived}}; archived{{end}}{{with .Works}}{{if .Directory}}; works in {{.Directory}}{{with .Name}} in the Space “{{.}}”{{end}}{{end}}{{end}}{{end}}{{end}}
 {{define "listed_rows"}}{{range .Space.Listed}}
-- {{plain .Name}}{{if .Dir}}/{{else if .Link}}, a link{{else}}, {{size .Size}}{{end}}, {{$.Time .Modified $.Space.Zone}}{{end}}{{end}}
+- {{plain .Name}}{{if .Dir}}/{{with .Of}}, of “{{.}}”{{end}}{{else if .Link}}, a link{{else}}, {{size .Size}}{{end}}, {{$.Time .Modified $.Space.Zone}}{{end}}{{end}}
 {{define "private_one"}}“{{plain .Topic}}” ({{id "room" .ID}}, {{template "platform" .Platform}}{{with .Handle}}, account @{{plain .}}{{end}}){{end}}
 {{define "private_rows"}}{{range .Room.Private}}
 {{template "private_one" .}}; {{$.Time .LastAt $.Room.Page.Zone}}{{if .Noted}}; you keep something about them{{end}}{{end}}{{end}}

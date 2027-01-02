@@ -172,6 +172,9 @@ type Call struct {
 	Code bool
 	// Zone is the time zone in which the agent is told of times.
 	Zone string
+	// Within is the directory of the Drive that is all the agent has where it makes the call, in
+	// a private chat or a group with people from outside; empty for all of its files.
+	Within string
 }
 
 // letters leave out what is easily taken for something else.
@@ -289,7 +292,7 @@ func (t *Tools) Do(ctx context.Context, c Call) (Result, error) {
 	case CopyFile:
 		res, err = t.copy(ctx, c, a)
 	case MoveFile:
-		res, err = t.move(c, a)
+		res, err = t.move(ctx, c, a)
 	case DeleteFile:
 		res, err = t.remove(c, a)
 	default:
