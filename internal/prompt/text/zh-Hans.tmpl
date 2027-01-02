@@ -289,8 +289,8 @@ memory 写 public 是公开记忆：不管和谁说话都照着做的做法，�
 {{define "edit_memory_old_text"}}要换掉的原文。{{end}}
 {{define "edit_memory_new_text"}}换成的，或者要加的内容；留空是删掉原文。{{end}}
 
-{{define "read_memory"}}读你的笔记和记忆：私人记忆里用 → 指着的笔记，或者{{if .Public}}私人记忆、公开记忆{{else}}私人记忆{{end}}现在的全文。太长时分几次读。{{end}}
-{{define "read_memory_memory"}}读哪一份：private{{if .Public}}、public{{end}}，或者 note:东京行程 这样一份笔记的全名。{{if or .Outside .Grouped}}写某个{{if .Outside}}私聊{{end}}{{if and .Outside .Grouped}}或者{{end}}{{if .Grouped}}群聊{{end}}的 id，比如 room_1a2b3c4d，是你在那里记下的事；要改就去那里改。{{end}}{{end}}
+{{define "read_memory"}}读你的笔记和记忆：私人记忆里用 → 指着的笔记，{{if or .Outside .Grouped}}你记下的关于{{if .Outside}}某个人{{end}}{{if and .Outside .Grouped}}、{{end}}{{if .Grouped}}某个群聊{{end}}的事，{{end}}或者{{if .Public}}私人记忆、公开记忆{{else}}私人记忆{{end}}现在的全文。太长时分几次读。{{end}}
+{{define "read_memory_memory"}}读哪一份：private{{if .Public}}、public{{end}}，或者 note:东京行程 这样一份笔记的全名。{{if or .Outside .Grouped}}要读你记下的关于{{if .Outside}}某个人{{end}}{{if and .Outside .Grouped}}或者{{end}}{{if .Grouped}}某个群聊{{end}}的事，写那个{{if .Outside}}私聊{{end}}{{if and .Outside .Grouped}}、{{end}}{{if .Grouped}}群聊{{end}}的 id，比如 room_1a2b3c4d；这一份在这里只能读，要改就去那里改。{{end}}{{end}}
 {{define "read_memory_start_line"}}从第几行读起；null 是从头读。{{end}}
 
 {{define "search_past"}}查以前的原文：{{template "user" .}}说过的话、你说过的话，你在的聊天室里别人说过的话，{{if .Outside}}别人在私聊里对你说过的话，{{end}}{{if .Grouped}}你在的群聊里说过的话，{{end}}还有你写过的小结。文件按名字找，贴纸也可以按它代表的 emoji 找。对上任何一个词就算，对上的词越多越靠前；只写时间，就按先后列出那段时间的内容。words、from、to 至少写一个，时间按{{template "user" .}}所在的时区。{{end}}
