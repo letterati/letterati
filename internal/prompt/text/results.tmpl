@@ -17,7 +17,14 @@ A name that ends in ? is left out where it has no value (internal/prompt/results
 {{define "negative"}}{{json "error" "invalid_arguments" "field" .Space.Field "min" 0}}{{end}}
 {{define "unknown_tool"}}{{json "error" "unknown_tool"}}{{end}}
 {{define "wrong_id"}}{{with .Mistaken}}{{json "error" "wrong_id" "field" .Field "given" (plain .Given) "expected" (printf "%s_…" .Kind)}}{{end}}{{end}}
-{{define "interrupted"}}{{json "error" "interrupted" "ran" false}}{{end}}
+{{define "interrupted"}}{{json (.Gives "cut_off") "ran" false}}{{end}}
+{{/* How a call came to no end: the agent ended it in the background itself, or something else
+did. */}}
+{{define "cut_off"}}{{if .Ran.Stopped}}{{json "state" "stopped"}}{{else}}{{json "error" "interrupted"}}{{end}}{{end}}
+{{/* Any call that goes on in the background, and one that was not begun since one before it in
+the same step does, or was held back. */}}
+{{define "call_running"}}{{json "state" "running" "process" (id "process" .Command.ID) "took" (span .Command.TookMS) "wakes_you" true}}{{end}}
+{{define "not_started"}}{{json "error" "not_started" "ran" false "reason" "something new came before it"}}{{end}}
 {{define "says_left"}}{{json "says_left" 1}}{{end}}
 {{define "file_unknown"}}{{with index .Files 0}}{{json "error" "file_not_found" "file" (id "file" .Number)}}{{end}}{{end}}
 {{define "numbers"}}{{if eq (len .Numbers) 1}}{{json "message" (id "message" (index .Numbers 0))}}{{else}}{{json "messages?" (ids "message" .Numbers)}}{{end}}{{end}}
@@ -289,7 +296,7 @@ Pages:
 {{- else if eq .Problem "effort"}}{{json "reason" "effort_unsupported" "model" .Model "needs" $.Whom}}
 {{- else if or (eq .Problem "unknown_model") (eq .Problem "empty") (eq .Problem "rate_limited") (eq .Problem "unavailable")}}{{json "reason" .Problem "model" .Model}}
 {{- else}}{{json "reason" "refused" "model" .Model}}{{end}}{{end}}{{end}}
-{{define "web_search_interrupted"}}{{json "error" "interrupted"}}{{end}}
+{{define "web_search_interrupted"}}{{.Gives "cut_off"}}{{end}}
 {{define "web_search_empty"}}{{json "error" "empty_or_too_long" "field" "question" "max" maxQuestion}}{{end}}
 
 {{/* draw_picture. What a picture cost is always told, also where nobody knows it, since whoever
@@ -307,7 +314,7 @@ pays for it may ask. "reason" of one that was not saved is what writing the file
 {{- else if eq .Problem "no_model"}}{{json "reason" "model_unavailable" "needs" $.Whom}}
 {{- else if or (eq .Problem "empty") (eq .Problem "rate_limited") (eq .Problem "unavailable") (eq .Problem "unknown")}}{{json "reason" .Problem}}
 {{- else}}{{json "reason" "refused"}}{{end}}{{end}}{{end}}
-{{define "draw_interrupted"}}{{json "error" "interrupted" "drawn" "unknown" "cost" "unknown"}}{{end}}
+{{define "draw_interrupted"}}{{json (.Gives "cut_off") "drawn" "unknown" "cost" "unknown"}}{{end}}
 {{define "draw_nobody"}}{{json "error" "no_model" "needs" .Whom}}{{end}}
 {{define "draw_unknown_model"}}{{with .Draw}}{{json "error" "unknown_model" "given" .Given "allowed" .Others}}{{end}}{{end}}
 {{define "draw_empty"}}{{json "error" "empty_or_too_long" "field" "prompt" "max" maxDrawing}}{{end}}
@@ -327,10 +334,9 @@ pays for it may ask. "reason" of one that was not saved is what writing the file
 to its end, the calls are listed that did something, since they are not taken back. */}}
 {{define "code_ran"}}{{with .Ran}}{{json "ok" true "calls" .Calls "returned" (ne .Returned nil) "cut?" (ne .Cut 0) "characters?" .Cut "pictures?" (ids "file" .Pictures) ($.Gives "code_hint")}}{{template "code_shown" $}}{{end}}{{end}}
 {{define "code_failed"}}{{with .Ran}}{{json ($.Gives "code_why") "calls" .Calls "done" (len .Made) "left_out?" .More "pictures?" (ids "file" .Pictures) ($.Gives "code_hint")}}{{template "code_made" $}}{{template "code_shown" $}}{{end}}{{end}}
-{{define "code_interrupted"}}{{with .Ran}}{{$how := json "error" "interrupted"}}{{if .Stopped}}{{$how = json "state" "stopped"}}{{end}}{{json $how "calls" .Calls "done" (len .Made) "unknown?" (len .Unsure) "left_out?" .More}}{{template "code_made" $}}{{end}}{{end}}
+{{define "code_interrupted"}}{{with .Ran}}{{json ($.Gives "cut_off") "calls" .Calls "done" (len .Made) "unknown?" (len .Unsure) "left_out?" .More}}{{template "code_made" $}}{{end}}{{end}}
 {{/* One that goes on in the background. */}}
 {{define "code_running"}}{{with .Ran}}{{json "state" "running" "process" (id "process" $.Command.ID) "took" (span $.Command.TookMS) "calls" .Calls "wakes_you" true ($.Gives "code_hint")}}{{template "code_shown" $}}{{end}}{{end}}
-{{define "code_programs_many"}}{{json "error" "too_many_programs" "max" .Most "running" (ids "process" .Programs)}}{{end}}
 {{define "code_why"}}{{with .Ran.Problem}}
 {{- if eq .Kind "syntax"}}{{json "error" "syntax_error" "message" .Message "line?" .Line}}
 {{- else if eq .Kind "exception"}}{{$all := list}}{{if .Unknown}}{{range $.Ran.Functions}}{{$all = push $all .}}{{end}}{{end}}{{json "error" "exception" "message" .Message "line?" .Line "functions?" $all}}

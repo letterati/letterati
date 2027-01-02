@@ -23,19 +23,21 @@ import (
 
 func program(code string) llm.ToolCall { return call("run_js", map[string]any{"code": code}) }
 
-// aside is a program that goes on in the background at once.
-func aside(code string) llm.ToolCall {
-	return call("run_js", map[string]any{"code": code, "wait_seconds": 0})
+// hasty starts the core anew, where a call has no time of its own once somebody speaks.
+func (w *world) hasty() {
+	w.stop()
+	w.grace = time.Millisecond
+	w.run()
 }
 
 var processID = regexp.MustCompile(`"process":"(process_[a-z0-9]{8})"`)
 
-// alone waits until no program is in the background and nobody has to wake.
+// alone waits until no call is in the background and nobody has to wake.
 func (h *house) alone() {
 	h.t.Helper()
-	h.until("no program in the background", func() bool {
+	h.until("no call in the background", func() bool {
 		h.clock.Advance(100 * time.Millisecond)
-		return h.count("SELECT count(*) FROM background_programs") == 0
+		return h.count("SELECT count(*) FROM background_calls") == 0
 	})
 	h.passed()
 }
@@ -185,13 +187,16 @@ func TestAProgramGoesOnInTheBackground(t *testing.T) {
 		}
 	})
 	code := keeps("before") + "const { text } = await web_search({ question: \"Why?\" });\nconsole.log(text);\n" + keeps("after") + "return \"Found.\";"
+	h.hasty()
 	begins := func(text string) string {
-		h.mind("Ada", "home: "+text, aside(code), say("On it."))
+		h.mind("Ada", "home: "+text, program(code), say("There."))
+		h.mind("Ada", "home: So?", say("On it."))
+		const searches = "SELECT count(*) FROM timeline WHERE kind = 'called' AND body ? 'open'"
+		before := h.count(searches)
 		h.tells(home, text)
+		h.until("it searches", func() bool { h.clock.Advance(100 * time.Millisecond); return h.count(searches) > before })
+		h.tells(home, "So?")
 		h.passed()
-		h.until("it searches", func() bool {
-			return h.count("SELECT count(*) FROM timeline WHERE kind = 'called' AND body ? 'open'") > h.count("SELECT count(*) FROM timeline WHERE kind = 'called' AND body->>'name' = 'web_search' AND NOT body ? 'open'")
-		})
 		ran := results(latest(h.asked("Ada")), "run_js")
 		id := processID.FindStringSubmatch(ran[len(ran)-1])
 		if id == nil || !strings.HasPrefix(ran[len(ran)-1], `{"state":"running",`) {
@@ -205,10 +210,10 @@ func TestAProgramGoesOnInTheBackground(t *testing.T) {
 	}
 
 	id := begins("Find out.")
-	h.mind("Ada", "home: How far?", program("const { processes: [one] } = await list_processes();\nreturn [one.kind, one.process, await read_output({ process: one.process })];"))
+	h.mind("Ada", "home: How far?", program("const { processes: [one] } = await list_processes();\nreturn [one.tool, one.process, await read_output({ process: one.process })];"))
 	h.tells(home, "How far?")
 	h.passed()
-	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, `"program","process_`) || !strings.Contains(got, `"calls":2,"wakes_you":true`) {
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, `"run_js","process_`) || !strings.Contains(got, `"calls":2,"wakes_you":true`) {
 		t.Errorf("she sees %s", got)
 	}
 	h.mind("Ada", "home: Found.\n", say("Because."))
@@ -217,7 +222,7 @@ func TestAProgramGoesOnInTheBackground(t *testing.T) {
 	if got := told(); !strings.Contains(got, `{"process":"`+id+`","ok":true,"calls":3,"returned":true,`) || !strings.Contains(got, "}\nFound.\n\nPrinted:\nBecause.\n</event>") {
 		t.Errorf("she is told %s", got)
 	}
-	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Find out.|Ada: On it.|Kim: How far?|Ada: Because.") {
+	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Find out.|Kim: So?|Ada: On it.|Kim: How far?|Ada: Because.") {
 		t.Errorf("they said %s", got)
 	}
 	// All that it did is with the wake that ran it.
@@ -266,22 +271,28 @@ func TestAProgramInTheBackgroundOfAGroup(t *testing.T) {
 		<-ctx.Done()
 		return llm.Result{}, ctx.Err()
 	})
-	m.mind("Ada", "home: Find out.", aside("await web_search({ question: \"Why?\" });"))
+	m.hasty()
+	m.mind("Ada", "home: Find out.", program("await web_search({ question: \"Why?\" });"))
 	m.tells(m.home("Ada").Conversation, "Find out.")
+	m.until("she searches", func() bool { m.clock.Advance(100 * time.Millisecond); return m.runner.Searching(m.home("Ada").Member) })
+	m.tells(m.home("Ada").Conversation, "So?")
 	m.passed()
 	ran := results(latest(m.asked("Ada")), "run_js")
 	id := processID.FindStringSubmatch(strings.Join(ran, ""))
 	if id == nil {
 		t.Fatalf("she is told %s", ran)
 	}
-	m.mind("Ada", "chat: Stop it.", aside("try { await stop_process({ process: \""+id[1]+"\" }); } catch (e) { return \"It is \" + e.error; }"))
-	m.mind("Ada", "chat: It is process_not_found", say("There is none."))
+	m.mind("Ada", "chat: Stop it.", program("try { await stop_process({ process: \""+id[1]+"\" }); } catch (e) { return \"It is \" + e.error; }"), say("There is none."))
 	m.talks(mira, "Stop it.", "Ada")
 	m.until("she says so", func() bool {
 		m.clock.Advance(100 * time.Millisecond)
 		return strings.HasSuffix(m.spoken("Ada"), "There is none.")
 	})
-	if n := m.count("SELECT count(*) FROM background_programs"); n != 1 {
+	m.passed()
+	if got := strings.Join(results(latest(m.asked("Ada")), "run_js"), ""); !strings.Contains(got, "It is process_not_found") {
+		t.Errorf("her program is told %s", got)
+	}
+	if n := m.count("SELECT count(*) FROM background_calls"); n != 1 {
 		t.Errorf("%d go on", n)
 	}
 }
@@ -310,24 +321,28 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 	}
 	const rounds = 40
 	survived, told := 0, map[string]int{}
+	w.grace = time.Millisecond
 	restart()
 	for n := range rounds {
 		name := fmt.Sprintf("round-%d-", n)
 		// Two commands at the same time, and something before and after them.
-		run := program
-		if n%2 > 0 {
-			run = aside
-		}
-		w.mind("Ada", "home: >\n"+name, run(keeps(name+"a")+
+		w.mind("Ada", "home: >\n"+name, program(keeps(name+"a")+
 			"await Promise.all([1, 2].map(() => run_command({ space: \"Test\", command: \"echo ran >> "+name+"; sleep 0.1; echo went\" })));\n"+keeps(name+"b")))
 		var once sync.Once
 		killed := make(chan struct{})
 		k.kill = func() { once.Do(func() { close(killed) }) }
+		before := w.count("SELECT count(*) FROM timeline WHERE kind = 'called'")
 		w.tells(home, name)
 		k.left.Store(int32(n/2) + 1)
+		// Half of them go on in the background, since somebody speaks meanwhile.
+		spoke := n%2 == 0
 		over := func() bool {
 			w.clock.Advance(100 * time.Millisecond)
-			return w.count("SELECT (SELECT count(*) FROM pending_wakes) + (SELECT count(*) FROM background_commands) + (SELECT count(*) FROM background_programs)") == 0
+			if !spoke && w.count("SELECT count(*) FROM timeline WHERE kind = 'called'") > before {
+				spoke = true
+				w.tells(home, "So?")
+			}
+			return w.count("SELECT (SELECT count(*) FROM pending_wakes) + (SELECT count(*) FROM background_commands) + (SELECT count(*) FROM background_calls)") == 0
 		}
 		w.until("the end, or a kill", func() bool {
 			select {
@@ -353,6 +368,7 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 		kept := func(line string) bool {
 			return w.count("SELECT count(*) FROM (SELECT text FROM memories WHERE name = '' ORDER BY version DESC LIMIT 1) m WHERE text LIKE '%- "+name+line+"%'") == 1
 		}
+		told["aside"] += strings.Count(sees, `<event type="program_ended"`)
 		if n := strings.Count(sees, `,"calls":4,"returned"`) + strings.Count(sees, `"error":"interrupted","calls":`); n != 1 {
 			t.Errorf("%s: she is told %d times of its end: %s", name, n, sees)
 		}
@@ -377,7 +393,7 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 			t.Errorf("%s: it ran %s times, and she sees %s", name, ran, sees)
 		}
 	}
-	if survived == 0 || told["ok"] < survived || told["done"] == 0 || told["unknown"] == 0 {
+	if survived == 0 || told["ok"] < survived || told["done"] == 0 || told["unknown"] == 0 || told["aside"] == 0 {
 		t.Errorf("%d of %d cores were not killed, and she was told %v", survived, rounds, told)
 	}
 }

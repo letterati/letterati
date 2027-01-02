@@ -103,6 +103,9 @@ type Options struct {
 	// sums it up, and Keep how many of the latest it then still sees in
 	// full. Zero means the defaults.
 	MaxContext, Keep int
+	// Grace is how long an agent waits for what it has called before it may be called away
+	// from that. Zero means the default.
+	Grace time.Duration
 }
 
 // Every model takes llm.SmallestContext, and this leaves room in that for the answer and
@@ -125,9 +128,9 @@ type Runner struct {
 	// blind are the models that refused a context with pictures and took it
 	// without them.
 	blind map[blindness]bool
-	// programs are those of run_js that go on in the background, by their ids, and orphaned
-	// says that there may be rows of others (programs.go). life is how long all of this goes on.
-	programs map[string]*program
+	// calls are those that go on in the background, by their ids, and orphaned says that there
+	// may be rows of others (background.go). life is how long all of this goes on.
+	calls    map[string]*doing
 	orphaned bool
 	life     context.Context
 	wg       sync.WaitGroup
@@ -156,10 +159,11 @@ func (r *Runner) RoomsAt() string { return strings.TrimSuffix(r.Address, "/") + 
 // New returns a runner.
 func New(o Options) *Runner {
 	o.MaxContext, o.Keep = cmp.Or(o.MaxContext, defaultMaxContext), cmp.Or(o.Keep, defaultKeep)
+	o.Grace = cmp.Or(o.Grace, defaultGrace)
 	if o.Outages == nil {
 		o.Outages = models.NewOutages(o.Clock)
 	}
-	return &Runner{Options: o, awake: map[uuid.UUID]*state{}, failed: map[uuid.UUID]int{}, blind: map[blindness]bool{}, programs: map[string]*program{}, orphaned: true, life: context.Background()}
+	return &Runner{Options: o, awake: map[uuid.UUID]*state{}, failed: map[uuid.UUID]int{}, blind: map[blindness]bool{}, calls: map[string]*doing{}, orphaned: true, life: context.Background()}
 }
 
 // longestSleep is how long the runner sleeps at most, in case a ring got
@@ -181,7 +185,7 @@ func (r *Runner) Run(ctx context.Context) {
 			}
 		}
 		if err := r.orphans(ctx); err != nil && ctx.Err() == nil {
-			r.Log.Error("tell of the programs that ended with the last core", "err", err)
+			r.Log.Error("tell of the calls that ended with the last core", "err", err)
 		}
 		if err := r.haltAwake(ctx); err != nil && ctx.Err() == nil {
 			r.Log.Error("look for agents whose work is over", "err", err)
@@ -250,13 +254,13 @@ const (
 )
 
 // haltAwake ends the wakes of those whom the user has stopped, who are there no more,
-// or whom the user has paused or said goodbye to, and their programs in the background.
+// or whom the user has paused or said goodbye to, and their calls in the background.
 // Whatever a model still writes for them, or a program calls, would have no effect.
 func (r *Runner) haltAwake(ctx context.Context) error {
 	r.mu.Lock()
 	members := slices.Collect(maps.Keys(r.awake))
-	for _, p := range r.programs {
-		members = append(members, p.of.agent.Member)
+	for _, d := range r.calls {
+		members = append(members, d.at.agent.Member)
 	}
 	r.mu.Unlock()
 	if len(members) == 0 {
@@ -273,10 +277,10 @@ func (r *Runner) haltAwake(ctx context.Context) error {
 			s.halt(errHalted)
 		}
 	}
-	for _, p := range r.programs {
+	for _, d := range r.calls {
 		// One that began since these were read has no standing here.
-		if s, known := stands[p.of.agent.Member]; known && p.of.over(s) {
-			p.halt(errHalted)
+		if s, known := stands[d.at.agent.Member]; known && d.at.over(s) {
+			d.halt(errHalted)
 		}
 	}
 	return nil
@@ -450,16 +454,16 @@ func (r *Runner) goesTo(member uuid.UUID, space string) {
 	r.does(member, func(s *state) { s.workingIn = space })
 }
 
-// goesTo and searches say so for the call that is at work now. A program in the background is
-// not what the agent is at.
+// goesTo and searches say so for the call that is at work now. One in the background is not
+// what the agent is at.
 func (w *wake) goesTo(space string) {
-	if w.in == nil || !w.in.away.Load() {
+	if w.doing == nil || !w.doing.away.Load() {
 		w.r.goesTo(w.agent.Member, space)
 	}
 }
 
 func (w *wake) searches(now bool) {
-	if w.in == nil || !w.in.away.Load() {
+	if w.doing == nil || !w.doing.away.Load() {
 		w.r.searches(w.agent.Member, now)
 	}
 }

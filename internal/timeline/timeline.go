@@ -130,6 +130,22 @@ type Called struct {
 	Pictures []events.File `json:"pictures,omitempty"`
 }
 
+// CallOf is the call that stands at a place of a step.
+func CallOf(ctx context.Context, q dbq.DBTX, agent uuid.UUID, step int64, place int) (llm.ToolCall, error) {
+	raw, err := dbq.New(q).GetStep(ctx, dbq.GetStepParams{AgentID: agent, Seq: step})
+	var s Step
+	if err == nil {
+		err = json.Unmarshal(raw, &s)
+	}
+	if err == nil && place >= len(s.Calls) {
+		err = errors.New("it has fewer")
+	}
+	if err != nil {
+		return llm.ToolCall{}, fmt.Errorf("call %d of step %d: %w", place, step, err)
+	}
+	return s.Calls[place], nil
+}
+
 // CallsWithin are all of these of one program, as they were written down.
 func CallsWithin(ctx context.Context, q dbq.DBTX, agent uuid.UUID, step int64, place int) ([]Called, error) {
 	rows, err := dbq.New(q).CallsWithin(ctx, dbq.CallsWithinParams{AgentID: agent, Step: step, Place: int32(place)}) //nolint:gosec // one of a few

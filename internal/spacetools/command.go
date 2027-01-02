@@ -74,6 +74,13 @@ func (t *Tools) run(ctx context.Context, c Call, a args) (Result, error) {
 	}
 	waiting, waited := context.WithTimeout(ctx, wait)
 	defer waited()
+	go func() {
+		select {
+		case <-c.Hurry:
+			waited()
+		case <-waiting.Done():
+		}
+	}()
 	p, err := h.Wait(waiting, h.id, id)
 	switch {
 	case err == nil:

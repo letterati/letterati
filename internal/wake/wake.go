@@ -93,11 +93,15 @@ type wake struct {
 	// texts is what was read of the texts that the user sent, by the event and then by the
 	// file (texts.go).
 	texts map[int64]map[int64]timeline.FileText
-	// in is the program that the call at work now is made in; nil for one of the agent's own.
-	in *within
-	// pictures are those that the call being answered shows, and archived is the room
-	// that it archived.
+	// doing is the call of the agent's own that is at work here (background.go), and in the
+	// program that the call at work now is made in; nil for one of the agent's own.
+	doing *doing
+	in    *within
+	// pictures are those that the call being answered shows, still says that what it began
+	// goes on without it and that the agent is told its end by others, and archived is the
+	// room that it archived.
 	pictures []events.File
+	still    bool
 	archived uuid.UUID
 }
 
@@ -182,9 +186,16 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 			w.r.Notices.Post(w.ctx, notices.Notice{Kind: notices.Defect, Agent: w.agent.ID, Details: notices.Details{What: notices.Cut, Provider: s.Provider}})
 		}
 		said := onlySaid(w.items)
+		left := false
 		for i, c := range s.Calls {
 			w.lastBut, w.did = saysOnly(s) && !s.Silent && said+1 == mostSaid-1, false
-			if err := w.act(step, i, c); err != nil {
+			var err error
+			if left {
+				err = w.notBegun(c)
+			} else {
+				left, err = w.perform(step, i, c)
+			}
+			if err != nil {
 				return w.toolFailed(c.Name, err)
 			}
 			if c.Name == toolReact || c.Name == toolSay && w.did {
@@ -617,11 +628,8 @@ func sameTools(a, b []llm.Tool) bool {
 	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
 
-// closeCalls answers the calls a core that stopped left without a result.
-// They did not run, since a call's work and its result are written at once; but
-// for those that work in a Space, of which spacetools says what is known, and for a
-// search or a picture, of which nothing is. Speech may have been made for one that was to say something
-// aloud, but nobody has heard it: it was not said. Of a program all that it did is known.
+// closeCalls answers the calls a core that stopped left without a result, by what is known
+// of them (brokenOff).
 func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 	type call struct {
 		llm.ToolCall
@@ -649,26 +657,11 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 		}
 	}
 	for _, c := range open {
-		res := timeline.Result{CallID: c.ID, Name: c.Name, Text: w.voice.Say("interrupted"), Error: true}
-		if w.r.Spaces != nil && spacetools.Is(c.Name) {
-			known, err := w.r.Spaces.Interrupted(w.ctx, tx, w.spaceCall(c.step, c.place, c.ToolCall))
-			if err != nil {
-				return err
-			}
-			res.Text = w.voice.Space(known)
+		told, err := w.brokenOff(tx, c.step, c.place, c.ToolCall, false)
+		if err != nil {
+			return err
 		}
-		if c.Name == toolWebSearch && !w.outside() {
-			res.Text = w.voice.Say("web_search_interrupted")
-		}
-		if c.Name == toolDrawPicture && !w.outside() {
-			res.Text = w.voice.Say("draw_interrupted")
-		}
-		if c.Name == toolRunJS {
-			var err error
-			if res.Text, err = w.unended(tx, c.step, c.place, false); err != nil {
-				return err
-			}
-		}
+		res := timeline.Result{CallID: c.ID, Name: c.Name, Text: told, Error: true}
 		if _, err := t.Record(w.ctx, w.now.ID, timeline.KindResult, 0, res); err != nil {
 			return err
 		}

@@ -128,14 +128,25 @@ WHERE d.member_id = @member_id AND d.slow_for = @slow_for::text
 ORDER BY d.event_id DESC LIMIT 1;
 
 -- name: Inbox :many
--- counted_for is as in Reasons. later says that it comes at intervals and is not due yet.
+-- counted_for is as in Reasons. later says that it comes at intervals and is not due yet,
+-- and calls that the member is to wake for it now, and by no rule for intervals.
 SELECT sqlc.embed(e), d.wakes, COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(counted_for(e.id, d.member_id), '00000000-0000-0000-0000-000000000000')::uuid AS counted_for,
-    (d.wakes AND d.slow_for IS NOT NULL AND d.due_at > @now::timestamptz)::boolean AS later
+    (d.wakes AND d.slow_for IS NOT NULL AND d.due_at > @now::timestamptz)::boolean AS later,
+    (d.wakes AND d.slow_for IS NULL AND COALESCE(d.due_at <= @now::timestamptz, true))::boolean AS calls
 FROM deliveries d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN members m ON m.id = e.author_id
 WHERE d.member_id = @member_id AND d.state = 'pending'
 ORDER BY e.id;
+
+-- name: NextCall :one
+-- When the first is due of what calls in Inbox, or of what somebody says among that; no row
+-- when there is none.
+SELECT COALESCE(d.due_at, e.occurred_at)::timestamptz AS due_at
+FROM deliveries d JOIN events e ON e.id = d.event_id
+WHERE d.member_id = @member_id AND d.state = 'pending' AND d.wakes AND d.slow_for IS NULL
+  AND (NOT @said::boolean OR e.kind IN ('message', 'nudge'))
+ORDER BY d.due_at NULLS FIRST LIMIT 1;
 
 -- name: MarkSeen :exec
 UPDATE deliveries SET state = 'seen' WHERE member_id = @member_id AND event_id = ANY(@event_ids::bigint[]);

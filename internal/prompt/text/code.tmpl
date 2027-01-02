@@ -101,11 +101,12 @@ and a size is in bytes. */}}
 {{- with .Space.File}}{{json "directory" .Path "entries" $all "next?" .Next "more" .Cut}}{{end}}{{end}}
 {{define "code/file_empty"}}{{json (.Gives "file_which") "first?" 0 "last?" 0 "next?" 0 "lines_cut" false "text" ""}}{{end}}
 
-{{/* list_processes: the programs in the background and the commands, which "kind" tells apart. */}}
-{{define "code/processes"}}{{$all := list}}{{range .Processes.Programs}}{{$all = push $all (json "process" (id "process" .ID) "kind" "program" "code" .Command "space" nil "command" nil "state" .State "exit_code" nil "took" (span .TookMS) "reason" nil)}}{{end}}{{range .Processes.Commands}}{{$all = push $all (($.Running .).Gives "process_given")}}{{end}}
+{{/* list_processes: the calls in the background and the commands in Spaces, each with its tool
+and the beginning of what that was given. */}}
+{{define "code/processes"}}{{$all := list}}{{range .Processes.Calls}}{{$all = push $all (json "process" (id "process" .ID) "tool" .Code.Tool "given" .Command "space" nil "state" .State "exit_code" nil "took" (span .TookMS) "reason" nil)}}{{end}}{{range .Processes.Commands}}{{$all = push $all (($.Running .).Gives "process_given")}}{{end}}
 {{- $off := list}}{{range .Processes.Unreachable}}{{$off = push $off (json "space" .Space "state" (($.At .Space .State).Told "space_state"))}}{{end}}{{json "processes" $all "unreachable" $off}}{{end}}
 {{define "code/process_given"}}{{with .Command}}{{$state := .State}}{{if eq .State "lost"}}{{$state = "unknown"}}{{end}}{{$code := json "exit_code" nil}}{{if eq .State "exited"}}{{$code = json "exit_code" .ExitCode}}{{end}}
-{{- json "process" (id "process" .ID) "kind" "command" "code" nil "space" .Space "command" .Command "state" $state $code "took" (span .TookMS) "reason?" .Reason}}{{end}}{{end}}
+{{- json "process" (id "process" .ID) "tool" "run_command" "given" .Command "space" .Space "state" $state $code "took" (span .TookMS) "reason?" .Reason}}{{end}}{{end}}
 
 {{/* coding_agent_status */}}
 {{define "code/coding_spaces"}}{{$all := list}}{{range .CodingSpaces}}{{$programs := list}}{{range .Programs}}{{$windows := list}}
