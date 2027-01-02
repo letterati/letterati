@@ -1,6 +1,6 @@
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt"
 import { Light, Message, useWords } from "@letterati/react"
-import { Link, type LinkProps } from "@tanstack/react-router"
+import { Link, type LinkProps, useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowDown, ArrowLeft, Reply } from "lucide-react"
 import {
@@ -56,12 +56,13 @@ import { placed } from "@/lib/marks"
 import { briefly, explain, isAboutModel } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { attending } from "@/lib/presence"
+import { useAsked } from "@/lib/secrets"
 import { untagged } from "@/lib/stickers"
 import { addQuote } from "@/lib/quoting"
 import { begins, By, pictured, setReply, sought, stickerOf } from "@/lib/reply"
 import { discard, older, react, send, useOutbox, useReactions, useTalk } from "@/lib/talk"
 import { firstUnread, hasUnread, isNews } from "@/lib/unread"
-import { behind, days, type Turns, weave } from "@/lib/weave"
+import { behind, days, type Row as Woven, type Turns, weave } from "@/lib/weave"
 import { clockIn, dayNamed, dayOf, timeOf, when } from "@/lib/when"
 import { Article } from "@/markdown"
 import { useNamed, Why } from "@/models"
@@ -76,6 +77,7 @@ import { Quoted } from "@/quoted"
 import { ReactButton, Reactions } from "@/reactions"
 import { useSeen } from "@/read"
 import { Replied, saidBy } from "@/replied"
+import { Secret, Waits } from "@/secret"
 import { Typed } from "@/sticker"
 import { Button, buttonVariants } from "@/ui/button"
 
@@ -195,6 +197,13 @@ export function Conversation({
   const [portraits] = useState(() => new Map<string, RefObject<HTMLSpanElement | null>>())
   const working = useRef<HTMLSpanElement>(null)
   const foot = useRef<HTMLElement>(null)
+  const navigate = useNavigate()
+  const events = useTalk(id)?.events
+  /** Where something is entered that was asked for longer ago than the page has read. */
+  const apart = (secretId: string) =>
+    events?.every(({ body }) => body.case !== "secret" || body.value.id !== secretId)
+      ? () => void navigate({ to: "/secrets/$secretId", params: { secretId } })
+      : undefined
   /** Where the portrait of an agent stands whose light it is. */
   function live(one: string) {
     const found = portraits.get(one) ?? { current: null }
@@ -317,6 +326,7 @@ export function Conversation({
             )}
           </div>
           {trouble}
+          <Waits conversation={id} name={(one) => who(one).name} far={apart} />
           {children}
         </div>
       </footer>
@@ -432,7 +442,7 @@ function Said({
   const sent = useOutbox(id)
   const reactions = useReactions()
   const kept = useKept(id, working.map((one) => one.id).join())
-  const known = lines(talk?.events ?? [], sent)
+  const known = lines(useAsked(talk?.events ?? []), sent)
   // The words wait for the work that led to them, or they would move when it
   // comes.
   const worked = !work || (!!work.turns && !behind(talk?.events[0]?.id, work.turns))
@@ -459,8 +469,8 @@ function Said({
   const below = rows.findIndex(
     ({ line }) => from !== undefined && !!line?.event && line.event.id >= from,
   )
-  const over = rows[below - 1]?.turn
-  const cut = over && turnOf(rows[below]!.line!) === over.id ? below - 1 : below
+  const over = beside(rows, below, -1)
+  const cut = over?.turn && turnOf(rows[below]!.line!) === over.turn.id ? rows.indexOf(over) : below
 
   // The light of each stands beside the words they said, if those are the last, or where
   // the next ones will come.
@@ -552,7 +562,7 @@ function Said({
       )
     if (turn) {
       const running = turn.state === CodingState.RUNNING
-      const end = rows[at + 1]?.line
+      const end = beside(rows, at, 1)?.line
       const to = end && turnOf(end) === turn.id ? names(end, who) : undefined
       return (
         <div key={turn.id} className={cn("min-w-0", marks, markOf(at))}>
@@ -567,8 +577,19 @@ function Said({
         </div>
       )
     }
-    const above = rows[at - 1]?.turn
+    const above = beside(rows, at, -1)?.turn
     const i = all.indexOf(line)
+    const asked = line.event?.body
+    if (asked?.case === "secret")
+      return (
+        <Secret
+          key={line.key}
+          of={asked.value}
+          name={who(line.by).name}
+          // It belongs to the words above it.
+          className={cn(rows[at - 1]?.line?.by === line.by && "-mt-2.5", (!work || room) && "pl-8")}
+        />
+      )
     // Several such lines in a row belong together.
     if (line.text === undefined)
       return (
@@ -766,6 +787,14 @@ function Passed({
       {after}
     </>
   )
+}
+
+/** The next row on one side that is not about something the user is asked to enter. That
+ * comes between a turn and the words it ended with. */
+function beside(rows: Woven[], at: number, step: 1 | -1) {
+  let i = at + step
+  while (rows[i]?.line?.event?.body.case === "secret") i += step
+  return rows[i]
 }
 
 /** The event of a message somebody else sent, for whoever looks what is on the screen. */

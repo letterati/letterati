@@ -416,6 +416,22 @@ func TestSend(t *testing.T) {
 		t.Errorf("%+v", m)
 	}
 
+	// So is the page of a secret, which the core tells of.
+	door.System = true
+	if a := send(door); a.Outcome != im.Sent {
+		t.Errorf("%+v", a)
+	}
+	if m := last(); m.Text() != "<b>Letterati</b>\n<blockquote>Done.</blockquote>" || fmt.Sprint(m.Params["reply_markup"]) != "map[inline_keyboard:[[map[text:Open url:http://localhost/rooms/1]]]]" {
+		t.Errorf("%+v", m)
+	}
+	s.Next("sendMessage", telegramtest.Refuse(400, "Bad Request: inline keyboard button URL is invalid", 0))
+	if a := send(door); a.Outcome != im.Sent {
+		t.Errorf("%+v", a)
+	}
+	if m := last(); !strings.Contains(m.Text(), "http://localhost/rooms/1") || m.Params["reply_markup"] != nil {
+		t.Errorf("%+v", m)
+	}
+
 	before := len(s.Sent(token))
 	for _, c := range []struct {
 		answer func(http.ResponseWriter)

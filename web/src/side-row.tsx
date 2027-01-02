@@ -15,9 +15,16 @@ export const New = () => (
   </span>
 )
 
-/** How it stands with a room, for the list. */
-export function standing({ members, codingAgent: coding, underWay, unread }: Room) {
+const none: ReadonlySet<string> = new Set()
+
+/** How it stands with a room, for the list. `asked` are the conversations where something
+ * waits for the user to enter it; in an archived one nothing does. */
+export function standing(
+  { id, members, codingAgent: coding, underWay, unread }: Room,
+  asked = none,
+) {
   return {
+    asks: asked.has(id),
     working: members.some((p) => p.workingSince) || !!(underWay?.turns || underWay?.subagents),
     waiting: !!coding?.requests.length,
     background: underWay?.backgroundCommands,
@@ -31,6 +38,7 @@ export function standing({ members, codingAgent: coding, underWay, unread }: Roo
 export function State({
   working,
   waiting = false,
+  asks = false,
   background = 0,
   stuck,
   unread,
@@ -39,17 +47,20 @@ export function State({
   working: boolean
   /** For the user to decide something. */
   waiting?: boolean
+  /** For the user to enter something. */
+  asks?: boolean
   /** How many commands go on that nobody waits for. */
   background?: number
   stuck: boolean
   unread: number
   className?: string
 }) {
-  if (!waiting && !working && !background && !stuck && unread === 0) return null
+  const waits = waiting ? m.nav_waiting() : asks && m.nav_to_enter()
+  if (!waits && !working && !background && !stuck && unread === 0) return null
   return (
     <span className={cn("flex shrink-0 items-center gap-2.5", className)}>
-      {waiting ? (
-        <span className="caption bg-waiting px-1.5 py-0.5 text-on-waiting">{m.nav_waiting()}</span>
+      {waits ? (
+        <span className="caption bg-waiting px-1.5 py-0.5 text-on-waiting">{waits}</span>
       ) : working ? (
         <Working />
       ) : stuck ? (

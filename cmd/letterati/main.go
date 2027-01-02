@@ -55,6 +55,7 @@ import (
 	"github.com/letterati/letterati/internal/push"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/rpcapi"
+	"github.com/letterati/letterati/internal/secrets"
 	"github.com/letterati/letterati/internal/server"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
@@ -188,7 +189,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if err := calls.Interrupt(ctx, pool); err != nil {
 		return err
 	}
-	secrets, err := vault.Open(cfg.Secrets.KeyFile, log)
+	sealed, err := vault.Open(cfg.Secrets.KeyFile, log)
 	if err != nil {
 		return err
 	}
@@ -214,7 +215,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	_, port, _ := net.SplitHostPort(cfg.Server.Listen) // config has checked it
 	portNumber, _ := strconv.Atoi(port)
-	providers, ring := models.New(pool, secrets, clk, log), &bell.Bell{}
+	providers, ring := models.New(pool, sealed, clk, log), &bell.Bell{}
 	known := catalog.New(catalog.Options{Pool: pool, Clock: clk, Log: log, URL: cfg.Models.Catalog})
 	providers.Known = known.Efforts
 	troubles := notices.New(pool, clk, log, ring)
@@ -222,7 +223,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	if cfg.Machines.Keeper != "" {
 		containers = keeper.NewClient(cfg.Machines.Keeper)
 	}
-	spaces := space.New(space.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Notices: troubles, Daemon: daemonbin.Binary, Keeper: containers, Kibotos: cfg.Kibotos.API})
+	spaces := space.New(space.Options{Pool: pool, Vault: sealed, Clock: clk, Log: log, Bell: ring, Notices: troubles, Daemon: daemonbin.Binary, Keeper: containers, Kibotos: cfg.Kibotos.API})
 	links, err := forward.New(forward.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces, URL: cfg.Server.ForwardURL, PublicURL: cfg.Server.PublicURL})
 	if err != nil {
 		return err
@@ -244,16 +245,17 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, InUse: time.Duration(inst.AwayMinutes) * time.Minute})
 	at, _ := auth.PlaceAt(cfg.Server.PublicURL)
-	alerts, err := push.New(ctx, push.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Presence: pages, Origin: at.Origin})
+	alerts, err := push.New(ctx, push.Options{Pool: pool, Vault: sealed, Clock: clk, Log: log, Bell: ring, Presence: pages, Origin: at.Origin})
 	if err != nil {
 		return err
 	}
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
 	speak := voices.New(voices.Options{Pool: pool, Clock: clk, Log: log, Models: providers, Files: attached})
-	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, PublicURL: cfg.Server.PublicURL, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
+	messaging := im.New(im.Options{Pool: pool, Vault: sealed, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, PublicURL: cfg.Server.PublicURL, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
 	commands.Handle("sticker", command.Sticker(command.Stickers{Pool: pool, Library: &stickers.Library{Clock: clk}, Files: attached, Spaces: spaces}))
 	scans := lark.NewScans(larks, messaging, log)
 	models := llm.NewClient(providers.Access, log)
+	asked := secrets.New(secrets.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, Spaces: spaces})
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: models,
 		Line: providers.Line, Models: providers, Outages: providers.Outages, Searchers: providers.Searchers, Painters: providers.Painters, Voices: speak,
@@ -279,8 +281,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	awake.Go(func() { pages.Run(ctx) })
 	awake.Go(func() { alerts.Run(ctx) })
 	awake.Go(func() { links.Run(ctx) })
+	awake.Go(func() { asked.Run(ctx) })
 	o := rpcapi.Options{
-		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Forwards: links, IM: messaging, Speech: ears, Voices: speak, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Push: alerts, Notices: troubles, Bell: ring, Live: streaming, Pool: pool, Clock: clk, Log: log,
+		Auth: owner, Models: providers, Agents: people, Rooms: chats, Coding: coding, Runner: runner, Spaces: spaces, Forwards: links, IM: messaging, Speech: ears, Voices: speak, Files: attached, Skills: ways, Telegram: bots, Lark: scans, Presence: pages, Push: alerts, Notices: troubles, Secrets: asked, Bell: ring, Live: streaming, Pool: pool, Clock: clk, Log: log,
 		CookieName: "letterati_" + inst.InstallID.String()[:8], PublicURL: cfg.Server.PublicURL, Port: portNumber,
 		Version: version, Migration: migration, StartedAt: started,
 	}

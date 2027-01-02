@@ -39,6 +39,8 @@ export function useDrop(drop: (files: File[], folders: File[]) => void) {
         { signal: ended.signal },
       )
     on("dragover", (event) => {
+      // Something on the page takes it, where it would go elsewhere (`secret.tsx`).
+      if (event.defaultPrevented) return setOver(false)
       event.preventDefault()
       event.dataTransfer!.dropEffect = "copy"
       setOver(true)
@@ -48,8 +50,9 @@ export function useDrop(drop: (files: File[], folders: File[]) => void) {
       if (!event.relatedTarget) setOver(false)
     })
     on("drop", (event) => {
-      event.preventDefault()
       setOver(false)
+      if (event.defaultPrevented) return
+      event.preventDefault()
       const { files, folders } = dropped(event.dataTransfer!)
       heard.current(files, folders)
     })

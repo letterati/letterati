@@ -27,6 +27,7 @@ import (
 	"github.com/letterati/letterati/internal/presence"
 	"github.com/letterati/letterati/internal/push"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/secrets"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/speech"
@@ -71,6 +72,8 @@ type Options struct {
 	Push *push.Service
 	// Notices are what went wrong.
 	Notices *notices.Box
+	// Secrets takes what the user enters to where it goes.
+	Secrets *secrets.Service
 	// Bell rings when there is something new for the pages that watch.
 	Bell *bell.Bell
 	// Live holds ephemeral streaming text pushed over Watch without querying the database.
@@ -116,6 +119,7 @@ func Handler(o Options) http.Handler {
 	mux.Handle(letterativ1connect.NewPasskeyServiceHandler(&passkeyService{o}, with))
 	mux.Handle(letterativ1connect.NewProfileServiceHandler(&profileService{o}, with))
 	mux.Handle(letterativ1connect.NewRoomServiceHandler(&roomService{o}, with))
+	mux.Handle(letterativ1connect.NewSecretServiceHandler(&secretService{o}, with))
 	mux.Handle(letterativ1connect.NewSpaceServiceHandler(&spaceService{o}, with))
 	mux.Handle(letterativ1connect.NewStatusServiceHandler(&statusService{o}, with))
 	mux.Handle(letterativ1connect.NewStickerServiceHandler(&stickerService{o}, with))

@@ -50,12 +50,13 @@ func (q *Queries) AddListener(ctx context.Context, arg AddListenerParams) (int32
 }
 
 const addWaitForUser = `-- name: AddWaitForUser :exec
-INSERT INTO user_waits (conversation_id, request_id, body, since) VALUES ($1, $2, $3, $4)
+INSERT INTO user_waits (conversation_id, request_id, secret_id, body, since) VALUES ($1, $2, $3, $4, $5)
 `
 
 type AddWaitForUserParams struct {
 	ConversationID uuid.UUID
 	RequestID      *uuid.UUID
+	SecretID       *uuid.UUID
 	Body           []byte
 	Since          time.Time
 }
@@ -64,6 +65,7 @@ func (q *Queries) AddWaitForUser(ctx context.Context, arg AddWaitForUserParams) 
 	_, err := q.db.Exec(ctx, addWaitForUser,
 		arg.ConversationID,
 		arg.RequestID,
+		arg.SecretID,
 		arg.Body,
 		arg.Since,
 	)
@@ -170,7 +172,7 @@ func (q *Queries) EndListenersOf(ctx context.Context, agentID uuid.UUID) ([]stri
 }
 
 const endWaitsForUser = `-- name: EndWaitsForUser :exec
-DELETE FROM user_waits WHERE conversation_id = $1 AND ($2::boolean OR request_id IS NULL)
+DELETE FROM user_waits WHERE conversation_id = $1 AND ($2::boolean OR request_id IS NULL AND secret_id IS NULL)
 `
 
 type EndWaitsForUserParams struct {
@@ -513,9 +515,10 @@ func (q *Queries) SetNap(ctx context.Context, arg SetNapParams) error {
 }
 
 const takeWaitsForUser = `-- name: TakeWaitsForUser :many
-WITH taken AS (DELETE FROM user_waits WHERE id = ANY($1::bigint[]) RETURNING id, conversation_id, request_id, body, since)
+WITH taken AS (DELETE FROM user_waits WHERE id = ANY($1::bigint[]) RETURNING id, conversation_id, request_id, body, since, secret_id)
 SELECT w.id, w.conversation_id, w.body, w.since FROM taken w
-WHERE w.request_id IS NULL OR EXISTS (SELECT FROM coding_requests r WHERE r.id = w.request_id AND r.state = 'waiting')
+WHERE (w.request_id IS NULL OR EXISTS (SELECT FROM coding_requests r WHERE r.id = w.request_id AND r.state = 'waiting'))
+  AND (w.secret_id IS NULL OR EXISTS (SELECT FROM secret_requests r WHERE r.id = w.secret_id AND r.state = 'open'))
 ORDER BY w.since, w.id
 `
 
@@ -572,7 +575,7 @@ func (q *Queries) TellsOfAgentless(ctx context.Context) (uuid.UUID, error) {
 
 const waitsForUser = `-- name: WaitsForUser :many
 SELECT w.id, w.since FROM user_waits w
-WHERE w.request_id IS NOT NULL OR NOT EXISTS (
+WHERE w.request_id IS NOT NULL OR w.secret_id IS NOT NULL OR NOT EXISTS (
     SELECT FROM members m JOIN coding_turns t ON t.coding_agent_id = m.coding_agent_id JOIN coding_steps s ON s.turn_id = t.id
     WHERE m.conversation_id = w.conversation_id AND s.kind = 'agent' AND s.state = 'running')
 ORDER BY w.since, w.id

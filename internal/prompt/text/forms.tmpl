@@ -98,13 +98,23 @@ one by one. */}}
 [{{template "coding_file" .}}]{{end}}{{if .Text}}
 {{.Text}}{{end}}
 {{end}}
-[That was before. {{if eq .Line.Kind "nudge"}}{{template "coding_nudged" .}}]{{else}}This is said to you now]
+[That was before. {{if eq .Line.Kind "nudge"}}{{template "coding_nudged" .}}]{{else if eq .Line.Kind "secret_settled"}}{{template "coding_settled" .}}]{{with .Line.Text}}
+{{.}}{{end}}{{else}}This is said to you now]
 
-{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{end}}{{if ne .Line.Kind "nudge"}}[{{template "coding_who" .Line}}]{{template "coding_replied" ($.Re .Line.ReplyTo .Line.ReplyBy)}}{{template "quoted" .Line.Quote}}{{range .Sent}}
+{{end}}{{else if eq .Line.Kind "nudge"}}{{template "coding_nudge" .}}{{else if eq .Line.Kind "secret_settled"}}[{{template "coding_settled" .}}]{{with .Line.Text}}
+{{.}}{{end}}{{end}}{{if and (ne .Line.Kind "nudge") (ne .Line.Kind "secret_settled")}}[{{template "coding_who" .Line}}]{{template "coding_replied" ($.Re .Line.ReplyTo .Line.ReplyBy)}}{{template "quoted" .Line.Quote}}{{range .Sent}}
 [{{template "coding_file" .}}]{{end}}{{if .Line.Text}}
 {{.Line.Text}}{{end}}{{end}}{{end}}
 {{define "coding_nudge"}}[{{template "coding_nudged" .}}]{{end}}
 {{define "coding_nudged"}}The user nudged you now, without saying anything, so that you look at what was said in this room before that you have not seen. Do what there is for you to do about it. If there is nothing, say so in a few words and end your turn.{{end}}
+
+{{/* What became of something that a coding agent asked the user for. */}}
+{{define "coding_secret"}}[{{template "coding_settled" .}}]{{with .Settled.Output}}
+{{.}}{{end}}{{end}}
+{{define "coding_settled"}}{{with .Settled}}{{$names := join .Secrets ", "}}{{if eq .State "declined"}}The user declined to enter what you asked for with {{id "secret" .Number}}: {{$names}}.{{with .Files}} Written before that: {{join . ", "}}.{{end}}{{if .Ran}} The command had failed with exit code {{.ExitCode}}{{template "coding_printed" $}}{{end}}
+{{- else if .Files}}The user entered what you asked for with {{id "secret" .Number}}: {{$names}}. Written to {{join .Files ", "}}.
+{{- else}}The user entered what you asked for with {{id "secret" .Number}}: {{$names}}. The command has run with it and ended with exit code 0{{template "coding_printed" $}}{{end}}{{end}}{{end}}
+{{define "coding_printed"}}{{with .Settled}}{{if .Output}}. {{if .Cut}}The end of what it printed{{else}}What it printed{{end}} stands below.{{else if .Hidden}}. What it printed is withheld, since the secret may be in it.{{else}}, and printed nothing.{{end}}{{end}}{{end}}
 
 {{/* Rows of lists. */}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
@@ -139,6 +149,8 @@ one by one. */}}
 {{define "listener_rows"}}{{range .Room.Listeners}}
 - {{template "listener_one" .}}. You wrote: {{indent .Text}}{{if .Filter}}
   filter: {{indent .Filter}}{{end}}{{end}}{{end}}
+{{define "secret_rows"}}{{range $r := .Wanted}}
+- {{id "secret" .Number}}: {{range $i, $s := .Secrets}}{{if $i}}, {{end}}“{{$s.Name}}”{{if $s.Path}} for {{$r.Full $s}}{{end}}{{end}}{{if .Command}} for a command in the Space “{{plain .SpaceName}}”: {{short .Command}}{{end}}, {{$.Time .AskedAt $.Reminder.Zone}}{{end}}{{end}}
 {{/* What a filter is given, by an example of each: these say how a value is written, too, as with
 the @ of an account, which a type does not. */}}
 {{define "filter_given"}}message: { at: "2027-01-18T09:00:00+08:00", from: "Lee", account: "@lee", text: "Is it out?" } // account: null for whoever has none
@@ -152,7 +164,7 @@ for. */}}
 {{define "gives_search_past"}}{{$here := or .Private .Group}}{ found: 212, messages: [{ message, kind, at, from, account, text, files{{if not $here}}, room, topic{{end}} }] } // the {{maxCodeHits}} best, or the first {{maxCodeListed}} by time{{if not $here}}; room: or main{{end}}{{end}}
 {{define "gives_list_rooms"}}{ rooms: [{ room, topic, link, members: ["Ada"], last_at, archived: false, here: false, opened_from: "main", space, directory }], without_agents: [], private: [{ room, name: "Lee", account, platform, last_at }], groups: [{ room, topic, platform, last_at }] }{{end}}
 {{define "gives_read_memory"}}{ text, next: 120 } // next: the line to read on from, or null{{end}}
-{{define "gives_list_wakes"}}{{$here := or .Private .Group}}{ reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text{{if not $here}}, room{{end}} }], listeners: [{ listener: "listener_3", event{{if not $here}}, place{{end}}, once: false, text, filter }]{{if not $here}}, rules: [{ event, speaker, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h"{{end}} }{{end}}
+{{define "gives_list_wakes"}}{{$here := or .Private .Group}}{ reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text{{if not $here}}, room{{end}} }], listeners: [{ listener: "listener_3", event{{if not $here}}, place{{end}}, once: false, text, filter }]{{if not $here}}{{if .AsksSecrets}}, secrets: [{ secret: "secret_7", names: ["GPG passphrase"], paths: [], space, command, asked_at }]{{end}}, rules: [{ event, speaker, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h"{{end}} }{{end}}
 {{define "gives_find_stickers"}}{{$here := or .Private .Group}}{ stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set{{if not $here}}, note{{end}}, favorite: false, file: "file_9"{{if not $here}}, times_sent: 3, last_sent{{end}} }] } // kind: or custom_emoji{{end}}
 {{define "gives_web_search"}}{ text, sources: [{ title, url }] }{{end}}
 {{define "gives_draw_picture"}}{ ok: true, path: "drive:/cat.png", model, cost: 0.04, type: "image/png", width, height, bytes } // cost: in dollars, null where nobody knows; shown to you once the program has ended, up to {{maxPictures}}{{end}}

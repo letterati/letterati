@@ -51,7 +51,9 @@ and a size is in bytes. */}}
 {{define "code/wakes_listed"}}{{$reminders := list}}{{range .Reminder.Listed}}{{$reminders = push $reminders (($.Of .).Gives "reminder_given")}}{{end}}
 {{- $listeners := list}}{{range .Room.Listeners}}{{$place := or .Place "everywhere"}}{{if .Main}}{{$place = "main"}}{{else if .ID}}{{$place = id "room" .ID}}{{end}}
 {{- $listeners = push $listeners (json "listener" (id "listener" .Number) "event" .On "place" $place "once" .Once "text" .Text "filter?" .Filter)}}{{end}}
-{{- json "reminders" $reminders "listeners" $listeners (.Gives "rules_known")}}{{end}}
+{{- $wanted := json}}{{if .AsksSecrets}}{{$all := list}}{{range $r := .Wanted}}{{$names := list}}{{$paths := list}}{{range .Secrets}}{{$names = push $names .Name}}{{if .Path}}{{$paths = push $paths ($r.Full .)}}{{end}}{{end}}
+{{- $all = push $all (json "secret" (id "secret" .Number) "names" $names "paths" $paths "space" .SpaceName "command?" .Command "asked_at" ($.Time .AskedAt $.Reminder.Zone))}}{{end}}{{$wanted = json "secrets" $all}}{{end}}
+{{- json "reminders" $reminders "listeners" $listeners $wanted (.Gives "rules_known")}}{{end}}
 {{/* Among people from outside it is told nothing of its rules, which an empty list would deny. */}}
 {{define "code/rules_known"}}{{if or .Private .Group}}{{json}}{{else}}{{.Gives "rules_given"}}{{end}}{{end}}
 {{define "code/reminder_given"}}{{$zone := .Reminder.Zone}}{{with .Reminder.One}}{{if .Zone}}{{$zone = .Zone}}{{end}}{{$room := "main"}}{{if .Room}}{{$room = roomID .Conversation}}{{end}}

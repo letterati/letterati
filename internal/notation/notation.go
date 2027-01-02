@@ -27,11 +27,12 @@ const (
 	Process  = "process"
 	Room     = "room"
 	Turn     = "turn"
+	Secret   = "secret" // something that the user is asked to enter
 )
 
 // ids is what comes after the kind.
 var ids = map[string]*regexp.Regexp{
-	Message: number, File: number, Reminder: number, Listener: number, Await: number,
+	Message: number, File: number, Reminder: number, Listener: number, Await: number, Secret: number,
 	Process: regexp.MustCompile(`^[a-z0-9]{8}$`),
 	Room:    part, Turn: part,
 }
@@ -93,11 +94,11 @@ func Mistake(args json.RawMessage) (Mistaken, bool) {
 	return first, first.Field != ""
 }
 
-// ReadWake reads the id of something that is to wake an agent, a reminder or a listener. It
-// needs its kind, for both are counted from 1.
+// ReadWake reads the id of something that is to wake an agent, a reminder, a listener or a
+// secret that it waits for. It needs its kind, for all are counted from 1.
 func ReadWake(s string) (kind string, number int32, ok bool) {
 	kind, id := split(s)
-	if kind != Reminder && kind != Listener {
+	if kind != Reminder && kind != Listener && kind != Secret {
 		return "", 0, false
 	}
 	n, err := strconv.ParseInt(id, 10, 32)

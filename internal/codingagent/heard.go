@@ -23,13 +23,18 @@ const background = 30
 func isFor(m dbq.CodingInboxRow) bool { return m.Wakes }
 
 // inputID is what a message is called as an input: what the page called it that
-// the user wrote it on or nudged on, which no other has, or else a name of its own.
+// the user wrote it on or nudged on, which no other has, or that of what they entered, or else
+// a name of its own.
 // A stop finds by this what a process was given (ShelveDeliveriesIn).
 func (w *worker) inputID(m dbq.CodingInboxRow) string {
 	for _, by := range []string{rooms.UserRequest, rooms.NudgeRequest} {
 		if id, ok := strings.CutPrefix(m.Event.RequestID, by); ok {
 			return id
 		}
+	}
+	if id, ok := strings.CutPrefix(m.Event.RequestID, rooms.SecretRequest); ok {
+		id, _, _ = strings.Cut(id, ":")
+		return id
 	}
 	return uuid.NewSHA1(w.id, []byte("heard:"+m.Event.RequestID)).String()
 }
@@ -89,9 +94,17 @@ func (w *worker) inputs(ctx context.Context, inbox []dbq.CodingInboxRow, before 
 			for _, a := range along {
 				var sent []prompt.Sent
 				text := prompt.CodingNudge(w.row.CodingAgent.Language)
-				if a.Event.Kind != events.KindNudge {
+				switch e := events.FromRow(a.Event, a.Author); e.Kind {
+				case events.KindNudge:
+				case events.KindSecretSettled:
+					var s events.SecretSettled
+					if err := e.Decode(&s); err != nil {
+						return nil, err
+					}
+					text = prompt.CodingSecret(w.row.CodingAgent.Language, s)
+				default:
 					var said events.Message
-					if err := events.FromRow(a.Event, a.Author).Decode(&said); err != nil {
+					if err := e.Decode(&said); err != nil {
 						return nil, err
 					}
 					sent = w.sent(said.Files)

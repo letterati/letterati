@@ -12,7 +12,7 @@ test("every language has every message", () => {
 // than that: with some typed, two lines beside each other do not look alike. It
 // does nothing beside a slash or a dot, so paths and addresses keep theirs.
 test("no spaces are typed between Chinese and Latin", () => {
-  const paths = /\{directory\}|[!-~]*[/.][!-~]*/g
+  const paths = /\{(?:directory|path)\}|[!-~]*[/.][!-~]*/g
   const typed = /\p{Script=Han} [\w{]|[\w}] \p{Script=Han}/u
   const all = Object.values(zhHans).map((text) => JSON.stringify(text))
   expect(all.filter((text) => typed.test(text.replace(paths, "/")))).toEqual([])

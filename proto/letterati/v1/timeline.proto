@@ -201,6 +201,8 @@ enum Occasion {
   OCCASION_LISTENER = 21;
   // Somebody changed a message on a platform that it had read.
   OCCASION_EDIT = 22;
+  // The user entered something that the agent asked for, or declined.
+  OCCASION_SECRET = 23;
 }
 
 message TimelineHeard {

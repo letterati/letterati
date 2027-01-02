@@ -22,6 +22,7 @@ import { Route as AdminStatusRouteImport } from './routes/admin.status'
 import { Route as RoomsRoomIdRouteImport } from './routes/rooms.$roomId'
 import { Route as RoomsArchivedRouteImport } from './routes/rooms.archived'
 import { Route as RoomsNewRouteImport } from './routes/rooms.new'
+import { Route as SecretsSecretIdRouteImport } from './routes/secrets.$secretId'
 import { Route as AdminSpacesIndexRouteImport } from './routes/admin.spaces.index'
 import { Route as AdminSpacesSpaceIdRouteImport } from './routes/admin.spaces.$spaceId'
 import { Route as AgentsAgentIdIndexRouteImport } from './routes/agents.$agentId.index'
@@ -106,6 +107,11 @@ const RoomsArchivedRoute = RoomsArchivedRouteImport.update({
 const RoomsNewRoute = RoomsNewRouteImport.update({
   id: '/rooms/new',
   path: '/rooms/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SecretsSecretIdRoute = SecretsSecretIdRouteImport.update({
+  id: '/secrets/$secretId',
+  path: '/secrets/$secretId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminSpacesIndexRoute = AdminSpacesIndexRouteImport.update({
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/rooms/$roomId': typeof RoomsRoomIdRoute
   '/rooms/archived': typeof RoomsArchivedRoute
   '/rooms/new': typeof RoomsNewRoute
+  '/secrets/$secretId': typeof SecretsSecretIdRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
   '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/rooms/$roomId': typeof RoomsRoomIdRoute
   '/rooms/archived': typeof RoomsArchivedRoute
   '/rooms/new': typeof RoomsNewRoute
+  '/secrets/$secretId': typeof SecretsSecretIdRoute
   '/admin': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
   '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
@@ -303,6 +311,7 @@ export interface FileRoutesById {
   '/rooms/$roomId': typeof RoomsRoomIdRoute
   '/rooms/archived': typeof RoomsArchivedRoute
   '/rooms/new': typeof RoomsNewRoute
+  '/secrets/$secretId': typeof SecretsSecretIdRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/spaces/$spaceId': typeof AdminSpacesSpaceIdRoute
   '/agents/$agentId/favorites': typeof AgentsAgentIdFavoritesRoute
@@ -340,6 +349,7 @@ export interface FileRouteTypes {
     | '/rooms/$roomId'
     | '/rooms/archived'
     | '/rooms/new'
+    | '/secrets/$secretId'
     | '/admin/'
     | '/admin/spaces/$spaceId'
     | '/agents/$agentId/favorites'
@@ -374,6 +384,7 @@ export interface FileRouteTypes {
     | '/rooms/$roomId'
     | '/rooms/archived'
     | '/rooms/new'
+    | '/secrets/$secretId'
     | '/admin'
     | '/admin/spaces/$spaceId'
     | '/agents/$agentId/favorites'
@@ -409,6 +420,7 @@ export interface FileRouteTypes {
     | '/rooms/$roomId'
     | '/rooms/archived'
     | '/rooms/new'
+    | '/secrets/$secretId'
     | '/admin/'
     | '/admin/spaces/$spaceId'
     | '/agents/$agentId/favorites'
@@ -440,6 +452,7 @@ export interface RootRouteChildren {
   RoomsRoomIdRoute: typeof RoomsRoomIdRoute
   RoomsArchivedRoute: typeof RoomsArchivedRoute
   RoomsNewRoute: typeof RoomsNewRoute
+  SecretsSecretIdRoute: typeof SecretsSecretIdRoute
   AgentsAgentIdFavoritesRoute: typeof AgentsAgentIdFavoritesRoute
   AgentsAgentIdProfileRoute: typeof AgentsAgentIdProfileRoute
   AgentsAgentIdIndexRoute: typeof AgentsAgentIdIndexRoute
@@ -540,6 +553,13 @@ declare module '@tanstack/react-router' {
       path: '/rooms/new'
       fullPath: '/rooms/new'
       preLoaderRoute: typeof RoomsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/secrets/$secretId': {
+      id: '/secrets/$secretId'
+      path: '/secrets/$secretId'
+      fullPath: '/secrets/$secretId'
+      preLoaderRoute: typeof SecretsSecretIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/spaces/': {
@@ -740,6 +760,7 @@ const rootRouteChildren: RootRouteChildren = {
   RoomsRoomIdRoute: RoomsRoomIdRoute,
   RoomsArchivedRoute: RoomsArchivedRoute,
   RoomsNewRoute: RoomsNewRoute,
+  SecretsSecretIdRoute: SecretsSecretIdRoute,
   AgentsAgentIdFavoritesRoute: AgentsAgentIdFavoritesRoute,
   AgentsAgentIdProfileRoute: AgentsAgentIdProfileRoute,
   AgentsAgentIdIndexRoute: AgentsAgentIdIndexRoute,

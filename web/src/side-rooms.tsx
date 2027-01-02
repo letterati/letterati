@@ -10,6 +10,7 @@ import { leave, wasLeft } from "@/lib/archived"
 import { useFold } from "@/lib/folds"
 import { type Directory, listed, newest } from "@/lib/room-list"
 import { useArchivedStanding, useRooms } from "@/lib/rooms"
+import { useAskedIn } from "@/lib/secrets"
 import { useSpaces } from "@/lib/spaces"
 import { m } from "@/paraglide/messages"
 import { ActionRow } from "@/room-actions"
@@ -73,13 +74,14 @@ export function Rooms() {
  * a line for the others. */
 function Newest({ rooms, draw }: { rooms: Room[]; draw(room: Room): ReactNode }) {
   const { roomId } = useParams({ strict: false })
+  const asked = useAskedIn()
   const [all, setAll] = useState(false)
   // One that was shown stays, so that nothing moves away from under the pointer as soon
   // as it is read or its work is done.
   const [seen, setSeen] = useState<string[]>([])
   const now = rooms.filter((room) => {
-    const { working, waiting, stuck, unread } = standing(room)
-    return working || waiting || stuck || unread > 0 || room.id === roomId
+    const { working, waiting, asks, stuck, unread } = standing(room, asked)
+    return working || waiting || asks || stuck || unread > 0 || room.id === roomId
   })
   if (now.some(({ id }) => !seen.includes(id)))
     setSeen([...new Set([...seen, ...now.map(({ id }) => id)])])
@@ -161,7 +163,8 @@ function Group({
     roomId,
   )
   const title = useId()
-  const all = rooms.map(standing)
+  const asked = useAskedIn()
+  const all = rooms.map((room) => standing(room, asked))
   // The next one is likely for the coding agent of the last. One may have left since.
   const last = rooms.map((r) => r.codingAgent ?? r.formerCodingAgents.at(-1)).find(Boolean)
   return (
@@ -182,6 +185,7 @@ function Group({
             {!open && (
               <State
                 waiting={all.some((s) => s.waiting)}
+                asks={all.some((s) => s.asks)}
                 working={all.some((s) => s.working)}
                 stuck={all.some((s) => s.stuck)}
                 unread={all.reduce((sum, s) => sum + s.unread, 0)}
@@ -208,13 +212,14 @@ function Group({
 /** A room of the list. */
 function RoomRow({ room, agents }: { room: Room; agents: Agent[] }) {
   const portrait = <Faces of={faces(room, agents)} />
+  const asked = useAskedIn()
   return (
     <ActionRow room={room} portrait={portrait} className={row}>
       {(topic) => (
         <Link to="/rooms/$roomId" params={{ roomId: room.id }} className={row}>
           {portrait}
           <span className="min-w-0 flex-1 truncate">{topic}</span>
-          <State {...standing(room)} className="room-used:sr-only" />
+          <State {...standing(room, asked)} className="room-used:sr-only" />
           <span aria-hidden className="hidden w-10 shrink-0 room-used:block" />
         </Link>
       )}

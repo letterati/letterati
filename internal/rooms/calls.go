@@ -218,8 +218,10 @@ type Line struct {
 	ForwardedFrom *events.Origin
 	// Via is where it was written; nil for the web.
 	Via *events.Via
-	// Command is how one of the agent's own commands ended.
+	// Command is how one of the agent's own commands ended, and Settled what became of something
+	// that a coding agent asked the user for.
 	Command events.Command
+	Settled events.SecretSettled
 	// Files are what was sent along with a message.
 	Files []events.File
 	// Pictures are those of the custom emoji in the text or the reaction, which has all of
@@ -1436,6 +1438,9 @@ func LineOf(e events.Event, called map[uuid.UUID]Called) (Line, error) {
 		l.Text, l.Space = Breaks(p.Text), p.Space
 	case events.KindTurn:
 		err = e.Decode(&l.Turn)
+	case events.KindSecretSettled:
+		err = e.Decode(&l.Settled)
+		l.Text = Breaks(l.Settled.Output)
 	case events.KindStopped:
 		var s events.Stopped
 		err = e.Decode(&s)

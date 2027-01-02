@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/im"
 )
@@ -60,6 +61,37 @@ func TestLinksToRooms(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	})
+}
+
+// What an agent asks the user for is entered on the web. They are told of it there alone while
+// they are at a page, and on a platform what they write is not taken for it.
+func TestTheUserIsAskedForASecret(t *testing.T) {
+	w := newWorld(t)
+	w.PublicURL = "https://new.example.org/"
+	w.connect(w.ada, "carrier", "c1", &kim)
+	request := uuid.New()
+	asks := func() (to im.Route) {
+		t.Helper()
+		w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) (err error) {
+			to, err = w.AsksForSecret(t.Context(), tx, w.ada, w.member[w.ada], request, []string{"Key ID", "Key"})
+			return err
+		}))
+		w.Bell.Ring()
+		return to
+	}
+	w.comes()
+	if to := asks(); to.Via != nil {
+		t.Errorf("told at a page as well: %+v", to)
+	}
+	w.leaves()
+	if to := asks(); to.Via == nil {
+		t.Error("nobody is told")
+	}
+	w.until("it is sent", func() bool { return len(w.carrier.Sent("c1")) == 1 })
+	got, at := w.carrier.Sent("c1")[0], "https://new.example.org/secrets/"+request.String()
+	if !got.System || got.Without != "Ada asks you to enter: Key ID, Key. Do that on the web, not here: what is written here, Ada can read." || got.Text != got.Without+"\n"+at || shown(got.Doors) != "Enter it "+at {
+		t.Errorf("%+v", got)
+	}
 }
 
 func shown(doors []im.Door) string {

@@ -93,6 +93,11 @@ const (
 	// KindEdited is an Edited, by whoever sent the message. It is told to the agents that
 	// were told of the message, unless none had taken that in: then it says what it says now.
 	KindEdited = "edited"
+	// KindSecret is a Secret, by whoever asks the user for it. Only the user is told.
+	KindSecret = "secret"
+	// KindSecretSettled is a SecretSettled, by the user or whoever asked. That one is told, and
+	// wakes.
+	KindSecretSettled = "secret_settled"
 )
 
 // What a conversation is in which people from outside speak, as the database tells it
@@ -515,7 +520,7 @@ type Away struct {
 }
 
 // Waits is one thing that waits for the user: something that a coding agent asks them to
-// approve, or the end of a turn that they gave it.
+// approve or to enter, or the end of a turn that they gave it.
 type Waits struct {
 	Room uuid.UUID `json:"room"`
 	// Topic is what the room was called when this was told, so that a request stays the
@@ -531,7 +536,55 @@ type Waits struct {
 	Last    string          `json:"last,omitempty"`
 	// Cut says that the request or Last is longer than it is here.
 	Cut bool `json:"cut,omitempty"`
+	// Secrets are what those are called that the user is to enter; empty for anything else.
+	Secrets []string `json:"secrets,omitempty"`
 }
+
+// Secret is that the user is asked for something that no model may see. What it is and how it
+// stands is with internal/secrets, by its id.
+type Secret struct {
+	Request uuid.UUID `json:"request"`
+}
+
+// SecretSettled is what became of something that the user was asked for. What they entered is
+// in none of it.
+type SecretSettled struct {
+	Request uuid.UUID `json:"request"`
+	Number  int64     `json:"number"`
+	// Secrets is what each is called.
+	Secrets []string `json:"secrets"`
+	// State is one of the constants below.
+	State string `json:"state"`
+	// Files are those that were written, in the order of Secrets. The paths are whole for an
+	// agent, with the Space before them. There may be some though the user declined: they were
+	// written before the machine refused another.
+	Files []string `json:"files,omitempty"`
+	// The rest is of one that a command was to have. Space is what the Space is called, and
+	// Command its beginning. ExitCode and Output are those of its end, or, when the user
+	// declined, of the last time that it failed; Ran says that there are any. Hidden says that
+	// it printed something that is not here, since nobody knows whether the secret is in it.
+	Space    string `json:"space,omitempty"`
+	Command  string `json:"command,omitempty"`
+	Ran      bool   `json:"ran,omitempty"`
+	ExitCode int    `json:"exit_code,omitempty"`
+	Output   string `json:"output,omitempty"`
+	Cut      bool   `json:"cut,omitempty"`
+	Hidden   bool   `json:"hidden,omitempty"`
+	// Room is what the room was called where it was asked for, when the agent is told
+	// elsewhere.
+	Room string `json:"room,omitempty"`
+}
+
+const (
+	// SecretWritten means that they are in their files, and SecretTaken that the command had it
+	// and ended well.
+	SecretWritten = "written"
+	SecretTaken   = "taken"
+	// SecretDeclined means that the user does not enter it, and SecretWithdrawn that nobody
+	// needs it any more.
+	SecretDeclined  = "declined"
+	SecretWithdrawn = "withdrawn"
+)
 
 // Member is who came into a room, went out of it or was nudged there.
 type Member struct {

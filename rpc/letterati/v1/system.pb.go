@@ -171,7 +171,10 @@ type WatchResponse struct {
 	// Ephemeral text streaming right now. On a full answer (live_only = false)
 	// this is every active item with its full text; on a live_only frame it holds
 	// only what changed or ended since the previous frame on this stream.
-	Live          []*LiveItem `protobuf:"bytes,18,rep,name=live,proto3" json:"live,omitempty"`
+	Live []*LiveItem `protobuf:"bytes,18,rep,name=live,proto3" json:"live,omitempty"`
+	// All that the user is asked to enter and that is not over, in any conversation, the first
+	// asked first.
+	Secrets       []*SecretRequest `protobuf:"bytes,19,rep,name=secrets,proto3" json:"secrets,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -328,6 +331,13 @@ func (x *WatchResponse) GetLiveOnly() bool {
 func (x *WatchResponse) GetLive() []*LiveItem {
 	if x != nil {
 		return x.Live
+	}
+	return nil
+}
+
+func (x *WatchResponse) GetSecrets() []*SecretRequest {
+	if x != nil {
+		return x.Secrets
 	}
 	return nil
 }
@@ -886,11 +896,11 @@ var File_letterati_v1_system_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_system_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\x1a\x1aletterati/v1/profile.proto\x1a\x18letterati/v1/rooms.proto\"L\n" +
+	"\x19letterati/v1/system.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/conversations.proto\x1a\x1aletterati/v1/profile.proto\x1a\x18letterati/v1/rooms.proto\x1a\x1aletterati/v1/secrets.proto\"L\n" +
 	"\fWatchRequest\x12\x19\n" +
 	"\x05after\x18\x01 \x01(\x03H\x00R\x05after\x88\x01\x01\x12\x17\n" +
 	"\apage_id\x18\x02 \x01(\tR\x06pageIdB\b\n" +
-	"\x06_after\"\xe8\x05\n" +
+	"\x06_after\"\x9f\x06\n" +
 	"\rWatchResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x129\n" +
 	"\n" +
@@ -912,7 +922,8 @@ const file_letterati_v1_system_proto_rawDesc = "" +
 	"\aprofile\x18\x0f \x01(\v2\x15.letterati.v1.ProfileR\aprofile\x12!\n" +
 	"\faway_minutes\x18\x10 \x01(\x05R\vawayMinutes\x12\x1b\n" +
 	"\tlive_only\x18\x11 \x01(\bR\bliveOnly\x12*\n" +
-	"\x04live\x18\x12 \x03(\v2\x16.letterati.v1.LiveItemR\x04live\"\xa0\x03\n" +
+	"\x04live\x18\x12 \x03(\v2\x16.letterati.v1.LiveItemR\x04live\x125\n" +
+	"\asecrets\x18\x13 \x03(\v2\x1b.letterati.v1.SecretRequestR\asecrets\"\xa0\x03\n" +
 	"\bLiveItem\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x1b\n" +
 	"\tauthor_id\x18\x02 \x01(\tR\bauthorId\x12\x17\n" +
@@ -999,6 +1010,7 @@ var file_letterati_v1_system_proto_goTypes = []any{
 	(*Event)(nil),                    // 13: letterati.v1.Event
 	(*Room)(nil),                     // 14: letterati.v1.Room
 	(*Profile)(nil),                  // 15: letterati.v1.Profile
+	(*SecretRequest)(nil),            // 16: letterati.v1.SecretRequest
 }
 var file_letterati_v1_system_proto_depIdxs = []int32{
 	11, // 0: letterati.v1.WatchResponse.started_at:type_name -> google.protobuf.Timestamp
@@ -1010,19 +1022,20 @@ var file_letterati_v1_system_proto_depIdxs = []int32{
 	4,  // 6: letterati.v1.WatchResponse.notices:type_name -> letterati.v1.NoticesStanding
 	15, // 7: letterati.v1.WatchResponse.profile:type_name -> letterati.v1.Profile
 	3,  // 8: letterati.v1.WatchResponse.live:type_name -> letterati.v1.LiveItem
-	0,  // 9: letterati.v1.LiveItem.kind:type_name -> letterati.v1.LiveItem.Kind
-	11, // 10: letterati.v1.LiveItem.started_at:type_name -> google.protobuf.Timestamp
-	1,  // 11: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
-	7,  // 12: letterati.v1.SystemService.ReportPage:input_type -> letterati.v1.ReportPageRequest
-	9,  // 13: letterati.v1.SystemService.ClaimCodingSound:input_type -> letterati.v1.ClaimCodingSoundRequest
-	2,  // 14: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
-	8,  // 15: letterati.v1.SystemService.ReportPage:output_type -> letterati.v1.ReportPageResponse
-	10, // 16: letterati.v1.SystemService.ClaimCodingSound:output_type -> letterati.v1.ClaimCodingSoundResponse
-	14, // [14:17] is the sub-list for method output_type
-	11, // [11:14] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	16, // 9: letterati.v1.WatchResponse.secrets:type_name -> letterati.v1.SecretRequest
+	0,  // 10: letterati.v1.LiveItem.kind:type_name -> letterati.v1.LiveItem.Kind
+	11, // 11: letterati.v1.LiveItem.started_at:type_name -> google.protobuf.Timestamp
+	1,  // 12: letterati.v1.SystemService.Watch:input_type -> letterati.v1.WatchRequest
+	7,  // 13: letterati.v1.SystemService.ReportPage:input_type -> letterati.v1.ReportPageRequest
+	9,  // 14: letterati.v1.SystemService.ClaimCodingSound:input_type -> letterati.v1.ClaimCodingSoundRequest
+	2,  // 15: letterati.v1.SystemService.Watch:output_type -> letterati.v1.WatchResponse
+	8,  // 16: letterati.v1.SystemService.ReportPage:output_type -> letterati.v1.ReportPageResponse
+	10, // 17: letterati.v1.SystemService.ClaimCodingSound:output_type -> letterati.v1.ClaimCodingSoundResponse
+	15, // [15:18] is the sub-list for method output_type
+	12, // [12:15] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_system_proto_init() }
@@ -1034,6 +1047,7 @@ func file_letterati_v1_system_proto_init() {
 	file_letterati_v1_conversations_proto_init()
 	file_letterati_v1_profile_proto_init()
 	file_letterati_v1_rooms_proto_init()
+	file_letterati_v1_secrets_proto_init()
 	file_letterati_v1_system_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

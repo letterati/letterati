@@ -111,6 +111,14 @@ func (l *Lark) words(ctx context.Context, a *app, m im.Outgoing) im.Answer {
 		title, piece, plain = system, map[string]string{"tag": "text", "text": m.Text}, system+"\n"+m.Text
 	}
 	post := map[string]any{"content": [][]any{{piece}}}
+	if m.System && len(m.Doors) > 0 {
+		piece["text"] = m.Without
+		lines := [][]any{{piece}}
+		for _, d := range m.Doors {
+			lines = append(lines, []any{map[string]string{"tag": "a", "text": d.Label, "href": d.URL}})
+		}
+		post["content"] = lines
+	}
 	if title != "" {
 		post["title"] = title
 	}

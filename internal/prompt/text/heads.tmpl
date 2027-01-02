@@ -178,6 +178,15 @@ same words. */}}
 {{define "command"}}{{.Tells "command_ended" "command"}}
 {{facts "process" (id "process" .Command.ID) "space" .Command.Space "started_in?" .Command.Room (.Gives "command_outcome") (.Gives "command_shown") "command?" .Command.Command}}{{template "command_printed" .}}
 </event>{{end}}
+{{/* What the user was asked for with ask_for_secret_file or ask_for_secret_input, and has entered
+or not. What a command printed that got it stands below. Nobody knows whether the secret is in
+that once the core was started anew meanwhile, so it is only said that there is something. */}}
+{{define "secret_settled"}}{{with .Settled}}{{$what := "secret_entered"}}{{if eq .State "declined"}}{{$what = "secret_declined"}}{{end}}
+{{- if $.Words}}{{$.UserLet $what "command"}}{{else}}{{$.UserDid $what}}{{end}}
+{{facts "secret" (id "secret" .Number) "names" .Secrets "written_to?" .Files "space?" .Space "command?" .Command ($.Gives "secret_ran") "asked_in?" .Room}}{{template "words" $}}
+</event>{{end}}{{end}}
+{{define "secret_ran"}}{{with .Settled}}{{if .Ran}}{{$shown := ""}}{{if .Cut}}{{$shown = "end"}}{{end}}{{$output := ""}}{{if .Hidden}}{{$output = "withheld, the secret may be in it"}}{{end}}
+{{- if eq .State "declined"}}{{json "last_exit_code" .ExitCode "output?" $output "shown?" $shown}}{{else}}{{json "exit_code" .ExitCode "output?" $output "shown?" $shown}}{{end}}{{end}}{{end}}{{end}}
 {{/* The same of a program that the agent wrote: what the call would have been answered with. */}}
 {{define "program_ended"}}{{.Tells "program_ended" "program"}}
 {{facts "process" (id "process" .Command.ID) "started_in?" .Command.Room .Ended "took" (span .Command.TookMS) "code?" .Command.Command}}{{with .Words}}
@@ -243,6 +252,7 @@ same words. */}}
 {{- json "room" (id "room" .ID) "topic" .Topic "link?" .Link "since" ($.Time .Since $.Zone) "by" .By ($.Gives "wait_for") "cut?" $cut}}{{end}}{{end}}
 {{define "wait_for"}}{{with index .Waits 0}}{{if .Asks}}{{with .Asks}}{{$files := list}}{{range .Files}}{{$files = push $files (json "path" .Path "before?" .From "new?" (eq .Kind "create") "deleted?" (eq .Kind "delete") "added" .Added "removed" .Removed "diff?" .Diff)}}{{end}}{{$tool := ""}}{{if and (ne .Kind "command") (ne .Kind "edit")}}{{$tool = .Name}}{{end}}
 {{- json "for" "approval" "command?" .Command "changes?" $files "more_files?" .More "tool?" $tool "with?" .Given "reason_given?" .Why}}{{end}}
+{{- else if .Secrets}}{{json "for" "secret" "names" .Secrets}}
 {{- else}}{{json "for" "nothing, its turn is over" (($.Turned .Turn).Gives "turn_done") "last_said?" .Last}}{{end}}{{end}}{{end}}
 
 {{define "rebuilt"}}{{$.Notice "space_rebuilt"}}

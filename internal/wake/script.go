@@ -52,7 +52,7 @@ const (
 )
 
 // spoken are the tools that no program can call: by all of them somebody is told something.
-var spoken = []string{toolSay, toolReact, toolPassOn, toolOpenRoom, toolInvite}
+var spoken = []string{toolSay, toolReact, toolPassOn, toolOpenRoom, toolInvite, toolSecretFile, toolSecretInput}
 
 // looking are those that change nothing, and are not told of when a program fails.
 var looking = []string{

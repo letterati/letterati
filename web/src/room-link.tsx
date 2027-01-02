@@ -3,6 +3,7 @@ import { MessageCircle } from "lucide-react"
 
 import { Faces, faces } from "@/faces"
 import { useAgents } from "@/lib/agents"
+import { useAskedIn } from "@/lib/secrets"
 import { m } from "@/paraglide/messages"
 import { standing, State } from "@/side-row"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
@@ -31,7 +32,7 @@ export function RoomCard({ room }: { room: Room }) {
           <span className="caption block truncate text-muted-foreground">{about.join(" · ")}</span>
         )}
       </span>
-      <State {...standing(room)} />
+      <State {...standing(room, useAskedIn())} />
     </Link>
   )
 }

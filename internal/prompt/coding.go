@@ -103,7 +103,7 @@ func CodingHeard(language string, before []rooms.Line, said rooms.Line, sent [][
 	for i, l := range res.Page.Lines {
 		lines[i] = SentLine{l, sent[len(before)-len(lines)+i]}
 	}
-	return Voice{Language: language}.write("coding_heard", words{Room: res, Line: said, Lines: lines, Sent: sent[len(sent)-1]})
+	return Voice{Language: language}.write("coding_heard", words{Room: res, Line: said, Lines: lines, Sent: sent[len(sent)-1], Settled: said.Settled})
 }
 
 // CodingBackground is what the user says to a coding agent alone with it that does

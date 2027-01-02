@@ -1839,6 +1839,8 @@ type Event struct {
 	//	*Event_Invited
 	//	*Event_Reacted
 	//	*Event_Edited
+	//	*Event_Secret
+	//	*Event_SecretSettled
 	Body isEvent_Body `protobuf_oneof:"body"`
 	// What is on a message or a letter as it is asked for.
 	Reactions []*Reaction `protobuf:"bytes,25,rep,name=reactions,proto3" json:"reactions,omitempty"`
@@ -2086,6 +2088,24 @@ func (x *Event) GetEdited() *Edited {
 	return nil
 }
 
+func (x *Event) GetSecret() *SecretRequest {
+	if x != nil {
+		if x, ok := x.Body.(*Event_Secret); ok {
+			return x.Secret
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetSecretSettled() *SecretRequest {
+	if x != nil {
+		if x, ok := x.Body.(*Event_SecretSettled); ok {
+			return x.SecretSettled
+		}
+	}
+	return nil
+}
+
 func (x *Event) GetReactions() []*Reaction {
 	if x != nil {
 		return x.Reactions
@@ -2205,6 +2225,17 @@ type Event_Edited struct {
 	Edited *Edited `protobuf:"bytes,26,opt,name=edited,proto3,oneof"`
 }
 
+type Event_Secret struct {
+	// Something that the user is asked to enter, as it stands now.
+	Secret *SecretRequest `protobuf:"bytes,27,opt,name=secret,proto3,oneof"`
+}
+
+type Event_SecretSettled struct {
+	// What became of it. Only SystemService.Watch tells of it; ListEvents has it where that
+	// was asked.
+	SecretSettled *SecretRequest `protobuf:"bytes,28,opt,name=secret_settled,json=secretSettled,proto3,oneof"`
+}
+
 func (*Event_Letter) isEvent_Body() {}
 
 func (*Event_Message) isEvent_Body() {}
@@ -2242,6 +2273,10 @@ func (*Event_Invited) isEvent_Body() {}
 func (*Event_Reacted) isEvent_Body() {}
 
 func (*Event_Edited) isEvent_Body() {}
+
+func (*Event_Secret) isEvent_Body() {}
+
+func (*Event_SecretSettled) isEvent_Body() {}
 
 // The room at the other end, and what it was called then; not set when that is its
 // main conversation.
@@ -2319,7 +2354,7 @@ var File_letterati_v1_conversations_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\n" +
-	" letterati/v1/conversations.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/coding_agents.proto\x1a\x18letterati/v1/files.proto\x1a\x19letterati/v1/models.proto\"\x9b\x01\n" +
+	" letterati/v1/conversations.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/agents.proto\x1a letterati/v1/coding_agents.proto\x1a\x18letterati/v1/files.proto\x1a\x19letterati/v1/models.proto\x1a\x1aletterati/v1/secrets.proto\"\x9b\x01\n" +
 	"\x12SetReactionRequest\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x19\n" +
 	"\bevent_id\x18\x02 \x01(\x03R\aeventId\x12\x14\n" +
@@ -2451,7 +2486,7 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\aproblem\x18\x02 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x0e\n" +
 	"\x02by\x18\x03 \x01(\tR\x02by\x12\x1f\n" +
 	"\vby_provider\x18\x04 \x01(\tR\n" +
-	"byProvider\"\xbd\a\n" +
+	"byProvider\"\xba\b\n" +
 	"\x05Event\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12*\n" +
@@ -2476,7 +2511,9 @@ const file_letterati_v1_conversations_proto_rawDesc = "" +
 	"\x06nudged\x18\x15 \x01(\tH\x00R\x06nudged\x121\n" +
 	"\ainvited\x18\x17 \x01(\v2\x15.letterati.v1.InvitedH\x00R\ainvited\x121\n" +
 	"\areacted\x18\x18 \x01(\v2\x15.letterati.v1.ReactedH\x00R\areacted\x12.\n" +
-	"\x06edited\x18\x1a \x01(\v2\x14.letterati.v1.EditedH\x00R\x06edited\x124\n" +
+	"\x06edited\x18\x1a \x01(\v2\x14.letterati.v1.EditedH\x00R\x06edited\x125\n" +
+	"\x06secret\x18\x1b \x01(\v2\x1b.letterati.v1.SecretRequestH\x00R\x06secret\x12D\n" +
+	"\x0esecret_settled\x18\x1c \x01(\v2\x1b.letterati.v1.SecretRequestH\x00R\rsecretSettled\x124\n" +
 	"\treactions\x18\x19 \x03(\v2\x16.letterati.v1.ReactionR\treactions\x12\x17\n" +
 	"\asent_id\x18\a \x01(\tR\x06sentId\x12'\n" +
 	"\x0fconversation_id\x18\b \x01(\tR\x0econversationIdB\x06\n" +
@@ -2537,6 +2574,7 @@ var file_letterati_v1_conversations_proto_goTypes = []any{
 	(*ModelProblem)(nil),             // 30: letterati.v1.ModelProblem
 	(*timestamppb.Timestamp)(nil),    // 31: google.protobuf.Timestamp
 	(*Letter)(nil),                   // 32: letterati.v1.Letter
+	(*SecretRequest)(nil),            // 33: letterati.v1.SecretRequest
 }
 var file_letterati_v1_conversations_proto_depIdxs = []int32{
 	4,  // 0: letterati.v1.SetReactionResponse.reactions:type_name -> letterati.v1.Reaction
@@ -2570,20 +2608,22 @@ var file_letterati_v1_conversations_proto_depIdxs = []int32{
 	18, // 28: letterati.v1.Event.invited:type_name -> letterati.v1.Invited
 	6,  // 29: letterati.v1.Event.reacted:type_name -> letterati.v1.Reacted
 	5,  // 30: letterati.v1.Event.edited:type_name -> letterati.v1.Edited
-	4,  // 31: letterati.v1.Event.reactions:type_name -> letterati.v1.Reaction
-	7,  // 32: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
-	9,  // 33: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
-	11, // 34: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
-	2,  // 35: letterati.v1.ConversationService.SetReaction:input_type -> letterati.v1.SetReactionRequest
-	8,  // 36: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
-	10, // 37: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
-	12, // 38: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
-	3,  // 39: letterati.v1.ConversationService.SetReaction:output_type -> letterati.v1.SetReactionResponse
-	36, // [36:40] is the sub-list for method output_type
-	32, // [32:36] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	33, // 31: letterati.v1.Event.secret:type_name -> letterati.v1.SecretRequest
+	33, // 32: letterati.v1.Event.secret_settled:type_name -> letterati.v1.SecretRequest
+	4,  // 33: letterati.v1.Event.reactions:type_name -> letterati.v1.Reaction
+	7,  // 34: letterati.v1.ConversationService.ListEvents:input_type -> letterati.v1.ListEventsRequest
+	9,  // 35: letterati.v1.ConversationService.Say:input_type -> letterati.v1.SayRequest
+	11, // 36: letterati.v1.ConversationService.MarkRead:input_type -> letterati.v1.MarkReadRequest
+	2,  // 37: letterati.v1.ConversationService.SetReaction:input_type -> letterati.v1.SetReactionRequest
+	8,  // 38: letterati.v1.ConversationService.ListEvents:output_type -> letterati.v1.ListEventsResponse
+	10, // 39: letterati.v1.ConversationService.Say:output_type -> letterati.v1.SayResponse
+	12, // 40: letterati.v1.ConversationService.MarkRead:output_type -> letterati.v1.MarkReadResponse
+	3,  // 41: letterati.v1.ConversationService.SetReaction:output_type -> letterati.v1.SetReactionResponse
+	38, // [38:42] is the sub-list for method output_type
+	34, // [34:38] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_conversations_proto_init() }
@@ -2595,6 +2635,7 @@ func file_letterati_v1_conversations_proto_init() {
 	file_letterati_v1_coding_agents_proto_init()
 	file_letterati_v1_files_proto_init()
 	file_letterati_v1_models_proto_init()
+	file_letterati_v1_secrets_proto_init()
 	file_letterati_v1_conversations_proto_msgTypes[11].OneofWrappers = []any{
 		(*Mark_MemberId)(nil),
 		(*Mark_Everybody)(nil),
@@ -2620,6 +2661,8 @@ func file_letterati_v1_conversations_proto_init() {
 		(*Event_Invited)(nil),
 		(*Event_Reacted)(nil),
 		(*Event_Edited)(nil),
+		(*Event_Secret)(nil),
+		(*Event_SecretSettled)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

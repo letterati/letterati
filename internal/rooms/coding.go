@@ -194,7 +194,7 @@ func EndTurn(ctx context.Context, tx pgx.Tx, e TurnEnd) error {
 	if i := slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == e.Member }); i >= 0 {
 		w.By = CodingNames[p.members[i].Vendor]
 	}
-	return waitsForUser(ctx, tx, p.ID, nil, w, e.Now)
+	return waitsForUser(ctx, tx, p.ID, nil, nil, w, e.Now)
 }
 
 // said records what a coding agent said, once, and tells it. It reports false when that was

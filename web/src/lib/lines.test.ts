@@ -194,3 +194,39 @@ test("a forwarded message says where it was first, as far as anybody knows", () 
   expect(from({ name: "News", signature: "Lee" })).toBe("Forwarded from News (Lee)")
   expect(from({})).toBe("Forwarded")
 })
+
+const at = (minute: number) => timestampFromMs(minute * 60_000)
+const asks = (id: number, settled?: number) =>
+  create(EventSchema, {
+    id: BigInt(id),
+    agentId: "f",
+    at: at(id),
+    body: { case: "secret", value: { id: "s", settledAt: settled ? at(settled) : undefined } },
+  })
+/** In which order some events stand. */
+const order = (events: Event[]) =>
+  lines(
+    events.map((e) => ({ ...e, at: at(Number(e.id)) })),
+    [],
+  ).map((l) => `${l.event!.id}${l.follows ? " follows" : ""}`)
+
+test("what an agent asks the user to enter stands below its words about that, and no others", () => {
+  // Most models ask first, and then say what it is for.
+  expect(order([said(1, "Publish it."), asks(2), said(3, "I need it.", "f")])).toEqual([
+    "1",
+    "3",
+    "2",
+  ])
+  expect(
+    order([
+      said(1, "One.", "f"),
+      asks(2),
+      said(3, "Two.", "f"),
+      said(4, "No."),
+      said(5, "Well.", "f"),
+    ]),
+  ).toEqual(["1", "3 follows", "2", "4", "5"])
+  expect(order([asks(1, 3), said(2, "I need it.", "f"), said(4, "It is published.", "f")])).toEqual(
+    ["2", "1", "4"],
+  )
+})

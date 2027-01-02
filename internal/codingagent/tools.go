@@ -27,7 +27,13 @@ const (
 	toolServer  = "letterati"
 	toolSay     = "room_say"
 	toolHistory = "room_history"
+	// What the user is to enter and no model may see (secrets.go).
+	toolSecretFile  = "ask_for_secret_file"
+	toolSecretInput = "ask_for_secret_input"
 )
+
+// toolNames are all of them.
+var toolNames = []string{toolSay, toolHistory, toolSecretFile, toolSecretInput}
 
 // tool is one as MCP has it.
 type tool struct {
@@ -57,9 +63,17 @@ func toolList(v prompt.Voice) []tool {
 			Meta:        map[string]bool{"antigravity/alwaysLoad": true}}
 	}
 	const texts = `"array","items":{"type":"string"}`
+	said := func(what string) string {
+		text, _ := json.Marshal(v.Say("coding_" + toolSecretFile + "_" + what)) // as above
+		return string(text)
+	}
+	each := `"array","items":{"type":"object","properties":{"name":{"type":"string","description":` + said("name") + `},"path":{"type":"string","description":` + said("path") +
+		`}},"required":["name","path"],"additionalProperties":false}`
 	return []tool{
 		one(toolSay, `"text"`, false, [2]string{"text", `"string"`}, [2]string{"to", texts}, [2]string{"files", texts}),
 		one(toolHistory, "", true, [2]string{"before", `"integer"`}),
+		one(toolSecretFile, `"secrets"`, false, [2]string{"secrets", each}, [2]string{"url", `"string"`}, [2]string{"replace", `"boolean"`}),
+		one(toolSecretInput, `"name","command"`, false, [2]string{"name", `"string"`}, [2]string{"command", `"string"`}, [2]string{"directory", `"string"`}, [2]string{"url", `"string"`}),
 	}
 }
 
@@ -77,7 +91,7 @@ func (w *worker) tools(ctx context.Context, open *driver.Open, process string) (
 	}
 	t := daemon.Tools{Credential: credential(c), List: list}
 	t.Unreached, t.Unknown, t.TooLong = prompt.CodingCalls(c.Language)
-	open.Tools = &driver.Tools{Name: toolServer, Command: command, Has: []string{toolSay, toolHistory}}
+	open.Tools = &driver.Tools{Name: toolServer, Command: command, Has: toolNames}
 	return space.Tools(t)
 }
 
@@ -96,6 +110,7 @@ func (h *Host) call(ctx context.Context, c space.Call) (space.Answer, error) {
 		To     []string `json:"to"`
 		Files  []string `json:"files"`
 		Before int64    `json:"before"`
+		wanting
 	}
 	id, wrong := uuid.Parse(c.ID)
 	if len(c.Arguments) > 0 && wrong == nil {
@@ -111,6 +126,9 @@ func (h *Host) call(ctx context.Context, c space.Call) (space.Answer, error) {
 		if why != "" {
 			return space.Answer{Text: why, Failed: true}, nil
 		}
+	}
+	if (c.Tool == toolSecretFile || c.Tool == toolSecretInput) && wrong == nil {
+		return h.askForSecret(ctx, c, id, args.wanting)
 	}
 	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		answer, said = space.Answer{Failed: true}, false

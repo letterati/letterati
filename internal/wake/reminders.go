@@ -13,6 +13,7 @@ import (
 	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/secrets"
 	"github.com/letterati/letterati/internal/timeline"
 )
 
@@ -109,10 +110,17 @@ func (w *wake) listWakes(tx pgx.Tx, call rooms.Call) (string, bool, error) {
 		return "", false, err
 	}
 	others, err := call.Wakes(w.ctx, tx)
-	return w.voice.Wakes(all, others), true, err
+	if err != nil {
+		return "", false, err
+	}
+	var wanted []secrets.Request
+	if w.voice.AsksSecrets {
+		wanted, err = secrets.Of(w.ctx, tx, w.agent.ID)
+	}
+	return w.voice.Wakes(all, others, wanted), true, err
 }
 
-// cancelWake takes back the reminder or the listener with an id.
+// cancelWake takes back the reminder, the listener or what the user is to enter with an id.
 func (w *wake) cancelWake(tx pgx.Tx, call rooms.Call, id string) (string, bool, error) {
 	kind, number, ok := notation.ReadWake(id)
 	if ok && kind == notation.Listener {
@@ -121,6 +129,9 @@ func (w *wake) cancelWake(tx pgx.Tx, call rooms.Call, id string) (string, bool, 
 			return "", false, err
 		}
 		return w.voice.Room(res), !res.Refused, nil
+	}
+	if ok && kind == notation.Secret && w.voice.AsksSecrets {
+		return w.cancelSecret(tx, int64(number))
 	}
 	if !ok || kind != notation.Reminder {
 		return w.voice.Say("cancel_no_id"), false, nil

@@ -119,6 +119,7 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		}
 	}
 	w.voice.Drive = r.Spaces != nil
+	w.voice.AsksSecrets = len(w.voice.Spaces) > 0
 	if r.Searchers != nil && a.Outside == "" {
 		list, _, err := r.Searchers(ctx, a.ID)
 		if err != nil {

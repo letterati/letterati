@@ -177,6 +177,8 @@ export function why(what: Occasion, by: string) {
       return m.timeline_why_listener()
     case Occasion.AWAY:
       return m.timeline_why_away()
+    case Occasion.SECRET:
+      return m.timeline_why_secret()
     case Occasion.SELF:
       return m.timeline_why_self()
     default:
