@@ -340,6 +340,17 @@ What the functions return:
 {{template "code_given" .}}
 A call that fails throws an error with the reason in it, as in e.error === "{{if $here}}old_text_not_found{{else}}room_archived{{end}}"; what was done before stays done.{{if not $here}} Functions that only look something up on the web or in a Space can run at the same time, with Promise.all.{{end}} There is no network here, files are read{{if not $here}} and written{{end}} only by these functions, and no variable lasts until the next program. At most {{maxCalls}} calls{{if and .Search (not $here)}}, {{maxSearches}} web searches{{end}} and {{codeWithin}}.{{end}}
 {{define "run_js_code"}}The body of an async function, in which you can use await and return as they are.{{end}}
+{{define "describe_function"}}Get the full description of a function in run_js: what it does, how each parameter is written and what it gives back. For several, call this several times at once.{{end}}
+{{define "describe_function_function"}}The name of the function, such as {{if or .Private .Group}}add_event_listener{{else}}change_sticker{{end}}.{{end}}
+{{/* These are only there in a program. */}}
+{{define "change_sticker"}}Change a sticker or a custom emoji in your library.{{end}}
+{{define "change_sticker_name"}}The name it has now.{{end}}
+{{define "change_sticker_new_name"}}The name it is to have, at most {{maxSticker}} characters; null leaves it.{{end}}
+{{define "change_sticker_note"}}When to use it, for yourself; an empty text takes the note away, and null leaves it.{{end}}
+{{define "change_sticker_favorite"}}true makes it a favourite, false takes that back, and null leaves it.{{end}}
+{{define "delete_sticker"}}Delete a sticker or a custom emoji from your library.{{end}}
+{{define "delete_sticker_name"}}Its name.{{end}}
+{{define "coding_agent_status"}}See which coding agents there are in your Spaces: whether each is signed in, its plan, and what percentage of its quota is used and when that resets.{{end}}
 {{/* What the model that searches is told. It is not the agent, and learns nothing of it. */}}
 {{define "web_searcher"}}You look things up. Search the web for the question below, and write a short answer from what you find.
 - Begin with the conclusion. Say when the information is from and where.
@@ -661,6 +672,15 @@ Put in:{{range .Come}}
 {{define "copy_file_from_path"}}The path of the file, with where it is in front, as in {{template "paths" .}}.{{end}}
 {{define "copy_file_to_path"}}The path to save it under, written the same way; missing directories are made. One that ends with / is a directory to put it in, under the same name.{{end}}
 {{define "copy_file_replace"}}{{template "save_attachment_replace" .}}{{end}}
+
+{{/* These two are only there in a program. */}}
+{{define "drive_path"}}{{if or .Private .Group}}drive:plan.md{{else}}drive:/garden/plan.md{{end}}{{end}}
+{{define "move_file"}}Move a file in your Drive to another path there, or give it another name.{{end}}
+{{define "move_file_from_path"}}The path of the file, as in {{template "drive_path" .}}.{{end}}
+{{define "move_file_to_path"}}The path to move it to, written the same way; missing directories are made. One that ends with / is a directory to put it in, under the same name.{{end}}
+{{define "move_file_replace"}}{{template "save_attachment_replace" .}}{{end}}
+{{define "delete_file"}}Delete a file in your Drive.{{end}}
+{{define "delete_file_path"}}The path of the file, as in {{template "drive_path" .}}.{{end}}
 
 {{define "coding_agent"}}{{range .Others}}You are in a chat room with the user and {{.Name}}, the user’s personal agent: an AI like you, but not a program for work on code. The user reads the room in Letterati, a web page that need not be on this machine.
 

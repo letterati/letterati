@@ -146,24 +146,61 @@ reaction: { at, from, account, emoji: ["👍"], message: "message_4821" } // emo
 coding_agent: { at, text: "Tests pass.", failed: false, files: [{ path: "src/main.go", added: 12, removed: 3 }] } // files: changed with its tools{{end}}{{end}}
 {{/* What the functions in a program give back, by an example of each, for the same reason: a
 name that is not here is one that real models guess. What stands as a bare name is as it was
-shown before. */}}
-{{define "code_given"}}{{$here := or .Private .Group}}room_history: { room: "room_1a2b3c4d", topic: "Paint", messages: [{ message: "message_4821", kind: "message", at: "2027-01-18T09:00:00+08:00", from: "Lee", account: "@lee", text: "Is it out?", files: [{ file: "file_7", name: "plan.pdf", type: "application/pdf", bytes: 1200, sticker: false }], reply_to: "message_4820" }], before: 4711{{if and .KnowsCoding (not $here)}}, coding_agent: { name: "Codex", state: "working", doing: "command: make", asks: [] }{{end}} } // {{if not $here}}message: null for what was said elsewhere than here; {{end}}from: "you" for yourself; before: null at the beginning; kind: also pass, {{if not $here}}turn, {{end}}joined, …
-search_past: { found: 212, messages: [{ message, kind, at, from, account, text, files{{if not $here}}, room, topic{{end}} }] } // the {{maxCodeHits}} best, or the first {{maxCodeListed}} by time{{if not $here}}; room: or main
-list_rooms: { rooms: [{ room, topic, link, members: ["Ada"], last_at, archived: false, here: false, opened_from: "main", space, directory }], without_agents: [], private: [{ room, name: "Lee", account, platform, last_at }], groups: [{ room, topic, platform, last_at }] }{{end}}
-read_memory: { text, next: 120 } // next: the line to read on from, or null
-list_wakes: { reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text{{if not $here}}, room{{end}} }], listeners: [{ listener: "listener_3", event{{if not $here}}, place{{end}}, once: false, text, filter }]{{if not $here}}, rules: [{ event, speaker, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h"{{end}} }
-find_stickers: { stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set{{if not $here}}, note{{end}}, favorite: false, file: "file_9" }] } // kind: or custom_emoji{{if and .Search (not $here)}}
-web_search: { text, sources: [{ title, url }] }{{end}}{{if and .Spaces (not $here)}}
-run_command: { state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "{{(index .Spaces 0).Name}}:/path", process: "process_abcdefgh" } // state: running when it goes on in the background{{end}}{{if .Drive}}
-read_file: { text, first: 1, last: 80, next: null } // text: without line numbers; of a directory: { entries: [{ name: "plan.md", directory: false, bytes: 1200, modified: "2027-01-18T09:00:00+08:00" }], next: null }
-move_file({ from_path: "drive:/plan.md", to_path: "drive:/garden/plan.md", replace }): { ok: true } // only here, and only in the Drive
-delete_file({ path: "drive:/plan.md" }): { ok: true } // likewise{{end}}
-read_attachment: { text, first: 1, last: 80, next: 81 } // text: without line numbers; next: the line to read on from, or null at the end
-view_picture: { ok: true } // shown to you once the program has ended, up to {{maxPictures}}{{if not $here}}
-change_sticker({ name, new_name, note, favorite }): { ok: true } // only here; null for what stays
-delete_sticker({ name }): { ok: true } // only here{{if .MeetsCoders}}
-coding_agent_status(): { spaces: [{ space: "Laptop", connected: true, coding_agents: [{ name: "Codex", signed_in: true, plan: "pro", windows: [{ models: null, used: 13, length: "5h", resets_in: "3h5m" }], unknown: null }] }] } // only here; used: percent of the quota{{end}}{{end}}
-others: { ok: true, … }{{end}}
+shown before. run_js lists these in code_given, and describe_function has the one it is asked
+for. */}}
+{{define "gives_room_history"}}{{$here := or .Private .Group}}{ room: "room_1a2b3c4d", topic: "Paint", messages: [{ message: "message_4821", kind: "message", at: "2027-01-18T09:00:00+08:00", from: "Lee", account: "@lee", text: "Is it out?", files: [{ file: "file_7", name: "plan.pdf", type: "application/pdf", bytes: 1200, sticker: false }], reply_to: "message_4820" }], before: 4711{{if and .KnowsCoding (not $here)}}, coding_agent: { name: "Codex", state: "working", doing: "command: make", asks: [] }{{end}} } // {{if not $here}}message: null for what was said elsewhere than here; {{end}}from: "you" for yourself; before: null at the beginning; kind: also pass, {{if not $here}}turn, {{end}}joined, …{{end}}
+{{define "gives_search_past"}}{{$here := or .Private .Group}}{ found: 212, messages: [{ message, kind, at, from, account, text, files{{if not $here}}, room, topic{{end}} }] } // the {{maxCodeHits}} best, or the first {{maxCodeListed}} by time{{if not $here}}; room: or main{{end}}{{end}}
+{{define "gives_list_rooms"}}{ rooms: [{ room, topic, link, members: ["Ada"], last_at, archived: false, here: false, opened_from: "main", space, directory }], without_agents: [], private: [{ room, name: "Lee", account, platform, last_at }], groups: [{ room, topic, platform, last_at }] }{{end}}
+{{define "gives_read_memory"}}{ text, next: 120 } // next: the line to read on from, or null{{end}}
+{{define "gives_list_wakes"}}{{$here := or .Private .Group}}{ reminders: [{ reminder: "reminder_2", time, repeat: "daily", until, text{{if not $here}}, room{{end}} }], listeners: [{ listener: "listener_3", event{{if not $here}}, place{{end}}, once: false, text, filter }]{{if not $here}}, rules: [{ event, speaker, place, wake, quiet: "2m", gap: "1s", max_gap: "1h" }], defaults: [], nap_after: "2h"{{end}} }{{end}}
+{{define "gives_find_stickers"}}{{$here := or .Private .Group}}{ stickers: [{ name: "cat", kind: "sticker", emoji: "😽", moves: false, set{{if not $here}}, note{{end}}, favorite: false, file: "file_9" }] } // kind: or custom_emoji{{end}}
+{{define "gives_web_search"}}{ text, sources: [{ title, url }] }{{end}}
+{{define "gives_run_command"}}{ state: "exited", exit_code: 0, output: "ok", cut: false, all_in: "{{with .Spaces}}{{(index . 0).Name}}{{end}}:/path", process: "process_abcdefgh" } // state: running when it goes on in the background{{end}}
+{{define "gives_read_file"}}{ text, first: 1, last: 80, next: null } // text: without line numbers; of a directory: { entries: [{ name: "plan.md", directory: false, bytes: 1200, modified: "2027-01-18T09:00:00+08:00" }], next: null }{{end}}
+{{define "gives_move_file"}}{ ok: true }{{end}}
+{{define "gives_delete_file"}}{ ok: true }{{end}}
+{{define "gives_read_attachment"}}{ text, first: 1, last: 80, next: 81 } // text: without line numbers; next: the line to read on from, or null at the end{{end}}
+{{define "gives_view_picture"}}{ ok: true } // shown to you once the program has ended, up to {{maxPictures}}{{end}}
+{{define "gives_change_sticker"}}{ ok: true }{{end}}
+{{define "gives_delete_sticker"}}{ ok: true }{{end}}
+{{define "gives_coding_agent_status"}}{ spaces: [{ space: "Laptop", connected: true, coding_agents: [{ name: "Codex", signed_in: true, plan: "pro", windows: [{ models: null, used: 13, length: "5h", resets_in: "3h5m" }], unknown: null }] }] }{{end}}
+{{define "gives_others"}}{ ok: true, … }{{end}}
+{{/* These give back more than that it was done, which describe_function alone says. */}}
+{{define "gives_edit_memory"}}{ ok: true, memory, characters: 812, max: 4000 }{{end}}
+{{define "gives_set_reminder"}}{ ok: true, reminder: "reminder_2", time, zone, in: "20m", repeat: null, pending: 3 }{{end}}
+{{define "gives_add_event_listener"}}{ ok: true, listener: "listener_3", tried_on: 20, matched: 2 } // of what happened before, how much the filter lets through{{end}}
+{{define "gives_set_wake_rule"}}{ ok: true, rules: [], defaults: [], nap_after: "2h" } // all that hold now, as list_wakes gives them{{end}}
+{{define "gives_arrange_models"}}{ ok: true, in_use, models: [{ model, effort, efforts: [] }] } // efforts: those it can have{{end}}
+{{define "gives_collect_sticker"}}{ ok: true, name: "cat", kind: "sticker", emoji: "😽" }{{end}}
+{{define "gives_join_room"}}{ ok: true, room: "room_1a2b3c4d", topic: "Paint", link }{{end}}
+{{define "gives_read_output"}}{{template "gives_run_command" .}}{{end}}
+{{define "gives_stop_process"}}{{template "gives_run_command" .}}{{end}}
+{{define "gives_edit_file"}}{ ok: true, path, first: 3, last: 9 } // the lines that are new; of a new file: { ok: true, path, created: true, lines: 9 }{{end}}
+{{define "gives_save_attachment"}}{ ok: true, file: "file_7", path } // path: where it is now{{end}}
+{{define "gives_copy_file"}}{ ok: true, path, size: "1.2 KB" } // path: where it is now{{end}}
+{{define "gives_describe_function"}}{ ok: true, function, text }{{end}}
+{{define "code_given"}}{{$here := or .Private .Group}}room_history: {{template "gives_room_history" .}}
+search_past: {{template "gives_search_past" .}}{{if not $here}}
+list_rooms: {{template "gives_list_rooms" .}}{{end}}
+read_memory: {{template "gives_read_memory" .}}
+list_wakes: {{template "gives_list_wakes" .}}
+find_stickers: {{template "gives_find_stickers" .}}{{if and .Search (not $here)}}
+web_search: {{template "gives_web_search" .}}{{end}}{{if and .Spaces (not $here)}}
+run_command: {{template "gives_run_command" .}}{{end}}{{if .Drive}}
+read_file: {{template "gives_read_file" .}}
+move_file({ from_path: "drive:/plan.md", to_path: "drive:/garden/plan.md", replace }): {{template "gives_move_file" .}} // only here, and only in the Drive
+delete_file({ path: "drive:/plan.md" }): {{template "gives_delete_file" .}} // likewise{{end}}
+read_attachment: {{template "gives_read_attachment" .}}
+view_picture: {{template "gives_view_picture" .}}{{if not $here}}
+change_sticker({ name, new_name, note, favorite }): {{template "gives_change_sticker" .}} // only here; null for what stays
+delete_sticker({ name }): {{template "gives_delete_sticker" .}} // only here{{if .MeetsCoders}}
+coding_agent_status(): {{template "gives_coding_agent_status" .}} // only here; used: percent of the quota{{end}}{{end}}
+others: {{template "gives_others" .}}{{end}}
+{{/* All there is to say of one of them, in the form of the list above. */}}
+{{define "function_shown"}}{{with .Function}}{{.Name}}({{if .Params}}{ {{range $i, $p := .Params}}{{if $i}}, {{end}}{{$p.Name}}: {{$p.Kind}}{{end}} }{{end}}): {{$.FunctionGives}}
+{{.Says}}{{range .Params}}
+- {{.Name}}: {{.Says}}{{range .Within}}
+- {{.Name}}: {{.Says}}{{end}}{{end}}{{end}}{{end}}
 {{/* What the command letterati is for, as one types it: each has more behind help. */}}
 {{define "letterati_uses"}}letterati event "..."  # wakes you; for programs that watch something
 letterati forward serve <path>  # prints a link that {{template "user" .}} can open; for a port: forward open <port>

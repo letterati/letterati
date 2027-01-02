@@ -126,6 +126,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Kind: timeline.KindHeard, Text: "hello", Room: "Mira", Private: true, ByExternal: true, Named: voice.Named}, {Kind: timeline.KindSaid, Text: "psst", Whisper: true}, {Kind: timeline.KindHeard, Text: "hello", Room: "Garden", Group: true, ByExternal: true, Called: "Mira (@mira)"},
 		}}}})
 	some = append(some, words{When: "now", Room: rooms.Result{Shut: 3, Room: many.Room, Page: few.Page}, Memory: little, Line: rooms.Line{By: "Kim", Text: "psst", Whisper: true, Private: true, ToMain: true, Topic: "Mira"}})
+	some[1].Function = Function{Name: "change_sticker", Says: "Change it.", Params: []Param{{Name: "name", Kind: "string", Says: "Its name.", Within: []Param{{Name: "name.of", Kind: "string", Says: "Whose."}}}}, Others: []string{"list_rooms"}}
 	some[1].Arranged = Arranged{
 		InUse: "openai:gpt", Models: []ArrangedModel{{Name: "openai:gpt", Effort: "high", Efforts: []string{"default", "high"}}}, Effort: true, Order: true, ByUser: true,
 		Problem: "unknown_effort", Given: "most", Model: "openai:gpt", Has: "default", Allowed: []string{"default", "high"},
@@ -425,6 +426,8 @@ func never(n string, w words) bool {
 		return w.Text == ""
 	case "memory_changed":
 		return len(w.Changes) == 0
+	case "function_shown":
+		return w.Function.Name == ""
 	case "models_changed", "effort_refused":
 		return len(w.Arranged.Models) == 0
 	}
@@ -876,5 +879,26 @@ func TestCodingPhrases(t *testing.T) {
 				t.Errorf("%s: %q", l, text)
 			}
 		}
+	}
+}
+
+// What a function takes is written as it is in TypeScript, whatever kind of thing that is.
+func TestAFunctionIsDescribed(t *testing.T) {
+	t.Parallel()
+	got, err := Voice{Language: "en"}.Function(llm.Tool{Name: "arrange", Description: "Put them in order.", Parameters: json.RawMessage(`{"type":"object","properties":{
+		"models":{"type":["array","null"],"description":"Which.","items":{"type":"object","properties":{"model":{"type":"string"},"effort":{"type":["string","null"],"description":"How hard."}},"required":["model","effort"]}},
+		"names":{"type":"array","description":"Whose.","items":{"type":"string"}},
+		"how":{"type":["string","null"],"enum":["now","quiet",null],"description":"When."},
+		"most":{"type":["integer","null"],"description":"How many."}},"required":["models","names","how","most"]}`)})
+	want := `{"ok":true,"function":"arrange"}
+arrange({ models: { model: string, effort: string | null }[] | null, names: string[], how: "now" | "quiet" | null, most: number | null }): { ok: true, … }
+Put them in order.
+- models: Which.
+- models.effort: How hard.
+- names: Whose.
+- how: When.
+- most: How many.`
+	if err != nil || got != want {
+		t.Errorf("%s, %v", got, err)
 	}
 }

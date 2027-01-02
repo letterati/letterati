@@ -84,8 +84,8 @@ func fits(name string, value, kind json.RawMessage) bool {
 	var kinds []string
 	if json.Unmarshal(kind, &one) == nil {
 		kinds = []string{one}
-	} else if json.Unmarshal(kind, &kinds) != nil {
-		return true // a function for programs, whose types nobody was told
+	} else {
+		_ = json.Unmarshal(kind, &kinds) // it is one name or a list of them
 	}
 	has := func(k string) bool { return slices.Contains(kinds, k) }
 	switch value[0] {

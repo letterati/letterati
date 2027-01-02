@@ -106,7 +106,7 @@ func TestACallWithWrongArgumentsDoesNothingAndSaysWhatIsWrong(t *testing.T) {
 
 func TestAnAgentWorksInItsSpace(t *testing.T) {
 	w := newWorkshop(t, "Ada", "Bea")
-	tools := " run_command read_output write_input stop_process read_file edit_file save_attachment copy_file run_js"
+	tools := " run_command read_output write_input stop_process read_file edit_file save_attachment copy_file run_js describe_function"
 	if got := latest(w.asked("Ada")); strings.Contains(toolNames(got), tools) || !strings.Contains(got.System, "you cannot open it without a Space") || !strings.Contains(got.System, "cannot yet go online or run programs: that takes a Space") {
 		t.Errorf("without a Space she can %s, and is told %s", toolNames(got), got.System)
 	}

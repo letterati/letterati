@@ -201,7 +201,6 @@ func (w *wake) definitions() []llm.Tool {
 		}
 		return of
 	}
-	program := tool(toolRunJS, param{"code", typeText})
 	if w.agent.Room {
 		tools := slices.Concat([]llm.Tool{tool(toolSay, say...), w.reactTool(), read, search}, w.sentTools(), wakes)
 		tools = append(tools, open, tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
@@ -210,7 +209,7 @@ func (w *wake) definitions() []llm.Tool {
 		if len(w.voice.Others) > 0 || w.voice.Coders {
 			tools = append(tools, tool(toolInvite, append([]param{{"name", typeText}}, coding...)...))
 		}
-		return append(append(tools, there...), program)
+		return slices.Concat(tools, there, w.programTools())
 	}
 	tools := []llm.Tool{
 		tool(toolSay, say...), w.reactTool(),
@@ -222,7 +221,7 @@ func (w *wake) definitions() []llm.Tool {
 	tools = append(slices.Concat(tools, w.sentTools(), wakes), open,
 		tool(toolListRooms, listing...), tool(toolRoomHistory, append([]param{{"room", typeText}}, history...)...),
 		tool(toolPassOn, param{"room", typeText}, param{"text", typeText}))
-	return append(slices.Concat(tools, change(), there), program)
+	return slices.Concat(tools, change(), there, w.programTools())
 }
 
 // act runs one call. Its work and its result are written in one transaction,
@@ -251,6 +250,8 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 			return w.searchWeb(c)
 		case toolRunJS:
 			return w.runJS(step, i, c)
+		case toolDescribe:
+			return w.describe(c)
 		case toolCodingStatus:
 			return w.codingStatus(c)
 		case toolArrangeModels:

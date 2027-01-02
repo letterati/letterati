@@ -387,8 +387,9 @@ type words struct {
 	CodingSpaces []CodingSpace
 	// Library is what became of its call of `letterati sticker`.
 	Library Library
-	// Ran is what came of a program that it ran.
-	Ran Ran
+	// Ran is what came of a program that it ran, and Function one that it can call in such.
+	Ran      Ran
+	Function Function
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
 	// Terminal is the Space at whose terminal the user is.

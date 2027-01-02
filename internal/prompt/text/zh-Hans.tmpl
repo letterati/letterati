@@ -340,6 +340,17 @@ memory 写 public 是公开记忆：不管和谁说话都照着做的做法，�
 {{template "code_given" .}}
 做不成的会抛出错误，里面写着原因，比如 e.error === "{{if $here}}old_text_not_found{{else}}room_archived{{end}}"；在它之前做成的不会撤回。{{if not $here}}只是上网查、在 Space 里看的，可以用 Promise.all 同时做。{{end}}这里没有网络，文件也只能用这些函数读{{if not $here}}写{{end}}，变量也不留到下一次。最多调用 {{maxCalls}} 次{{if and .Search (not $here)}}、上网查 {{maxSearches}} 次{{end}}，总共 {{codeWithin}}。{{end}}
 {{define "run_js_code"}}一个 async 函数的函数体，可以直接用 await 和 return。{{end}}
+{{define "describe_function"}}看 run_js 里一个函数的全部说明：做什么、每个参数怎么写、返回什么。要看几个，就同时调用几次。{{end}}
+{{define "describe_function_function"}}函数的名字，比如 {{if or .Private .Group}}add_event_listener{{else}}change_sticker{{end}}。{{end}}
+{{/* 下面几个只在程序里有。 */}}
+{{define "change_sticker"}}改你贴纸库里的一张贴纸或自定义表情。{{end}}
+{{define "change_sticker_name"}}它现在的名字。{{end}}
+{{define "change_sticker_new_name"}}改成的名字，最多 {{maxSticker}} 字；不改就写 null。{{end}}
+{{define "change_sticker_note"}}什么时候用它，给你自己看；写空的是去掉，不改就写 null。{{end}}
+{{define "change_sticker_favorite"}}true 是特别喜欢，false 是取消；不改就写 null。{{end}}
+{{define "delete_sticker"}}从你的贴纸库里删掉一张贴纸或自定义表情。{{end}}
+{{define "delete_sticker_name"}}它的名字。{{end}}
+{{define "coding_agent_status"}}看你的 Space 里有哪些 Coding Agent：登录了没有，是什么套餐，额度用了百分之多少、多久以后恢复。{{end}}
 {{/* 给替 Agent 搜索的模型的说明。它不是 Agent，也不会知道 Agent 的事。 */}}
 {{define "web_searcher"}}你负责查资料。请用网页搜索查清楚下面的问题，根据查到的内容写一段简短的回答。
 - 先写结论。写明信息是什么时候的、出自哪里。
@@ -663,6 +674,15 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是 {{.H
 {{define "copy_file_from_path"}}从哪个路径，先写它在哪里，比如 {{template "paths" .}}。{{end}}
 {{define "copy_file_to_path"}}存成什么路径，写法一样，缺的目录会一起建。以 / 结尾，就是放进那个目录，名字不变。{{end}}
 {{define "copy_file_replace"}}{{template "save_attachment_replace" .}}{{end}}
+
+{{/* 下面两个只在程序里有。 */}}
+{{define "drive_path"}}{{if or .Private .Group}}drive:plan.md{{else}}drive:/garden/plan.md{{end}}{{end}}
+{{define "move_file"}}把 Drive 里的一个文件移到 Drive 里的另一个路径，也用来改名。{{end}}
+{{define "move_file_from_path"}}从哪个路径，比如 {{template "drive_path" .}}。{{end}}
+{{define "move_file_to_path"}}移到什么路径，写法一样，缺的目录会一起建。以 / 结尾，就是放进那个目录，名字不变。{{end}}
+{{define "move_file_replace"}}{{template "save_attachment_replace" .}}{{end}}
+{{define "delete_file"}}删除 Drive 里的一个文件。{{end}}
+{{define "delete_file_path"}}文件的路径，比如 {{template "drive_path" .}}。{{end}}
 
 {{define "coding_agent"}}{{range .Others}}你在一个聊天室里，和用户、{{.Name}}一起。{{.Name}}是用户的个人 Agent：和你一样是 AI，但不是专门写代码的程序。用户在 Letterati 的网页上看这个聊天室，不一定在这台机器前。
 

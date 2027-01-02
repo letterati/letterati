@@ -2,9 +2,12 @@ package prompt
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/script"
 )
 
@@ -134,4 +137,108 @@ func (w words) Requests() []string {
 		out[i] = w.execute("coding_request", r)
 	}
 	return out
+}
+
+// Function is one that an agent can call in a program, as it is described to it. Others are
+// those that there are, where it asked for one that is not among them.
+type Function struct {
+	Name, Says string
+	Params     []Param
+	Others     []string
+}
+
+// Param is a parameter of a function, with its type as one writes it in TypeScript. Within are
+// those of its own names of which there is something to say, where it is a list of objects.
+type Param struct {
+	Name, Kind, Says string
+	Within           []Param
+}
+
+// schema is as much of the JSON schema of a tool's parameters as the tools use.
+type schema struct {
+	Type        any               `json:"type"`
+	Description string            `json:"description"`
+	Enum        []any             `json:"enum"`
+	Items       *schema           `json:"items"`
+	Properties  map[string]schema `json:"properties"`
+	Required    []string          `json:"required"`
+}
+
+// kind is the type of a value as TypeScript writes it.
+func (s schema) kind() string {
+	if len(s.Enum) > 0 {
+		all := make([]string, len(s.Enum))
+		for i, one := range s.Enum {
+			text, _ := json.Marshal(one) // it was just read
+			all[i] = string(text)
+		}
+		return strings.Join(all, " | ")
+	}
+	kinds, several := s.Type.([]any)
+	if !several {
+		kinds = []any{s.Type}
+	}
+	all := make([]string, len(kinds))
+	for i, one := range kinds {
+		switch one {
+		case "integer":
+			all[i] = "number"
+		case "array":
+			all[i] = s.Items.kind() + "[]"
+		case "object":
+			var of []string
+			for _, name := range s.Required {
+				of = append(of, name+": "+s.Properties[name].kind())
+			}
+			all[i] = "{ " + strings.Join(of, ", ") + " }"
+		default:
+			all[i] = fmt.Sprint(one)
+		}
+	}
+	return strings.Join(all, " | ")
+}
+
+// params are what an object has, in the order in which it names them. Within a list these
+// have its name before theirs, as where one of them is wrong.
+func (s schema) params(within string) (out []Param) {
+	for _, name := range s.Required {
+		of := s.Properties[name]
+		if within != "" && of.Description == "" {
+			continue
+		}
+		one := Param{Name: within + name, Kind: of.kind(), Says: of.Description}
+		if of.Items != nil {
+			one.Within = of.Items.params(name + ".")
+		}
+		out = append(out, one)
+	}
+	return out
+}
+
+// Function tells an agent all there is to say of a function that its programs can call.
+func (v Voice) Function(t llm.Tool) (string, error) {
+	var takes schema
+	if err := json.Unmarshal(t.Parameters, &takes); err != nil {
+		return "", fmt.Errorf("the parameters of %s: %w", t.Name, err)
+	}
+	return v.write("function_described", words{Function: Function{Name: t.Name, Says: t.Description, Params: takes.params("")}}), nil
+}
+
+// NoFunction tells it that there is none of that name, and which there are.
+func (v Voice) NoFunction(name string, all []llm.Tool) string {
+	of := Function{Name: name}
+	for _, t := range all {
+		of.Others = append(of.Others, t.Name)
+	}
+	slices.Sort(of.Others)
+	return v.write("function_unknown", words{Function: of})
+}
+
+// FunctionGives is what the function gives back, by the example that there is of it.
+func (w words) FunctionGives() string {
+	name := "gives_" + w.Function.Name
+	if w.texts().Lookup(name) == nil {
+		name = "gives_others"
+	}
+	return w.Told(name)
 }
