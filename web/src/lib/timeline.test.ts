@@ -100,6 +100,10 @@ test("what a program called is told with the call that ran it", () => {
     [5, call("a")],
     [6, step("a")], // some providers count anew in each step
     [7, made("a", 1)],
+    [8, step("b")],
+    [9, made("b", 1)],
+    [10, call("b")],
+    [11, made("b", 2)], // in the background
   ).entries
   expect(
     [...byProgram(all)].map(([ran, calls]) => [
@@ -111,6 +115,7 @@ test("what a program called is told with the call that ran it", () => {
   ).toEqual([
     [4, [3, 4]],
     [5, [7]],
+    [9, [9, 11]],
   ])
 })
 

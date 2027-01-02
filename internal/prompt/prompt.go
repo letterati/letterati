@@ -387,8 +387,12 @@ type words struct {
 	CodingSpaces []CodingSpace
 	// Library is what became of its call of `letterati sticker`.
 	Library Library
-	// Ran is what came of a program that it ran, and Function one that it can call in such.
+	// Ran is what came of a program that it ran, or Ended the line that says so where it ended
+	// in the background, Programs are the ids of those that go on there, and Function is one
+	// that it can call in such.
 	Ran      Ran
+	Ended    line
+	Programs []string
 	Function Function
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
@@ -1190,6 +1194,15 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 	}
 	switch e.Kind {
 	case events.KindCommand:
+		if c := w.Command.Code; c != nil {
+			// As with the answer to a call, which this is, no line of it is taken out: a list of
+			// messages has the name of whoever wrote each.
+			facts, below, _ := strings.Cut(c.Result, "\n")
+			w.Ended, w.Words = line(facts), theirs(below)
+			m := v.told("program_ended", w)
+			m.Pictures = v.pictures(c.Pictures)
+			return m, nil
+		}
 		w.Command.Output = v.unforged(w.Command.Output, "a command")
 		if !v.Before {
 			w.Command.Output = theirs(w.Command.Output)
@@ -1520,6 +1533,12 @@ func shown(it timeline.Entry) []events.File {
 			return nil // the agent saw them with the message
 		}
 		return m.Files
+	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindCommand:
+		var c events.Command
+		if _ = it.Event.Decode(&c); c.Code == nil {
+			return nil
+		}
+		return c.Code.Pictures
 	case it.Kind == timeline.KindHeard && it.Event != nil && it.Event.Kind == events.KindAvatar:
 		var a events.Avatar
 		_ = it.Event.Decode(&a)

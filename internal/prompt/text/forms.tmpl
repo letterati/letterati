@@ -109,7 +109,7 @@ one by one. */}}
 {{/* Rows of lists. */}}
 {{define "history_lines"}}{{range .Room.Page.Lines}}
 {{if eq .Kind "message"}}{{with .Number}}{{id "message" .}}, {{end}}{{end}}{{$.Time .At $.Room.Page.Zone}}, {{if eq .Kind "message"}}{{.By}}{{template "towards" .}}{{if .Turn}} [{{template "turn_brief" ($.Turned .Turn)}}]{{end}}{{if .Whisper}} (whispered){{end}}{{if .Edited}} (edited){{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "unfetched" .}}{{if or .Quote .ReplyTo}}:{{template "replied" ($.Re .ReplyTo .ReplyBy)}}{{template "quoted" .Quote}}
-{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" ($.Turned .Turn)}}]{{else if eq .Kind "pass"}}you, to yourself {{if or .ToMain .Out}}in{{else}}from{{end}} {{if .Other}}{{template "other" .}}{{else}}your main conversation{{end}}: {{.Text}}{{else if eq .Kind "command"}}(your command {{id "process" .Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "listener"}}(your {{id "listener" .Number}} heard something: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
+{{else}}: {{end}}{{.Text}}{{else if eq .Kind "turn"}}{{.By}}, without a last word [{{template "turn_brief" ($.Turned .Turn)}}]{{else if eq .Kind "pass"}}you, to yourself {{if or .ToMain .Out}}in{{else}}from{{end}} {{if .Other}}{{template "other" .}}{{else}}your main conversation{{end}}: {{.Text}}{{else if and (eq .Kind "command") .Command.Code}}(your program {{id "process" .Command.ID}} came to an end: {{.Command.Command}}){{else if eq .Kind "command"}}(your command {{id "process" .Command.ID}} in the Space “{{plain .Command.Space}}” {{if eq .Command.State "gone"}}is no longer followed{{else}}came to an end{{end}}: {{.Command.Command}}){{else if eq .Kind "reminder"}}(your reminder was due: {{.Text}}){{else if eq .Kind "program"}}(a program in the Space “{{plain .Space}}” told you, and nobody else: {{.Text}}){{else if eq .Kind "listener"}}(your {{id "listener" .Number}} heard something: {{.Text}}){{else if eq .Kind "await"}}(your wait for the room “{{plain .Topic}}” was over: {{.Text}}){{else}}({{template "change" .}}){{end}}{{end}}{{end}}
 {{define "found_lines"}}{{range .Memory.Found.Entries}}
 {{if .Gap}}…
 {{end}}{{if .Hit}}» {{end}}{{with .Number}}{{id "message" .}}, {{end}}{{$.Time .At $.Memory.Found.Zone}}, {{if .Room}}{{if .Private}}private chat with {{else if .Group}}group {{end}}“{{.Room}}”{{if .Private}},{{end}} {{end}}{{if .Passed}}you, to yourself {{if .ToMain}}in your main conversation{{else}}from another conversation{{end}}{{else if .Called}}“{{plain .Called}}” there{{else if .ByExternal}}they{{else if eq .Kind "heard"}}{{$.Who .By}}{{else if eq .Kind "said"}}you{{else}}a summary you wrote{{end}}{{if .Whisper}} (whispered){{end}}{{if .Edited}}, who edited it to{{end}}{{template "forwarded" ($.From .ForwardedFrom)}}{{range .Files}} [{{template "file" ($.Attached .)}}]{{end}}{{template "named" .Named}}: {{.Text}}{{end}}{{end}}
@@ -173,8 +173,8 @@ for. */}}
 {{define "gives_arrange_models"}}{ ok: true, in_use, models: [{ model, effort, efforts: [] }] } // efforts: those it can have{{end}}
 {{define "gives_collect_sticker"}}{ ok: true, name: "cat", kind: "sticker", emoji: "😽" }{{end}}
 {{define "gives_join_room"}}{ ok: true, room: "room_1a2b3c4d", topic: "Paint", link }{{end}}
-{{define "gives_read_output"}}{{template "gives_run_command" .}}{{end}}
-{{define "gives_stop_process"}}{{template "gives_run_command" .}}{{end}}
+{{define "gives_read_output"}}{{if .Spaces}}{{template "gives_run_command" .}}{{else}}{ state: "running", process, took: "40s", calls: 3, text }{{end}}{{end}}
+{{define "gives_stop_process"}}{{if .Spaces}}{{template "gives_run_command" .}}{{else}}{ state: "stopped", calls: 3, done: 2, text }{{end}}{{end}}
 {{define "gives_edit_file"}}{ ok: true, path, first: 3, last: 9 } // the lines that are new; of a new file: { ok: true, path, created: true, lines: 9 }{{end}}
 {{define "gives_save_attachment"}}{ ok: true, file: "file_7", path } // path: where it is now{{end}}
 {{define "gives_copy_file"}}{ ok: true, path, size: "1.2 KB" } // path: where it is now{{end}}
@@ -191,7 +191,8 @@ read_file: {{template "gives_read_file" .}}
 move_file({ from_path: "drive:/plan.md", to_path: "drive:/garden/plan.md", replace }): {{template "gives_move_file" .}} // only here, and only in the Drive
 delete_file({ path: "drive:/plan.md" }): {{template "gives_delete_file" .}} // likewise{{end}}
 read_attachment: {{template "gives_read_attachment" .}}
-view_picture: {{template "gives_view_picture" .}}{{if not $here}}
+view_picture: {{template "gives_view_picture" .}}{{if or $here (not .Spaces)}}
+stop_process({ process: "process_abcdefgh" }): {{template "gives_stop_process" .}} // only here; a program in the background{{end}}{{if not $here}}
 change_sticker({ name, new_name, note, favorite }): {{template "gives_change_sticker" .}} // only here; null for what stays
 delete_sticker({ name }): {{template "gives_delete_sticker" .}} // only here{{if .MeetsCoders}}
 coding_agent_status(): {{template "gives_coding_agent_status" .}} // only here; used: percent of the quota{{end}}{{end}}

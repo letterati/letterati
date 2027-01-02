@@ -3,6 +3,7 @@ package wake_test
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,23 @@ import (
 )
 
 func program(code string) llm.ToolCall { return call("run_js", map[string]any{"code": code}) }
+
+// aside is a program that goes on in the background at once.
+func aside(code string) llm.ToolCall {
+	return call("run_js", map[string]any{"code": code, "wait_seconds": 0})
+}
+
+var processID = regexp.MustCompile(`"process":"(process_[a-z0-9]{8})"`)
+
+// alone waits until no program is in the background and nobody has to wake.
+func (h *house) alone() {
+	h.t.Helper()
+	h.until("no program in the background", func() bool {
+		h.clock.Advance(100 * time.Millisecond)
+		return h.count("SELECT count(*) FROM background_programs") == 0
+	})
+	h.passed()
+}
 
 // keeps is the line of a program that writes one into her private memory.
 func keeps(line string) string {
@@ -152,8 +170,124 @@ await wake();`), sayTo("I know why."))
 	}
 }
 
-// A core may be killed after any of its transactions while a program runs. Nothing of it is
-// done twice, and what the agent is told of it is so.
+// A program goes on while its agent talks and rests, which wakes with what came of it, once.
+// Whoever stops the agent's work there ends it, too, as the agent can itself.
+func TestAProgramGoesOnInTheBackground(t *testing.T) {
+	h := newHouse(t, "Ada")
+	at := h.home("Ada")
+	home, found := at.Conversation, make(chan struct{})
+	h.finds(func(ctx context.Context, _ llm.Request) (llm.Result, error) {
+		select {
+		case <-found:
+			return llm.Result{Text: "Because."}, nil
+		case <-ctx.Done():
+			return llm.Result{}, ctx.Err()
+		}
+	})
+	code := keeps("before") + "const { text } = await web_search({ question: \"Why?\" });\nconsole.log(text);\n" + keeps("after") + "return \"Found.\";"
+	begins := func(text string) string {
+		h.mind("Ada", "home: "+text, aside(code), say("On it."))
+		h.tells(home, text)
+		h.passed()
+		h.until("it searches", func() bool {
+			return h.count("SELECT count(*) FROM timeline WHERE kind = 'called' AND body ? 'open'") > h.count("SELECT count(*) FROM timeline WHERE kind = 'called' AND body->>'name' = 'web_search' AND NOT body ? 'open'")
+		})
+		ran := results(latest(h.asked("Ada")), "run_js")
+		id := processID.FindStringSubmatch(ran[len(ran)-1])
+		if id == nil || !strings.HasPrefix(ran[len(ran)-1], `{"state":"running",`) {
+			t.Fatalf("she is told %s", ran)
+		}
+		return id[1]
+	}
+	told := func() string {
+		_, got, _ := strings.Cut(all(latest(h.asked("Ada"))), `<event type="program_ended"`)
+		return got
+	}
+
+	id := begins("Find out.")
+	h.mind("Ada", "home: How far?", program("return await read_output({ process: \""+id+"\" });"))
+	h.tells(home, "How far?")
+	h.passed()
+	if got := all(latest(h.asked("Ada"))); !strings.Contains(got, `\"calls\":2`) && !strings.Contains(got, `"calls":2,"wakes_you":true`) {
+		t.Errorf("she sees %s", got)
+	}
+	h.mind("Ada", "home: Found.\n", say("Because."))
+	found <- struct{}{}
+	h.alone()
+	if got := told(); !strings.Contains(got, `{"process":"`+id+`","ok":true,"calls":3,"returned":true,`) || !strings.Contains(got, "}\nFound.\n\nPrinted:\nBecause.\n</event>") {
+		t.Errorf("she is told %s", got)
+	}
+	if got := h.talk(home); !strings.HasSuffix(got, "Kim: Find out.|Ada: On it.|Kim: How far?|Ada: Because.") {
+		t.Errorf("they said %s", got)
+	}
+	// All that it did is with the wake that ran it.
+	h.retold(at, h.asked("Ada"))
+	var ran []int
+	for _, k := range h.wakes(timeline.WakeQuery{Agent: at.ID, Most: 1000}).Wakes {
+		_, entries, _ := h.entries(at.ID, k.Seq, 0, 1000)
+		if n := len(slices.DeleteFunc(entries, func(one timeline.Trace) bool { return one.Within != "run_js" })); n > 0 {
+			ran = append(ran, n)
+		}
+	}
+	if !slices.Equal(ran, []int{1, 3}) {
+		t.Errorf("the wakes have %v of its calls", ran)
+	}
+
+	begins("And now?")
+	asked := len(h.asked("Ada"))
+	if err := h.rooms.Stop(t.Context(), home); err != nil {
+		t.Fatal(err)
+	}
+	h.alone()
+	if n := len(h.asked("Ada")); n != asked {
+		t.Errorf("she woke %d times for that", n-asked)
+	}
+	id = begins("Once more.")
+	if got := told(); strings.Count(got, `"error":"interrupted","calls":2,"done":1`) != 1 {
+		t.Errorf("she is told %s", got)
+	}
+	h.mind("Ada", "home: Leave it.", program("return await stop_process({ process: \""+id+"\" });"))
+	h.tells(home, "Leave it.")
+	h.alone()
+	ended := results(latest(h.asked("Ada")), "run_js")
+	if got := ended[len(ended)-1]; !strings.Contains(got, `{"state":"stopped","calls":2,"done":1,`) || strings.Count(told(), `type="program_ended"`) != 1 {
+		t.Errorf("she is told %s, and %s", got, told())
+	}
+	if got := h.count("SELECT count(*) FROM memories"); got != 4 { // the last two never came to "after"
+		t.Errorf("%d versions of her memory", got)
+	}
+}
+
+// Where people from outside speak an agent has programs in the background as well, and reaches
+// none that it runs elsewhere.
+func TestAProgramInTheBackgroundOfAGroup(t *testing.T) {
+	m, _ := gardeners(t, "Ada")
+	m.finds(func(ctx context.Context, _ llm.Request) (llm.Result, error) {
+		<-ctx.Done()
+		return llm.Result{}, ctx.Err()
+	})
+	m.mind("Ada", "home: Find out.", aside("await web_search({ question: \"Why?\" });"))
+	m.tells(m.home("Ada").Conversation, "Find out.")
+	m.passed()
+	ran := results(latest(m.asked("Ada")), "run_js")
+	id := processID.FindStringSubmatch(strings.Join(ran, ""))
+	if id == nil {
+		t.Fatalf("she is told %s", ran)
+	}
+	m.mind("Ada", "chat: Stop it.", aside("try { await stop_process({ process: \""+id[1]+"\" }); } catch (e) { return \"It is \" + e.error; }"))
+	m.mind("Ada", "chat: It is process_not_found", say("There is none."))
+	m.talks(mira, "Stop it.", "Ada")
+	m.until("she says so", func() bool {
+		m.clock.Advance(100 * time.Millisecond)
+		return strings.HasSuffix(m.spoken("Ada"), "There is none.")
+	})
+	if n := m.count("SELECT count(*) FROM background_programs"); n != 1 {
+		t.Errorf("%d go on", n)
+	}
+}
+
+// A core may be killed after any of its transactions while a program runs, also in the
+// background. Nothing of it is done twice, and what the agent is told of it is so, once.
 func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 	w := newWorkshop(t, "Ada")
 	w.Attach()
@@ -174,22 +308,26 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 		w.Await(space.StateConnected)
 		w.run()
 	}
-	const rounds = 18
+	const rounds = 40
 	survived, told := 0, map[string]int{}
 	restart()
 	for n := range rounds {
 		name := fmt.Sprintf("round-%d-", n)
 		// Two commands at the same time, and something before and after them.
-		w.mind("Ada", "home: >\n"+name, program(keeps(name+"a")+
+		run := program
+		if n%2 > 0 {
+			run = aside
+		}
+		w.mind("Ada", "home: >\n"+name, run(keeps(name+"a")+
 			"await Promise.all([1, 2].map(() => run_command({ space: \"Test\", command: \"echo ran >> "+name+"; sleep 0.1; echo went\" })));\n"+keeps(name+"b")))
 		var once sync.Once
 		killed := make(chan struct{})
 		k.kill = func() { once.Do(func() { close(killed) }) }
 		w.tells(home, name)
-		k.left.Store(int32(n) + 1)
+		k.left.Store(int32(n/2) + 1)
 		over := func() bool {
 			w.clock.Advance(100 * time.Millisecond)
-			return w.count("SELECT (SELECT count(*) FROM pending_wakes) + (SELECT count(*) FROM background_commands)") == 0
+			return w.count("SELECT (SELECT count(*) FROM pending_wakes) + (SELECT count(*) FROM background_commands) + (SELECT count(*) FROM background_programs)") == 0
 		}
 		w.until("the end, or a kill", func() bool {
 			select {
@@ -215,7 +353,10 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 		kept := func(line string) bool {
 			return w.count("SELECT count(*) FROM (SELECT text FROM memories WHERE name = '' ORDER BY version DESC LIMIT 1) m WHERE text LIKE '%- "+name+line+"%'") == 1
 		}
-		if strings.Contains(sees, `{"ok":true,"calls":4,`) {
+		if n := strings.Count(sees, `,"calls":4,"returned"`) + strings.Count(sees, `"error":"interrupted","calls":`); n != 1 {
+			t.Errorf("%s: she is told %d times of its end: %s", name, n, sees)
+		}
+		if strings.Contains(sees, `"ok":true,"calls":4,`) {
 			told["ok"]++
 			if !kept("a") || !kept("b") || ran != "2" {
 				t.Errorf("%s: it ran %s times, and she is told that all went well: %s", name, ran, sees)
@@ -223,9 +364,6 @@ func TestACoreIsKilledWhileAProgramRuns(t *testing.T) {
 			continue
 		}
 		told["interrupted"]++
-		if !strings.Contains(sees, `{"error":"interrupted","calls":`) {
-			t.Errorf("%s: she sees %s", name, sees)
-		}
 		for _, line := range []string{"a", "b"} {
 			if says := strings.Contains(made, `"- `+name+line+`"`); says != kept(line) {
 				t.Errorf("%s: line %s is kept: %v, and she sees %s", name, line, kept(line), sees)

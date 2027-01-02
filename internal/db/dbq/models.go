@@ -76,6 +76,15 @@ type BackgroundJob struct {
 	ExpiresAt time.Time
 }
 
+type BackgroundProgram struct {
+	ProcessID string
+	MemberID  uuid.UUID
+	Step      int64
+	Place     int32
+	Code      string
+	StartedAt time.Time
+}
+
 type ChatgptClient struct {
 	Singleton bool
 	ClientID  string

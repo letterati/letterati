@@ -67,7 +67,7 @@ func (t *Tools) begins(id string) (begun func()) {
 }
 
 func (h here) entry(c Call, kind, what string) dbq.LogActionParams {
-	p := dbq.LogActionParams{SpaceID: h.id, AgentID: c.Agent, MemberID: c.Member, CallID: processID(c.ID), Kind: kind, Now: h.t.Clock.Now()}
+	p := dbq.LogActionParams{SpaceID: h.id, AgentID: c.Agent, MemberID: c.Member, CallID: ProcessID(c.ID), Kind: kind, Now: h.t.Clock.Now()}
 	p.What, p.Cut = beginning(what)
 	return p
 }

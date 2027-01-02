@@ -146,8 +146,16 @@ func trace(ctx context.Context, q *dbq.Queries, agent uuid.UUID, now time.Time, 
 		if r.Timeline.EventID != nil {
 			ids = append(ids, *r.Timeline.EventID)
 		}
-		if r.Timeline.Kind == KindResult || r.Timeline.Kind == KindCalled {
+		switch r.Timeline.Kind {
+		case KindResult:
 			steps = append(steps, of[r.Timeline.Seq].step)
+		case KindCalled:
+			// The program may be from a wake before: it goes on in the background.
+			var one Called
+			if err := entryOf(r.Timeline).Decode(&one); err != nil {
+				return nil, nil, err
+			}
+			steps = append(steps, one.Step)
 		}
 	}
 	found, err := q.EventsByID(ctx, ids)
@@ -205,7 +213,7 @@ func trace(ctx context.Context, q *dbq.Queries, agent uuid.UUID, now time.Time, 
 				return nil, nil, err
 			}
 			t.Call = llm.ToolCall{Name: one.Name, Args: one.Args}
-			if of := calls[p.step]; one.Place < len(of) {
+			if of := calls[one.Step]; one.Place < len(of) {
 				t.Within = of[one.Place].ID
 				t.Call.ID = fmt.Sprintf("%s:%d", t.Within, one.Number)
 			}
@@ -310,6 +318,14 @@ func group(marks []dbq.TimelineMarksRow, halts []dbq.HaltsRow) (map[int64]place,
 	answered := map[int64][]string{}
 	steps := map[int64]int64{}
 	for i, k := range marks {
+		if ran, known := of[k.RanIn]; known && (ran.wake != now || now.State != "") {
+			// Its program goes on in the background, and belongs to the wake that ran it.
+			if k.Failed {
+				ran.wake.Troubles++
+			}
+			of[k.Seq], steps[k.Seq] = place{wake: ran.wake, step: k.RanIn}, k.RanIn
+			continue
+		}
 		if now != nil && now.State == "" && k.Kind == KindHeard && haltOf(now, halts, k.KnownAt) != nil {
 			now.State = WakeStopped
 		}

@@ -120,22 +120,37 @@ SELECT COALESCE((SELECT seq FROM timeline WHERE agent_id = @agent_id AND known_a
 -- such a step may still belong to it, so it begins behind the last but one before
 -- first, where 0 is the beginning, and goes through the second from last on. A step that was cut may have been taken again, so
 -- none of these counts here, and neither does a silent one, whose results still follow.
-SELECT COALESCE((
-    SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
-    WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.seq < @first::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
-    ORDER BY t.seq DESC LIMIT 1 OFFSET 1
-), 0)::bigint AS behind, COALESCE((
-    SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
-    WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.seq >= @last::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
-    ORDER BY t.seq LIMIT 1 OFFSET 1
+--
+-- What a program calls in the background belongs to the wake that ran it, whatever has come
+-- between: of such a call this begins at that wake, and of one that ran a program it goes on
+-- until the last of these.
+WITH own AS NOT MATERIALIZED (
+    SELECT t.seq, t.kind, (t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']) AS ends, CASE t.kind WHEN 'called' THEN (t.body->>'step')::bigint END AS ran_in
+    FROM timeline t JOIN contexts c ON c.id = t.context_id
+    WHERE t.agent_id = @agent_id AND c.member_id = @member_id
+), asked AS MATERIALIZED (
+    SELECT LEAST(@first::bigint, (SELECT min(o.ran_in) FROM own o WHERE o.kind = 'called' AND o.seq BETWEEN @first::bigint AND @last::bigint)) AS first,
+        COALESCE((SELECT o.seq FROM own o WHERE o.seq >= @last::bigint AND o.ends ORDER BY o.seq LIMIT 1), 9223372036854775807) AS over
+), begun AS MATERIALIZED (
+    SELECT COALESCE((SELECT o.seq FROM own o WHERE o.seq < (SELECT first FROM asked) AND o.ends ORDER BY o.seq DESC LIMIT 1 OFFSET 1), 0) AS behind
+), called AS MATERIALIZED (
+    SELECT GREATEST(@last::bigint, (
+        SELECT max(t.seq) FROM timeline t JOIN contexts c ON c.id = t.context_id
+        WHERE t.agent_id = @agent_id AND c.member_id = @member_id AND t.kind = 'called'
+          AND (t.body->>'step')::bigint > (SELECT behind FROM begun) AND (t.body->>'step')::bigint <= (SELECT over FROM asked)
+    )) AS last
+)
+SELECT (SELECT behind FROM begun)::bigint AS behind, COALESCE((
+    SELECT o.seq FROM own o WHERE o.seq >= (SELECT last FROM called) AND o.ends ORDER BY o.seq LIMIT 1 OFFSET 1
 ), 9223372036854775807)::bigint AS through;
 
 -- name: TimelineMarks :many
 -- What tells where the wakes of a member begin and end. wakes says that an event
 -- was a reason to wake, and failed that a call was. Words that were kept back once are none
--- of those: see timeline.Result.Held.
+-- of those: see timeline.Result.Held. ran_in is the step whose program made a call.
 SELECT t.seq, t.kind, t.known_at, t.event_id, COALESCE(d.wakes, false)::boolean AS wakes,
     (t.body ? 'calls' AND NOT t.body ? 'silent')::boolean AS goes_on, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id,
+    COALESCE(CASE t.kind WHEN 'called' THEN (t.body->>'step')::bigint END, 0)::bigint AS ran_in,
     (t.kind IN ('result', 'called') AND t.body ? 'error' AND NOT starts_with(COALESCE(t.body->>'text', ''), '{"error":"said_meanwhile"'))::boolean AS failed
 FROM timeline t JOIN contexts c ON c.id = t.context_id
 LEFT JOIN deliveries d ON d.event_id = t.event_id AND d.member_id = c.member_id

@@ -292,7 +292,10 @@ Pages:
 to its end, the calls are listed that did something, since they are not taken back. */}}
 {{define "code_ran"}}{{with .Ran}}{{json "ok" true "calls" .Calls "returned" (ne .Returned nil) "cut?" (ne .Cut 0) "characters?" .Cut "pictures?" (ids "file" .Pictures) ($.Gives "code_hint")}}{{template "code_shown" $}}{{end}}{{end}}
 {{define "code_failed"}}{{with .Ran}}{{json ($.Gives "code_why") "calls" .Calls "done" (len .Made) "left_out?" .More "pictures?" (ids "file" .Pictures) ($.Gives "code_hint")}}{{template "code_made" $}}{{template "code_shown" $}}{{end}}{{end}}
-{{define "code_interrupted"}}{{with .Ran}}{{json "error" "interrupted" "calls" .Calls "done" (len .Made) "unknown?" (len .Unsure) "left_out?" .More}}{{template "code_made" $}}{{end}}{{end}}
+{{define "code_interrupted"}}{{with .Ran}}{{$how := json "error" "interrupted"}}{{if .Stopped}}{{$how = json "state" "stopped"}}{{end}}{{json $how "calls" .Calls "done" (len .Made) "unknown?" (len .Unsure) "left_out?" .More}}{{template "code_made" $}}{{end}}{{end}}
+{{/* One that goes on in the background. */}}
+{{define "code_running"}}{{with .Ran}}{{json "state" "running" "process" (id "process" $.Command.ID) "took" (span $.Command.TookMS) "calls" .Calls "wakes_you" true ($.Gives "code_hint")}}{{template "code_shown" $}}{{end}}{{end}}
+{{define "code_programs_many"}}{{json "error" "too_many_programs" "max" .Most "running" (ids "process" .Programs)}}{{end}}
 {{define "code_why"}}{{with .Ran.Problem}}
 {{- if eq .Kind "syntax"}}{{json "error" "syntax_error" "message" .Message "line?" .Line}}
 {{- else if eq .Kind "exception"}}{{$all := list}}{{if .Unknown}}{{range $.Ran.Functions}}{{$all = push $all .}}{{end}}{{end}}{{json "error" "exception" "message" .Message "line?" .Line "functions?" $all}}

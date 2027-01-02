@@ -185,7 +185,7 @@ func part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, now time.Time) error 
 		}
 	}
 	for _, step := range []func(context.Context, uuid.UUID) error{
-		q.StopProcessesOf, q.ForgetBackgroundOf, q.LeaveUnheard, q.DropWakesOfAgent, q.ClearProblemsOfAgent,
+		q.StopProcessesOf, q.ForgetBackgroundOf, q.ForgetProgramsOf, q.LeaveUnheard, q.DropWakesOfAgent, q.ClearProblemsOfAgent,
 	} {
 		if err := step(ctx, agent); err != nil {
 			return err

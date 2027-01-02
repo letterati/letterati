@@ -178,6 +178,11 @@ same words. */}}
 {{define "command"}}{{.Tells "command_ended" "command"}}
 {{facts "process" (id "process" .Command.ID) "space" .Command.Space "started_in?" .Command.Room (.Gives "command_outcome") (.Gives "command_shown") "command?" .Command.Command}}{{template "command_printed" .}}
 </event>{{end}}
+{{/* The same of a program that the agent wrote: what the call would have been answered with. */}}
+{{define "program_ended"}}{{.Tells "program_ended" "program"}}
+{{facts "process" (id "process" .Command.ID) "started_in?" .Command.Room .Ended "took" (span .Command.TookMS) "code?" .Command.Command}}{{with .Words}}
+{{.}}{{end}}
+</event>{{end}}
 
 {{/* Letterati's own words. */}}
 {{define "noticed"}}{{open "event" "type" .Event "time?" .When "from" (or .Whose "Letterati") (.Attrs "by")}}{{end}}

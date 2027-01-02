@@ -521,7 +521,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "memory": "note:harbour", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
 			"command": "cat harbour.txt", "path": "drive:/harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "old_text": "nothing like it", "new_text": "x",
-			"message": 1, "emoji": "👍", "function": "change_sticker",
+			"message": 1, "emoji": "👍", "function": "change_sticker", "process": "abcdefgh",
 		}
 		maps.Copy(a, more)
 		if those, there := takes[name]; there {
@@ -589,6 +589,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	ran := results["run_js"].Text
 	for _, c := range plan[1 : len(plan)-1] {
 		own := c.Name != "react" && c.Name != "open_room" && c.Name != "invite" && !strings.Contains(results[c.ID].Text, "unknown_tool")
+		own = own || c.Name == "read_output" || c.Name == "stop_process" // for its programs, and for nothing that runs elsewhere
 		if _, got, _ := strings.Cut(ran, "\n"+c.ID+" "); strings.HasPrefix(got, "throws ReferenceError") == own || got == "" {
 			t.Errorf("in a program %s answers %.200s", c.ID, got)
 		}

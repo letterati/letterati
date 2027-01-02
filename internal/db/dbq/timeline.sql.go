@@ -666,6 +666,7 @@ func (q *Queries) TimelineEntries(ctx context.Context, arg TimelineEntriesParams
 const timelineMarks = `-- name: TimelineMarks :many
 SELECT t.seq, t.kind, t.known_at, t.event_id, COALESCE(d.wakes, false)::boolean AS wakes,
     (t.body ? 'calls' AND NOT t.body ? 'silent')::boolean AS goes_on, (t.body ? 'cut')::boolean AS cut, COALESCE(t.body->>'call_id', '')::text AS call_id,
+    COALESCE(CASE t.kind WHEN 'called' THEN (t.body->>'step')::bigint END, 0)::bigint AS ran_in,
     (t.kind IN ('result', 'called') AND t.body ? 'error' AND NOT starts_with(COALESCE(t.body->>'text', ''), '{"error":"said_meanwhile"'))::boolean AS failed
 FROM timeline t JOIN contexts c ON c.id = t.context_id
 LEFT JOIN deliveries d ON d.event_id = t.event_id AND d.member_id = c.member_id
@@ -689,12 +690,13 @@ type TimelineMarksRow struct {
 	GoesOn  bool
 	Cut     bool
 	CallID  string
+	RanIn   int64
 	Failed  bool
 }
 
 // What tells where the wakes of a member begin and end. wakes says that an event
 // was a reason to wake, and failed that a call was. Words that were kept back once are none
-// of those: see timeline.Result.Held.
+// of those: see timeline.Result.Held. ran_in is the step whose program made a call.
 func (q *Queries) TimelineMarks(ctx context.Context, arg TimelineMarksParams) ([]TimelineMarksRow, error) {
 	rows, err := q.db.Query(ctx, timelineMarks,
 		arg.AgentID,
@@ -718,6 +720,7 @@ func (q *Queries) TimelineMarks(ctx context.Context, arg TimelineMarksParams) ([
 			&i.GoesOn,
 			&i.Cut,
 			&i.CallID,
+			&i.RanIn,
 			&i.Failed,
 		); err != nil {
 			return nil, err
@@ -731,14 +734,24 @@ func (q *Queries) TimelineMarks(ctx context.Context, arg TimelineMarksParams) ([
 }
 
 const timelineSpan = `-- name: TimelineSpan :one
-SELECT COALESCE((
-    SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
-    WHERE t.agent_id = $1 AND c.member_id = $2 AND t.seq < $3::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
-    ORDER BY t.seq DESC LIMIT 1 OFFSET 1
-), 0)::bigint AS behind, COALESCE((
-    SELECT t.seq FROM timeline t JOIN contexts c ON c.id = t.context_id
-    WHERE t.agent_id = $1 AND c.member_id = $2 AND t.seq >= $4::bigint AND t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']
-    ORDER BY t.seq LIMIT 1 OFFSET 1
+WITH own AS NOT MATERIALIZED (
+    SELECT t.seq, t.kind, (t.kind = 'step' AND NOT t.body ?| ARRAY['calls', 'cut']) AS ends, CASE t.kind WHEN 'called' THEN (t.body->>'step')::bigint END AS ran_in
+    FROM timeline t JOIN contexts c ON c.id = t.context_id
+    WHERE t.agent_id = $1 AND c.member_id = $2
+), asked AS MATERIALIZED (
+    SELECT LEAST($3::bigint, (SELECT min(o.ran_in) FROM own o WHERE o.kind = 'called' AND o.seq BETWEEN $3::bigint AND $4::bigint)) AS first,
+        COALESCE((SELECT o.seq FROM own o WHERE o.seq >= $4::bigint AND o.ends ORDER BY o.seq LIMIT 1), 9223372036854775807) AS over
+), begun AS MATERIALIZED (
+    SELECT COALESCE((SELECT o.seq FROM own o WHERE o.seq < (SELECT first FROM asked) AND o.ends ORDER BY o.seq DESC LIMIT 1 OFFSET 1), 0) AS behind
+), called AS MATERIALIZED (
+    SELECT GREATEST($4::bigint, (
+        SELECT max(t.seq) FROM timeline t JOIN contexts c ON c.id = t.context_id
+        WHERE t.agent_id = $1 AND c.member_id = $2 AND t.kind = 'called'
+          AND (t.body->>'step')::bigint > (SELECT behind FROM begun) AND (t.body->>'step')::bigint <= (SELECT over FROM asked)
+    )) AS last
+)
+SELECT (SELECT behind FROM begun)::bigint AS behind, COALESCE((
+    SELECT o.seq FROM own o WHERE o.seq >= (SELECT last FROM called) AND o.ends ORDER BY o.seq LIMIT 1 OFFSET 1
 ), 9223372036854775807)::bigint AS through
 `
 
@@ -759,6 +772,10 @@ type TimelineSpanRow struct {
 // such a step may still belong to it, so it begins behind the last but one before
 // first, where 0 is the beginning, and goes through the second from last on. A step that was cut may have been taken again, so
 // none of these counts here, and neither does a silent one, whose results still follow.
+//
+// What a program calls in the background belongs to the wake that ran it, whatever has come
+// between: of such a call this begins at that wake, and of one that ran a program it goes on
+// until the last of these.
 func (q *Queries) TimelineSpan(ctx context.Context, arg TimelineSpanParams) (TimelineSpanRow, error) {
 	row := q.db.QueryRow(ctx, timelineSpan,
 		arg.AgentID,

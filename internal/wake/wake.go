@@ -661,7 +661,7 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 		}
 		if c.Name == toolRunJS {
 			var err error
-			if res.Text, err = w.unended(tx, c.step, c.place); err != nil {
+			if res.Text, err = w.unended(tx, c.step, c.place, false); err != nil {
 				return err
 			}
 		}
