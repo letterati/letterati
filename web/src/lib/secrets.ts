@@ -33,10 +33,21 @@ listen(({ secrets, events }) => {
   if (secrets.length > 0 || waiting.get().length > 0) waiting.set(secrets)
 })
 
-/** Takes in what the core answered about one, which its stream tells a moment later. */
+/** How far one that is not over has come: each time it is entered it is sent, may run, and is
+ * open again if nothing came of it. */
+const far = ({ tries, state }: SecretRequest) =>
+  3 * tries + [State.SENDING, State.RUNNING, State.OPEN].indexOf(state)
+
+/** The later one of two tellings of a request that is not over. The stream mostly tells of it a
+ * moment after the core answered, but a command that is done at once is told of there before the
+ * answer comes that it runs. */
+export const later = (known: SecretRequest, answer: SecretRequest) =>
+  far(answer) > far(known) ? answer : known
+
+/** Takes in what the core answered about one. */
 export function told(request: SecretRequest) {
   if (isOver(request)) ended([request])
-  else waiting.set(waiting.get().map((r) => (r.id === request.id ? request : r)))
+  else waiting.set(waiting.get().map((r) => (r.id === request.id ? later(r, request) : r)))
 }
 
 const now = (request: SecretRequest, all: readonly SecretRequest[], gone: typeof over) =>

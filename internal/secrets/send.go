@@ -83,7 +83,7 @@ func (s *Service) Provide(ctx context.Context, id uuid.UUID, values [][]byte, re
 	if n == 0 {
 		return r, ErrOver
 	}
-	r.tries++
+	r.Tries++
 	s.Bell.Ring()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), within)
 	defer cancel()
@@ -215,7 +215,7 @@ func (s *Service) reopenAnd(ctx context.Context, r Request, p Problem, also func
 		if err := q.LockInstallation(ctx); err != nil {
 			return err
 		}
-		if n, err := q.ReopenSecret(ctx, dbq.ReopenSecretParams{ID: r.ID, Tries: r.tries, Problem: body}); err != nil {
+		if n, err := q.ReopenSecret(ctx, dbq.ReopenSecretParams{ID: r.ID, Tries: r.Tries, Problem: body}); err != nil {
 			return err
 		} else if n > 0 {
 			if gone, err := q.IsSecretDeserted(ctx, r.ID); err != nil {
@@ -262,7 +262,7 @@ func (s *Service) start(ctx context.Context, r Request, value []byte) error {
 	s.mu.Lock()
 	s.entered[r.ID] = value
 	s.mu.Unlock()
-	if _, err := dbq.New(s.Pool).SecretRuns(ctx, dbq.SecretRunsParams{ID: r.ID, Tries: r.tries}); err != nil {
+	if _, err := dbq.New(s.Pool).SecretRuns(ctx, dbq.SecretRunsParams{ID: r.ID, Tries: r.Tries}); err != nil {
 		return fmt.Errorf("write down that the command of secret %s runs: %w", r.ID, err)
 	}
 	return nil
@@ -358,7 +358,7 @@ func (s *Service) cutOff(ctx context.Context, r Request) error {
 		if err := s.as(r).StopLater(ctx, tx, r.Space, r.process()); err != nil {
 			return err
 		}
-		_, err := dbq.New(tx).SecretRuns(ctx, dbq.SecretRunsParams{ID: r.ID, Tries: r.tries})
+		_, err := dbq.New(tx).SecretRuns(ctx, dbq.SecretRunsParams{ID: r.ID, Tries: r.Tries})
 		return err
 	})
 	if err == nil {
