@@ -1367,7 +1367,7 @@
   "rule_search": "默认使用第一个模型，Agent也可以选用列表中的其他模型。每次搜索会额外调用一次模型；使用ChatGPT订阅时，与对话共用额度。",
   "rule_search_none": "由对话列表中第一个支持搜索的模型搜索，即来自ChatGPT、OpenAI、Gemini或OpenRouter的模型。",
   "rule_draw": "默认使用第一个模型，Agent也可以选用列表中的其他模型。失败时不会自动改用下一个。每张图片单独计费。",
-  "rule_draw_none": "未启用。添加模型后，Agent可以在Space中画图。",
+  "rule_draw_none": "未启用。添加模型后，Agent可以画图。",
   "rule_hearing": "录音先发送给第一个模型，失败时改用下一个。",
   "rule_hearing_none": "未启用。语音消息仅作为文件接收，输入框旁不显示麦克风。",
   "list_add": "添加模型",

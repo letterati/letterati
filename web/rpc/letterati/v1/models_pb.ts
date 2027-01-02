@@ -86,8 +86,8 @@ export type GetModelsResponse = Message<"letterati.v1.GetModelsResponse"> & {
   background?: ModelList | undefined;
 
   /**
-   * These draw pictures for agents, with "letterati draw" in a Space. Without any that is
-   * connected no agent can.
+   * These draw pictures for agents. Without any that is connected no agent can have one
+   * drawn.
    *
    * @generated from field: letterati.v1.ModelList draw = 11;
    */
