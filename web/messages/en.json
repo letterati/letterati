@@ -431,7 +431,7 @@
   "telegram_diverted_text": "A webhook is set for this bot, so Telegram hands its messages to another program. If that program is no longer needed, delete the webhook there; Letterati leaves it alone. Otherwise connect a bot of its own here.",
   "telegram_away_text": "Letterati tries again by itself. Telegram keeps what you write meanwhile for 24 hours.",
   "im_feishu": "Feishu",
-  "lark_how": "Scan a code with Lark or Feishu, and agree there. That makes a bot called {name} in your account, and pairs you with it. The bot can read what is written to it in private, and in the groups it is in all that is said and who their members are. It sees none of your other chats, documents or calendars. Groups, and private chats with others, need your permission: until then Letterati keeps only the text and the names of files, and {name} is not woken and does not answer.",
+  "lark_how": "Scan a code with Lark or Feishu, and agree there. That makes a bot called {name} in your account, and pairs you with it. The bot can read what is written to it in private, and in the groups it is in all that is said and who their members are. It sees none of your other chats, documents or calendars. Groups, and private chats with others, need your permission: until then Letterati keeps only the text and the names of files. {name} can look these up, but is not woken and does not answer.",
   "lark_show": "Show the code",
   "lark_code": "Code to scan with Lark or Feishu",
   "lark_scan_how": "If you are reading this on the phone that has the app, open the link instead.",
