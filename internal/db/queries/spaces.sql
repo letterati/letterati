@@ -176,9 +176,9 @@ UPDATE space_commands SET stopping = true WHERE space_id = @space_id AND process
 -- when it meets the user again.
 DELETE FROM background_commands b USING members m WHERE m.id = b.member_id AND m.person_id = @agent_id::uuid;
 
--- name: ForgetProgramsOf :exec
--- The same of its programs.
-DELETE FROM background_programs b USING members m WHERE m.id = b.member_id AND m.person_id = @agent_id::uuid;
+-- name: ForgetCallsOf :exec
+-- The same of its calls.
+DELETE FROM background_calls b USING members m WHERE m.id = b.member_id AND m.person_id = @agent_id::uuid;
 
 -- name: ListStoppingProcesses :many
 SELECT process_id FROM space_commands WHERE space_id = @space_id AND stopping AND NOT ending;
@@ -249,20 +249,20 @@ SELECT sqlc.embed(b), m.person_id::uuid AS agent_id
 FROM background_commands b JOIN members m ON m.id = b.member_id
 ORDER BY b.started_at, b.process_id;
 
--- name: PutProgramInBackground :exec
-INSERT INTO background_programs (process_id, member_id, step, place, code, started_at)
-VALUES (@process_id, @member_id, @step, @place, @code, @started_at);
+-- name: PutCallInBackground :exec
+INSERT INTO background_calls (process_id, member_id, step, place, started_at)
+VALUES (@process_id, @member_id, @step, @place, @started_at);
 
--- name: TakeProgramFromBackground :execrows
--- Whoever deletes the row tells the agent how the program ended.
-DELETE FROM background_programs WHERE process_id = @process_id;
+-- name: TakeCallFromBackground :execrows
+-- Whoever deletes the row tells the agent how the call ended.
+DELETE FROM background_calls WHERE process_id = @process_id;
 
--- name: ListBackgroundPrograms :many
-SELECT * FROM background_programs ORDER BY started_at, process_id;
+-- name: ListBackgroundCalls :many
+SELECT * FROM background_calls ORDER BY started_at, process_id;
 
--- name: CountProgramsIn :one
+-- name: CountCallsIn :one
 -- How many go on in a conversation, but for those of one of its members.
-SELECT count(*) FROM background_programs b JOIN members m ON m.id = b.member_id
+SELECT count(*) FROM background_calls b JOIN members m ON m.id = b.member_id
 WHERE m.conversation_id = @conversation_id AND m.id <> @but::uuid;
 
 -- name: LogAction :one

@@ -181,6 +181,9 @@ CROSS JOIN LATERAL (SELECT max(c.created_at) AS at FROM contexts c WHERE c.membe
 WHERE m.person_id = @agent_id::uuid AND last.at IS NOT NULL
 ORDER BY last.at DESC, v.id;
 
+-- name: GetStep :one
+SELECT body FROM timeline WHERE agent_id = @agent_id AND seq = @seq AND kind = 'step';
+
 -- name: LatestStep :one
 -- The last step of an agent in the conversations it has with the user, without what came
 -- of it. A timeline is as long as an agent has lived, so this looks only into the context

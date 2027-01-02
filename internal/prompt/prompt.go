@@ -397,12 +397,10 @@ type words struct {
 	CodingSpaces []CodingSpace
 	// Library is what became of its call of `letterati sticker`.
 	Library Library
-	// Ran is what came of a program that it ran, or Ended the line that says so where it ended
-	// in the background, Programs are the ids of those that go on there, and Function is one
-	// that it can call in such.
+	// Ran is what came of a program that it ran, and Ended the line that says what came of any
+	// call where that ended in the background. Function is one that a program can call.
 	Ran      Ran
 	Ended    line
-	Programs []string
 	Function Function
 	// Forward is what the user did about the agent's port forwards.
 	Forward events.Forward
@@ -1169,7 +1167,11 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 			// messages has the name of whoever wrote each.
 			facts, below, _ := strings.Cut(c.Result, "\n")
 			w.Ended, w.Words = line(facts), theirs(below)
-			m := v.told("program_ended", w)
+			name := "call_ended"
+			if c.Tool == "" {
+				name = "program_ended"
+			}
+			m := v.told(name, w)
 			m.Pictures = v.pictures(c.Pictures)
 			return m, nil
 		}

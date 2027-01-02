@@ -23,9 +23,9 @@ func (w *wake) listProcesses(c llm.ToolCall) error {
 		return err
 	}
 	var all prompt.Processes
-	for _, p := range w.r.running(w.agent.ID) {
-		if p != w.in.program {
-			all.Programs = append(all.Programs, events.Command{ID: p.id, Command: p.begins(), State: string(space.ProcessRunning), TookMS: p.took().Milliseconds()})
+	for _, d := range w.r.away(w.agent.ID) {
+		if d != w.doing {
+			all.Calls = append(all.Calls, events.Command{ID: d.id, Command: gist(d.call), State: string(space.ProcessRunning), TookMS: d.took().Milliseconds(), Code: &events.Code{Tool: d.call.Name}})
 		}
 	}
 	if len(w.voice.Spaces) > 0 {

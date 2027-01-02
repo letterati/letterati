@@ -249,6 +249,22 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 	return items, nil
 }
 
+const getStep = `-- name: GetStep :one
+SELECT body FROM timeline WHERE agent_id = $1 AND seq = $2 AND kind = 'step'
+`
+
+type GetStepParams struct {
+	AgentID uuid.UUID
+	Seq     int64
+}
+
+func (q *Queries) GetStep(ctx context.Context, arg GetStepParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getStep, arg.AgentID, arg.Seq)
+	var body []byte
+	err := row.Scan(&body)
+	return body, err
+}
+
 const halts = `-- name: Halts :many
 SELECT e.occurred_at, (e.kind = 'paused')::boolean AS paused
 FROM events e JOIN members m ON m.conversation_id = e.conversation_id

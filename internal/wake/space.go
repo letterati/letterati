@@ -19,9 +19,13 @@ func (w *wake) spaceCall(step int64, i int, c llm.ToolCall) spacetools.Call {
 	if w.outside() {
 		within = rooms.Directory(w.agent.Conversation)
 	}
+	var hurry <-chan struct{}
+	if w.doing != nil && w.in == nil {
+		hurry = w.doing.hurry
+	}
 	return spacetools.Call{
-		Within: within,
-		Agent:  w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args, Code: w.in != nil, Zone: w.zone,
+		Within: within, Hurry: hurry,
+		Agent: w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args, Code: w.in != nil, Zone: w.zone,
 		At: func(space string) {
 			w.goesTo(space)
 			// The machine is there, and nothing was done on it yet: one that was away
@@ -77,7 +81,7 @@ func (w *wake) actInSpace(step int64, i int, c llm.ToolCall) error {
 			if err != nil {
 				return "", false, err
 			}
-			w.pictures = res.Pictures()
+			w.pictures, w.still = res.Pictures(), res.GoesOn()
 			return w.voice.Space(res), !res.Refused, w.sawFiles(t, step, res.Seen)
 		})
 	}

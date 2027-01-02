@@ -148,7 +148,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{
 			Space: "Laptop", Names: []string{"Laptop", "Atelier"}, Command: c, End: "z",
 			File: spacetools.File{Path: "/tmp/a", Size: 9, Kind: "image/png", Text: "1\ta", First: 1, Last: 2, Next: 3, Cut: true, Lines: 9, Times: 2},
-		}, Processes: Processes{Programs: []events.Command{c}, Commands: []events.Command{c, c}, Unreachable: []spacetools.Result{{Space: "Attic", State: space.StateStopped}}}})
+		}, Processes: Processes{Calls: []events.Command{{ID: "abcdefgh", Command: "a cat", State: state, TookMS: 61_000, Code: &events.Code{Tool: "draw_picture"}}}, Commands: []events.Command{c, c}, Unreachable: []spacetools.Result{{Space: "Attic", State: space.StateStopped}}}})
 	}
 	for _, state := range []space.State{space.StateDisabled, space.StatePreparing, space.StateStopped, space.StateStarting, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
 		some = append(some, words{When: "now", Space: spacetools.Result{Space: "Laptop", State: state, Names: []string{"Laptop"}}})
@@ -368,7 +368,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					}
 					continue
 				}
-				if slices.Contains([]string{"change", "spaces", "drive", "drive_outside", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "voice_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "file_kind", "search_problem", "coding_file", "coding_sent", "platform", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "private_one", "group_one", "other", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "found_lines", "own_room"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "drive", "drive_outside", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "goes_on", "reactions_read", "voice_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "file_kind", "search_problem", "coding_file", "coding_sent", "platform", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "private_one", "group_one", "other", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "found_lines", "own_room"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {

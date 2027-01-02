@@ -10,11 +10,11 @@ import (
 // Settles says that the agent can say where the room works that it is in: nobody has yet.
 func (v Voice) Settles() bool { return v.InRoom && v.MeetsCoders && v.Works.Directory == "" }
 
-// Processes are what an agent has going: its programs in the background, each with how its
-// code begins in place of a command, and its commands in its Spaces, with those that ended
-// lately. Unreachable are the Spaces that could not be asked, each with how it stands.
+// Processes are what an agent has going: its calls in the background, each with the tool and,
+// in place of a command, the beginning of what it was given, and its commands in its Spaces,
+// with those that ended lately. Unreachable are the Spaces that could not be asked, each with how it stands.
 type Processes struct {
-	Programs    []events.Command
+	Calls       []events.Command
 	Commands    []events.Command
 	Unreachable []spacetools.Result
 }

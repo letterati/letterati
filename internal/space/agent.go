@@ -604,6 +604,11 @@ func (a Agent) Wait(ctx context.Context, space uuid.UUID, id string) (Process, e
 	defer a.m.use(space)()
 	err := a.again(ctx, space, id, func(c *connection) error {
 		res, err := c.client.WaitProcess(ctx, connect.NewRequest(&spacev1.WaitProcessRequest{Id: id}))
+		// The daemon is told how long it is waited for, and may find that over a moment before
+		// it is here.
+		if connect.CodeOf(err) == connect.CodeDeadlineExceeded {
+			return errCutOff
+		}
 		if err != nil {
 			return err
 		}

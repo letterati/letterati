@@ -1,13 +1,13 @@
 package wake
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -72,24 +72,14 @@ var uncertain = []string{spacetools.RunCommand, spacetools.WriteInput, spacetool
 type program struct {
 	step  int64
 	place int
-	code  string
-	began time.Time
 	// of is the wake as its calls find it. None of them changes it.
 	of wake
 	// looked is that the core has looked after the agent's Skills (space.go).
 	looked sync.Once
 
-	// running is the program itself, within ctx, which halt ends. names are the functions it
-	// can call.
+	// running is the program itself, and names are the functions it can call.
 	running *script.Running
-	ctx     context.Context
-	halt    context.CancelCauseFunc
 	names   []string
-	// id is what it is known by once it is away, which is to say in the background
-	// (programs.go), and ending how many calls are about to end it there.
-	id     string
-	away   atomic.Bool
-	ending int
 
 	mu        sync.Mutex
 	calls     int
@@ -110,7 +100,7 @@ type within struct {
 
 // programTools are those by which an agent writes programs.
 func (w *wake) programTools() []llm.Tool {
-	return []llm.Tool{w.tool(toolRunJS, param{"code", typeText}, param{"wait_seconds", typeNumberOrNull}), w.tool(toolDescribe, param{"function", typeText})}
+	return []llm.Tool{w.tool(toolRunJS, param{"code", typeText}), w.tool(toolDescribe, param{"function", typeText})}
 }
 
 // functions are the tools as a program has them. The text of run_js has no more than an
@@ -167,40 +157,26 @@ func (w *wake) describe(c llm.ToolCall) error {
 	})
 }
 
-// runJS runs a program of the agent's, and waits for its end as long as the call says. After
-// that it goes on in the background (programs.go).
+// runJS runs a program of the agent's.
 func (w *wake) runJS(step int64, i int, c llm.ToolCall) error {
 	var args struct {
 		Code string `json:"code"`
-		Wait *int64 `json:"wait_seconds"`
 	}
-	refused, others := "", w.r.running(w.agent.ID)
+	refused := ""
 	switch {
 	case json.Unmarshal(c.Args, &args) != nil:
 		refused = w.voice.Say("bad_arguments")
 	case strings.TrimSpace(args.Code) == "":
 		refused = w.voice.Say("code_empty")
-	case args.Wait != nil && *args.Wait < 0:
-		refused = w.voice.Space(spacetools.Result{Say: "negative", Field: "wait_seconds"})
-	case len(others) >= maxPrograms:
-		ids := make([]string, len(others))
-		for i, p := range others {
-			ids[i] = p.id
-		}
-		refused = w.voice.ManyPrograms(maxPrograms, ids)
 	}
 	if refused != "" {
 		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return refused, false, nil })
-	}
-	wait := spacetools.DefaultWait
-	if args.Wait != nil {
-		wait = time.Duration(min(*args.Wait, int64(spacetools.MaxWait/time.Second))) * time.Second
 	}
 	// What it thought of before it was stopped has no effect.
 	if err := w.stands(w.r.Pool); err != nil {
 		return err
 	}
-	p := &program{step: step, place: i, code: args.Code, began: w.r.Clock.Now(), of: *w}
+	p := &program{step: step, place: i, of: *w}
 	p.of.tools, p.of.voice.InCode, p.of.lastBut = w.functions(), true, false
 	zone, _, err := notation.Zone(w.zone)
 	if err != nil {
@@ -218,39 +194,21 @@ func (w *wake) runJS(step int64, i int, c llm.ToolCall) error {
 		p.names = append(p.names, t.Name)
 	}
 	slices.Sort(p.names)
-	// It is the core's, and not of this wake, which may end before it. While the wake waits for
-	// it, it ends with that.
-	p.ctx, p.halt = context.WithCancelCause(w.r.life)
-	p.running = script.Start(p.ctx, script.Program{Code: args.Code, Zone: zone, Functions: functions, Do: p.do})
-	waiting, waited := context.WithTimeout(w.ctx, wait)
-	defer waited()
-	select {
-	case <-p.running.Ended():
-	case <-waiting.Done():
-		if w.ctx.Err() == nil {
-			return w.leaves(c, p)
-		}
-		p.halt(context.Cause(w.ctx))
-	}
-	_, err = p.result()
-	p.halt(nil)
-	if err != nil {
-		return err
-	}
-	return w.answer(c, func(tx pgx.Tx, _ *timeline.Writer) (string, bool, error) {
-		w.pictures = p.pictures
-		return p.ended(w.ctx, tx)
-	})
-}
-
-// result waits for the end of the program. Where that was made to end, the error is why, and
-// not what a call of it failed by.
-func (p *program) result() (script.Result, error) {
+	p.running = script.Start(w.ctx, script.Program{Code: args.Code, Zone: zone, Functions: functions, Do: p.do})
+	w.doing.program.Store(p)
 	res, err := p.running.Result()
-	if why := context.Cause(p.ctx); err != nil && why != nil {
-		err = why
+	if err != nil {
+		// Where it was made to end, that is why, and not what a call of it failed by.
+		return cmp.Or(context.Cause(w.ctx), err)
 	}
-	return res, err
+	told := prompt.Ran{Result: res, Calls: p.calls, Made: p.made, Functions: p.names, Strangers: p.strangers}
+	for _, f := range p.pictures {
+		told.Pictures = append(told.Pictures, f.Number)
+	}
+	return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) {
+		w.pictures = p.pictures
+		return w.voice.Ran(told), res.Problem == nil, nil
+	})
 }
 
 // do makes one call of a program. An error is the core's own, or that the agent was stopped,

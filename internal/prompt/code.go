@@ -117,9 +117,15 @@ func (v Voice) Runs(id string, took time.Duration, r Ran) string {
 	return v.write("code_running", words{Ran: r, Command: events.Command{ID: id, TookMS: took.Milliseconds()}})
 }
 
-// ManyPrograms tells it that no more of them can go on at once than those with these ids.
-func (v Voice) ManyPrograms(most int, ids []string) string {
-	return v.write("code_programs_many", words{Most: most, Programs: ids})
+// Goes tells the agent the same of any other call.
+func (v Voice) Goes(id string, took time.Duration) string {
+	return v.write("call_running", words{Command: events.Command{ID: id, TookMS: took.Milliseconds()}})
+}
+
+// CutOff tells it that a call came to no end, since the agent ended it itself or something
+// else did. name is that of the text.
+func (v Voice) CutOff(name string, byItself bool) string {
+	return v.write(name, words{Ran: Ran{Interrupted: !byItself, Stopped: byItself}})
 }
 
 // Answered is what a call was answered with, as an object within another.

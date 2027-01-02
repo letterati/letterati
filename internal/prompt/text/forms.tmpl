@@ -177,7 +177,7 @@ for. */}}
 {{define "gives_change_sticker"}}{ ok: true }{{end}}
 {{define "gives_delete_sticker"}}{ ok: true }{{end}}
 {{define "gives_coding_agent_status"}}{ spaces: [{ space: "Laptop", connected: true, coding_agents: [{ name: "Codex", signed_in: true, plan: "pro", windows: [{ models: null, used: 13, length: "5h", resets_in: "3h5m" }], unknown: null }] }] }{{end}}
-{{define "gives_list_processes"}}{ processes: [{ process: "process_abcdefgh", {{with .Spaces}}kind: "command", code: null, space: "{{(index . 0).Name}}", command: "make"{{else}}kind: "program", code: "const all = …", space: null, command: null{{end}}, state: "running", exit_code: null, took: "3m", reason: null }], unreachable: [{ space, state }] }{{if .Spaces}} // kind: or "program", with how its code begins{{end}}{{end}}
+{{define "gives_list_processes"}}{ processes: [{ process: "process_abcdefgh", {{with .Spaces}}tool: "run_command", given: "make", space: "{{(index . 0).Name}}"{{else}}tool: "run_js", given: "const all = …", space: null{{end}}, state: "running", exit_code: null, took: "3m", reason: null }], unreachable: [{ space, state }] } // given: how what the tool was given begins{{end}}
 {{define "gives_change_avatar"}}{ ok: true, version: 3, restored_from: null } // with restore: 0, { versions: [{ version: 3, time, by: "you", restored_from: null }] }, the newest first{{end}}
 {{define "gives_save_avatar"}}{ ok: true, path: "drive:/avatar-3.jpg", bytes }{{end}}
 {{define "gives_set_room_directory"}}{ ok: true, path: "{{with .Spaces}}{{(index . 0).Name}}{{end}}:/path" }{{end}}
@@ -215,7 +215,7 @@ change_sticker({ name, new_name, note, favorite }): {{template "gives_change_sti
 delete_sticker({ name }): {{template "gives_delete_sticker" .}} // only here{{if .Drive}}
 change_avatar({ path, restore }): {{template "gives_change_avatar" .}} // only here
 save_avatar({ whose: "you", version: null, path: "drive:/" }): {{template "gives_save_avatar" .}} // only here; whose: or user{{end}}
-list_processes(): {{template "gives_list_processes" .}} // only here; your commands and programs in the background{{if .Settles}}
+list_processes(): {{template "gives_list_processes" .}} // only here; your commands, and your calls in the background{{if .Settles}}
 set_room_directory({ path: "{{with .Spaces}}{{(index . 0).Name}}{{end}}:~/garden" }): {{template "gives_set_room_directory" .}} // only here; for good{{end}}{{if .MeetsCoders}}
 coding_agent_status(): {{template "gives_coding_agent_status" .}} // only here; used: percent of the quota{{end}}{{end}}
 others: {{template "gives_others" .}}{{end}}

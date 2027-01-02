@@ -5,8 +5,8 @@ answered with. It always stands within one of two tags, which Letterati writes:
   <event type time from by>    something happened.
 
 "from" says whose the words in it are, and "by" who did what happened. Each is only ever
-somebody of whom Letterati knows who it is: the user, "you", an agent, "Letterati", or
-"program" and "command". Whoever is from outside is "guest" there, and what they call
+somebody of whom Letterati knows who it is: the user, "you", an agent, "Letterati",
+"program" and "command", or the tool whose call ended. Whoever is from outside is "guest" there, and what they call
 themselves is "name" and "account". What something was and is now is "before" and "now".
 
 Within them stand, in this order and only where there is something to tell:
@@ -187,9 +187,14 @@ that once the core was started anew meanwhile, so it is only said that there is 
 </event>{{end}}{{end}}
 {{define "secret_ran"}}{{with .Settled}}{{if .Ran}}{{$shown := ""}}{{if .Cut}}{{$shown = "end"}}{{end}}{{$output := ""}}{{if .Hidden}}{{$output = "withheld, the secret may be in it"}}{{end}}
 {{- if eq .State "declined"}}{{json "last_exit_code" .ExitCode "output?" $output "shown?" $shown}}{{else}}{{json "exit_code" .ExitCode "output?" $output "shown?" $shown}}{{end}}{{end}}{{end}}{{end}}
-{{/* The same of a program that the agent wrote: what the call would have been answered with. */}}
+{{/* The same of a program that the agent wrote, and of any other call that went on in the
+background: what the call would have been answered with. */}}
 {{define "program_ended"}}{{.Tells "program_ended" "program"}}
 {{facts "process" (id "process" .Command.ID) "started_in?" .Command.Room .Ended "took" (span .Command.TookMS) "code?" .Command.Command}}{{with .Words}}
+{{.}}{{end}}
+</event>{{end}}
+{{define "call_ended"}}{{.Tells "call_ended" .Command.Code.Tool}}
+{{facts "process" (id "process" .Command.ID) "started_in?" .Command.Room .Ended "took" (span .Command.TookMS) "given" .Command.Command}}{{with .Words}}
 {{.}}{{end}}
 </event>{{end}}
 
