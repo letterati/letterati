@@ -168,9 +168,6 @@ func (s *service) describe(id string) (*spacev1.Process, error) {
 	p := &spacev1.Process{
 		Id: id, Command: sp.Command, Directory: sp.Directory, StartedAt: timestamppb.New(sp.CreatedAt), OutputPath: dir.output(),
 	}
-	if info, err := os.Stat(dir.output()); err == nil {
-		p.OutputBytes = info.Size()
-	}
 	var st state
 	started, err := readJSON(dir.state(), &st)
 	if err != nil {
@@ -183,6 +180,10 @@ func (s *service) describe(id string) (*spacev1.Process, error) {
 	ended, err := readJSON(dir.exit(), &e)
 	if err != nil {
 		return nil, err
+	}
+	// And so its output is measured last: of one that has ended, all of it counts.
+	if info, err := os.Stat(dir.output()); err == nil {
+		p.OutputBytes = info.Size()
 	}
 	switch {
 	case ended:
