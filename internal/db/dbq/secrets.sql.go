@@ -56,6 +56,22 @@ func (q *Queries) AskForSecret(ctx context.Context, arg AskForSecretParams) (Sec
 	return i, err
 }
 
+const isSecretDeserted = `-- name: IsSecretDeserted :one
+SELECT (c.archived_at IS NOT NULL OR m.left_at IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean
+FROM secret_requests r JOIN conversations c ON c.id = r.conversation_id JOIN members m ON m.id = r.member_id
+LEFT JOIN agents a ON a.person_id = m.person_id
+WHERE r.id = $1
+`
+
+// Whether nobody is there any more to do something with it: the conversation is archived, or
+// whoever asked has left it or said goodbye.
+func (q *Queries) IsSecretDeserted(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isSecretDeserted, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const openSecrets = `-- name: OpenSecrets :many
 SELECT r.id, r.number, r.conversation_id, r.member_id, r.space_id, r.space_name, r.body, r.state, r.tries, r.problem, r.asked_at, r.settled_at, COALESCE(m.person_id, m.coding_agent_id)::uuid AS asker, (m.coding_agent_id IS NOT NULL)::boolean AS by_coding
 FROM secret_requests r JOIN members m ON m.id = r.member_id
@@ -306,7 +322,7 @@ type WithdrawSecretsParams struct {
 }
 
 // What was asked in a conversation, by one member or all, and the user has not entered. What is
-// on its way comes to its end.
+// on its way comes to its end, and is taken back then when that was none (IsSecretDeserted).
 func (q *Queries) WithdrawSecrets(ctx context.Context, arg WithdrawSecretsParams) ([]SecretRequest, error) {
 	rows, err := q.db.Query(ctx, withdrawSecrets, arg.Now, arg.ConversationID, arg.MemberID)
 	if err != nil {

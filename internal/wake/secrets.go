@@ -67,7 +67,7 @@ func (w *wake) askForSecret(step int64, i int, c llm.ToolCall) error {
 	}
 	asked, paths := secrets.Asked{Secrets: args.Secrets, URL: args.URL, Replace: args.Replace}, []string{}
 	if c.Name == toolSecretInput {
-		if asked = (secrets.Asked{Secrets: []secrets.Wanted{{Name: args.Name}}, URL: args.URL, Command: strings.TrimSpace(events.Clean(args.Command))}); asked.Command == "" {
+		if asked = (secrets.Asked{Secrets: []secrets.Wanted{{Name: args.Name}}, URL: args.URL, Command: strings.TrimSpace(events.Clean(args.Command)), Directory: args.Directory}); asked.Command == "" {
 			return refuse(w.voice.Say("command_empty"))
 		}
 	}

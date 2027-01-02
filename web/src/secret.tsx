@@ -92,10 +92,11 @@ function usePath(space: string) {
   return (path: string) => plain(fromHome(path, user))
 }
 
-/** The files it goes into, with the Space before the first. */
-function Paths({ of: { space, secrets } }: { of: SecretRequest }) {
+/** The files it goes into, with the Space before the first, or those at some places alone. */
+function Paths({ of: { space, secrets }, only }: { of: SecretRequest; only?: number[] }) {
   const short = usePath(space)
-  return secrets.map(({ path }, at) => (
+  const shown = only ? only.flatMap((at) => secrets[at] ?? []) : secrets
+  return shown.map(({ path }, at) => (
     <span key={path}>
       {at > 0 && m.list_separator()}
       <span className="code">
@@ -187,7 +188,8 @@ function Enter({ of, name }: { of: SecretRequest; name: string }) {
                 )}
           </p>
           {command && (
-            <pre className="code max-h-60 overflow-y-auto bg-muted px-2.5 py-1.5 wrap-anywhere whitespace-pre-wrap">
+            // As long as it is: one that has to be scrolled could hide how it ends.
+            <pre className="code bg-muted px-2.5 py-1.5 wrap-anywhere whitespace-pre-wrap">
               {plain(command)}
             </pre>
           )}
@@ -220,7 +222,7 @@ function Enter({ of, name }: { of: SecretRequest; name: string }) {
 
 /** Why it came to nothing the last time. */
 function Wrong({
-  of: { command, secrets, space, ...of },
+  of,
   problem: { kind, of: at, reason, exitCode, output },
   name,
 }: {
@@ -228,17 +230,18 @@ function Wrong({
   problem: SecretProblem
   name: string
 }) {
-  const short = usePath(space)
+  const { command } = of
+  const space = plain(of.space)
   const path = (
-    <span className="code">
-      {plain(space)}:{short(secrets[at]?.path ?? of.directory)}
+    <span className="text-foreground">
+      <Paths of={of} only={at} />
     </span>
   )
   switch (kind) {
     case Problem.NOT_CONNECTED:
-      return m.secret_not_connected({ space: plain(space) })
+      return m.secret_not_connected({ space })
     case Problem.NO_SPACE:
-      return m.secret_no_space({ name, space: plain(space) })
+      return m.secret_no_space({ name, space })
     case Problem.FILE_THERE:
       return around((within) => m.secret_there({ path: within }), path)
     case Problem.REFUSED:

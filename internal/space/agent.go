@@ -548,6 +548,11 @@ func (a Agent) recordOwn(ctx context.Context, tx pgx.Tx, q *dbq.Queries, space u
 	return err
 }
 
+// Unlisted begins the id of a command that has as its input what no model may see
+// (internal/secrets). It may print that, so an agent is not told of it and cannot read its output
+// with a tool.
+const Unlisted = "secret-"
+
 // Process says how a command stands.
 func (a Agent) Process(ctx context.Context, space uuid.UUID, id string) (Process, error) {
 	c, used, err := a.connection(ctx, space, id)
@@ -562,8 +567,8 @@ func (a Agent) Process(ctx context.Context, space uuid.UUID, id string) (Process
 	return process(res.Msg.GetProcess()), nil
 }
 
-// Processes lists the running and the recently ended commands of the agent,
-// newest first.
+// Processes lists the running and the recently ended commands of the agent, but
+// for those that are Unlisted, newest first.
 func (a Agent) Processes(ctx context.Context, space uuid.UUID) ([]Process, error) {
 	c, used, err := a.connection(ctx, space, "")
 	if err != nil {
@@ -580,7 +585,7 @@ func (a Agent) Processes(ctx context.Context, space uuid.UUID) ([]Process, error
 	}
 	var out []Process
 	for _, p := range res.Msg.GetProcesses() {
-		if slices.Contains(ids, p.GetId()) {
+		if slices.Contains(ids, p.GetId()) && !strings.HasPrefix(p.GetId(), Unlisted) {
 			out = append(out, process(p))
 		}
 	}
@@ -690,6 +695,13 @@ func (a Agent) Output(ctx context.Context, space uuid.UUID, id string, offset in
 		return nil, c.failed(err)
 	}
 	return out[:min(len(out), limit)], nil
+}
+
+// StopLater has a command stopped once its machine can be reached, however often the core
+// is started anew until then. It is written down in the caller's transaction. Where the
+// machine is there, Stop is sooner.
+func (a Agent) StopLater(ctx context.Context, tx pgx.Tx, space uuid.UUID, id string) error {
+	return dbq.New(tx).StopProcess(ctx, dbq.StopProcessParams{SpaceID: space, ProcessID: id})
 }
 
 // Stop ends a command and what it started, but for what made a session of its

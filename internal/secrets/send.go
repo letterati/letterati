@@ -3,9 +3,11 @@ package secrets
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -33,10 +35,10 @@ const (
 	// window how much of it is read for that, in bytes.
 	lastOutput = 2_000
 	window     = 64 << 10
-	// masked stands where the secret was printed, and minLine is how long a line of one with
-	// several has to be to be looked for by itself.
+	// masked stands where the secret was printed, and minPart is how long a part of one has to
+	// be to be looked for by itself, in bytes: less than that is in every output.
 	masked  = "••••"
-	minLine = 8
+	minPart = 4
 )
 
 // as is whoever asked, in its Spaces: what the user enters goes only where that one may work.
@@ -105,36 +107,51 @@ func clean(v []byte) []byte {
 	return v
 }
 
-// write writes the files, and nothing when it is known before that one of them cannot be.
+// write writes the files, and nothing when it is known before that one of them cannot be. With
+// replace the user has agreed to what the last Problem told them, and to no more: another file
+// may have come there since.
 func (s *Service) write(ctx context.Context, r Request, values [][]byte, replace bool) error {
 	as := s.as(r)
-	may := func(w Wanted) bool { return r.Replace || replace || w.Written }
+	may := make([]bool, len(r.Secrets))
+	for i, w := range r.Secrets {
+		told := r.Problem != nil && r.Problem.Kind == FileThere && slices.Contains(r.Problem.Of, i)
+		may[i] = r.Replace || w.Written || replace && told
+	}
+	var there []int
+	refused := false
 	for i, w := range r.Secrets {
 		f, err := as.MayWrite(ctx, r.Space, w.Path)
 		switch {
 		case errors.Is(err, space.ErrMissing):
 			continue
 		case err == nil && f.Dir:
-			return s.reopen(ctx, r, Problem{Kind: Refused, Of: i, Reason: "is a directory"})
-		case err == nil && !may(w):
-			return s.reopen(ctx, r, Problem{Kind: FileThere, Of: i})
+			return s.reopen(ctx, r, Problem{Kind: Refused, Of: []int{i}, Reason: "is a directory"})
 		case err != nil:
 			return s.reopen(ctx, r, problem(err, i))
 		}
+		if !r.Replace && !w.Written {
+			there = append(there, i)
+		}
+		refused = refused || !may[i]
+	}
+	if refused {
+		return s.reopen(ctx, r, Problem{Kind: FileThere, Of: there})
 	}
 	for i := range r.Secrets {
 		w := &r.Secrets[i]
-		_, err := as.WriteFile(ctx, r.Space, w.Path, bytes.NewReader(values[i]), 0o600, !may(*w))
-		s.logFile(ctx, r, *w, !may(*w), err)
-		if _, no := errors.AsType[*space.InvalidError](err); !no {
-			w.Written = true // or nobody knows, since the connection broke
-		}
+		_, err := as.WriteFile(ctx, r.Space, w.Path, bytes.NewReader(values[i]), 0o600, !may[i])
+		s.logFile(ctx, r, *w, !may[i], err)
 		if err != nil {
 			if err := s.keep(ctx, r); err != nil {
 				return err
 			}
-			return s.reopen(ctx, r, problem(err, i))
+			p := problem(err, i)
+			if p.Kind == NotConnected {
+				p.Kind = Interrupted // it was there a moment ago, and may have taken it
+			}
+			return s.reopen(ctx, r, p)
 		}
+		w.Written = true
 	}
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		return settle(ctx, tx, r, Done, []string{Sending}, events.SecretSettled{State: events.SecretWritten}, s.Clock.Now())
@@ -154,9 +171,9 @@ func (s *Service) keep(ctx context.Context, r Request) error {
 func problem(err error, of int) Problem {
 	if bad, is := errors.AsType[*space.InvalidError](err); is {
 		if errors.Is(err, space.ErrFileExists) {
-			return Problem{Kind: FileThere, Of: of}
+			return Problem{Kind: FileThere, Of: []int{of}}
 		}
-		return Problem{Kind: Refused, Of: of, Reason: bad.Reason}
+		return Problem{Kind: Refused, Of: []int{of}, Reason: bad.Reason}
 	}
 	switch {
 	case errors.Is(err, space.ErrNotFound), errors.Is(err, space.ErrExclusive):
@@ -167,8 +184,25 @@ func problem(err error, of int) Problem {
 	return Problem{Kind: NotConnected}
 }
 
-// reopen has the user enter it again, and says why.
+// reopen has the user enter it again, and says why. Where nobody is there any more to do
+// something with it, it is taken back.
 func (s *Service) reopen(ctx context.Context, r Request, p Problem) error {
+	return s.reopenAnd(ctx, r, p, func(context.Context, pgx.Tx) error { return nil })
+}
+
+// abandon does so with a command that may still wait for its secret, or have it: that is
+// stopped, if not now then once its machine can be reached.
+func (s *Service) abandon(ctx context.Context, r Request, p Problem) error {
+	err := s.reopenAnd(ctx, r, p, func(ctx context.Context, tx pgx.Tx) error {
+		return s.as(r).StopLater(ctx, tx, r.Space, r.process())
+	})
+	if err == nil {
+		s.stop(ctx, r)
+	}
+	return err
+}
+
+func (s *Service) reopenAnd(ctx context.Context, r Request, p Problem, also func(context.Context, pgx.Tx) error) error {
 	body, err := json.Marshal(p)
 	if err != nil {
 		return err
@@ -176,10 +210,38 @@ func (s *Service) reopen(ctx context.Context, r Request, p Problem) error {
 	// It may have taken all the time there was.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), within)
 	defer cancel()
-	if _, err := dbq.New(s.Pool).ReopenSecret(ctx, dbq.ReopenSecretParams{ID: r.ID, Tries: r.tries, Problem: body}); err != nil {
+	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := dbq.New(tx)
+		if err := q.LockInstallation(ctx); err != nil {
+			return err
+		}
+		if n, err := q.ReopenSecret(ctx, dbq.ReopenSecretParams{ID: r.ID, Tries: r.tries, Problem: body}); err != nil {
+			return err
+		} else if n > 0 {
+			if gone, err := q.IsSecretDeserted(ctx, r.ID); err != nil {
+				return err
+			} else if gone {
+				if err := settle(ctx, tx, r, Withdrawn, []string{Open}, events.SecretSettled{State: events.SecretWithdrawn}, s.Clock.Now()); err != nil {
+					return err
+				}
+			}
+		}
+		return also(ctx, tx)
+	})
+	if err != nil {
 		return fmt.Errorf("ask for secret %s again: %w", r.ID, err)
 	}
 	return nil
+}
+
+// stop stops the command of a request at once, if its machine is there. That it is to be was
+// written down (StopLater).
+func (s *Service) stop(ctx context.Context, r Request) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), within)
+	defer cancel()
+	if _, err := s.as(r).Stop(ctx, r.Space, r.process()); err != nil && !errors.Is(err, space.ErrMissing) && !errors.Is(err, space.ErrNotConnected) {
+		s.Log.Warn("stop a command that was to have a secret", "request", r.ID, "err", err)
+	}
 }
 
 // start starts the command and gives it the secret, through a pipe: what it is started with
@@ -188,16 +250,14 @@ func (s *Service) start(ctx context.Context, r Request, value []byte) error {
 	as, id := s.as(r), r.process()
 	_, err := as.Start(ctx, r.Space, space.Command{ID: id, Command: r.Command, Directory: r.Directory, KeepInput: true})
 	if errors.Is(err, space.ErrUncertain) {
-		// It waits for its input, if it runs at all.
-		s.end(ctx, r)
+		return s.abandon(ctx, r, Problem{Kind: NotConnected}) // it waits for its input, if it runs at all
 	}
 	if err != nil {
 		return s.reopen(ctx, r, problem(err, 0))
 	}
 	err = as.WriteInput(ctx, r.Space, id, value, true)
 	if _, ended := errors.AsType[*space.InvalidError](err); err != nil && !ended { // one that has ended says why by itself
-		s.end(ctx, r)
-		return s.reopen(ctx, r, Problem{Kind: Interrupted})
+		return s.abandon(ctx, r, Problem{Kind: Interrupted})
 	}
 	s.mu.Lock()
 	s.entered[r.ID] = value
@@ -206,15 +266,6 @@ func (s *Service) start(ctx context.Context, r Request, value []byte) error {
 		return fmt.Errorf("write down that the command of secret %s runs: %w", r.ID, err)
 	}
 	return nil
-}
-
-// end stops a command that will never get its secret.
-func (s *Service) end(ctx context.Context, r Request) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), within)
-	defer cancel()
-	if _, err := s.as(r).Stop(ctx, r.Space, r.process()); err != nil && !errors.Is(err, space.ErrMissing) {
-		s.Log.Warn("stop a command that did not get its secret", "request", r.ID, "err", err)
-	}
 }
 
 // Run waits until ctx ends for the commands that have their secret, and has the user enter again
@@ -258,12 +309,22 @@ func (s *Service) Run(ctx context.Context) {
 // insist brings one to its end.
 func (s *Service) insist(ctx context.Context, r Request) {
 	for ctx.Err() == nil {
-		var err error
-		if r.State == Sending {
-			s.end(ctx, r)
+		// What Run has seen may be over by now, and this core be sending it.
+		r, here, err := s.now(ctx, r.ID)
+		switch {
+		case err != nil:
+		case here:
+			return // Provide rings once it is through
+		case r.State == Sending && r.Command == "":
 			err = s.reopen(ctx, r, Problem{Kind: Interrupted})
-		} else {
+		case r.State == Sending:
+			if err = s.cutOff(ctx, r); err == nil {
+				continue
+			}
+		case r.State == Running:
 			err = s.follow(ctx, r)
+		default:
+			return
 		}
 		if err == nil {
 			s.Bell.Ring()
@@ -274,6 +335,36 @@ func (s *Service) insist(ctx context.Context, r Request) {
 		}
 		_ = clock.Sleep(ctx, s.Clock, pause)
 	}
+}
+
+// now reads one again, unless it is on its way from this core.
+func (s *Service) now(ctx context.Context, id uuid.UUID) (r Request, here bool, err error) {
+	// Provide says that it sends one before the row does, and is through only after the row
+	// says so: with the lock held, a row that is being sent was left so by another core.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sending[id] {
+		return Request{}, true, nil
+	}
+	r, err = s.Get(ctx, id)
+	return r, false, err
+}
+
+// cutOff sees to a command that a killed core was giving the secret. It may wait for that for
+// ever, or have it and be done: so it is stopped, and then it is found out how it ended, as with
+// one that runs. Only after that is the user asked again, or it might run twice.
+func (s *Service) cutOff(ctx context.Context, r Request) error {
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		if err := s.as(r).StopLater(ctx, tx, r.Space, r.process()); err != nil {
+			return err
+		}
+		_, err := dbq.New(tx).SecretRuns(ctx, dbq.SecretRunsParams{ID: r.ID, Tries: r.tries})
+		return err
+	})
+	if err == nil {
+		s.stop(ctx, r)
+	}
+	return err
 }
 
 // follow waits for the end of a command that has its secret.
@@ -300,7 +391,7 @@ func (s *Service) follow(ctx context.Context, r Request) error {
 	out.Hidden = value == nil && p.OutputBytes > 0
 	s.logCommand(ctx, r, p, out)
 	switch {
-	case p.State == space.ProcessLost:
+	case p.State == space.ProcessLost, p.State == space.ProcessStopped:
 		err = s.reopen(ctx, r, Problem{Kind: Interrupted})
 	case p.State != space.ProcessExited || p.ExitCode != 0:
 		err = s.reopen(ctx, r, out)
@@ -326,7 +417,8 @@ func (s *Service) printed(ctx context.Context, as space.Agent, r Request, value 
 	if value == nil {
 		return "", false, nil
 	}
-	most := window + len(value)
+	looked := forms(value)
+	most := window + len(looked[0])
 	b, err := as.Output(ctx, r.Space, r.process(), -int64(most), most)
 	if _, bad := errors.AsType[*space.InvalidError](err); bad {
 		return "", false, nil // the file is gone
@@ -334,26 +426,50 @@ func (s *Service) printed(ctx context.Context, as space.Agent, r Request, value 
 	if err != nil {
 		return "", false, err
 	}
-	out, cut := mask(b, value, len(b) >= most)
+	out, cut := mask(b, looked, len(b) >= most)
 	return out, cut, nil
 }
 
-// mask takes a secret out of what a command printed, and returns the end of that. When more was
-// printed before it, it may begin in the middle of the secret, and that much is left out.
-func mask(b, value []byte, more bool) (string, bool) {
+// mask takes the forms of a secret out of what a command printed, and returns the end of that.
+// When more was printed before it, it may begin in the middle of the secret, and that much is
+// left out.
+func mask(b []byte, looked [][]byte, more bool) (string, bool) {
 	if more {
-		b = b[min(len(b), len(value)):]
+		b = b[min(len(b), len(looked[0])):]
 	}
-	b = bytes.ReplaceAll(b, value, []byte(masked))
-	if lines := strings.FieldsFunc(string(value), func(r rune) bool { return r == '\n' || r == '\r' }); len(lines) > 1 {
-		for _, l := range lines {
-			if l = strings.TrimSpace(l); len(l) >= minLine {
-				b = bytes.ReplaceAll(b, []byte(l), []byte(masked))
-			}
-		}
+	for _, form := range looked {
+		b = bytes.ReplaceAll(b, form, []byte(masked))
 	}
 	all := []rune(strings.TrimSpace(space.Clean(string(b))))
 	return string(all[max(0, len(all)-lastOutput):]), more || len(all) > lastOutput
+}
+
+var quoted = strings.NewReplacer("\\", "\\\\", `"`, `\"`, "\n", "\\n", "\r", "\\r", "\t", "\\t")
+
+// forms are all ways in which a secret is looked for, the longest first: itself and its lines,
+// each as it is, and as programs write it into JSON, an address or a header.
+func forms(value []byte) [][]byte {
+	parts := [][]byte{value}
+	for _, l := range bytes.FieldsFunc(value, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		if l = bytes.TrimSpace(l); len(l) >= minPart && len(l) < len(value) {
+			parts = append(parts, l)
+		}
+	}
+	var out [][]byte
+	for _, p := range parts {
+		out = append(out, p, []byte(url.QueryEscape(string(p))), []byte(url.PathEscape(string(p))), []byte(quoted.Replace(string(p))))
+		// What stands before it, such as a user's name, moves it in Base64, where three bytes
+		// are four characters. So it is looked for in all three places, without its edges.
+		for _, in := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
+			for skip := range 3 {
+				if rest := p[min(skip, len(p)):]; len(rest) >= 2*minPart {
+					out = append(out, []byte(in.EncodeToString(rest[:len(rest)/3*3])))
+				}
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b []byte) int { return len(b) - len(a) })
+	return out
 }
 
 // logFile and logCommand write down what was done for an agent, which the user finds with all

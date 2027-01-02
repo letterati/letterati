@@ -14,9 +14,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -121,15 +123,28 @@ func (a *Asked) Clean() (wrong string) {
 	if len([]rune(a.Command)) > MaxCommand {
 		return "secret_command" // the user is to see all of it
 	}
+	if hides(strings.NewReplacer("\n", "", "\t", "").Replace(a.Command)) || hides(a.Directory) || slices.ContainsFunc(a.Secrets, func(w Wanted) bool { return hides(w.Path) }) {
+		return "secret_hides"
+	}
 	return ""
+}
+
+// hides says whether a text has something in it that a page does not show as it is, such as what
+// turns the direction of the text around. The user enters a secret because of what they read
+// there, so it has to be all there is. What joins letters in some scripts, and emoji, may stay.
+func hides(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) && r != '\u200c' && r != '\u200d'
+	})
 }
 
 // Problem is why it came to nothing the last time that the user entered it.
 type Problem struct {
 	// Kind is one of the constants below.
 	Kind string `json:"kind"`
-	// Of is which of the files it is about, by its place.
-	Of int `json:"of,omitempty"`
+	// Of is which of the files it is about, by their places: with FileThere all that are there,
+	// since the user is to know of each that goes.
+	Of []int `json:"of,omitempty"`
 	// Reason is what the machine says against it.
 	Reason string `json:"reason,omitempty"`
 	// ExitCode and Output are those of a command that failed, as far as they are known.
@@ -145,8 +160,8 @@ const (
 	// it any more.
 	NotConnected = "not_connected"
 	NoSpace      = "no_space"
-	// FileThere means that there is a file now that is not to be replaced unless the user says
-	// so, and Refused that the machine refused it.
+	// FileThere means that there are files now that are not to be replaced unless the user says
+	// so, and Refused that the machine refused one.
 	FileThere = "file_there"
 	Refused   = "refused"
 	// Failed means that the command did, and Interrupted that nobody knows what became of it.
@@ -177,7 +192,7 @@ type Request struct {
 }
 
 // process is what its command is called, another one each time that the user enters it.
-func (r Request) process() string { return fmt.Sprintf("secret-%s-%d", r.ID, r.tries) }
+func (r Request) process() string { return fmt.Sprintf("%s%s-%d", space.Unlisted, r.ID, r.tries) }
 
 // Full is the whole path of one of its files as whoever asked names it: an agent with the Space
 // before it, and a coding agent, which knows of no other machine, without.
@@ -378,20 +393,31 @@ func (s *Service) Decline(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if r.State == Running {
-		if _, err := s.as(r).Stop(ctx, r.Space, r.process()); err != nil {
-			s.Log.Warn("stop a command that the user entered a secret for", "request", r.ID, "err", err)
-		}
-	}
 	told := events.SecretSettled{State: events.SecretDeclined}
 	if p := r.Problem; p != nil && p.Kind == Failed {
 		told.Ran, told.ExitCode, told.Output, told.Cut, told.Hidden = true, p.ExitCode, p.Output, p.Cut, p.Hidden
 	}
+	runs := r.State == Running
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		return settle(ctx, tx, r, Declined, []string{Open, Running}, told, s.Clock.Now())
+		if err := settle(ctx, tx, r, Declined, []string{Open, Running}, told, s.Clock.Now()); err != nil {
+			return err
+		}
+		now, err := ByID(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if runs = runs || now[0].tries != r.tries; !runs || r.Command == "" { // it may have begun since
+			return nil
+		}
+		r = now[0]
+		return s.as(r).StopLater(ctx, tx, r.Space, r.process())
 	})
-	if err == nil {
-		s.Bell.Ring()
+	if err != nil {
+		return err
 	}
-	return err
+	s.Bell.Ring()
+	if runs && r.Command != "" {
+		s.stop(ctx, r)
+	}
+	return nil
 }

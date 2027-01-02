@@ -143,7 +143,7 @@ Files stay when a machine stops. Terminals and programs end, also those an agent
 When a program needs a key, a token or a passphrase such as that of GPG, do not send it in the conversation: an agent or a coding agent asks you to enter it. A card in the conversation says what to enter, and into which file of which machine it is written or to which command it goes. What you enter goes straight to that machine. It does not go into the conversation, Letterati does not keep it, and no model provider gets it.
 
 - Only the user of that machine can read and write such a file, but the agent runs its programs as that user, so it can read it, too. Enter only what you would let it use, and limit what that may do and for how long where you can.
-- What goes to a command is used this once. The agent writes the command, and the card shows all of it. If it is not clear to you, refuse, and ask what it is to do.
+- What goes to a command is used this once. The agent writes the command, and the card shows all of it. If it is not clear to you, refuse, and ask what it is to do. The agent is told what the command prints. What you entered is taken out of that first, but may not be recognised where the command has changed it.
 - While you are not at the page, a message on your messaging platform leads you there. Do not answer that with the secret, or it is in the conversation.
 
 ## Programs that wake an agent

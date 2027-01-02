@@ -224,6 +224,7 @@ take the pictures of all results of a step only behind the last one, each after 
 {{define "secret_same_file"}}{{json "error" "same_file_twice" "field" "path"}}{{end}}
 {{define "secret_url"}}{{json "error" "invalid" "field" "url" "expected" "https://…"}}{{end}}
 {{define "secret_command"}}{{json "error" "too_long" "field" "command" "max" maxSecretCommand}}{{end}}
+{{define "secret_hides"}}{{json "error" "invisible_characters" "fields" (list "command" "path" "directory") "expected" "only what the user can see"}}{{end}}
 {{define "secret_in_drive"}}{{json "error" "only_in_space" "field" "path"}}{{end}}
 {{define "secret_spaces"}}{{json "error" "several_spaces" "field" "path" "spaces" .Space.Names "expected" "one Space for each call"}}{{end}}
 {{define "secrets_counted"}}{{if .AsksSecrets}}{{json "secrets" (len .Wanted)}}{{else}}{{json}}{{end}}{{end}}

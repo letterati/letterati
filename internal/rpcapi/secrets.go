@@ -84,7 +84,10 @@ func (o Options) secret(r secrets.Request) *letterativ1.SecretRequest {
 		out.SettledAt = timestamppb.New(*r.SettledAt)
 	}
 	if p := r.Problem; p != nil {
-		out.Problem = &letterativ1.SecretProblem{Kind: secretProblems[p.Kind], Of: count(p.Of), Reason: p.Reason, ExitCode: count(p.ExitCode), Output: p.Output}
+		out.Problem = &letterativ1.SecretProblem{Kind: secretProblems[p.Kind], Reason: p.Reason, ExitCode: count(p.ExitCode), Output: p.Output}
+		for _, at := range p.Of {
+			out.Problem.Of = append(out.Problem.Of, count(at))
+		}
 	}
 	return out
 }

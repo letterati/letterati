@@ -35,6 +35,14 @@ UPDATE secret_requests SET body = @body WHERE id = @id;
 -- It came to nothing, and the user can enter it again.
 UPDATE secret_requests SET state = 'open', problem = @problem WHERE id = @id AND state IN ('sending', 'running') AND tries = @tries;
 
+-- name: IsSecretDeserted :one
+-- Whether nobody is there any more to do something with it: the conversation is archived, or
+-- whoever asked has left it or said goodbye.
+SELECT (c.archived_at IS NOT NULL OR m.left_at IS NOT NULL OR a.goodbye_at IS NOT NULL)::boolean
+FROM secret_requests r JOIN conversations c ON c.id = r.conversation_id JOIN members m ON m.id = r.member_id
+LEFT JOIN agents a ON a.person_id = m.person_id
+WHERE r.id = @id;
+
 -- name: SettleSecret :one
 UPDATE secret_requests SET state = @state, settled_at = @now::timestamptz
 WHERE id = @id AND state = ANY(@was::text[])
@@ -42,7 +50,7 @@ RETURNING *;
 
 -- name: WithdrawSecrets :many
 -- What was asked in a conversation, by one member or all, and the user has not entered. What is
--- on its way comes to its end.
+-- on its way comes to its end, and is taken back then when that was none (IsSecretDeserted).
 UPDATE secret_requests SET state = 'withdrawn', settled_at = @now::timestamptz
 WHERE conversation_id = @conversation_id AND (sqlc.narg(member_id)::uuid IS NULL OR member_id = sqlc.narg(member_id)) AND state = 'open'
 RETURNING *;

@@ -2151,7 +2151,7 @@
   "secret_away": "{space} is not connected. You can go on once it is",
   "secret_not_connected": "{space} was not connected, so it did not get there. Try again",
   "secret_no_space": "{name} no longer has {space}, so it cannot get there",
-  "secret_there": "There is a file at {path}. Going on replaces it",
+  "secret_there": "There already: {path}. Going on replaces what is there",
   "secret_refused": "{path} cannot be written: {reason}",
   "secret_command_refused": "The command cannot run: {reason}",
   "secret_failed": "The command failed: {output}",

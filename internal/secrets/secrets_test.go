@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -201,7 +202,7 @@ func TestIntoFiles(t *testing.T) {
 	// The file came to be there after the agent had asked, so the user decides, and until then
 	// none is written.
 	r := d.enters(id, false, " "+value+"\n", "one\ntwo "+value+"\n")
-	if r.State != secrets.Open || r.Problem == nil || r.Problem.Kind != secrets.FileThere || r.Problem.Of != 1 {
+	if r.State != secrets.Open || r.Problem == nil || r.Problem.Kind != secrets.FileThere || !slices.Equal(r.Problem.Of, []int{1}) {
 		t.Fatalf("it is %s, %+v", r.State, r.Problem)
 	}
 	if got := d.on("cat keys/there; ls new 2>/dev/null || true"); got != "old" {
@@ -209,6 +210,15 @@ func TestIntoFiles(t *testing.T) {
 	}
 	if got := d.told(id); len(got) != 0 {
 		t.Errorf("told %+v", got)
+	}
+	// What came to be there only after the user was told is not what they agreed to.
+	d.on("mkdir new && echo other > new/token && chown -R --reference=. new")
+	r = d.enters(id, true, value, value)
+	if r.State != secrets.Open || r.Problem == nil || r.Problem.Kind != secrets.FileThere || !slices.Equal(r.Problem.Of, []int{0, 1}) {
+		t.Fatalf("it is %s, %+v", r.State, r.Problem)
+	}
+	if got := d.on("cat new/token keys/there"); got != "other\nold" {
+		t.Errorf("there is %q", got)
 	}
 	if r = d.enters(id, true, " "+value+"\n", "one\ntwo "+value+"\n"); r.State != secrets.Done {
 		t.Fatalf("it is %s, %+v", r.State, r.Problem)
@@ -236,6 +246,13 @@ func TestIntoFiles(t *testing.T) {
 	if got := d.on("ls late 2>/dev/null || true"); got != "" {
 		t.Errorf("there is %s", got)
 	}
+	// Nor is the user asked again where nobody is any more.
+	if _, err := d.Pool.Exec(t.Context(), "UPDATE conversations SET archived_at = now() WHERE id = $1", d.agent.Conversation); err != nil {
+		t.Fatal(err)
+	}
+	if r = d.enters(id, false, value); r.State != secrets.Withdrawn {
+		t.Errorf("it is %s, %+v", r.State, r.Problem)
+	}
 }
 
 func TestToACommand(t *testing.T) {
@@ -257,6 +274,10 @@ func TestToACommand(t *testing.T) {
 	}
 	d.nowhere(value)
 	d.nowhere("mistyped-words")
+	// It did print the secret, so the agent does not find the command among its own.
+	if all, err := d.Manager.As(d.agent.ID).Processes(t.Context(), d.ID); err != nil || len(all) != 0 {
+		t.Errorf("it finds %+v: %v", all, err)
+	}
 }
 
 // A core that is killed has nothing of what the user entered, so what had not arrived is asked
@@ -269,13 +290,32 @@ func TestAKilledCore(t *testing.T) {
 		t.Fatalf("it is %s: %v", r.State, err)
 	}
 	half := d.asks(secrets.Asked{Secrets: []secrets.Wanted{{Name: "Token", Path: "~/token"}}})
+	// This one waits for what it will never get, and that one goes on until somebody stops it.
+	given := d.asks(secrets.Asked{Secrets: []secrets.Wanted{{Name: "Passphrase"}}, Command: `echo began >> given; cat > /dev/null; exec sleep 611`})
+	endless := d.asks(secrets.Asked{Secrets: []secrets.Wanted{{Name: "Passphrase"}}, Command: `cat > /dev/null; exec sleep 613`})
+	if r, err := d.Provide(t.Context(), endless, [][]byte{[]byte(value)}, false); err != nil || r.State != secrets.Running {
+		t.Fatalf("it is %s: %v", r.State, err)
+	}
 	d.stop()
-	if _, err := d.Pool.Exec(t.Context(), "UPDATE secret_requests SET state = 'sending', tries = 1 WHERE id = $1", half); err != nil {
+	started := space.Command{ID: space.Unlisted + given.String() + "-1", Command: `echo began >> given; cat > /dev/null; exec sleep 611`, KeepInput: true}
+	if _, err := d.Manager.As(d.agent.ID).Start(t.Context(), d.ID, started); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Pool.Exec(t.Context(), "UPDATE secret_requests SET state = 'sending', tries = 1 WHERE id = ANY ($1)", []uuid.UUID{half, given}); err != nil {
 		t.Fatal(err)
 	}
 	d.Core(0)
+	d.serve() // before the machine is there again
+	if err := d.Decline(t.Context(), endless); err != nil {
+		t.Fatal(err)
+	}
 	d.Await(space.StateConnected)
-	d.serve()
+	if r := d.rests(given); r.State != secrets.Open || r.Problem == nil || r.Problem.Kind != secrets.Interrupted {
+		t.Errorf("it is %s, %+v", r.State, r.Problem)
+	}
+	if got := d.on("cat given; until ! pgrep -f '^(cat|sleep 61[13])$' > /dev/null; do sleep 0.05; done"); got != "began" {
+		t.Errorf("it began, and began again: %s", got)
+	}
 	if r := d.rests(half); r.State != secrets.Open || r.Problem == nil || r.Problem.Kind != secrets.Interrupted {
 		t.Errorf("it is %s, %+v", r.State, r.Problem)
 	}

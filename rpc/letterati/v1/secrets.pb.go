@@ -93,7 +93,7 @@ const (
 	SecretProblem_KIND_NOT_CONNECTED SecretProblem_Kind = 1
 	// Whoever asks does not have the Space any more.
 	SecretProblem_KIND_NO_SPACE SecretProblem_Kind = 2
-	// There is a file by now that is not to be replaced unless the user says so.
+	// There are files by now that are not to be replaced unless the user says so.
 	SecretProblem_KIND_FILE_THERE SecretProblem_Kind = 3
 	// The machine refused it, for reason.
 	SecretProblem_KIND_REFUSED SecretProblem_Kind = 4
@@ -314,10 +314,11 @@ func (x *SecretRequest) GetSettledAt() *timestamppb.Timestamp {
 type SecretProblem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Kind  SecretProblem_Kind     `protobuf:"varint,1,opt,name=kind,proto3,enum=letterati.v1.SecretProblem_Kind" json:"kind,omitempty"`
-	// Which of the secrets it is about, by its place.
-	Of       int32  `protobuf:"varint,2,opt,name=of,proto3" json:"of,omitempty"`
-	Reason   string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	ExitCode int32  `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	// Which of the secrets it is about, by their places: with KIND_FILE_THERE all whose files are
+	// there, and ProvideSecretRequest.replace agrees to these.
+	Of       []int32 `protobuf:"varint,2,rep,packed,name=of,proto3" json:"of,omitempty"`
+	Reason   string  `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	ExitCode int32   `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
 	// The end of what the command printed, without the secret.
 	Output        string `protobuf:"bytes,5,opt,name=output,proto3" json:"output,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -361,11 +362,11 @@ func (x *SecretProblem) GetKind() SecretProblem_Kind {
 	return SecretProblem_KIND_UNSPECIFIED
 }
 
-func (x *SecretProblem) GetOf() int32 {
+func (x *SecretProblem) GetOf() []int32 {
 	if x != nil {
 		return x.Of
 	}
-	return 0
+	return nil
 }
 
 func (x *SecretProblem) GetReason() string {
@@ -482,7 +483,8 @@ type ProvideSecretRequest struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// In the order of SecretRequest.secrets.
 	Values [][]byte `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
-	// Replaces a file that has come there since, after KIND_FILE_THERE.
+	// Replaces the files that the last problem told of, after KIND_FILE_THERE. One that has come
+	// there since is told of first.
 	Replace       bool `protobuf:"varint,3,opt,name=replace,proto3" json:"replace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -754,7 +756,7 @@ const file_letterati_v1_secrets_proto_rawDesc = "" +
 	"\x0fSTATE_WITHDRAWN\x10\x06\"\xba\x02\n" +
 	"\rSecretProblem\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2 .letterati.v1.SecretProblem.KindR\x04kind\x12\x0e\n" +
-	"\x02of\x18\x02 \x01(\x05R\x02of\x12\x16\n" +
+	"\x02of\x18\x02 \x03(\x05R\x02of\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1b\n" +
 	"\texit_code\x18\x04 \x01(\x05R\bexitCode\x12\x16\n" +
 	"\x06output\x18\x05 \x01(\tR\x06output\"\x95\x01\n" +

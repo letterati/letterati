@@ -167,6 +167,10 @@ UPDATE space_commands SET ending = true WHERE space_id = @space_id AND agent_id 
 -- Those of an agent that are over are among them: only their machines know.
 UPDATE space_commands SET stopping = true WHERE agent_id = @agent_id::uuid AND NOT ending;
 
+-- name: StopProcess :exec
+-- One that is over is none the worse for it.
+UPDATE space_commands SET stopping = true WHERE space_id = @space_id AND process_id = @process_id AND NOT ending;
+
 -- name: ForgetBackgroundOf :exec
 -- Nobody tells an agent any more how these end: it is told of all of them at once
 -- when it meets the user again.

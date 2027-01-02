@@ -1881,7 +1881,7 @@
   "secret_away": "{space}未连接，恢复连接后可以继续",
   "secret_not_connected": "{space}未连接，内容没有送达，请重试",
   "secret_no_space": "{name}已不能使用{space}，内容无法送达",
-  "secret_there": "{path} 已有文件，继续将替换它",
+  "secret_there": "{path} 已有文件，继续将替换",
   "secret_refused": "无法写入 {path}：{reason}",
   "secret_command_refused": "命令无法运行：{reason}",
   "secret_failed": "命令没有成功：{output}",
