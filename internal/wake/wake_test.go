@@ -118,6 +118,11 @@ type world struct {
 	outside []llm.Target
 	// searchers are the models that search the web, if there are any.
 	searchers []llm.Target
+	// painters are the models that draw, if there are any, and draws has one do it.
+	painters []llm.Target
+	draws    func(context.Context, llm.Target, llm.Drawing) (*llm.Drawn, error)
+	// logs is where the core's log goes; nil for nowhere.
+	logs slog.Handler
 	// others are what the model does as the agents that have a target of
 	// their own, by its model.
 	others map[string]reply
@@ -170,6 +175,9 @@ func (w *world) run() {
 		pool = w.core
 	}
 	log := slog.New(slog.DiscardHandler)
+	if w.logs != nil {
+		log = slog.New(w.logs)
+	}
 	kept, err := files.New(files.Options{Pool: pool, Clock: w.clock, Log: log, URL: w.storage, Max: w.files.Max})
 	if err != nil {
 		w.t.Fatal(err)
@@ -232,6 +240,12 @@ func (w *world) run() {
 			}
 			return w.searchers, true, nil
 		},
+		Painters: func(context.Context, uuid.UUID) ([]llm.Target, error) {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return w.painters, nil
+		},
+		Draw: func(ctx context.Context, t llm.Target, d llm.Drawing) (*llm.Drawn, error) { return w.draws(ctx, t, d) },
 		Sees: func(context.Context, llm.Target) bool { return !w.blind },
 		Line: line, Models: w.providers,
 	})
