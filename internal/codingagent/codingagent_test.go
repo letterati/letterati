@@ -644,7 +644,7 @@ func TestASessionIsLost(t *testing.T) {
 	d.say("Who am I?")
 	d.until("an answer", func() bool { return d.did() != "done" && d.agent().Turn == nil && len(d.turns()) == 2 })
 	steps := d.steps(d.turns()[1].ID)
-	if len(steps) != 1 || steps[0].Kind != driver.Notice || !strings.Contains(steps[0].Text, "begins anew") {
+	if len(steps) != 1 || steps[0].Kind != driver.Notice || !strings.Contains(steps[0].Text, "starting fresh") {
 		t.Errorf("it is told with %+v", steps)
 	}
 	heard := d.left("heard")

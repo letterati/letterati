@@ -196,7 +196,7 @@ func TestWhatAVendorsProgramAsks(t *testing.T) {
 		answer(driver.Deny, "Not that.")
 		// It goes on, and Codex is told why as if the user had said it.
 		d.until("the end of the turn", func() bool { return len(d.turns()) == 2 && d.agent().Turn == nil })
-		if got := d.talk() + d.did(); !strings.Contains(got, "asked/done:denied") || !strings.Contains(got, "with these words: Not that.") || !strings.Contains(got, "B.") {
+		if got := d.talk() + d.did(); !strings.Contains(got, "asked/done:denied") || !strings.Contains(got, "adding: Not that.") || !strings.Contains(got, "B.") {
 			t.Errorf("after a refusal %s", got)
 		}
 		d.say("ask echo c >> log\nsay C.")
@@ -338,7 +338,7 @@ func TestOneOfItsTasksIsEnded(t *testing.T) {
 		d.until("the end of the program", func() bool { return len(d.agent().Tasks) == 0 })
 		d.say("Hello.")
 		d.until("what it is told", func() bool {
-			return strings.Contains(d.talk(), "It: heard: The user ended this while it ran, and it is not to be started again unless they ask for it: `sleep 611` Hello.")
+			return strings.Contains(d.talk(), "It: heard: The user terminated this while it was running; do not start it again unless asked: `sleep 611` Hello.")
 		})
 
 		d.say("background sleep 613\nsay Again.")

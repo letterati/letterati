@@ -674,7 +674,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 		t.Errorf("they said %s", got)
 	}
 	bea := h.asked("Bea")
-	if got := regexp.MustCompile(`message_\d+, `).ReplaceAllString(all(bea[1]), ""); len(bea) != 3 || !strings.Contains(got, "said in the room while you were not here") || !strings.Contains(got, "17:00, Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00, Ada: Hello.") {
+	if got := regexp.MustCompile(`message_\d+, `).ReplaceAllString(all(bea[1]), ""); len(bea) != 3 || !strings.Contains(got, "sent in the room while you were away") || !strings.Contains(got, "17:00, Kim: Hello, Ada.\n") || !strings.Contains(got, "17:00, Ada: Hello.") {
 		t.Errorf("Bea, asked %d times, sees %s", len(bea), got)
 	}
 	ada := h.asked("Ada")
@@ -1007,7 +1007,7 @@ func TestMuchHasPiledUp(t *testing.T) {
 				t.Errorf("%d are shown: %s", strings.Count(got, "Note "), tail(got))
 			}
 			// The one the room was opened with is left out as well.
-			if want := fmt.Sprintf("%d earlier messages that others said to each other here are left out. To read them, use room_history with before = %d.", left+1, before); strings.Count(got, want) != 1 {
+			if want := fmt.Sprintf("%d earlier messages exchanged among others here were omitted before this point. To read them, use room_history with before = %d.", left+1, before); strings.Count(got, want) != 1 {
 				t.Errorf("she is not told %q: %s", want, tail(got))
 			}
 			if !strings.Contains(got, "from=\"Kim\" to=\"you\">\nFor Bea.") {
