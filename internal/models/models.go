@@ -68,6 +68,9 @@ func Named(ctx context.Context, db dbq.DBTX) ([]Provider, error) {
 type Service struct {
 	// Outages are which models are in trouble. Whoever asks one notes it there.
 	Outages *Outages
+	// Known says which efforts a model takes by its name alone, whoever serves it, and whether
+	// it knows. It counts where the provider's own list does not say. It may be nil.
+	Known func(model string) (levels []string, known bool)
 
 	pool    *pgxpool.Pool
 	vault   *vault.Vault
@@ -205,7 +208,13 @@ func (s *Service) Models(ctx context.Context, provider string) ([]llm.Model, err
 	if err != nil {
 		return nil, err
 	}
-	return llm.Models(ctx, provider, access)
+	list, err := llm.Models(ctx, provider, access)
+	for i, m := range list {
+		if m.Unsaid {
+			list[i].Efforts = s.UsualEfforts(llm.Target{Provider: provider, Model: m.ID})
+		}
+	}
+	return list, err
 }
 
 // Access is what llm.Client needs to call a provider.

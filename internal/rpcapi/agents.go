@@ -36,22 +36,22 @@ func (o Options) agent(a agents.Agent, lists models.Lists, speak []voices.Voice)
 		SeesAgentlessRooms: a.SeesAgentless,
 	}
 	if list, is := own[models.Chat]; is {
-		out.Chat = modelList(list)
+		out.Chat = o.modelList(list)
 	}
 	if list, is := own[models.Search]; is {
-		out.Search = modelList(list)
+		out.Search = o.modelList(list)
 	}
 	if list, is := own[models.Draw]; is {
-		out.Draw = modelList(list)
+		out.Draw = o.modelList(list)
 	}
 	if list, is := own[models.Outside]; is {
-		out.Outside = modelList(list)
+		out.Outside = o.modelList(list)
 	}
 	if list, is := own[models.Background]; is {
-		out.Background = modelList(list)
+		out.Background = o.modelList(list)
 	}
 	if arranged, is := lists.Arranged[a.ID]; is {
-		out.Arranged = &letterativ1.ModelArrangement{List: modelList(arranged.Models), ByAgent: arranged.ByAgent, At: timestamppb.New(arranged.At)}
+		out.Arranged = &letterativ1.ModelArrangement{List: o.modelList(arranged.Models), ByAgent: arranged.ByAgent, At: timestamppb.New(arranged.At)}
 	}
 	for _, v := range speak {
 		out.Voices = append(out.Voices, &letterativ1.Voice{Provider: v.Provider, Id: v.ID, Name: v.Name})

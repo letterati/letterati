@@ -33,6 +33,7 @@ type Config struct {
 	Telegram Telegram `toml:"telegram"`
 	Lark     Lark     `toml:"lark"`
 	Kibotos  Kibotos  `toml:"kibotos"`
+	Models   Models   `toml:"models"`
 	Machines Machines `toml:"machines"`
 }
 
@@ -96,6 +97,13 @@ type Lark struct {
 	API string `toml:"api"`
 }
 
+// Models configures what is known of models beside what their providers say.
+type Models struct {
+	// Catalog is where the public list of models.dev is, which is read once a day for the
+	// efforts that models take. Nothing is said there of the models in use. Empty reads none.
+	Catalog string `toml:"catalog"`
+}
+
 // Machines configures the containers that can be Spaces, on the Docker of this
 // machine. The core reads only where the keeper listens; the keeper, a process
 // of its own that alone has Docker, reads the rest (internal/keeper).
@@ -117,7 +125,7 @@ type Machines struct {
 
 // Default returns the configuration used when nothing overrides it.
 func Default() Config {
-	return Config{Server: Server{Listen: "127.0.0.1:7880"}, Storage: Storage{MaxFileMB: 1024}, Secrets: Secrets{KeyFile: "letterati.key"}, Telegram: Telegram{API: "https://api.telegram.org"}, Kibotos: Kibotos{API: "https://api.kibo.to/v1"},
+	return Config{Server: Server{Listen: "127.0.0.1:7880"}, Storage: Storage{MaxFileMB: 1024}, Secrets: Secrets{KeyFile: "letterati.key"}, Telegram: Telegram{API: "https://api.telegram.org"}, Kibotos: Kibotos{API: "https://api.kibo.to/v1"}, Models: Models{Catalog: "https://models.dev/api.json"},
 		Machines: Machines{Docker: "/var/run/docker.sock", Image: "ghcr.io/letterati/machine:latest", MemoryGB: 4, Name: "letterati-machine"}}
 }
 
@@ -135,6 +143,7 @@ type Flags struct {
 	telegram   string
 	lark       string
 	kibotos    string
+	catalog    string
 	machines   Machines
 }
 
@@ -152,6 +161,7 @@ func Bind(fs *flag.FlagSet) *Flags {
 	fs.StringVar(&f.telegram, "telegram-api", "", "address of the Telegram Bot API (default https://api.telegram.org)")
 	fs.StringVar(&f.kibotos, "kibotos-api", "", "address of the API of Kibotos Cloud (default https://api.kibo.to/v1)")
 	fs.StringVar(&f.lark, "lark-api", "", "address that stands in for the hosts of Lark and Feishu (default the hosts themselves)")
+	fs.StringVar(&f.catalog, "model-catalog", "", "address of the public list of models, for the efforts they take (default https://models.dev/api.json; empty reads none)")
 	fs.StringVar(&f.machines.Keeper, "keeper", "", "socket of the keeper of the containers (default none: there are no containers)")
 	fs.StringVar(&f.machines.Docker, "docker", "", "socket of Docker, for the keeper (default /var/run/docker.sock)")
 	fs.StringVar(&f.machines.Image, "machine-image", "", "image the keeper makes containers from (default ghcr.io/letterati/machine:latest)")
@@ -221,6 +231,8 @@ func (f *Flags) read() (Config, error) {
 			cfg.Kibotos.API = f.kibotos
 		case "lark-api":
 			cfg.Lark.API = f.lark
+		case "model-catalog":
+			cfg.Models.Catalog = f.catalog
 		case "keeper":
 			cfg.Machines.Keeper = f.machines.Keeper
 		case "docker":
@@ -266,6 +278,9 @@ func (c Config) Validate() error {
 	}
 	if c.Lark.API != "" && !web(c.Lark.API) {
 		errs = append(errs, errors.New("lark.api must be an http:// or https:// URL"))
+	}
+	if c.Models.Catalog != "" && !web(c.Models.Catalog) {
+		errs = append(errs, errors.New("models.catalog must be an http:// or https:// URL"))
 	}
 	return errors.Join(append(errs, c.Machines.validate())...)
 }

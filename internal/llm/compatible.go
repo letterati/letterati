@@ -220,7 +220,7 @@ func (l lister) compatible(ctx context.Context) ([]Model, error) {
 			models = append(models, Model{
 				ID: m.ID, Name: cmp.Or(m.Name, m.ID),
 				Context: m.context(),
-				Efforts: Efforts(l.provider), // which it takes has no common name either
+				Efforts: Efforts(l.provider), Unsaid: true, // which it takes has no common name either
 			})
 		}
 	}

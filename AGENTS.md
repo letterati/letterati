@@ -13,6 +13,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/agents` | Who there is: the user, the agents, and the first letter that makes one |
 | `internal/auth` | One-time login codes, passkeys and Web UI sessions |
 | `internal/bell` | Tells whoever waits that something changed in the database |
+| `internal/catalog` | Which efforts models take, by the public list of models.dev, for providers that do not say so themselves |
 | `internal/chatgpt` | Signing in with ChatGPT, for the owner's subscription |
 | `internal/clock` | The time source every rule that depends on time reads |
 | `internal/codingagent` | The coding agents, such as Codex and Claude Code: runs their programs in a Space, each in a room with the user, and writes down what they do |

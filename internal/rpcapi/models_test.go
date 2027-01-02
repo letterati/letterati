@@ -49,6 +49,15 @@ func TestAProviderThatRefusesSaysWhy(t *testing.T) {
 	}
 }
 
+// sent is a list of an answer as a page would send it, without what only an answer says.
+func sent(list *letterativ1.ModelList) *letterativ1.ModelList {
+	list = proto.CloneOf(list)
+	for _, m := range list.GetModels() {
+		m.Efforts = nil
+	}
+	return list
+}
+
 func TestAPageArrangesTheModels(t *testing.T) {
 	c := serve(t)
 	_, h := c.page()
@@ -102,8 +111,12 @@ func TestAPageArrangesTheModels(t *testing.T) {
 		return res.Msg
 	}
 	both, nobody := list("anthropic/m-1", "openai/m-2"), "nobody"
-	if code := set(nil, "chat", both); code != 0 || !proto.Equal(get().GetChat(), both) {
+	if code := set(nil, "chat", both); code != 0 || !proto.Equal(sent(get().GetChat()), both) {
 		t.Errorf("%v, and there are %v", code, get().GetChat())
+	}
+	// A model may have been entered that is not in its provider's list.
+	if got := get().GetChat().GetModels()[0].GetEfforts(); !slices.Contains(got, "max") {
+		t.Errorf("for a model there are the efforts %q", got)
 	}
 	// What a page does not name stays as it is.
 	both.Models[1].Effort = proto.String("high")
@@ -122,11 +135,11 @@ func TestAPageArrangesTheModels(t *testing.T) {
 	unheard := list("openai/m-1")
 	unheard.Models[0].Effort = proto.String("unheard of")
 	find := list("openai/m-2", "openai/m-1")
-	if code := set(nil, "search", find); code != 0 || !proto.Equal(get().GetSearch(), find) {
+	if code := set(nil, "search", find); code != 0 || !proto.Equal(sent(get().GetSearch()), find) {
 		t.Errorf("%v, and %v search", code, get().GetSearch())
 	}
 	paint := list("openai/gpt-image-9")
-	if code := set(nil, "draw", paint); code != 0 || !proto.Equal(get().GetDraw(), paint) {
+	if code := set(nil, "draw", paint); code != 0 || !proto.Equal(sent(get().GetDraw()), paint) {
 		t.Errorf("%v, and %v draw", code, get().GetDraw())
 	}
 	for name, got := range map[string]connect.Code{
@@ -152,7 +165,7 @@ func TestAPageArrangesTheModels(t *testing.T) {
 			t.Fatal(code)
 		}
 		see("its own", func(a *letterativ1.Agent) bool {
-			return (a.Search == nil) == (own == nil) && proto.Equal(a.GetSearch(), own) && a.Chat == nil
+			return (a.Search == nil) == (own == nil) && proto.Equal(sent(a.GetSearch()), own) && a.Chat == nil
 		})
 	}
 

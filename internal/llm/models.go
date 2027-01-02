@@ -26,6 +26,9 @@ type Model struct {
 	// Efforts are the levels of reasoning effort to offer for it, the least first. There
 	// are none where the provider says that it takes none.
 	Efforts []string
+	// Unsaid means that the provider's list does not say which those are: they are then
+	// what any of its models may take, and EffortsFrom has better ones where more is known.
+	Unsaid bool
 }
 
 // listTimeout bounds one request for a list: someone is waiting for it.
@@ -173,8 +176,8 @@ func (l lister) anthropic(ctx context.Context) ([]Model, error) {
 			return nil, err
 		}
 		for _, m := range page.Data {
-			takes := Efforts(l.provider)
-			if m.Can.Effort != nil {
+			takes, unsaid := Efforts(l.provider), m.Can.Effort == nil
+			if !unsaid {
 				takes = slices.DeleteFunc(slices.Clone(efforts), func(level string) bool {
 					var is struct {
 						Supported bool `json:"supported"`
@@ -182,7 +185,7 @@ func (l lister) anthropic(ctx context.Context) ([]Model, error) {
 					return json.Unmarshal(m.Can.Effort[level], &is) != nil || !is.Supported
 				})
 			}
-			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Context: int(m.Max), Efforts: takes})
+			models = append(models, Model{ID: m.ID, Name: cmp.Or(m.Name, m.ID), Context: int(m.Max), Efforts: takes, Unsaid: unsaid})
 		}
 		if !page.HasMore || page.LastID == "" || page.LastID == query.Get("after_id") {
 			break
@@ -218,11 +221,11 @@ func (l lister) openAI(ctx context.Context) ([]Model, error) {
 		// The list has everything OpenAI sells and says no more about it.
 		// Behind another address there may be models of any name.
 		if l.wants(m.ID) && (l.access.BaseURL != "" || strings.HasPrefix(m.ID, "gpt-")) {
-			takes := Efforts(l.provider)
-			if l.access.BaseURL == "" && BeforeGPT5(m.ID) {
-				takes = nil // reasoning came with GPT-5
+			one := Model{ID: m.ID, Name: m.ID, Context: m.context()}
+			if l.access.BaseURL != "" || !BeforeGPT5(m.ID) { // reasoning came with GPT-5
+				one.Efforts, one.Unsaid = Efforts(l.provider), true
 			}
-			models = append(models, Model{ID: m.ID, Name: m.ID, Context: m.context(), Efforts: takes})
+			models = append(models, one)
 		}
 	}
 	return models, nil
@@ -255,11 +258,11 @@ func (l lister) gemini(ctx context.Context) ([]Model, error) {
 		for _, m := range page.Models {
 			id := strings.TrimPrefix(m.Name, "models/")
 			if slices.Contains(m.Methods, "generateContent") && l.wants(id) {
-				var takes []string
+				one := Model{ID: id, Name: cmp.Or(m.Display, id), Context: int(m.Max)}
 				if m.Thinks || l.access.BaseURL != "" { // another address may not say it
-					takes = Efforts(l.provider)
+					one.Efforts, one.Unsaid = Efforts(l.provider), true
 				}
-				models = append(models, Model{ID: id, Name: cmp.Or(m.Display, id), Context: int(m.Max), Efforts: takes})
+				models = append(models, one)
 			}
 		}
 		if page.Next == "" || page.Next == query.Get("pageToken") {

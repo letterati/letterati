@@ -458,6 +458,12 @@ type ModelCall struct {
 	Cost         *float64
 }
 
+type ModelCatalog struct {
+	Singleton bool
+	ReadAt    time.Time
+	Efforts   []byte
+}
+
 type ModelList struct {
 	AgentID  *uuid.UUID
 	Usage    string

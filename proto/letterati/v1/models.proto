@@ -102,6 +102,9 @@ message ChosenModel {
   // one it has in the list, or in the default list that an agent's own begins with: nobody
   // takes it away by adding or moving another. There is none for "hearing" and "draw".
   optional string effort = 3;
+  // Only in the lists of an answer: the efforts to offer for it where its provider's list
+  // does not have it, or as long as that is not to be had.
+  repeated string efforts = 4;
 }
 
 message ModelOutage {
@@ -129,8 +132,8 @@ message Provider {
   string name = 6;
   reserved 7;
   reserved "context_length";
-  // The efforts to offer for its models that are not in its list, or as long as that is
-  // not to be had.
+  // The efforts to offer for a model that has just been entered, until ChosenModel.efforts
+  // says it better.
   repeated string efforts = 8;
   // Whether it has voices for agents to say something aloud with (VoiceService), and whether
   // that is all it has: then it has no models for any use.

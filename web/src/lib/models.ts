@@ -105,8 +105,9 @@ export const model = (
 })
 
 /** Which model of which provider, and in a list with which effort: empty for the model's
- * own. Without one it has what it had in the list. */
-export type Target = Pick<ChosenModel, "provider" | "model" | "effort">
+ * own. Without one it has what it had in the list. One of a list as the core has it says,
+ * too, which efforts to offer where its provider's list does not. */
+export type Target = Pick<ChosenModel, "provider" | "model" | "effort"> & { efforts?: string[] }
 
 export const same = (a?: Target, b?: Target) => a?.provider === b?.provider && a?.model === b?.model
 
@@ -172,12 +173,12 @@ export const isConnected = (of: Target, all: GetModelsResponse) =>
 /** Which efforts there are to choose for a model in a list, its own default aside: those
  * it takes, as far as its provider's list says, and in any case the one that is set. */
 export function effortsOf(
-  { provider, model: id, effort }: Target,
+  { provider, model: id, effort, efforts }: Target,
   all: GetModelsResponse,
   offer?: { data?: Model[]; isPending: boolean },
 ) {
   const listed = offer?.data?.find((o) => o.id === id)
-  const usual = all.providers.find((p) => p.id === provider)?.efforts
+  const usual = efforts ?? all.providers.find((p) => p.id === provider)?.efforts
   const takes = (listed ? listed.efforts : offer?.isPending ? undefined : usual) ?? []
   return effort && !takes.includes(effort) ? [effort, ...takes] : takes
 }
