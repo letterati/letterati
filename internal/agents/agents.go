@@ -130,7 +130,7 @@ type Store struct {
 	pool  *pgxpool.Pool
 	clock clock.Clock
 	bell  *bell.Bell
-	// Machines can give an agent one of its own with its first letter; nil when
+	// Machines gives an agent what it has to work in with its first letter; nil when
 	// there is nobody to.
 	Machines *space.Manager
 }
@@ -153,9 +153,9 @@ type First struct {
 	About    string
 	Language string
 	TZ       string
-	// Machine says that the agent gets a machine of its own, where that can be
-	// had. The letter does not wait for it.
-	Machine bool
+	// Own is what the agent gets to work in. The letter does not wait for it, and one
+	// that is written again changes nothing about it.
+	Own space.Own
 }
 
 func (f *First) clean() error {
@@ -214,10 +214,12 @@ func (s *Store) Write(ctx context.Context, f First) error {
 		if err != nil {
 			return err
 		}
-		if s.Machines != nil && f.Machine {
-			err = s.Machines.GiveOwn(ctx, tx, f.Agent, f.To)
-		} else if s.Machines != nil {
-			err = s.Machines.TakeOwn(ctx, tx, f.Agent)
+		switch {
+		case s.Machines == nil:
+		case i >= 0:
+			err = s.Machines.RenameOwn(ctx, tx, f.Agent, f.To)
+		default:
+			err = s.Machines.GiveOwn(ctx, tx, f.Agent, f.To, f.Own)
 		}
 		if err != nil {
 			return err

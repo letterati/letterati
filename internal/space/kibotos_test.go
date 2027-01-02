@@ -142,20 +142,17 @@ func TestTheAccount(t *testing.T) {
 		t.Errorf("there are %d accounts", n)
 	}
 
-	if err := f.SetFirstInCloud(ctx, true); err != nil {
-		t.Fatal(err)
-	}
 	f.do("remove it", f.RemoveAccount(ctx, 0))
 	if a, err := f.Account(ctx); err != nil || !a.Since.IsZero() {
 		t.Errorf("removed, it is %+v, %v", a, err)
 	}
-	if first, err := f.FirstInCloud(ctx); err != nil || first {
-		t.Errorf("a new agent's machine is still to be there: %v", err)
-	}
 	if _, err := f.CreateWorkspace(ctx, "Cloud", "", space.Size{}); !errors.Is(err, space.ErrNoAccount) {
 		t.Errorf("a machine without an account: %v", err)
 	}
-	if err := f.SetFirstInCloud(ctx, true); !errors.Is(err, space.ErrNoAccount) {
+	err = db.InTx(ctx, f.Pool, func(tx pgx.Tx) error {
+		return f.GiveOwn(ctx, tx, f.Agent, "Ferney", space.Own{New: space.NewWorkspace})
+	})
+	if !errors.Is(err, space.ErrNoAccount) {
 		t.Errorf("a new agent's machine there without an account: %v", err)
 	}
 	if _, err := f.Zones(ctx); !errors.Is(err, space.ErrNoAccount) {
@@ -719,7 +716,6 @@ func TestGivenUp(t *testing.T) {
 	t.Parallel()
 	f := rented(t)
 	ctx := t.Context()
-	f.do("have it come with the letter", f.SetFirstInCloud(ctx, true))
 	f.Cloud.Kill(f.Key)
 	_, err := f.Delete(ctx, f.ID)
 	f.do("delete it", err)
@@ -732,9 +728,6 @@ func TestGivenUp(t *testing.T) {
 	f.do("give it up", f.RemoveAccount(ctx, 1))
 	if a, err := f.Account(ctx); err != nil || !a.Since.IsZero() || f.count("SELECT count(*) FROM workspace_cleanups") != 0 {
 		t.Errorf("then there is %+v, %v", a, err)
-	}
-	if first, err := f.FirstInCloud(ctx); err != nil || first {
-		t.Errorf("the next agent still gets one there: %v", err)
 	}
 	// What was given up is not looked for again with a new key.
 	f.do("enter another", f.SetAccount(ctx, f.Cloud.AddKey(spacetest.Organisation)))
@@ -971,8 +964,8 @@ func TestAMachineRestsWithItsAgent(t *testing.T) {
 	}
 }
 
-// TestTheFirstMachine: what comes with an agent's first letter is what the user
-// chose, and goes with a letter that is taken back.
+// TestTheFirstMachine: one that is made for an agent's first letter is made once, and
+// goes with a letter that is taken back.
 func TestTheFirstMachine(t *testing.T) {
 	t.Parallel()
 	f := inCloud(t)
@@ -982,23 +975,16 @@ func TestTheFirstMachine(t *testing.T) {
 		f.do("in a transaction", db.InTx(ctx, f.Pool, do))
 		f.Look()
 	}
-	give := func(name string) {
-		t.Helper()
-		in(func(tx pgx.Tx) error { return f.GiveOwn(ctx, tx, f.Agent, name) })
-	}
-	give("Ferney")
-	if all, err := f.Spaces(ctx); err != nil || len(all) != 0 {
-		t.Fatalf("without a keeper, and before it was chosen, there is %+v, %v", all, err)
-	}
-	f.do("choose it", f.SetFirstInCloud(ctx, true))
-	give("Ferney")
+	in(func(tx pgx.Tx) error {
+		return f.GiveOwn(ctx, tx, f.Agent, "Ferney", space.Own{New: space.NewWorkspace})
+	})
 	all, err := f.Spaces(ctx)
 	if err != nil || len(all) != 1 || all[0].Workspace == nil || all[0].Name != "Ferney" || len(all[0].Grants) != 1 || !all[0].Grants[0].Main {
 		t.Fatalf("there is %+v, %v", all, err)
 	}
 	f.ID = all[0].ID
 	f.Await(space.StateConnected)
-	give("Voltaire") // written anew
+	in(func(tx pgx.Tx) error { return f.RenameOwn(ctx, tx, f.Agent, "Voltaire") }) // written anew
 	if s := f.Await(space.StateConnected); s.Name != "Voltaire" || f.Cloud.Made() != 1 {
 		t.Errorf("it is %+v, and %d were made", s, f.Cloud.Made())
 	}

@@ -173,6 +173,7 @@ func (m *Manager) Run(ctx context.Context) {
 	defer wg.Wait()
 	wg.Go(func() { m.runKeeper(ctx) })
 	wg.Go(func() { m.runLeaving(ctx) })
+	wg.Go(func() { m.runFetching(ctx) })
 	for {
 		rows, err := dbq.New(m.o.Pool).ListSpaces(ctx)
 		if err == nil {

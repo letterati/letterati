@@ -16,7 +16,8 @@ service AgentService {
   // FailedPrecondition when the agent has read its letter or is
   // reading it, so a letter that is sent twice makes one agent. A model whose
   // provider is not connected fails as in ModelService.SetModels, with a
-  // ModelProblem.
+  // ModelProblem, and what it cannot get to work in as in SpaceService, with a
+  // SpaceError.
   rpc WriteFirstLetter(WriteFirstLetterRequest) returns (WriteFirstLetterResponse);
   // WithdrawLetter takes back a letter that no model could be reached for,
   // and with it the agent. It does nothing when there is no such agent, and
@@ -162,10 +163,24 @@ message WriteFirstLetterRequest {
   // The model it talks with first. Behind it come the others of the default list. Without
   // one it has that list.
   ChosenModel model = 6;
-  // Whether it gets a container of its own to work in, named after it. Without
-  // anybody to make one it gets none. The letter does not wait for it, and one
-  // that comes with a letter that is taken back goes with it.
-  bool machine = 7;
+  reserved 7;
+  reserved "machine";
+  // What it gets to work in, for itself alone; nothing when it is left out. The letter
+  // does not wait for it. Writing a letter again changes nothing about that.
+  oneof own {
+    // A machine that is made for it and called what it is. It goes with a letter that
+    // is taken back.
+    NewMachine new_machine = 8;
+    // The id of a Space that nobody has. It stays when the letter is taken back.
+    string space_id = 9;
+  }
+}
+
+enum NewMachine {
+  NEW_MACHINE_UNSPECIFIED = 0;
+  NEW_MACHINE_CONTAINER = 1;
+  // In Kibotos Cloud, in the usual zone and of the usual size.
+  NEW_MACHINE_KIBOTOS = 2;
 }
 
 message WriteFirstLetterResponse {}

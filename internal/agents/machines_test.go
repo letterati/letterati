@@ -1,6 +1,7 @@
 package agents_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -25,10 +26,11 @@ func TestALetterWithAMachine(t *testing.T) {
 	}
 	s := agents.New(f.Pool, clock.Real{}, &bell.Bell{})
 	s.Machines = f.Manager
-	write := func(id uuid.UUID, to string, machine bool) {
+	made := space.Own{New: space.NewContainer}
+	write := func(id uuid.UUID, to string, own space.Own) {
 		t.Helper()
 		first := letter(id, to, "Kim")
-		first.Machine = machine
+		first.Own = own
 		if err := s.Write(ctx, first); err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +76,7 @@ func TestALetterWithAMachine(t *testing.T) {
 	// The keeper is away: the letter is sent all the same.
 	f.Keeper.Leave()
 	first, second, third := uuid.New(), uuid.New(), uuid.New()
-	write(first, "Ferney", true)
+	write(first, "Ferney", made)
 	a := has(first)
 	if a == nil || a.Name != "Ferney" || a.Mode != space.Exclusive || !a.Main || !a.Preparing {
 		t.Fatalf("the first has %+v", a)
@@ -86,29 +88,24 @@ func TestALetterWithAMachine(t *testing.T) {
 	if _, err := f.Pool.Exec(t.Context(), "UPDATE persons SET name = 'Someone' WHERE id = $1", first); err != nil {
 		t.Fatal(err)
 	}
-	write(second, "ferney", true)
-	write(third, long, true)
+	write(second, "ferney", made)
+	write(third, long, made)
 	b, c := has(second), has(third)
 	if b == nil || b.Name != "ferney 2" || c == nil || c.Name != long[:40] {
 		t.Fatalf("the others have %+v, %+v", b, c)
 	}
 
-	// Written anew, it keeps the machine, which is called what the agent is.
+	// Written anew, it keeps the machine, which is called what the agent is, but for what
+	// its tools take for the Drive.
 	fail(first)
-	write(first, "Vera", true)
-	if now := has(first); now == nil || now.ID != a.ID || now.Name != "Vera" {
+	write(first, "Drive", space.Own{})
+	if now := has(first); now == nil || now.ID != a.ID || now.Name != "Drive 2" {
 		t.Errorf("then the first has %+v", now)
 	}
 	fail(first)
-	write(first, "Vera", false)
-	if now := has(first); now != nil {
-		t.Errorf("without a machine it has %+v", now)
-	}
-	gone(a.ID)
-	fail(first)
-	write(first, "Vera", true)
-	if now := has(first); now == nil || now.ID == a.ID || !now.Main {
-		t.Errorf("with one again it has %+v", now)
+	write(first, "Vera", space.Own{})
+	if now := has(first); now == nil || now.ID != a.ID || now.Name != "Vera" {
+		t.Errorf("then the first has %+v", now)
 	}
 
 	fail(second)
@@ -131,7 +128,9 @@ func TestALetterWithAMachine(t *testing.T) {
 	}
 }
 
-func TestALetterWhereThereAreNoMachines(t *testing.T) {
+// TestALetterWithASpace: one that is there goes to the agent alone, or the letter is not
+// sent. It is not the letter's to take away.
+func TestALetterWithASpace(t *testing.T) {
 	t.Parallel()
 	f, ctx := spacetest.New(t), t.Context()
 	if _, err := dbq.New(f.Pool).EnsureInstallation(ctx, start); err != nil {
@@ -139,12 +138,50 @@ func TestALetterWhereThereAreNoMachines(t *testing.T) {
 	}
 	s := agents.New(f.Pool, clock.Real{}, &bell.Bell{})
 	s.Machines = f.Manager
-	first := letter(uuid.New(), "Ferney", "")
-	first.Machine = true
-	if err := s.Write(ctx, first); err != nil {
+	id, err := f.Create(ctx, f.Place())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if all, err := f.Spaces(ctx); err != nil || len(all) != 0 {
-		t.Errorf("there are %+v, %v", all, err)
+	write := func(to string, own space.Own) (uuid.UUID, error) {
+		first := letter(uuid.New(), to, "")
+		first.Own = own
+		return first.Agent, s.Write(ctx, first)
+	}
+	if _, err := write("Ferney", space.Own{New: space.NewContainer}); !errors.Is(err, space.ErrNoContainers) {
+		t.Errorf("a container where none can be made: %v", err)
+	}
+
+	terminal := uuid.New()
+	if _, err := f.Pool.Exec(ctx, "INSERT INTO terminals (id, space_id, opened_at) VALUES ($1, $2, now())", terminal, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write("Ferney", space.Own{Space: id}); !errors.Is(err, space.ErrTerminalLeft) {
+		t.Errorf("with a terminal of the user's there: %v", err)
+	}
+	if _, err := f.Pool.Exec(ctx, "DELETE FROM terminals"); err != nil {
+		t.Fatal(err)
+	}
+	if all := list(t, s); len(all) != 0 {
+		t.Fatalf("there are %+v", all)
+	}
+
+	first, err := write("Ferney", space.Own{Space: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if has, err := f.As(first).Spaces(ctx); err != nil || len(has) != 1 || has[0].ID != id || has[0].Mode != space.Exclusive || !has[0].Main {
+		t.Errorf("it has %+v, %v", has, err)
+	}
+	if _, err := write("Vera", space.Own{Space: id}); !errors.Is(err, space.ErrExclusive) {
+		t.Errorf("one that an agent has: %v", err)
+	}
+	if _, err := s.Fail(ctx, list(t, s)[0].Member, agents.Problem{Kind: "limit"}, time.Minute, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Withdraw(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := f.Get(id); err != nil || len(left.Grants) != 0 {
+		t.Errorf("taken back, the letter leaves %+v, %v", left, err)
 	}
 }

@@ -4,12 +4,40 @@ import { openRouter } from "./openrouter"
 
 const words = "The rain has not stopped since morning.\nStay as long as you like."
 
-test("the letter waits for a model, comes back when it was not read, and is answered", async ({
+test("a model is connected first, and the letter comes back and is answered", async ({
   page,
   browser,
 }) => {
   const provider = await openRouter()
+  const connecting = page.getByRole("heading", { name: "Connect a model" })
+  const write = page.getByRole("link", { name: "Write the first letter" })
   await page.goto("/")
+  await expect(connecting).toBeVisible()
+  await expect(write).toHaveCount(0)
+
+  // The language can be found from any other.
+  await page.getByRole("button", { name: "English" }).click()
+  await page.getByRole("menuitemradio", { name: "简体中文" }).click()
+  await expect(page.getByRole("heading", { name: "连接模型" })).toBeVisible()
+  await page.getByRole("button", { name: "简体中文" }).click()
+  await page.getByRole("menuitemradio", { name: "English" }).click()
+  await expect(connecting).toBeVisible()
+
+  // A key says whose it is.
+  await page.getByRole("button", { name: "Anthropic", exact: true }).click()
+  await page.getByLabel("API key").fill("sk-or-v1-test")
+  await expect(
+    page.getByRole("button", { name: "OpenRouter", exact: true, pressed: true }),
+  ).toBeVisible()
+  // The page asks for no other address: that is for the settings.
+  await page.route(/ModelService\/Connect$/, async (route) => {
+    const data = route.request().postDataJSON() as object
+    await route.continue({ postData: JSON.stringify({ ...data, baseUrl: provider.url }) })
+  })
+  await page.getByRole("button", { name: "Connect", exact: true }).click()
+  await expect(page.getByRole("listitem")).toHaveText(/OpenRouter.*Connected/)
+  await expect(page.getByRole("combobox", { name: "Default model" })).toHaveValue("swift-1")
+  await write.click()
 
   const name = page.getByLabel("Its name")
   await expect(name).toBeFocused()
@@ -31,25 +59,13 @@ test("the letter waits for a model, comes back when it was not read, and is answ
   const about = page.getByLabel("Who Ferney is")
   await about.fill("Keeps the lighthouse.")
 
-  // It gets one unless told otherwise: containers.spec.ts goes on with it.
-  const machine = page.getByRole("switch", { name: "Give it a machine of its own" })
-  await expect(machine).toBeChecked()
+  // There is a way back, which loses nothing.
+  await page.getByRole("link", { name: "Back to the model" }).click()
+  await write.click()
+  await expect(letter).toHaveValue(words)
 
-  // Nobody can read it yet.
-  await page.getByRole("button", { name: "Send" }).click()
-  await expect(page.getByText("Connect a model first")).toBeVisible()
-  await page.getByRole("button", { name: "API key" }).click()
-  await page.getByLabel("API key").fill("sk-or-v1-test")
-  await expect(page.getByRole("button", { name: "OpenRouter" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await page.getByRole("button", { name: "Use another address" }).click()
-  await page.getByLabel("API address").fill(provider.url)
-
-  // It goes by itself then, and comes back.
   provider.will({ status: 402, message: "Insufficient credits" })
-  await page.getByRole("button", { name: "Connect", exact: true }).click()
+  await page.getByRole("button", { name: "Send" }).click()
   await expect(page.getByText("The letter did not arrive")).toBeVisible()
   await expect(page.getByText("The quota at OpenRouter is used up.")).toBeVisible()
   await expect(page.getByText("Insufficient credits")).toBeVisible()
@@ -61,15 +77,10 @@ test("the letter waits for a model, comes back when it was not read, and is answ
     storageState: { cookies: (await page.context().storageState()).cookies, origins: [] },
   })
   const other = await elsewhere.newPage()
-  // Its machine is made meanwhile. That changes the computer's networks, and a
-  // browser that opens a page just then gives up and has to be asked again.
-  await expect(async () => {
-    await other.goto("/")
-    await expect(other.getByLabel("Its name")).toHaveValue("Ferney", { timeout: 2_000 })
-  }).toPass()
+  await other.goto("/")
+  await expect(other.getByLabel("Its name")).toHaveValue("Ferney")
   await expect(other.getByRole("textbox", { name: "Letter" })).toHaveValue(words)
   await expect(other.getByLabel("Who Ferney is")).toHaveValue("Keeps the lighthouse.")
-  await expect(other.getByRole("switch")).toBeChecked()
 
   const both = (look: (p: Page) => Promise<void>) => Promise.all([look(page), look(other)])
   const read = Promise.withResolvers<void>()

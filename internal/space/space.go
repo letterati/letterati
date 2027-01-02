@@ -241,6 +241,8 @@ type Manager struct {
 	reload chan struct{}
 	// leaving asks it to look at what deleted Spaces have left.
 	leaving, leavingCloud chan struct{}
+	// fetching has the image of containers fetched.
+	fetching chan struct{}
 
 	mu       sync.Mutex
 	kept     bool // a keeper has answered
@@ -297,7 +299,7 @@ type live struct {
 // New returns a Manager; Run connects.
 func New(o Options) *Manager {
 	return &Manager{
-		o: o, reload: make(chan struct{}, 1), leaving: make(chan struct{}, 1), leavingCloud: make(chan struct{}, 1), machines: map[uuid.UUID]*machine{}, holds: map[hold]chan struct{}{}, changed: make(chan struct{}),
+		o: o, reload: make(chan struct{}, 1), leaving: make(chan struct{}, 1), leavingCloud: make(chan struct{}, 1), fetching: make(chan struct{}, 1), machines: map[uuid.UUID]*machine{}, holds: map[hold]chan struct{}{}, changed: make(chan struct{}),
 		// Another number than any from before a restart.
 		revision: o.Clock.Now().UnixMilli(),
 	}

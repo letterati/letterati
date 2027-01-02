@@ -73,8 +73,8 @@ export default defineConfig({
       "favorites",
       "agents",
     ]),
-    // And this one about what agents have and work with. The machine that came with the
-    // first letter goes in containers.spec.ts, and those behind it begin without a Space.
+    // And this one about what agents have and work with. The machine that Ferney gets in
+    // skills.spec.ts goes in containers.spec.ts, and those behind it begin without a Space.
     ...inTurn("several", [
       "memory",
       "reminders",

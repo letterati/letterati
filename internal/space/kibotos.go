@@ -215,9 +215,6 @@ func (m *Manager) RemoveAccount(ctx context.Context, givenUp int) error {
 		if err := q.ForgetWorkspaceCleanups(ctx); err != nil {
 			return err
 		}
-		if err := q.SetFirstMachine(ctx, kindContainer); err != nil {
-			return err
-		}
 		return q.DeleteKibotosAccount(ctx)
 	})
 	if err != nil {
@@ -265,41 +262,6 @@ func (m *Manager) Zones(ctx context.Context) ([]Zone, error) {
 		}
 	}
 	return out, nil
-}
-
-// FirstInCloud says whether the machine that comes with an agent's first letter is
-// one of Kibotos Cloud, and not a container.
-func (m *Manager) FirstInCloud(ctx context.Context) (bool, error) {
-	first, err := dbq.New(m.o.Pool).GetFirstMachine(ctx)
-	if err != nil {
-		return false, fmt.Errorf("read what a new agent's machine is: %w", err)
-	}
-	return first == kindKibotos, nil
-}
-
-// SetFirstInCloud decides that for the letters from now on.
-func (m *Manager) SetFirstInCloud(ctx context.Context, cloud bool) error {
-	first := kindContainer
-	if cloud {
-		first = kindKibotos
-	}
-	err := db.InTx(ctx, m.o.Pool, func(tx pgx.Tx) error {
-		q := dbq.New(tx)
-		if err := q.LockInstallation(ctx); err != nil {
-			return err
-		}
-		if _, err := q.GetKibotosAccount(ctx); cloud && errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoAccount
-		} else if cloud && err != nil {
-			return err
-		}
-		return q.SetFirstMachine(ctx, first)
-	})
-	if err != nil {
-		return fmt.Errorf("choose what a new agent's machine is: %w", err)
-	}
-	m.Notify()
-	return nil
 }
 
 // cloudProblem says of an error of Kibotos' what kind of problem it is.

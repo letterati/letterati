@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { ExternalLink } from "lucide-react"
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
+import { KeyField } from "@/key-field"
 import { useAgents } from "@/lib/agents"
 import {
   type Api,
@@ -24,9 +25,10 @@ import {
   useModels,
   useOffers,
   usesOf,
+  whole,
 } from "@/lib/models"
 import { when } from "@/lib/when"
-import { Actions, looking, Outside, Why } from "@/models"
+import { Actions, looking, Why } from "@/models"
 import { Card } from "@/page"
 import { m } from "@/paraglide/messages"
 import { ReadFailed } from "@/read-failed"
@@ -181,9 +183,6 @@ function ProviderRow({
   )
 }
 
-/** All of a provider's models at once. */
-const whole = (provider: string) => ({ provider, model: "" })
-
 /** Whether it does what it is connected for, and whose account that is. */
 function Standing({
   provider: { id, account, baseUrl },
@@ -258,7 +257,8 @@ export function Compatible({
   connected = close,
 }: {
   provider?: Provider
-  close(): void
+  /** Without it the button stands beside the key, which comes last. */
+  close?(): void
   connected?(): void
 }) {
   const id = useId()
@@ -293,42 +293,66 @@ export function Compatible({
     if (name.trim()) change.mutate(undefined, { onSuccess: connected })
   }
 
-  return (
-    <form ref={form} onSubmit={submit} className="grid gap-4 pt-2 pb-3">
-      {!provider && (
-        <Field>
-          <FieldLabel id={`${id}-api`}>{m.compatible_api()}</FieldLabel>
-          <ToggleGroup
-            aria-labelledby={`${id}-api`}
-            aria-describedby={`${id}-api-note`}
-            variant="outline"
-            value={[speaks]}
-            // Pressing the chosen one again would leave none.
-            onValueChange={([next]) => next && setSpeaks(next as Api)}
-          >
-            {Object.entries(apis).map(([of, called]) => (
-              <ToggleGroupItem key={of} value={of} className="max-md:h-11">
-                {called}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <FieldDescription id={`${id}-api-note`}>{m.compatible_api_fixed()}</FieldDescription>
-        </Field>
+  const button = (
+    <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
+      {change.isPending
+        ? m.compatible_checking()
+        : provider?.connected
+          ? m.compatible_save()
+          : m.provider_connect()}
+    </Button>
+  )
+  const speaking = !provider && (
+    <Field>
+      <FieldLabel id={`${id}-api`}>{m.compatible_api()}</FieldLabel>
+      <ToggleGroup
+        aria-labelledby={`${id}-api`}
+        aria-describedby={close && `${id}-api-note`}
+        variant="outline"
+        value={[speaks]}
+        // Pressing the chosen one again would leave none.
+        onValueChange={([next]) => next && setSpeaks(next as Api)}
+      >
+        {Object.entries(apis).map(([of, called]) => (
+          <ToggleGroupItem key={of} value={of} className="max-md:h-11">
+            {called}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {close && (
+        <FieldDescription id={`${id}-api-note`}>{m.compatible_api_fixed()}</FieldDescription>
       )}
-      <Field data-invalid={unnamed || undefined}>
-        <FieldLabel htmlFor={`${id}-name`}>{m.compatible_name()}</FieldLabel>
-        <Input
-          id={`${id}-name`}
-          autoComplete="off"
-          maxLength={60}
-          placeholder={m.compatible_name_example()}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          aria-invalid={unnamed || undefined}
-          className="max-md:h-11"
-        />
-        {unnamed && <FieldError>{m.compatible_name_missing()}</FieldError>}
-      </Field>
+    </Field>
+  )
+  const naming = (
+    <Field data-invalid={unnamed || undefined}>
+      <FieldLabel htmlFor={`${id}-name`}>{m.compatible_name()}</FieldLabel>
+      <Input
+        id={`${id}-name`}
+        autoComplete="off"
+        maxLength={60}
+        placeholder={m.compatible_name_example()}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        aria-invalid={unnamed || undefined}
+        className="max-md:h-11"
+      />
+      {unnamed && <FieldError>{m.compatible_name_missing()}</FieldError>}
+    </Field>
+  )
+  return (
+    <form ref={form} onSubmit={submit} className={cn("grid gap-4", close && "pt-2 pb-3")}>
+      {close ? (
+        <>
+          {speaking}
+          {naming}
+        </>
+      ) : (
+        <div className="grid grid-cols-2 items-start gap-4 max-md:grid-cols-1">
+          {naming}
+          {speaking}
+        </div>
+      )}
       <Field data-invalid={badUrl || undefined}>
         <FieldLabel htmlFor={`${id}-url`}>{m.compatible_url()}</FieldLabel>
         <Input
@@ -347,34 +371,22 @@ export function Compatible({
           {speaks === "anthropic" ? m.compatible_url_note_anthropic() : m.compatible_url_note()}
         </FieldDescription>
       </Field>
-      <Field>
-        <FieldLabel htmlFor={`${id}-key`}>{m.compatible_key()}</FieldLabel>
-        <Input
-          id={`${id}-key`}
-          type="password"
-          autoComplete="off"
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          aria-describedby={provider?.connected ? `${id}-key-note` : undefined}
-          className="code max-md:h-11"
-        />
-        {provider?.connected && (
-          <FieldDescription id={`${id}-key-note`}>{m.compatible_key_kept()}</FieldDescription>
-        )}
-      </Field>
+      <KeyField
+        label={m.compatible_key()}
+        value={key}
+        set={setKey}
+        note={provider?.connected && m.compatible_key_kept()}
+        button={!close && button}
+      />
       {change.error && !badUrl && <Why reason={why ?? { text: m.models_failed() }} />}
-      <Actions>
-        <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
-          {change.isPending
-            ? m.compatible_checking()
-            : provider?.connected
-              ? m.compatible_save()
-              : m.provider_connect()}
-        </Button>
-        <Button variant="ghost" className="max-md:h-11" onClick={close}>
-          {m.provider_not_now()}
-        </Button>
-      </Actions>
+      {close && (
+        <Actions>
+          {button}
+          <Button variant="ghost" className="max-md:h-11" onClick={close}>
+            {m.provider_not_now()}
+          </Button>
+        </Actions>
+      )}
     </form>
   )
 }
@@ -437,20 +449,17 @@ export function Key({
   close,
   connected = close,
   onKey,
-  brief = false,
 }: {
   provider: Provider
-  close(): void
+  /** Without it there is only the key, and the button beside it. */
+  close?(): void
   connected?(): void
   onKey?(key: string): void
-  /** The address is out of the way until it is asked for. */
-  brief?: boolean
 }) {
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const [key, setKey] = useState("")
   const [typedUrl, setBaseUrl] = useState<string>()
-  const [addressed, setAddressed] = useState(!brief || !!provider.baseUrl)
   const baseUrl = typedUrl ?? provider.baseUrl
   const change = useChange(() => api.connect({ provider: provider.id, key, baseUrl }), provider.id)
   const why = change.error && reason(change.error)
@@ -466,27 +475,25 @@ export function Key({
     change.mutate(undefined, { onSuccess: connected })
   }
 
+  const button = (
+    <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
+      {change.isPending ? m.key_checking() : m.provider_connect()}
+    </Button>
+  )
   return (
-    <form onSubmit={submit} className="grid gap-4 pt-2 pb-3">
-      <Field>
-        <div className="flex items-baseline justify-between gap-4">
-          <FieldLabel htmlFor={`${id}-key`}>{m.key_label()}</FieldLabel>
-          <Outside href={keyPages[provider.id]!}>{m.key_get()}</Outside>
-        </div>
-        <Input
-          ref={field}
-          id={`${id}-key`}
-          type="password"
-          autoComplete="off"
-          value={key}
-          onChange={(e) => {
-            setKey(e.target.value)
-            onKey?.(e.target.value.trim())
-          }}
-          className="code max-md:h-11"
-        />
-      </Field>
-      {addressed && (
+    <form onSubmit={submit} className={cn("grid gap-4", close && "pt-2 pb-3")}>
+      <KeyField
+        ref={field}
+        label={m.key_label()}
+        page={keyPages[provider.id]}
+        value={key}
+        set={(next) => {
+          setKey(next)
+          onKey?.(next.trim())
+        }}
+        button={!close && button}
+      />
+      {close && (
         <Field data-invalid={badUrl || undefined}>
           <FieldLabel htmlFor={`${id}-url`}>{m.key_url()}</FieldLabel>
           <Input
@@ -504,24 +511,15 @@ export function Key({
           <FieldDescription id={`${id}-url-note`}>{m.key_url_note()}</FieldDescription>
         </Field>
       )}
-      {change.error && !badUrl && <Why reason={why ?? { text: m.models_failed() }} />}
-      <Actions>
-        <Button type="submit" className="max-md:h-11" disabled={change.isPending}>
-          {change.isPending ? m.key_checking() : m.provider_connect()}
-        </Button>
-        <Button variant="ghost" className="max-md:h-11" onClick={close}>
-          {m.provider_not_now()}
-        </Button>
-        {!addressed && (
-          <Button
-            variant="ghost"
-            className="text-muted-foreground max-md:h-11"
-            onClick={() => setAddressed(true)}
-          >
-            {m.key_url_other()}
+      {change.error && !(badUrl && close) && <Why reason={why ?? { text: m.models_failed() }} />}
+      {close && (
+        <Actions>
+          {button}
+          <Button variant="ghost" className="max-md:h-11" onClick={close}>
+            {m.provider_not_now()}
           </Button>
-        )}
-      </Actions>
+        </Actions>
+      )}
     </form>
   )
 }
@@ -529,7 +527,14 @@ export function Key({
 /** The owner agrees on ChatGPT's own page. From there the browser goes to the
  * core, if the core is on the same machine; this page hears of it by asking.
  * If it is not, that address leads nowhere and is pasted here instead. */
-export function ChatGPT({ close, connected: done = close }: { close(): void; connected?(): void }) {
+export function ChatGPT({
+  close,
+  connected: done = close,
+}: {
+  /** Without it there is no button to leave it. */
+  close?(): void
+  connected?(): void
+}) {
   const id = useId()
   const [gone, setGone] = useState(false)
   const [address, setAddress] = useState("")
@@ -549,7 +554,7 @@ export function ChatGPT({ close, connected: done = close }: { close(): void; con
     troubleOf(whole("chatgpt"), data)?.kind !== ModelProblem_Kind.AUTH
 
   useEffect(() => {
-    if (connected) done()
+    if (connected) done?.()
   }, [connected, done])
 
   function submit(event: SubmitEvent) {
@@ -558,7 +563,7 @@ export function ChatGPT({ close, connected: done = close }: { close(): void; con
   }
 
   return (
-    <div className="grid gap-4 pt-2 pb-3">
+    <div className={cn("grid gap-4", close && "pt-2 pb-3")}>
       <p className="ui">{m.chatgpt_note()}</p>
       {start.error && <Why reason={{ text: m.models_failed() }} />}
       <Actions>
@@ -577,9 +582,11 @@ export function ChatGPT({ close, connected: done = close }: { close(): void; con
             <ExternalLink />
           </a>
         )}
-        <Button variant="ghost" className="max-md:h-11" onClick={close}>
-          {m.provider_not_now()}
-        </Button>
+        {close && (
+          <Button variant="ghost" className="max-md:h-11" onClick={close}>
+            {m.provider_not_now()}
+          </Button>
+        )}
       </Actions>
       {gone && (
         <form onSubmit={submit} className="grid gap-4">

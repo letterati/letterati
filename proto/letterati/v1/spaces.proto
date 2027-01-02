@@ -47,9 +47,9 @@ service SpaceService {
   // ReplaceSpaceMachine has another machine made for a Space whose problem is
   // KIND_GONE. The files are lost, and the agents that have it are told.
   rpc ReplaceSpaceMachine(ReplaceSpaceMachineRequest) returns (ReplaceSpaceMachineResponse);
-  // SetFirstMachine chooses what an agent's machine is that comes with its first
-  // letter.
-  rpc SetFirstMachine(SetFirstMachineRequest) returns (SetFirstMachineResponse);
+  // FetchImage has what containers are made of fetched now, so that the first one does
+  // not have to wait for it. The call does not wait either.
+  rpc FetchImage(FetchImageRequest) returns (FetchImageResponse);
 
   // UpdateSpace changes the name and the place; of a machine that the core has made only the name. At another host or port the
   // host's key has to be confirmed again. A command that runs at the place
@@ -396,15 +396,8 @@ message ListSpacesResponse {
   bool containers = 2;
   // Whether there is an account with Kibotos Cloud.
   bool kibotos = 3;
-  FirstMachine first_machine = 4;
-}
-
-// FirstMachine is what an agent's machine is that comes with its first letter.
-enum FirstMachine {
-  FIRST_MACHINE_UNSPECIFIED = 0;
-  FIRST_MACHINE_CONTAINER = 1;
-  // Only while there is an account.
-  FIRST_MACHINE_KIBOTOS = 2;
+  reserved 4;
+  reserved "first_machine";
 }
 
 message GetKibotosAccountRequest {}
@@ -478,11 +471,9 @@ message ReplaceSpaceMachineRequest {
 
 message ReplaceSpaceMachineResponse {}
 
-message SetFirstMachineRequest {
-  FirstMachine first_machine = 1;
-}
+message FetchImageRequest {}
 
-message SetFirstMachineResponse {}
+message FetchImageResponse {}
 
 message CreateSpaceRequest {
   SpacePlace place = 1;

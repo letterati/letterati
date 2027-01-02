@@ -35,6 +35,12 @@ func (c *Client) Ping(ctx context.Context) error {
 	return c.ask(ctx, http.MethodGet, "/", nil, nil)
 }
 
+// Fetch makes sure that the image the machines are made from is there, which may take
+// minutes.
+func (c *Client) Fetch(ctx context.Context) error {
+	return c.ask(ctx, http.MethodPost, "/image", nil, nil)
+}
+
 // State says how a machine stands.
 func (c *Client) State(ctx context.Context, id uuid.UUID) (m Machine, err error) {
 	err = c.ask(ctx, http.MethodGet, "/machines/"+id.String(), nil, &m)

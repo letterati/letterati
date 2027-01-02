@@ -212,57 +212,6 @@ func (GrantMode) EnumDescriptor() ([]byte, []int) {
 	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{2}
 }
 
-// FirstMachine is what an agent's machine is that comes with its first letter.
-type FirstMachine int32
-
-const (
-	FirstMachine_FIRST_MACHINE_UNSPECIFIED FirstMachine = 0
-	FirstMachine_FIRST_MACHINE_CONTAINER   FirstMachine = 1
-	// Only while there is an account.
-	FirstMachine_FIRST_MACHINE_KIBOTOS FirstMachine = 2
-)
-
-// Enum value maps for FirstMachine.
-var (
-	FirstMachine_name = map[int32]string{
-		0: "FIRST_MACHINE_UNSPECIFIED",
-		1: "FIRST_MACHINE_CONTAINER",
-		2: "FIRST_MACHINE_KIBOTOS",
-	}
-	FirstMachine_value = map[string]int32{
-		"FIRST_MACHINE_UNSPECIFIED": 0,
-		"FIRST_MACHINE_CONTAINER":   1,
-		"FIRST_MACHINE_KIBOTOS":     2,
-	}
-)
-
-func (x FirstMachine) Enum() *FirstMachine {
-	p := new(FirstMachine)
-	*p = x
-	return p
-}
-
-func (x FirstMachine) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (FirstMachine) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[3].Descriptor()
-}
-
-func (FirstMachine) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[3]
-}
-
-func (x FirstMachine) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use FirstMachine.Descriptor instead.
-func (FirstMachine) EnumDescriptor() ([]byte, []int) {
-	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{3}
-}
-
 type ConnectionProblem_Kind int32
 
 const (
@@ -374,11 +323,11 @@ func (x ConnectionProblem_Kind) String() string {
 }
 
 func (ConnectionProblem_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[4].Descriptor()
+	return file_letterati_v1_spaces_proto_enumTypes[3].Descriptor()
 }
 
 func (ConnectionProblem_Kind) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[4]
+	return &file_letterati_v1_spaces_proto_enumTypes[3]
 }
 
 func (x ConnectionProblem_Kind) Number() protoreflect.EnumNumber {
@@ -427,11 +376,11 @@ func (x SpaceAction_Kind) String() string {
 }
 
 func (SpaceAction_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[5].Descriptor()
+	return file_letterati_v1_spaces_proto_enumTypes[4].Descriptor()
 }
 
 func (SpaceAction_Kind) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[5]
+	return &file_letterati_v1_spaces_proto_enumTypes[4]
 }
 
 func (x SpaceAction_Kind) Number() protoreflect.EnumNumber {
@@ -497,11 +446,11 @@ func (x SpaceAction_State) String() string {
 }
 
 func (SpaceAction_State) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[6].Descriptor()
+	return file_letterati_v1_spaces_proto_enumTypes[5].Descriptor()
 }
 
 func (SpaceAction_State) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[6]
+	return &file_letterati_v1_spaces_proto_enumTypes[5]
 }
 
 func (x SpaceAction_State) Number() protoreflect.EnumNumber {
@@ -629,11 +578,11 @@ func (x SpaceError_Kind) String() string {
 }
 
 func (SpaceError_Kind) Descriptor() protoreflect.EnumDescriptor {
-	return file_letterati_v1_spaces_proto_enumTypes[7].Descriptor()
+	return file_letterati_v1_spaces_proto_enumTypes[6].Descriptor()
 }
 
 func (SpaceError_Kind) Type() protoreflect.EnumType {
-	return &file_letterati_v1_spaces_proto_enumTypes[7]
+	return &file_letterati_v1_spaces_proto_enumTypes[6]
 }
 
 func (x SpaceError_Kind) Number() protoreflect.EnumNumber {
@@ -1629,8 +1578,7 @@ type ListSpacesResponse struct {
 	// Whether the core can make containers.
 	Containers bool `protobuf:"varint,2,opt,name=containers,proto3" json:"containers,omitempty"`
 	// Whether there is an account with Kibotos Cloud.
-	Kibotos       bool         `protobuf:"varint,3,opt,name=kibotos,proto3" json:"kibotos,omitempty"`
-	FirstMachine  FirstMachine `protobuf:"varint,4,opt,name=first_machine,json=firstMachine,proto3,enum=letterati.v1.FirstMachine" json:"first_machine,omitempty"`
+	Kibotos       bool `protobuf:"varint,3,opt,name=kibotos,proto3" json:"kibotos,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1684,13 +1632,6 @@ func (x *ListSpacesResponse) GetKibotos() bool {
 		return x.Kibotos
 	}
 	return false
-}
-
-func (x *ListSpacesResponse) GetFirstMachine() FirstMachine {
-	if x != nil {
-		return x.FirstMachine
-	}
-	return FirstMachine_FIRST_MACHINE_UNSPECIFIED
 }
 
 type GetKibotosAccountRequest struct {
@@ -2465,27 +2406,26 @@ func (*ReplaceSpaceMachineResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{30}
 }
 
-type SetFirstMachineRequest struct {
+type FetchImageRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	FirstMachine  FirstMachine           `protobuf:"varint,1,opt,name=first_machine,json=firstMachine,proto3,enum=letterati.v1.FirstMachine" json:"first_machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetFirstMachineRequest) Reset() {
-	*x = SetFirstMachineRequest{}
+func (x *FetchImageRequest) Reset() {
+	*x = FetchImageRequest{}
 	mi := &file_letterati_v1_spaces_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetFirstMachineRequest) String() string {
+func (x *FetchImageRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetFirstMachineRequest) ProtoMessage() {}
+func (*FetchImageRequest) ProtoMessage() {}
 
-func (x *SetFirstMachineRequest) ProtoReflect() protoreflect.Message {
+func (x *FetchImageRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_letterati_v1_spaces_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2497,38 +2437,31 @@ func (x *SetFirstMachineRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetFirstMachineRequest.ProtoReflect.Descriptor instead.
-func (*SetFirstMachineRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use FetchImageRequest.ProtoReflect.Descriptor instead.
+func (*FetchImageRequest) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{31}
 }
 
-func (x *SetFirstMachineRequest) GetFirstMachine() FirstMachine {
-	if x != nil {
-		return x.FirstMachine
-	}
-	return FirstMachine_FIRST_MACHINE_UNSPECIFIED
-}
-
-type SetFirstMachineResponse struct {
+type FetchImageResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SetFirstMachineResponse) Reset() {
-	*x = SetFirstMachineResponse{}
+func (x *FetchImageResponse) Reset() {
+	*x = FetchImageResponse{}
 	mi := &file_letterati_v1_spaces_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SetFirstMachineResponse) String() string {
+func (x *FetchImageResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SetFirstMachineResponse) ProtoMessage() {}
+func (*FetchImageResponse) ProtoMessage() {}
 
-func (x *SetFirstMachineResponse) ProtoReflect() protoreflect.Message {
+func (x *FetchImageResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_letterati_v1_spaces_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2540,8 +2473,8 @@ func (x *SetFirstMachineResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetFirstMachineResponse.ProtoReflect.Descriptor instead.
-func (*SetFirstMachineResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use FetchImageResponse.ProtoReflect.Descriptor instead.
+func (*FetchImageResponse) Descriptor() ([]byte, []int) {
 	return file_letterati_v1_spaces_proto_rawDescGZIP(), []int{32}
 }
 
@@ -4150,14 +4083,13 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\rKIND_NOT_GONE\x10\x16\x12\x16\n" +
 	"\x12KIND_TERMINAL_LEFT\x10\x17\x12\x16\n" +
 	"\x12KIND_NAME_RESERVED\x10\x18\"\x13\n" +
-	"\x11ListSpacesRequest\"\xbc\x01\n" +
+	"\x11ListSpacesRequest\"\x90\x01\n" +
 	"\x12ListSpacesResponse\x12+\n" +
 	"\x06spaces\x18\x01 \x03(\v2\x13.letterati.v1.SpaceR\x06spaces\x12\x1e\n" +
 	"\n" +
 	"containers\x18\x02 \x01(\bR\n" +
 	"containers\x12\x18\n" +
-	"\akibotos\x18\x03 \x01(\bR\akibotos\x12?\n" +
-	"\rfirst_machine\x18\x04 \x01(\x0e2\x1a.letterati.v1.FirstMachineR\ffirstMachine\"\x1a\n" +
+	"\akibotos\x18\x03 \x01(\bR\akibotosJ\x04\b\x04\x10\x05R\rfirst_machine\"\x1a\n" +
 	"\x18GetKibotosAccountRequest\"\x8c\x01\n" +
 	"\x19GetKibotosAccountResponse\x12=\n" +
 	"\fconnected_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\vconnectedAt\x12\x16\n" +
@@ -4193,10 +4125,9 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\x18SetSpaceAlwaysOnResponse\"7\n" +
 	"\x1aReplaceSpaceMachineRequest\x12\x19\n" +
 	"\bspace_id\x18\x01 \x01(\tR\aspaceId\"\x1d\n" +
-	"\x1bReplaceSpaceMachineResponse\"Y\n" +
-	"\x16SetFirstMachineRequest\x12?\n" +
-	"\rfirst_machine\x18\x01 \x01(\x0e2\x1a.letterati.v1.FirstMachineR\ffirstMachine\"\x19\n" +
-	"\x17SetFirstMachineResponse\"D\n" +
+	"\x1bReplaceSpaceMachineResponse\"\x13\n" +
+	"\x11FetchImageRequest\"\x14\n" +
+	"\x12FetchImageResponse\"D\n" +
 	"\x12CreateSpaceRequest\x12.\n" +
 	"\x05place\x18\x01 \x01(\v2\x18.letterati.v1.SpacePlaceR\x05place\"0\n" +
 	"\x13CreateSpaceResponse\x12\x19\n" +
@@ -4297,11 +4228,7 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\tGrantMode\x12\x1a\n" +
 	"\x16GRANT_MODE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14GRANT_MODE_EXCLUSIVE\x10\x01\x12\x19\n" +
-	"\x15GRANT_MODE_AUTHORIZED\x10\x02*e\n" +
-	"\fFirstMachine\x12\x1d\n" +
-	"\x19FIRST_MACHINE_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17FIRST_MACHINE_CONTAINER\x10\x01\x12\x19\n" +
-	"\x15FIRST_MACHINE_KIBOTOS\x10\x022\xeb\x12\n" +
+	"\x15GRANT_MODE_AUTHORIZED\x10\x022\xdc\x12\n" +
 	"\fSpaceService\x12O\n" +
 	"\n" +
 	"ListSpaces\x12\x1f.letterati.v1.ListSpacesRequest\x1a .letterati.v1.ListSpacesResponse\x12R\n" +
@@ -4316,8 +4243,9 @@ const file_letterati_v1_spaces_proto_rawDesc = "" +
 	"\n" +
 	"StartSpace\x12\x1f.letterati.v1.StartSpaceRequest\x1a .letterati.v1.StartSpaceResponse\x12a\n" +
 	"\x10SetSpaceAlwaysOn\x12%.letterati.v1.SetSpaceAlwaysOnRequest\x1a&.letterati.v1.SetSpaceAlwaysOnResponse\x12j\n" +
-	"\x13ReplaceSpaceMachine\x12(.letterati.v1.ReplaceSpaceMachineRequest\x1a).letterati.v1.ReplaceSpaceMachineResponse\x12^\n" +
-	"\x0fSetFirstMachine\x12$.letterati.v1.SetFirstMachineRequest\x1a%.letterati.v1.SetFirstMachineResponse\x12R\n" +
+	"\x13ReplaceSpaceMachine\x12(.letterati.v1.ReplaceSpaceMachineRequest\x1a).letterati.v1.ReplaceSpaceMachineResponse\x12O\n" +
+	"\n" +
+	"FetchImage\x12\x1f.letterati.v1.FetchImageRequest\x1a .letterati.v1.FetchImageResponse\x12R\n" +
 	"\vUpdateSpace\x12 .letterati.v1.UpdateSpaceRequest\x1a!.letterati.v1.UpdateSpaceResponse\x12[\n" +
 	"\x0eConfirmHostKey\x12#.letterati.v1.ConfirmHostKeyRequest\x1a$.letterati.v1.ConfirmHostKeyResponse\x12^\n" +
 	"\x0fSetSpaceEnabled\x12$.letterati.v1.SetSpaceEnabledRequest\x1a%.letterati.v1.SetSpaceEnabledResponse\x12O\n" +
@@ -4347,175 +4275,172 @@ func file_letterati_v1_spaces_proto_rawDescGZIP() []byte {
 	return file_letterati_v1_spaces_proto_rawDescData
 }
 
-var file_letterati_v1_spaces_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_letterati_v1_spaces_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
 var file_letterati_v1_spaces_proto_msgTypes = make([]protoimpl.MessageInfo, 63)
 var file_letterati_v1_spaces_proto_goTypes = []any{
 	(Connectors)(0),                      // 0: letterati.v1.Connectors
 	(SpaceState)(0),                      // 1: letterati.v1.SpaceState
 	(GrantMode)(0),                       // 2: letterati.v1.GrantMode
-	(FirstMachine)(0),                    // 3: letterati.v1.FirstMachine
-	(ConnectionProblem_Kind)(0),          // 4: letterati.v1.ConnectionProblem.Kind
-	(SpaceAction_Kind)(0),                // 5: letterati.v1.SpaceAction.Kind
-	(SpaceAction_State)(0),               // 6: letterati.v1.SpaceAction.State
-	(SpaceError_Kind)(0),                 // 7: letterati.v1.SpaceError.Kind
-	(*Space)(nil),                        // 8: letterati.v1.Space
-	(*SetConnectorsRequest)(nil),         // 9: letterati.v1.SetConnectorsRequest
-	(*SetConnectorsResponse)(nil),        // 10: letterati.v1.SetConnectorsResponse
-	(*KibotosMachine)(nil),               // 11: letterati.v1.KibotosMachine
-	(*MachineSize)(nil),                  // 12: letterati.v1.MachineSize
-	(*Container)(nil),                    // 13: letterati.v1.Container
-	(*SpacePlace)(nil),                   // 14: letterati.v1.SpacePlace
-	(*ConnectionProblem)(nil),            // 15: letterati.v1.ConnectionProblem
-	(*Machine)(nil),                      // 16: letterati.v1.Machine
-	(*SpaceGrant)(nil),                   // 17: letterati.v1.SpaceGrant
-	(*SpaceAction)(nil),                  // 18: letterati.v1.SpaceAction
-	(*SpaceError)(nil),                   // 19: letterati.v1.SpaceError
-	(*ListSpacesRequest)(nil),            // 20: letterati.v1.ListSpacesRequest
-	(*ListSpacesResponse)(nil),           // 21: letterati.v1.ListSpacesResponse
-	(*GetKibotosAccountRequest)(nil),     // 22: letterati.v1.GetKibotosAccountRequest
-	(*GetKibotosAccountResponse)(nil),    // 23: letterati.v1.GetKibotosAccountResponse
-	(*SetKibotosAccountRequest)(nil),     // 24: letterati.v1.SetKibotosAccountRequest
-	(*SetKibotosAccountResponse)(nil),    // 25: letterati.v1.SetKibotosAccountResponse
-	(*RemoveKibotosAccountRequest)(nil),  // 26: letterati.v1.RemoveKibotosAccountRequest
-	(*RemoveKibotosAccountResponse)(nil), // 27: letterati.v1.RemoveKibotosAccountResponse
-	(*ListKibotosZonesRequest)(nil),      // 28: letterati.v1.ListKibotosZonesRequest
-	(*ListKibotosZonesResponse)(nil),     // 29: letterati.v1.ListKibotosZonesResponse
-	(*KibotosZone)(nil),                  // 30: letterati.v1.KibotosZone
-	(*CreateKibotosSpaceRequest)(nil),    // 31: letterati.v1.CreateKibotosSpaceRequest
-	(*CreateKibotosSpaceResponse)(nil),   // 32: letterati.v1.CreateKibotosSpaceResponse
-	(*StartSpaceRequest)(nil),            // 33: letterati.v1.StartSpaceRequest
-	(*StartSpaceResponse)(nil),           // 34: letterati.v1.StartSpaceResponse
-	(*SetSpaceAlwaysOnRequest)(nil),      // 35: letterati.v1.SetSpaceAlwaysOnRequest
-	(*SetSpaceAlwaysOnResponse)(nil),     // 36: letterati.v1.SetSpaceAlwaysOnResponse
-	(*ReplaceSpaceMachineRequest)(nil),   // 37: letterati.v1.ReplaceSpaceMachineRequest
-	(*ReplaceSpaceMachineResponse)(nil),  // 38: letterati.v1.ReplaceSpaceMachineResponse
-	(*SetFirstMachineRequest)(nil),       // 39: letterati.v1.SetFirstMachineRequest
-	(*SetFirstMachineResponse)(nil),      // 40: letterati.v1.SetFirstMachineResponse
-	(*CreateSpaceRequest)(nil),           // 41: letterati.v1.CreateSpaceRequest
-	(*CreateSpaceResponse)(nil),          // 42: letterati.v1.CreateSpaceResponse
-	(*CreateContainerRequest)(nil),       // 43: letterati.v1.CreateContainerRequest
-	(*CreateContainerResponse)(nil),      // 44: letterati.v1.CreateContainerResponse
-	(*RebuildSpaceRequest)(nil),          // 45: letterati.v1.RebuildSpaceRequest
-	(*RebuildSpaceResponse)(nil),         // 46: letterati.v1.RebuildSpaceResponse
-	(*UpdateSpaceRequest)(nil),           // 47: letterati.v1.UpdateSpaceRequest
-	(*UpdateSpaceResponse)(nil),          // 48: letterati.v1.UpdateSpaceResponse
-	(*ConfirmHostKeyRequest)(nil),        // 49: letterati.v1.ConfirmHostKeyRequest
-	(*ConfirmHostKeyResponse)(nil),       // 50: letterati.v1.ConfirmHostKeyResponse
-	(*SetSpaceEnabledRequest)(nil),       // 51: letterati.v1.SetSpaceEnabledRequest
-	(*SetSpaceEnabledResponse)(nil),      // 52: letterati.v1.SetSpaceEnabledResponse
-	(*RetrySpaceRequest)(nil),            // 53: letterati.v1.RetrySpaceRequest
-	(*RetrySpaceResponse)(nil),           // 54: letterati.v1.RetrySpaceResponse
-	(*RenewSpaceKeyRequest)(nil),         // 55: letterati.v1.RenewSpaceKeyRequest
-	(*RenewSpaceKeyResponse)(nil),        // 56: letterati.v1.RenewSpaceKeyResponse
-	(*DeleteSpaceRequest)(nil),           // 57: letterati.v1.DeleteSpaceRequest
-	(*DeleteSpaceResponse)(nil),          // 58: letterati.v1.DeleteSpaceResponse
-	(*GrantSpaceRequest)(nil),            // 59: letterati.v1.GrantSpaceRequest
-	(*GrantSpaceResponse)(nil),           // 60: letterati.v1.GrantSpaceResponse
-	(*ChangeGrantRequest)(nil),           // 61: letterati.v1.ChangeGrantRequest
-	(*ChangeGrantResponse)(nil),          // 62: letterati.v1.ChangeGrantResponse
-	(*RevokeSpaceRequest)(nil),           // 63: letterati.v1.RevokeSpaceRequest
-	(*RevokeSpaceResponse)(nil),          // 64: letterati.v1.RevokeSpaceResponse
-	(*SetMainSpaceRequest)(nil),          // 65: letterati.v1.SetMainSpaceRequest
-	(*SetMainSpaceResponse)(nil),         // 66: letterati.v1.SetMainSpaceResponse
-	(*ListSpaceActionsRequest)(nil),      // 67: letterati.v1.ListSpaceActionsRequest
-	(*ListSpaceActionsResponse)(nil),     // 68: letterati.v1.ListSpaceActionsResponse
-	(*GetSpaceActionRequest)(nil),        // 69: letterati.v1.GetSpaceActionRequest
-	(*GetSpaceActionResponse)(nil),       // 70: letterati.v1.GetSpaceActionResponse
-	(*timestamppb.Timestamp)(nil),        // 71: google.protobuf.Timestamp
+	(ConnectionProblem_Kind)(0),          // 3: letterati.v1.ConnectionProblem.Kind
+	(SpaceAction_Kind)(0),                // 4: letterati.v1.SpaceAction.Kind
+	(SpaceAction_State)(0),               // 5: letterati.v1.SpaceAction.State
+	(SpaceError_Kind)(0),                 // 6: letterati.v1.SpaceError.Kind
+	(*Space)(nil),                        // 7: letterati.v1.Space
+	(*SetConnectorsRequest)(nil),         // 8: letterati.v1.SetConnectorsRequest
+	(*SetConnectorsResponse)(nil),        // 9: letterati.v1.SetConnectorsResponse
+	(*KibotosMachine)(nil),               // 10: letterati.v1.KibotosMachine
+	(*MachineSize)(nil),                  // 11: letterati.v1.MachineSize
+	(*Container)(nil),                    // 12: letterati.v1.Container
+	(*SpacePlace)(nil),                   // 13: letterati.v1.SpacePlace
+	(*ConnectionProblem)(nil),            // 14: letterati.v1.ConnectionProblem
+	(*Machine)(nil),                      // 15: letterati.v1.Machine
+	(*SpaceGrant)(nil),                   // 16: letterati.v1.SpaceGrant
+	(*SpaceAction)(nil),                  // 17: letterati.v1.SpaceAction
+	(*SpaceError)(nil),                   // 18: letterati.v1.SpaceError
+	(*ListSpacesRequest)(nil),            // 19: letterati.v1.ListSpacesRequest
+	(*ListSpacesResponse)(nil),           // 20: letterati.v1.ListSpacesResponse
+	(*GetKibotosAccountRequest)(nil),     // 21: letterati.v1.GetKibotosAccountRequest
+	(*GetKibotosAccountResponse)(nil),    // 22: letterati.v1.GetKibotosAccountResponse
+	(*SetKibotosAccountRequest)(nil),     // 23: letterati.v1.SetKibotosAccountRequest
+	(*SetKibotosAccountResponse)(nil),    // 24: letterati.v1.SetKibotosAccountResponse
+	(*RemoveKibotosAccountRequest)(nil),  // 25: letterati.v1.RemoveKibotosAccountRequest
+	(*RemoveKibotosAccountResponse)(nil), // 26: letterati.v1.RemoveKibotosAccountResponse
+	(*ListKibotosZonesRequest)(nil),      // 27: letterati.v1.ListKibotosZonesRequest
+	(*ListKibotosZonesResponse)(nil),     // 28: letterati.v1.ListKibotosZonesResponse
+	(*KibotosZone)(nil),                  // 29: letterati.v1.KibotosZone
+	(*CreateKibotosSpaceRequest)(nil),    // 30: letterati.v1.CreateKibotosSpaceRequest
+	(*CreateKibotosSpaceResponse)(nil),   // 31: letterati.v1.CreateKibotosSpaceResponse
+	(*StartSpaceRequest)(nil),            // 32: letterati.v1.StartSpaceRequest
+	(*StartSpaceResponse)(nil),           // 33: letterati.v1.StartSpaceResponse
+	(*SetSpaceAlwaysOnRequest)(nil),      // 34: letterati.v1.SetSpaceAlwaysOnRequest
+	(*SetSpaceAlwaysOnResponse)(nil),     // 35: letterati.v1.SetSpaceAlwaysOnResponse
+	(*ReplaceSpaceMachineRequest)(nil),   // 36: letterati.v1.ReplaceSpaceMachineRequest
+	(*ReplaceSpaceMachineResponse)(nil),  // 37: letterati.v1.ReplaceSpaceMachineResponse
+	(*FetchImageRequest)(nil),            // 38: letterati.v1.FetchImageRequest
+	(*FetchImageResponse)(nil),           // 39: letterati.v1.FetchImageResponse
+	(*CreateSpaceRequest)(nil),           // 40: letterati.v1.CreateSpaceRequest
+	(*CreateSpaceResponse)(nil),          // 41: letterati.v1.CreateSpaceResponse
+	(*CreateContainerRequest)(nil),       // 42: letterati.v1.CreateContainerRequest
+	(*CreateContainerResponse)(nil),      // 43: letterati.v1.CreateContainerResponse
+	(*RebuildSpaceRequest)(nil),          // 44: letterati.v1.RebuildSpaceRequest
+	(*RebuildSpaceResponse)(nil),         // 45: letterati.v1.RebuildSpaceResponse
+	(*UpdateSpaceRequest)(nil),           // 46: letterati.v1.UpdateSpaceRequest
+	(*UpdateSpaceResponse)(nil),          // 47: letterati.v1.UpdateSpaceResponse
+	(*ConfirmHostKeyRequest)(nil),        // 48: letterati.v1.ConfirmHostKeyRequest
+	(*ConfirmHostKeyResponse)(nil),       // 49: letterati.v1.ConfirmHostKeyResponse
+	(*SetSpaceEnabledRequest)(nil),       // 50: letterati.v1.SetSpaceEnabledRequest
+	(*SetSpaceEnabledResponse)(nil),      // 51: letterati.v1.SetSpaceEnabledResponse
+	(*RetrySpaceRequest)(nil),            // 52: letterati.v1.RetrySpaceRequest
+	(*RetrySpaceResponse)(nil),           // 53: letterati.v1.RetrySpaceResponse
+	(*RenewSpaceKeyRequest)(nil),         // 54: letterati.v1.RenewSpaceKeyRequest
+	(*RenewSpaceKeyResponse)(nil),        // 55: letterati.v1.RenewSpaceKeyResponse
+	(*DeleteSpaceRequest)(nil),           // 56: letterati.v1.DeleteSpaceRequest
+	(*DeleteSpaceResponse)(nil),          // 57: letterati.v1.DeleteSpaceResponse
+	(*GrantSpaceRequest)(nil),            // 58: letterati.v1.GrantSpaceRequest
+	(*GrantSpaceResponse)(nil),           // 59: letterati.v1.GrantSpaceResponse
+	(*ChangeGrantRequest)(nil),           // 60: letterati.v1.ChangeGrantRequest
+	(*ChangeGrantResponse)(nil),          // 61: letterati.v1.ChangeGrantResponse
+	(*RevokeSpaceRequest)(nil),           // 62: letterati.v1.RevokeSpaceRequest
+	(*RevokeSpaceResponse)(nil),          // 63: letterati.v1.RevokeSpaceResponse
+	(*SetMainSpaceRequest)(nil),          // 64: letterati.v1.SetMainSpaceRequest
+	(*SetMainSpaceResponse)(nil),         // 65: letterati.v1.SetMainSpaceResponse
+	(*ListSpaceActionsRequest)(nil),      // 66: letterati.v1.ListSpaceActionsRequest
+	(*ListSpaceActionsResponse)(nil),     // 67: letterati.v1.ListSpaceActionsResponse
+	(*GetSpaceActionRequest)(nil),        // 68: letterati.v1.GetSpaceActionRequest
+	(*GetSpaceActionResponse)(nil),       // 69: letterati.v1.GetSpaceActionResponse
+	(*timestamppb.Timestamp)(nil),        // 70: google.protobuf.Timestamp
 }
 var file_letterati_v1_spaces_proto_depIdxs = []int32{
-	14, // 0: letterati.v1.Space.place:type_name -> letterati.v1.SpacePlace
+	13, // 0: letterati.v1.Space.place:type_name -> letterati.v1.SpacePlace
 	1,  // 1: letterati.v1.Space.state:type_name -> letterati.v1.SpaceState
-	15, // 2: letterati.v1.Space.problem:type_name -> letterati.v1.ConnectionProblem
-	71, // 3: letterati.v1.Space.retry_at:type_name -> google.protobuf.Timestamp
-	16, // 4: letterati.v1.Space.machine:type_name -> letterati.v1.Machine
-	71, // 5: letterati.v1.Space.connected_at:type_name -> google.protobuf.Timestamp
-	17, // 6: letterati.v1.Space.grants:type_name -> letterati.v1.SpaceGrant
-	13, // 7: letterati.v1.Space.container:type_name -> letterati.v1.Container
-	11, // 8: letterati.v1.Space.kibotos:type_name -> letterati.v1.KibotosMachine
+	14, // 2: letterati.v1.Space.problem:type_name -> letterati.v1.ConnectionProblem
+	70, // 3: letterati.v1.Space.retry_at:type_name -> google.protobuf.Timestamp
+	15, // 4: letterati.v1.Space.machine:type_name -> letterati.v1.Machine
+	70, // 5: letterati.v1.Space.connected_at:type_name -> google.protobuf.Timestamp
+	16, // 6: letterati.v1.Space.grants:type_name -> letterati.v1.SpaceGrant
+	12, // 7: letterati.v1.Space.container:type_name -> letterati.v1.Container
+	10, // 8: letterati.v1.Space.kibotos:type_name -> letterati.v1.KibotosMachine
 	0,  // 9: letterati.v1.Space.codex_connectors:type_name -> letterati.v1.Connectors
 	0,  // 10: letterati.v1.Space.claude_connectors:type_name -> letterati.v1.Connectors
 	0,  // 11: letterati.v1.SetConnectorsRequest.connectors:type_name -> letterati.v1.Connectors
-	12, // 12: letterati.v1.KibotosMachine.size:type_name -> letterati.v1.MachineSize
-	71, // 13: letterati.v1.KibotosMachine.preparing_since:type_name -> google.protobuf.Timestamp
-	71, // 14: letterati.v1.Container.preparing_since:type_name -> google.protobuf.Timestamp
-	4,  // 15: letterati.v1.ConnectionProblem.kind:type_name -> letterati.v1.ConnectionProblem.Kind
+	11, // 12: letterati.v1.KibotosMachine.size:type_name -> letterati.v1.MachineSize
+	70, // 13: letterati.v1.KibotosMachine.preparing_since:type_name -> google.protobuf.Timestamp
+	70, // 14: letterati.v1.Container.preparing_since:type_name -> google.protobuf.Timestamp
+	3,  // 15: letterati.v1.ConnectionProblem.kind:type_name -> letterati.v1.ConnectionProblem.Kind
 	2,  // 16: letterati.v1.SpaceGrant.mode:type_name -> letterati.v1.GrantMode
-	71, // 17: letterati.v1.SpaceGrant.created_at:type_name -> google.protobuf.Timestamp
-	5,  // 18: letterati.v1.SpaceAction.kind:type_name -> letterati.v1.SpaceAction.Kind
-	6,  // 19: letterati.v1.SpaceAction.state:type_name -> letterati.v1.SpaceAction.State
-	71, // 20: letterati.v1.SpaceAction.started_at:type_name -> google.protobuf.Timestamp
-	71, // 21: letterati.v1.SpaceAction.ended_at:type_name -> google.protobuf.Timestamp
-	7,  // 22: letterati.v1.SpaceError.kind:type_name -> letterati.v1.SpaceError.Kind
-	8,  // 23: letterati.v1.ListSpacesResponse.spaces:type_name -> letterati.v1.Space
-	3,  // 24: letterati.v1.ListSpacesResponse.first_machine:type_name -> letterati.v1.FirstMachine
-	71, // 25: letterati.v1.GetKibotosAccountResponse.connected_at:type_name -> google.protobuf.Timestamp
-	30, // 26: letterati.v1.ListKibotosZonesResponse.zones:type_name -> letterati.v1.KibotosZone
-	12, // 27: letterati.v1.CreateKibotosSpaceRequest.size:type_name -> letterati.v1.MachineSize
-	3,  // 28: letterati.v1.SetFirstMachineRequest.first_machine:type_name -> letterati.v1.FirstMachine
-	14, // 29: letterati.v1.CreateSpaceRequest.place:type_name -> letterati.v1.SpacePlace
-	14, // 30: letterati.v1.UpdateSpaceRequest.place:type_name -> letterati.v1.SpacePlace
-	2,  // 31: letterati.v1.GrantSpaceRequest.mode:type_name -> letterati.v1.GrantMode
-	2,  // 32: letterati.v1.ChangeGrantRequest.mode:type_name -> letterati.v1.GrantMode
-	18, // 33: letterati.v1.ListSpaceActionsResponse.actions:type_name -> letterati.v1.SpaceAction
-	18, // 34: letterati.v1.GetSpaceActionResponse.action:type_name -> letterati.v1.SpaceAction
-	20, // 35: letterati.v1.SpaceService.ListSpaces:input_type -> letterati.v1.ListSpacesRequest
-	41, // 36: letterati.v1.SpaceService.CreateSpace:input_type -> letterati.v1.CreateSpaceRequest
-	43, // 37: letterati.v1.SpaceService.CreateContainer:input_type -> letterati.v1.CreateContainerRequest
-	45, // 38: letterati.v1.SpaceService.RebuildSpace:input_type -> letterati.v1.RebuildSpaceRequest
-	22, // 39: letterati.v1.SpaceService.GetKibotosAccount:input_type -> letterati.v1.GetKibotosAccountRequest
-	24, // 40: letterati.v1.SpaceService.SetKibotosAccount:input_type -> letterati.v1.SetKibotosAccountRequest
-	26, // 41: letterati.v1.SpaceService.RemoveKibotosAccount:input_type -> letterati.v1.RemoveKibotosAccountRequest
-	28, // 42: letterati.v1.SpaceService.ListKibotosZones:input_type -> letterati.v1.ListKibotosZonesRequest
-	31, // 43: letterati.v1.SpaceService.CreateKibotosSpace:input_type -> letterati.v1.CreateKibotosSpaceRequest
-	33, // 44: letterati.v1.SpaceService.StartSpace:input_type -> letterati.v1.StartSpaceRequest
-	35, // 45: letterati.v1.SpaceService.SetSpaceAlwaysOn:input_type -> letterati.v1.SetSpaceAlwaysOnRequest
-	37, // 46: letterati.v1.SpaceService.ReplaceSpaceMachine:input_type -> letterati.v1.ReplaceSpaceMachineRequest
-	39, // 47: letterati.v1.SpaceService.SetFirstMachine:input_type -> letterati.v1.SetFirstMachineRequest
-	47, // 48: letterati.v1.SpaceService.UpdateSpace:input_type -> letterati.v1.UpdateSpaceRequest
-	49, // 49: letterati.v1.SpaceService.ConfirmHostKey:input_type -> letterati.v1.ConfirmHostKeyRequest
-	51, // 50: letterati.v1.SpaceService.SetSpaceEnabled:input_type -> letterati.v1.SetSpaceEnabledRequest
-	53, // 51: letterati.v1.SpaceService.RetrySpace:input_type -> letterati.v1.RetrySpaceRequest
-	55, // 52: letterati.v1.SpaceService.RenewSpaceKey:input_type -> letterati.v1.RenewSpaceKeyRequest
-	57, // 53: letterati.v1.SpaceService.DeleteSpace:input_type -> letterati.v1.DeleteSpaceRequest
-	59, // 54: letterati.v1.SpaceService.GrantSpace:input_type -> letterati.v1.GrantSpaceRequest
-	61, // 55: letterati.v1.SpaceService.ChangeGrant:input_type -> letterati.v1.ChangeGrantRequest
-	63, // 56: letterati.v1.SpaceService.RevokeSpace:input_type -> letterati.v1.RevokeSpaceRequest
-	65, // 57: letterati.v1.SpaceService.SetMainSpace:input_type -> letterati.v1.SetMainSpaceRequest
-	9,  // 58: letterati.v1.SpaceService.SetConnectors:input_type -> letterati.v1.SetConnectorsRequest
-	67, // 59: letterati.v1.SpaceService.ListSpaceActions:input_type -> letterati.v1.ListSpaceActionsRequest
-	69, // 60: letterati.v1.SpaceService.GetSpaceAction:input_type -> letterati.v1.GetSpaceActionRequest
-	21, // 61: letterati.v1.SpaceService.ListSpaces:output_type -> letterati.v1.ListSpacesResponse
-	42, // 62: letterati.v1.SpaceService.CreateSpace:output_type -> letterati.v1.CreateSpaceResponse
-	44, // 63: letterati.v1.SpaceService.CreateContainer:output_type -> letterati.v1.CreateContainerResponse
-	46, // 64: letterati.v1.SpaceService.RebuildSpace:output_type -> letterati.v1.RebuildSpaceResponse
-	23, // 65: letterati.v1.SpaceService.GetKibotosAccount:output_type -> letterati.v1.GetKibotosAccountResponse
-	25, // 66: letterati.v1.SpaceService.SetKibotosAccount:output_type -> letterati.v1.SetKibotosAccountResponse
-	27, // 67: letterati.v1.SpaceService.RemoveKibotosAccount:output_type -> letterati.v1.RemoveKibotosAccountResponse
-	29, // 68: letterati.v1.SpaceService.ListKibotosZones:output_type -> letterati.v1.ListKibotosZonesResponse
-	32, // 69: letterati.v1.SpaceService.CreateKibotosSpace:output_type -> letterati.v1.CreateKibotosSpaceResponse
-	34, // 70: letterati.v1.SpaceService.StartSpace:output_type -> letterati.v1.StartSpaceResponse
-	36, // 71: letterati.v1.SpaceService.SetSpaceAlwaysOn:output_type -> letterati.v1.SetSpaceAlwaysOnResponse
-	38, // 72: letterati.v1.SpaceService.ReplaceSpaceMachine:output_type -> letterati.v1.ReplaceSpaceMachineResponse
-	40, // 73: letterati.v1.SpaceService.SetFirstMachine:output_type -> letterati.v1.SetFirstMachineResponse
-	48, // 74: letterati.v1.SpaceService.UpdateSpace:output_type -> letterati.v1.UpdateSpaceResponse
-	50, // 75: letterati.v1.SpaceService.ConfirmHostKey:output_type -> letterati.v1.ConfirmHostKeyResponse
-	52, // 76: letterati.v1.SpaceService.SetSpaceEnabled:output_type -> letterati.v1.SetSpaceEnabledResponse
-	54, // 77: letterati.v1.SpaceService.RetrySpace:output_type -> letterati.v1.RetrySpaceResponse
-	56, // 78: letterati.v1.SpaceService.RenewSpaceKey:output_type -> letterati.v1.RenewSpaceKeyResponse
-	58, // 79: letterati.v1.SpaceService.DeleteSpace:output_type -> letterati.v1.DeleteSpaceResponse
-	60, // 80: letterati.v1.SpaceService.GrantSpace:output_type -> letterati.v1.GrantSpaceResponse
-	62, // 81: letterati.v1.SpaceService.ChangeGrant:output_type -> letterati.v1.ChangeGrantResponse
-	64, // 82: letterati.v1.SpaceService.RevokeSpace:output_type -> letterati.v1.RevokeSpaceResponse
-	66, // 83: letterati.v1.SpaceService.SetMainSpace:output_type -> letterati.v1.SetMainSpaceResponse
-	10, // 84: letterati.v1.SpaceService.SetConnectors:output_type -> letterati.v1.SetConnectorsResponse
-	68, // 85: letterati.v1.SpaceService.ListSpaceActions:output_type -> letterati.v1.ListSpaceActionsResponse
-	70, // 86: letterati.v1.SpaceService.GetSpaceAction:output_type -> letterati.v1.GetSpaceActionResponse
-	61, // [61:87] is the sub-list for method output_type
-	35, // [35:61] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	70, // 17: letterati.v1.SpaceGrant.created_at:type_name -> google.protobuf.Timestamp
+	4,  // 18: letterati.v1.SpaceAction.kind:type_name -> letterati.v1.SpaceAction.Kind
+	5,  // 19: letterati.v1.SpaceAction.state:type_name -> letterati.v1.SpaceAction.State
+	70, // 20: letterati.v1.SpaceAction.started_at:type_name -> google.protobuf.Timestamp
+	70, // 21: letterati.v1.SpaceAction.ended_at:type_name -> google.protobuf.Timestamp
+	6,  // 22: letterati.v1.SpaceError.kind:type_name -> letterati.v1.SpaceError.Kind
+	7,  // 23: letterati.v1.ListSpacesResponse.spaces:type_name -> letterati.v1.Space
+	70, // 24: letterati.v1.GetKibotosAccountResponse.connected_at:type_name -> google.protobuf.Timestamp
+	29, // 25: letterati.v1.ListKibotosZonesResponse.zones:type_name -> letterati.v1.KibotosZone
+	11, // 26: letterati.v1.CreateKibotosSpaceRequest.size:type_name -> letterati.v1.MachineSize
+	13, // 27: letterati.v1.CreateSpaceRequest.place:type_name -> letterati.v1.SpacePlace
+	13, // 28: letterati.v1.UpdateSpaceRequest.place:type_name -> letterati.v1.SpacePlace
+	2,  // 29: letterati.v1.GrantSpaceRequest.mode:type_name -> letterati.v1.GrantMode
+	2,  // 30: letterati.v1.ChangeGrantRequest.mode:type_name -> letterati.v1.GrantMode
+	17, // 31: letterati.v1.ListSpaceActionsResponse.actions:type_name -> letterati.v1.SpaceAction
+	17, // 32: letterati.v1.GetSpaceActionResponse.action:type_name -> letterati.v1.SpaceAction
+	19, // 33: letterati.v1.SpaceService.ListSpaces:input_type -> letterati.v1.ListSpacesRequest
+	40, // 34: letterati.v1.SpaceService.CreateSpace:input_type -> letterati.v1.CreateSpaceRequest
+	42, // 35: letterati.v1.SpaceService.CreateContainer:input_type -> letterati.v1.CreateContainerRequest
+	44, // 36: letterati.v1.SpaceService.RebuildSpace:input_type -> letterati.v1.RebuildSpaceRequest
+	21, // 37: letterati.v1.SpaceService.GetKibotosAccount:input_type -> letterati.v1.GetKibotosAccountRequest
+	23, // 38: letterati.v1.SpaceService.SetKibotosAccount:input_type -> letterati.v1.SetKibotosAccountRequest
+	25, // 39: letterati.v1.SpaceService.RemoveKibotosAccount:input_type -> letterati.v1.RemoveKibotosAccountRequest
+	27, // 40: letterati.v1.SpaceService.ListKibotosZones:input_type -> letterati.v1.ListKibotosZonesRequest
+	30, // 41: letterati.v1.SpaceService.CreateKibotosSpace:input_type -> letterati.v1.CreateKibotosSpaceRequest
+	32, // 42: letterati.v1.SpaceService.StartSpace:input_type -> letterati.v1.StartSpaceRequest
+	34, // 43: letterati.v1.SpaceService.SetSpaceAlwaysOn:input_type -> letterati.v1.SetSpaceAlwaysOnRequest
+	36, // 44: letterati.v1.SpaceService.ReplaceSpaceMachine:input_type -> letterati.v1.ReplaceSpaceMachineRequest
+	38, // 45: letterati.v1.SpaceService.FetchImage:input_type -> letterati.v1.FetchImageRequest
+	46, // 46: letterati.v1.SpaceService.UpdateSpace:input_type -> letterati.v1.UpdateSpaceRequest
+	48, // 47: letterati.v1.SpaceService.ConfirmHostKey:input_type -> letterati.v1.ConfirmHostKeyRequest
+	50, // 48: letterati.v1.SpaceService.SetSpaceEnabled:input_type -> letterati.v1.SetSpaceEnabledRequest
+	52, // 49: letterati.v1.SpaceService.RetrySpace:input_type -> letterati.v1.RetrySpaceRequest
+	54, // 50: letterati.v1.SpaceService.RenewSpaceKey:input_type -> letterati.v1.RenewSpaceKeyRequest
+	56, // 51: letterati.v1.SpaceService.DeleteSpace:input_type -> letterati.v1.DeleteSpaceRequest
+	58, // 52: letterati.v1.SpaceService.GrantSpace:input_type -> letterati.v1.GrantSpaceRequest
+	60, // 53: letterati.v1.SpaceService.ChangeGrant:input_type -> letterati.v1.ChangeGrantRequest
+	62, // 54: letterati.v1.SpaceService.RevokeSpace:input_type -> letterati.v1.RevokeSpaceRequest
+	64, // 55: letterati.v1.SpaceService.SetMainSpace:input_type -> letterati.v1.SetMainSpaceRequest
+	8,  // 56: letterati.v1.SpaceService.SetConnectors:input_type -> letterati.v1.SetConnectorsRequest
+	66, // 57: letterati.v1.SpaceService.ListSpaceActions:input_type -> letterati.v1.ListSpaceActionsRequest
+	68, // 58: letterati.v1.SpaceService.GetSpaceAction:input_type -> letterati.v1.GetSpaceActionRequest
+	20, // 59: letterati.v1.SpaceService.ListSpaces:output_type -> letterati.v1.ListSpacesResponse
+	41, // 60: letterati.v1.SpaceService.CreateSpace:output_type -> letterati.v1.CreateSpaceResponse
+	43, // 61: letterati.v1.SpaceService.CreateContainer:output_type -> letterati.v1.CreateContainerResponse
+	45, // 62: letterati.v1.SpaceService.RebuildSpace:output_type -> letterati.v1.RebuildSpaceResponse
+	22, // 63: letterati.v1.SpaceService.GetKibotosAccount:output_type -> letterati.v1.GetKibotosAccountResponse
+	24, // 64: letterati.v1.SpaceService.SetKibotosAccount:output_type -> letterati.v1.SetKibotosAccountResponse
+	26, // 65: letterati.v1.SpaceService.RemoveKibotosAccount:output_type -> letterati.v1.RemoveKibotosAccountResponse
+	28, // 66: letterati.v1.SpaceService.ListKibotosZones:output_type -> letterati.v1.ListKibotosZonesResponse
+	31, // 67: letterati.v1.SpaceService.CreateKibotosSpace:output_type -> letterati.v1.CreateKibotosSpaceResponse
+	33, // 68: letterati.v1.SpaceService.StartSpace:output_type -> letterati.v1.StartSpaceResponse
+	35, // 69: letterati.v1.SpaceService.SetSpaceAlwaysOn:output_type -> letterati.v1.SetSpaceAlwaysOnResponse
+	37, // 70: letterati.v1.SpaceService.ReplaceSpaceMachine:output_type -> letterati.v1.ReplaceSpaceMachineResponse
+	39, // 71: letterati.v1.SpaceService.FetchImage:output_type -> letterati.v1.FetchImageResponse
+	47, // 72: letterati.v1.SpaceService.UpdateSpace:output_type -> letterati.v1.UpdateSpaceResponse
+	49, // 73: letterati.v1.SpaceService.ConfirmHostKey:output_type -> letterati.v1.ConfirmHostKeyResponse
+	51, // 74: letterati.v1.SpaceService.SetSpaceEnabled:output_type -> letterati.v1.SetSpaceEnabledResponse
+	53, // 75: letterati.v1.SpaceService.RetrySpace:output_type -> letterati.v1.RetrySpaceResponse
+	55, // 76: letterati.v1.SpaceService.RenewSpaceKey:output_type -> letterati.v1.RenewSpaceKeyResponse
+	57, // 77: letterati.v1.SpaceService.DeleteSpace:output_type -> letterati.v1.DeleteSpaceResponse
+	59, // 78: letterati.v1.SpaceService.GrantSpace:output_type -> letterati.v1.GrantSpaceResponse
+	61, // 79: letterati.v1.SpaceService.ChangeGrant:output_type -> letterati.v1.ChangeGrantResponse
+	63, // 80: letterati.v1.SpaceService.RevokeSpace:output_type -> letterati.v1.RevokeSpaceResponse
+	65, // 81: letterati.v1.SpaceService.SetMainSpace:output_type -> letterati.v1.SetMainSpaceResponse
+	9,  // 82: letterati.v1.SpaceService.SetConnectors:output_type -> letterati.v1.SetConnectorsResponse
+	67, // 83: letterati.v1.SpaceService.ListSpaceActions:output_type -> letterati.v1.ListSpaceActionsResponse
+	69, // 84: letterati.v1.SpaceService.GetSpaceAction:output_type -> letterati.v1.GetSpaceActionResponse
+	59, // [59:85] is the sub-list for method output_type
+	33, // [33:59] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_spaces_proto_init() }
@@ -4528,7 +4453,7 @@ func file_letterati_v1_spaces_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_letterati_v1_spaces_proto_rawDesc), len(file_letterati_v1_spaces_proto_rawDesc)),
-			NumEnums:      8,
+			NumEnums:      7,
 			NumMessages:   63,
 			NumExtensions: 0,
 			NumServices:   1,

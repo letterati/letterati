@@ -1,5 +1,7 @@
+import { cn } from "cn"
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 
+import { KeyField } from "@/key-field"
 import { locale } from "@/lib/look"
 import { api, refusal, useAccount, useAct, useZones } from "@/lib/spaces"
 import { Actions, Outside, Why } from "@/models"
@@ -7,14 +9,12 @@ import { Card, lineOf } from "@/page"
 import { m } from "@/paraglide/messages"
 import {
   ConnectionProblem_Kind as Problem,
-  FirstMachine,
   type ListSpacesResponse,
   SpaceError_Kind as Refusal,
 } from "@rpc/letterati/v1/spaces_pb"
 import { PlaceForm, Text } from "@/space-place"
 import { Button } from "@/ui/button"
-import { Field, FieldDescription, FieldLabel } from "@/ui/field"
-import { Input } from "@/ui/input"
+import { FieldLabel } from "@/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
 
 /** What Kibotos says of its keys, in the languages it says it in. */
@@ -22,9 +22,9 @@ const keyPage = () =>
   `https://docs.kibo.to/${locale.get() === "zh-Hans" ? "zh" : "en"}/docs/docs/authentication/`
 const dashboard = "https://dash.kibo.to"
 
-/** The account with Kibotos Cloud, and whether a new agent gets a machine there. */
+/** The account with Kibotos Cloud. */
 export function KibotosPart({
-  spaces: { spaces, containers, firstMachine },
+  spaces: { spaces },
   wanted,
   changed,
 }: {
@@ -85,14 +85,17 @@ export function KibotosPart({
             {m.kibotos_leaving({ count: data.leaving })}
           </p>
         )}
-        {connected && <First containers={containers} now={firstMachine} />}
       </fieldset>
     </Card>
   )
 }
 
-function Key({ close }: { close(): void }) {
-  const id = useId()
+export function Key({
+  close,
+}: {
+  /** Without it there is only the key, and the button beside it. */
+  close?(): void
+}) {
   const field = useRef<HTMLInputElement>(null)
   const [apiKey, setKey] = useState("")
   const enter = useAct(() => api.setKibotosAccount({ apiKey }))
@@ -105,37 +108,39 @@ function Key({ close }: { close(): void }) {
     enter.mutate(undefined, { onSuccess: close })
   }
 
+  const button = (
+    <Button
+      type="submit"
+      variant={close ? "default" : "outline"}
+      className="max-md:h-11"
+      disabled={enter.isPending}
+    >
+      {enter.isPending ? m.key_checking() : m.provider_connect()}
+    </Button>
+  )
   return (
-    <form onSubmit={submit} className="grid gap-4 px-4.5 pt-1 pb-3.5">
-      <Field>
-        <div className="flex items-baseline justify-between gap-4">
-          <FieldLabel htmlFor={id}>{m.key_label()}</FieldLabel>
-          <Outside href={keyPage()}>{m.key_get()}</Outside>
-        </div>
-        <Input
-          ref={field}
-          id={id}
-          type="password"
-          autoComplete="off"
-          value={apiKey}
-          onChange={(e) => {
-            setKey(e.target.value)
-            if (enter.error) enter.reset()
-          }}
-          aria-describedby={`${id}-note`}
-          className="code max-md:h-11"
-        />
-        <FieldDescription id={`${id}-note`}>{m.kibotos_needs()}</FieldDescription>
-      </Field>
+    <form onSubmit={submit} className={cn("grid gap-4", close && "px-4.5 pt-1 pb-3.5")}>
+      <KeyField
+        ref={field}
+        label={m.key_label()}
+        page={keyPage()}
+        note={m.kibotos_needs()}
+        value={apiKey}
+        set={(next) => {
+          setKey(next)
+          if (enter.error) enter.reset()
+        }}
+        button={!close && button}
+      />
       {enter.error && <Why reason={refusal(enter.error)} />}
-      <Actions>
-        <Button type="submit" className="max-md:h-11" disabled={enter.isPending}>
-          {enter.isPending ? m.key_checking() : m.provider_connect()}
-        </Button>
-        <Button variant="ghost" className="max-md:h-11" onClick={close}>
-          {m.provider_not_now()}
-        </Button>
-      </Actions>
+      {close && (
+        <Actions>
+          {button}
+          <Button variant="ghost" className="max-md:h-11" onClick={close}>
+            {m.provider_not_now()}
+          </Button>
+        </Actions>
+      )}
     </form>
   )
 }
@@ -184,43 +189,6 @@ function Disconnect({
           {m.provider_keep()}
         </Button>
       </Actions>
-    </div>
-  )
-}
-
-function First({ containers, now }: { containers: boolean; now: FirstMachine }) {
-  const id = useId()
-  const choose = useAct((firstMachine: FirstMachine) => api.setFirstMachine({ firstMachine }))
-  const chosen = choose.isPending ? choose.variables : now
-  const none = !containers && chosen === FirstMachine.CONTAINER
-  return (
-    <div className={lineOf}>
-      <div className="min-w-0">
-        <div id={id}>{m.kibotos_first()}</div>
-        <div className="remark text-pretty text-muted-foreground">
-          {containers ? m.kibotos_first_text() : m.kibotos_no_containers()}
-        </div>
-      </div>
-      <ToggleGroup
-        aria-labelledby={id}
-        variant="outline"
-        // Where there are no containers, there is none to stand as chosen.
-        value={none ? [] : [String(chosen)]}
-        // Pressing the chosen one again would leave none.
-        onValueChange={([next]) => next && choose.mutate(Number(next))}
-      >
-        <ToggleGroupItem
-          value={String(FirstMachine.CONTAINER)}
-          disabled={!containers}
-          className="max-md:h-11"
-        >
-          {m.space_container()}
-        </ToggleGroupItem>
-        <ToggleGroupItem value={String(FirstMachine.KIBOTOS)} className="max-md:h-11">
-          {m.kibotos()}
-        </ToggleGroupItem>
-      </ToggleGroup>
-      {choose.error && <Why reason={refusal(choose.error)} />}
     </div>
   )
 }

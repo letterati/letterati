@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process"
 
 import { expect, type Page, test } from "@playwright/test"
 
-// Ferney came with a machine of its own, on this Docker, made by the keeper
-// that playwright.config.ts starts.
+// Ferney has had a machine of its own since skills.spec.ts, on this Docker, made by the
+// keeper that playwright.config.ts starts.
 
 const part = (page: Page, name: string) => page.getByRole("region", { name })
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true })

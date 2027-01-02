@@ -89,18 +89,6 @@ func (q *Queries) ForgetWorkspaceCleanups(ctx context.Context) error {
 	return err
 }
 
-const getFirstMachine = `-- name: GetFirstMachine :one
-SELECT COALESCE((SELECT first_machine FROM installation), 'container')::text
-`
-
-// A container until something else is chosen.
-func (q *Queries) GetFirstMachine(ctx context.Context) (string, error) {
-	row := q.db.QueryRow(ctx, getFirstMachine)
-	var column_1 string
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const getKibotosAccount = `-- name: GetKibotosAccount :one
 SELECT singleton, id, api_key, created_at FROM kibotos_account
 `
@@ -224,15 +212,6 @@ type PutKibotosAccountParams struct {
 
 func (q *Queries) PutKibotosAccount(ctx context.Context, arg PutKibotosAccountParams) error {
 	_, err := q.db.Exec(ctx, putKibotosAccount, arg.ID, arg.ApiKey, arg.Now)
-	return err
-}
-
-const setFirstMachine = `-- name: SetFirstMachine :exec
-UPDATE installation SET first_machine = $1
-`
-
-func (q *Queries) SetFirstMachine(ctx context.Context, firstMachine string) error {
-	_, err := q.db.Exec(ctx, setFirstMachine, firstMachine)
 	return err
 }
 
