@@ -25,6 +25,10 @@ const root = document.documentElement
 
 function paint(theme: Theme) {
   root.dataset.theme = theme === "system" ? (dark.matches ? "night" : "day") : theme
+  // What the browser or the phone draws around the page goes with it.
+  const paper = getComputedStyle(root).getPropertyValue("--lt-paper")
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+    if (paper) meta.content = paper
 }
 
 export const theme = preference<Theme>(

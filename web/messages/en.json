@@ -10,6 +10,7 @@
   "core_connecting": "Connecting",
   "core_connected": "Connected",
   "core_lost": "Can’t reach Letterati",
+  "core_lost_text": "Letterati isn’t running, or the network is down. This page opens by itself once it answers.",
   "core_version": "Version",
   "core_migration": "Database migration",
   "core_since": "Running since",

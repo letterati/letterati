@@ -71,3 +71,18 @@ test("a browser is registered, and shows who wrote", async ({ page, context }) =
   await card.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(card.getByText("No devices registered")).toBeVisible()
 })
+
+// The same service worker keeps the shell of the page.
+test("a page opens while the core does not answer, and goes on once it does", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/settings")
+  // It is active only once it has kept all.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}))
+  await context.setOffline(true)
+  await page.goto("/admin/status")
+  await expect(page.getByRole("heading", { name: "Can’t reach Letterati" })).toBeVisible()
+  await context.setOffline(false)
+  await expect(page.getByRole("heading", { name: "Status", level: 1 })).toBeVisible()
+})

@@ -5,13 +5,14 @@ import "./index.css"
 import { CSPProvider } from "@base-ui/react/csp-provider"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { createRouter, RouterProvider } from "@tanstack/react-router"
-import { StrictMode } from "react"
+import { StrictMode, useEffect } from "react"
 import { createRoot } from "react-dom/client"
 
 import { locale } from "@/lib/look"
 import { queries } from "@/lib/models"
 import { watchNotifications } from "@/lib/notifications"
 import { moved, watchPresence } from "@/lib/presence"
+import { registerWorker } from "@/lib/worker"
 import { TooltipProvider } from "@/ui/tooltip"
 
 import { routeTree } from "./routeTree.gen"
@@ -33,7 +34,13 @@ const nonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?
 
 /** Messages are plain function calls, so another language draws the page anew. */
 function App() {
-  return <RouterProvider key={locale.use()} router={router} />
+  const language = locale.use()
+  useEffect(() => {
+    // The dev server would build it anew for each page, and has it keep nothing.
+    if (import.meta.env.PROD && "serviceWorker" in navigator)
+      registerWorker(language).catch(() => {})
+  }, [language])
+  return <RouterProvider key={language} router={router} />
 }
 
 createRoot(document.getElementById("root")!).render(
