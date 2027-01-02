@@ -129,9 +129,11 @@ const (
 // Listed is a room among others.
 type Listed struct {
 	ID, Topic string
-	Names     []string
-	Archived  bool
-	LastAt    time.Time
+	// Link is where the user finds the room; only in a list of rooms.
+	Link     string
+	Names    []string
+	Archived bool
+	LastAt   time.Time
 	// Coding says that a coding agent is there, and Here that the agent is in it now.
 	Coding, Here bool
 	// Main says that it is no room, but the agent's main conversation.
@@ -981,7 +983,7 @@ func (c Call) List(ctx context.Context, tx dbq.DBTX, shut bool) (Result, error) 
 	}
 	about := func(room dbq.Conversation, last time.Time) (Listed, error) {
 		l := listed(room)
-		l.LastAt = last
+		l.Link, l.LastAt = c.Rooms+room.ID.String(), last
 		if l.Works, err = c.worksIn(ctx, tx, room.ID); err != nil {
 			return Listed{}, err
 		}
@@ -1110,7 +1112,7 @@ func (c Call) Join(ctx context.Context, tx pgx.Tx, room string) (Result, error) 
 	if err := events.Deliver(ctx, tx, came, self); err != nil {
 		return Result{}, err
 	}
-	return Result{Say: "room_joined", Room: listed(in)}, nil
+	return Result{Say: "room_joined", Room: listed(in), Link: c.Rooms + in.ID.String()}, nil
 }
 
 // History reads what happened in a room, the latest first and then backwards.

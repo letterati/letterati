@@ -42,7 +42,7 @@ and a size is in bytes. */}}
 {{define "code/rooms_none"}}{{template "code/rooms_listed" .}}{{end}}
 {{define "code/private_refused"}}{{json "private" (.GivenRooms .Room.Private "private_given") "groups" (.GivenRooms .Room.Groups "group_given")}}{{end}}
 {{define "code/room_given"}}{{with .Room.Room}}{{$from := ""}}{{if .From.Main}}{{$from = "main"}}{{else if .From.ID}}{{$from = id "room" .From.ID}}{{end}}
-{{- json "room" (id "room" .ID) "topic" .Topic "members" .Names "last_at" ($.Time .LastAt $.Room.Page.Zone) "archived" .Archived "here" .Here "opened_from?" $from "space?" .Works.Name "directory?" .Works.Directory}}{{end}}{{end}}
+{{- json "room" (id "room" .ID) "topic" .Topic "link" .Link "members" .Names "last_at" ($.Time .LastAt $.Room.Page.Zone) "archived" .Archived "here" .Here "opened_from?" $from "space?" .Works.Name "directory?" .Works.Directory}}{{end}}{{end}}
 {{define "code/private_given"}}{{with .Room.Room}}{{$account := ""}}{{with .Handle}}{{$account = printf "@%s" (plain .)}}{{end}}
 {{- json "room" (id "room" .ID) "name" .Topic "account?" $account "platform" ($.On .Platform) "last_at" ($.Time .LastAt $.Room.Page.Zone) "blocked" .Blocked "noted" .Noted}}{{end}}{{end}}
 {{define "code/group_given"}}{{with .Room.Room}}{{json "room" (id "room" .ID) "topic" .Topic "platform" ($.On .Platform) "last_at" ($.Time .LastAt $.Room.Page.Zone) "standing" .Standing "noted" .Noted}}{{end}}{{end}}

@@ -358,7 +358,7 @@ Printed:
 {{define "passed_to_room"}}{{with .Room}}{{json "ok" true "to" (id "room" .Room.ID) "wakes" (not .Unwoken) "reopened?" .Room.Archived}}{{end}}{{end}}
 {{define "passed_to_private"}}{{template "passed_to_room" .}}{{end}}
 {{define "passed_to_group"}}{{template "passed_to_room" .}}{{end}}
-{{define "room_joined"}}{{json "ok" true "room" (id "room" .Room.Room.ID) "topic" .Room.Room.Topic}}{{end}}
+{{define "room_joined"}}{{json "ok" true "room" (id "room" .Room.Room.ID) "topic" .Room.Room.Topic "link" .Room.Link}}{{end}}
 {{define "room_joined_already"}}{{json "error" "already_joined" "room" (id "room" .Room.Room.ID)}}{{end}}
 {{define "room_join_archived"}}{{json "error" "room_archived" "room" (id "room" .Room.Room.ID) "readable" true}}{{end}}
 {{define "room_archived"}}{{json "ok" true "archived" (id "room" .Room.Room.ID)}}{{end}}
