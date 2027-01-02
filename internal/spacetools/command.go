@@ -57,7 +57,7 @@ func (t *Tools) run(ctx context.Context, c Call, a args) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	id := processID(c.ID)
+	id := ProcessID(c.ID)
 	on := &command{id, h.id, h.name, line(a.Command, maxCommand), c.Member}
 
 	starting, started := within(ctx, answerWithin)

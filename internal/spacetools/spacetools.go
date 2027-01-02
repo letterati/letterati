@@ -180,10 +180,10 @@ type Call struct {
 // letters leave out what is easily taken for something else.
 const letters = "abcdefghjkmnpqrstuvwxyz23456789"
 
-// processID is what the command of a call is known by: known before anything
+// ProcessID is what the command of a call is known by: known before anything
 // runs, and short enough for a model to copy. There are so many that two alike
 // are not to be expected among those a machine still knows of.
-func processID(call string) string {
+func ProcessID(call string) string {
 	sum := sha256.Sum256([]byte(call))
 	id := make([]byte, 8)
 	for i := range id {
@@ -389,7 +389,7 @@ func (t *Tools) goesOn(ctx context.Context, q *dbq.Queries, c command) error {
 func (t *Tools) Interrupted(ctx context.Context, tx pgx.Tx, c Call) (Result, error) {
 	switch c.Name {
 	case RunCommand:
-		q, id := dbq.New(tx), processID(c.ID)
+		q, id := dbq.New(tx), ProcessID(c.ID)
 		was, err := q.ProcessOf(ctx, dbq.ProcessOfParams{ProcessID: id, AgentID: c.Agent})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Result{Say: "command_no_trace", Refused: true}, nil
@@ -423,7 +423,7 @@ func (t *Tools) Halt(ctx context.Context, c Call) {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), haltWithin)
 	defer cancel()
-	id := processID(c.ID)
+	id := ProcessID(c.ID)
 	was, err := dbq.New(t.Pool).ProcessOf(ctx, dbq.ProcessOfParams{ProcessID: id, AgentID: c.Agent})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return

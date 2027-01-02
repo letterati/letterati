@@ -238,6 +238,9 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 	if wrong, is := notation.Mistake(c.Args); is && w.offered(c.Name) {
 		return w.answer(c, func(pgx.Tx, *timeline.Writer) (string, bool, error) { return w.voice.WrongID(wrong), false, nil })
 	}
+	if do, is := w.ofPrograms(c); is {
+		return do()
+	}
 	if w.outside() {
 		return w.actOutside(step, i, c)
 	}

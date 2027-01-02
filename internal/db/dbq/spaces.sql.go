@@ -130,6 +130,24 @@ func (q *Queries) CountEndingProcesses(ctx context.Context) ([]CountEndingProces
 	return items, nil
 }
 
+const countProgramsIn = `-- name: CountProgramsIn :one
+SELECT count(*) FROM background_programs b JOIN members m ON m.id = b.member_id
+WHERE m.conversation_id = $1 AND m.id <> $2::uuid
+`
+
+type CountProgramsInParams struct {
+	ConversationID uuid.UUID
+	But            uuid.UUID
+}
+
+// How many go on in a conversation, but for those of one of its members.
+func (q *Queries) CountProgramsIn(ctx context.Context, arg CountProgramsInParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countProgramsIn, arg.ConversationID, arg.But)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteGrant = `-- name: DeleteGrant :execrows
 DELETE FROM space_grants WHERE space_id = $1 AND agent_id = $2
 `
@@ -298,6 +316,16 @@ type ForgetProcessesParams struct {
 
 func (q *Queries) ForgetProcesses(ctx context.Context, arg ForgetProcessesParams) error {
 	_, err := q.db.Exec(ctx, forgetProcesses, arg.SpaceID, arg.ProcessIds)
+	return err
+}
+
+const forgetProgramsOf = `-- name: ForgetProgramsOf :exec
+DELETE FROM background_programs b USING members m WHERE m.id = b.member_id AND m.person_id = $1::uuid
+`
+
+// The same of its programs.
+func (q *Queries) ForgetProgramsOf(ctx context.Context, agentID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetProgramsOf, agentID)
 	return err
 }
 
@@ -701,6 +729,37 @@ func (q *Queries) ListBackground(ctx context.Context) ([]ListBackgroundRow, erro
 			&i.BackgroundCommand.MemberID,
 			&i.BackgroundCommand.StartedAt,
 			&i.AgentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBackgroundPrograms = `-- name: ListBackgroundPrograms :many
+SELECT process_id, member_id, step, place, code, started_at FROM background_programs ORDER BY started_at, process_id
+`
+
+func (q *Queries) ListBackgroundPrograms(ctx context.Context) ([]BackgroundProgram, error) {
+	rows, err := q.db.Query(ctx, listBackgroundPrograms)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BackgroundProgram
+	for rows.Next() {
+		var i BackgroundProgram
+		if err := rows.Scan(
+			&i.ProcessID,
+			&i.MemberID,
+			&i.Step,
+			&i.Place,
+			&i.Code,
+			&i.StartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1344,6 +1403,32 @@ func (q *Queries) PutInBackground(ctx context.Context, arg PutInBackgroundParams
 	return err
 }
 
+const putProgramInBackground = `-- name: PutProgramInBackground :exec
+INSERT INTO background_programs (process_id, member_id, step, place, code, started_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type PutProgramInBackgroundParams struct {
+	ProcessID string
+	MemberID  uuid.UUID
+	Step      int64
+	Place     int32
+	Code      string
+	StartedAt time.Time
+}
+
+func (q *Queries) PutProgramInBackground(ctx context.Context, arg PutProgramInBackgroundParams) error {
+	_, err := q.db.Exec(ctx, putProgramInBackground,
+		arg.ProcessID,
+		arg.MemberID,
+		arg.Step,
+		arg.Place,
+		arg.Code,
+		arg.StartedAt,
+	)
+	return err
+}
+
 const recordProcess = `-- name: RecordProcess :exec
 INSERT INTO space_commands (space_id, process_id, agent_id, started_at)
 VALUES ($1, $2, $3, $4)
@@ -1461,6 +1546,19 @@ type TakeFromBackgroundParams struct {
 // Whoever deletes the row tells the agent how the command ended.
 func (q *Queries) TakeFromBackground(ctx context.Context, arg TakeFromBackgroundParams) (int64, error) {
 	result, err := q.db.Exec(ctx, takeFromBackground, arg.SpaceID, arg.ProcessID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const takeProgramFromBackground = `-- name: TakeProgramFromBackground :execrows
+DELETE FROM background_programs WHERE process_id = $1
+`
+
+// Whoever deletes the row tells the agent how the program ended.
+func (q *Queries) TakeProgramFromBackground(ctx context.Context, processID string) (int64, error) {
+	result, err := q.db.Exec(ctx, takeProgramFromBackground, processID)
 	if err != nil {
 		return 0, err
 	}

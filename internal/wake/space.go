@@ -23,7 +23,7 @@ func (w *wake) spaceCall(step int64, i int, c llm.ToolCall) spacetools.Call {
 		Within: within,
 		Agent:  w.agent.ID, Member: w.agent.Member, Conversation: w.agent.Conversation, ID: w.call(step, i).ID, Name: c.Name, Args: c.Args, Code: w.in != nil, Zone: w.zone,
 		At: func(space string) {
-			w.r.goesTo(w.agent.Member, space)
+			w.goesTo(space)
 			// The machine is there, and nothing was done on it yet: one that was away
 			// or stopped when the agent woke is given its Skills before the agent looks.
 			if !w.looked && w.in != nil {
@@ -49,7 +49,7 @@ func (w *wake) fetch(step int64, i int, c llm.ToolCall) (ids []uuid.UUID, done b
 		return nil, false, err
 	}
 	ids, res, err := w.r.Spaces.Send(w.ctx, w.spaceCall(step, i, c), args.Files)
-	w.r.goesTo(w.agent.Member, "")
+	w.goesTo("")
 	if err != nil || !res.Refused {
 		return ids, false, err
 	}
@@ -70,7 +70,7 @@ func (w *wake) actInSpace(step int64, i int, c llm.ToolCall) error {
 	}
 	call := w.spaceCall(step, i, c)
 	res, err := w.r.Spaces.Do(w.ctx, call)
-	w.r.goesTo(w.agent.Member, "")
+	w.goesTo("")
 	if err == nil {
 		err = w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) {
 			res, err := w.r.Spaces.Settle(w.ctx, tx, res)

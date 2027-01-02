@@ -111,13 +111,14 @@ export interface Part {
 
 /** Takes a wake apart. What a program called is not here, but with the call that ran it. */
 export function partsOf(entries: TimelineEntry[]): Part[] {
+  const within = new Set([...byProgram(entries).values()].flat())
   const all: Part[] = []
   let step: Part | undefined
   for (const entry of entries) {
     const { body } = entry
     const failed = body.case === "call" && body.value.failed
     if (failed && step) step.troubled = true
-    if (body.case === "call" && body.value.within && step) continue
+    if (within.has(entry)) continue
     const follows =
       body.case === "call" || body.case === "said" || (body.case === "summary" && body.value.nap)
     if (follows && step) {
@@ -156,21 +157,23 @@ export function byWake(entries: TimelineEntry[], wakes: Wake[]): Told[] {
 }
 
 /** The calls that programs made, by the call which ran each. That one is told of in a step
- * while it runs, and by itself once it is over. One whose program was not read is not here. */
+ * while it runs, and by itself once it is over, or goes on in the background. One whose program
+ * was not read is not here. */
 export function byProgram(entries: TimelineEntry[]) {
   const all = new Map<TimelineCall, TimelineEntry[]>()
   entries.forEach((entry, i) => {
     const { body } = entry
     if (body.case !== "call" || !body.value.within) return
     const { within } = body.value
-    const over = entries.slice(i).find((e) => e.body.case === "call" && e.body.value.id === within)
-    const step = entries.slice(0, i).findLast((e) => e.body.case === "step")
-    const ran =
-      over?.body.case === "call"
-        ? over.body.value
-        : step?.body.case === "step"
-          ? step.body.value.open.find((c) => c.id === within)
+    const named = ({ body: of }: TimelineEntry) =>
+      of.case === "call"
+        ? [of.value].find((c) => c.id === within)
+        : of.case === "step"
+          ? of.value.open.find((c) => c.id === within)
           : undefined
+    const over = entries.slice(i).find((e) => e.body.case === "call" && named(e))
+    const last = over ?? entries.slice(0, i).findLast((e) => named(e))
+    const ran = last && named(last)
     if (!ran) return
     const had = all.get(ran)
     if (had) had.push(entry)

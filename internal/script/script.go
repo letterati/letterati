@@ -25,8 +25,9 @@ import (
 
 const (
 	// Within is how long a program may take, with all that it waits for. What it has called
-	// by then still comes to its end, and it calls nothing more.
-	Within = 2 * time.Minute
+	// by then still comes to its end, and it calls nothing more. Nobody has to wait for it that
+	// long: it goes on in the background.
+	Within = 15 * time.Minute
 	// Computes is how long it may compute, without what it waits for.
 	Computes = 5 * time.Second
 	// MaxMemory is how much it may have, in bytes.
@@ -141,6 +142,7 @@ var (
 // run is a program under way.
 type run struct {
 	Program
+	as   *Running
 	ctx  context.Context
 	rt   *moejs.Runtime
 	loop *eventloop.Loop
@@ -154,18 +156,55 @@ type run struct {
 	broke    error // what a call ended all of it with
 
 	// The rest belongs to the loop.
-	number  int
-	open    int           // how many calls the program has not heard of yet
-	last    chan struct{} // closed when the last call that is Alone is done
-	over    bool          // the program itself has ended
-	printed strings.Builder
+	number int
+	open   int           // how many calls the program has not heard of yet
+	last   chan struct{} // closed when the last call that is Alone is done
+	over   bool          // the program itself has ended
 	// refused are the promises that were rejected while nobody waits for them.
 	refused []moejs.Value
 }
 
-// Run runs a program to its end. What it called is over when Run returns, whatever became of
-// the program. An error is that of a call, or that ctx has ended.
-func Run(ctx context.Context, p Program) (Result, error) {
+// Running is a program that was started.
+type Running struct {
+	ended chan struct{}
+	res   Result
+	err   error
+
+	mu      sync.Mutex
+	printed strings.Builder
+}
+
+// Start runs a program, which ends at the latest when ctx does.
+func Start(ctx context.Context, p Program) *Running {
+	r := &Running{ended: make(chan struct{})}
+	go func() {
+		defer close(r.ended)
+		r.res, r.err = r.run(ctx, p)
+	}()
+	return r
+}
+
+// Ended is closed when the program has come to its end. What it called is over then, whatever
+// became of it.
+func (r *Running) Ended() <-chan struct{} { return r.ended }
+
+// Result waits for that end. An error is that of a call, or why ctx has ended.
+func (r *Running) Result() (Result, error) {
+	<-r.ended
+	return r.res, r.err
+}
+
+// Printed is what it has written to its console so far.
+func (r *Running) Printed() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return strings.TrimSuffix(r.printed.String(), "\n")
+}
+
+// Run runs a program to its end.
+func Run(ctx context.Context, p Program) (Result, error) { return Start(ctx, p).Result() }
+
+func (r *Running) run(ctx context.Context, p Program) (Result, error) {
 	reading, read := context.WithTimeout(ctx, Computes)
 	defer read()
 	program, err := compile(reading, p.Code)
@@ -175,18 +214,18 @@ func Run(ctx context.Context, p Program) (Result, error) {
 	if err != nil {
 		return Result{Problem: unread(err)}, nil
 	}
-	r := &run{Program: p, ctx: ctx, slots: make(chan struct{}, atOnce)}
-	r.stopping, r.stop = context.WithCancel(ctx)
-	res := r.run(program)
-	r.stop()
-	r.calls.Wait()
-	if r.broke != nil {
-		return Result{}, r.broke
+	now := &run{Program: p, as: r, ctx: ctx, slots: make(chan struct{}, atOnce)}
+	now.stopping, now.stop = context.WithCancel(ctx)
+	res := now.run(program)
+	now.stop()
+	now.calls.Wait()
+	if now.broke != nil {
+		return Result{}, now.broke
 	}
 	if ctx.Err() != nil {
 		return Result{}, context.Cause(ctx)
 	}
-	res.Printed = strings.TrimSuffix(r.printed.String(), "\n")
+	res.Printed = r.Printed()
 	return res, nil
 }
 
@@ -283,11 +322,13 @@ func (r *run) around() (moejs.Value, error) {
 
 func (r *run) print(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
 	line, err := r.text(args, 0)
-	if room := maxPrinted - r.printed.Len(); err == nil && room > 0 {
+	r.as.mu.Lock()
+	defer r.as.mu.Unlock()
+	if room := maxPrinted - r.as.printed.Len(); err == nil && room > 0 {
 		if len(line) >= room {
 			line = strings.ToValidUTF8(line[:room], "") + "…"
 		}
-		r.printed.WriteString(line + "\n")
+		r.as.printed.WriteString(line + "\n")
 	}
 	return moejs.Undefined(), err
 }

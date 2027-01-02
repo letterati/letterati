@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/llm"
 	"github.com/letterati/letterati/internal/script"
 )
@@ -39,8 +41,8 @@ type Ran struct {
 	// end: they are not taken back. Unsure are those of which nobody knows whether they did.
 	Made, Unsure []Made
 	// Interrupted says that Letterati was not running any more before the program ended, or
-	// that somebody stopped the agent.
-	Interrupted bool
+	// that somebody stopped the agent, and Stopped that the agent ended it itself.
+	Interrupted, Stopped bool
 	// Pictures are the files that the agent is shown, by their numbers.
 	Pictures []int64
 	// Functions are those that it could have called.
@@ -97,12 +99,26 @@ func (v Voice) Ran(r Ran) string {
 	}
 	r.Made, r.Unsure = short(r.Made), short(r.Unsure)
 	name := "code_ran"
-	if r.Interrupted {
+	if r.Interrupted || r.Stopped {
 		name = "code_interrupted"
 	} else if r.Problem != nil {
 		name = "code_failed"
 	}
 	return v.write(name, words{Ran: r})
+}
+
+// Runs tells the agent of a program that goes on in the background, by its id, with how long
+// it has taken so far and what it has printed.
+func (v Voice) Runs(id string, took time.Duration, r Ran) string {
+	if printed := []rune(r.Printed); len(printed) > maxLogged { // what it is at now is the last
+		r.Printed = "…" + string(printed[len(printed)-maxLogged:])
+	}
+	return v.write("code_running", words{Ran: r, Command: events.Command{ID: id, TookMS: took.Milliseconds()}})
+}
+
+// ManyPrograms tells it that no more of them can go on at once than those with these ids.
+func (v Voice) ManyPrograms(most int, ids []string) string {
+	return v.write("code_programs_many", words{Most: most, Programs: ids})
 }
 
 // Answered is what a call was answered with, as an object within another.

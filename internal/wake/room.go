@@ -111,11 +111,14 @@ func (w *wake) stands(tx dbq.DBTX) error {
 			return errHalted
 		}
 	}
-	if s.Out || s.Dormant || s.Halted != w.mark {
+	if w.over(s) {
 		return errHalted
 	}
 	return nil
 }
+
+// over reports whether how the member stands ends what was begun in this wake.
+func (w *wake) over(s rooms.Standing) bool { return s.Out || s.Dormant || s.Halted != w.mark }
 
 // catchUp is what an agent that was brought into a room is told of what was
 // said there before; empty when somebody else was, or nothing was said.
