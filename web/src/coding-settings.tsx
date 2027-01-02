@@ -8,7 +8,9 @@ import { Menu } from "@/coding-menu"
 import { Models } from "@/coding-models"
 import { choices, chose, nameOf, type Settings } from "@/lib/coding"
 import { type Offer, providerName, unlisted } from "@/lib/coding-models"
+import { locale } from "@/lib/look"
 import { plain } from "@/lib/plain"
+import { Outside } from "@/models"
 import { m } from "@/paraglide/messages"
 import { CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
 import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
@@ -208,6 +210,18 @@ export function SettingsLine({
   )
 }
 
+/** What the vendors say of what is connected to an account with them. The others have
+ * nothing of the kind. */
+const connectorsPage = (vendor: CodingVendor) => {
+  const chinese = locale.get() === "zh-Hans"
+  switch (vendor) {
+    case CodingVendor.CODEX:
+      return `https://help.openai.com/${chinese ? "zh-hans-cn" : "en"}/articles/11487775`
+    case CodingVendor.CLAUDE:
+      return `https://support.claude.com/${chinese ? "zh-CN" : "en"}/articles/11176164`
+  }
+}
+
 /** Whether it asks first. Both say what they mean, so that nobody has to turn
  * one on to find out what the other was. */
 function Asking({
@@ -228,10 +242,10 @@ function Asking({
 }) {
   const id = useId()
   const pi = vendor === CodingVendor.PI
-  // Only these bring along what is connected to their accounts, which is not on that
-  // machine: whoever lets them work without asking has to know that it is meant, too.
-  const connected = vendor === CodingVendor.CODEX || vendor === CodingVendor.CLAUDE
-  const everything = connected
+  // What is connected to an account is not on that machine: whoever lets one work
+  // without asking has to know that it is meant, too.
+  const connectors = connectorsPage(vendor)
+  const everything = connectors
     ? { of: m.coding_free_text_connected, somebody: m.coding_free_text_connected_somebody }
     : { of: m.coding_free_text, somebody: m.coding_free_text_somebody }
   const all = [
@@ -288,6 +302,12 @@ function Asking({
       {pi && (
         <p className="remark shrink-0 border-t px-3 py-2 text-pretty text-muted-foreground">
           {m.coding_pi_no_sandbox()}
+        </p>
+      )}
+      {connectors && (
+        // Not within the choice, which a click on it would make.
+        <p className="shrink-0 border-t px-3 py-2">
+          <Outside href={connectors}>{m.coding_connectors_about()}</Outside>
         </p>
       )}
     </>
