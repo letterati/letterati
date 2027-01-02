@@ -13,8 +13,8 @@ import (
 )
 
 const addListener = `-- name: AddListener :one
-INSERT INTO listeners (agent_id, number, member_id, event, conversation_id, filter, once, text, set_at)
-SELECT $1, COALESCE(max(l.number), 0) + 1, $2, $3, $4, $5, $6, $7, $8
+INSERT INTO listeners (agent_id, number, member_id, event, place, conversation_id, filter, once, text, set_at)
+SELECT $1, COALESCE(max(l.number), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9
 FROM listeners l WHERE l.agent_id = $1
 RETURNING number
 `
@@ -23,6 +23,7 @@ type AddListenerParams struct {
 	AgentID        uuid.UUID
 	MemberID       uuid.UUID
 	Event          string
+	Place          string
 	ConversationID *uuid.UUID
 	Filter         *string
 	Once           bool
@@ -36,6 +37,7 @@ func (q *Queries) AddListener(ctx context.Context, arg AddListenerParams) (int32
 		arg.AgentID,
 		arg.MemberID,
 		arg.Event,
+		arg.Place,
 		arg.ConversationID,
 		arg.Filter,
 		arg.Once,
@@ -187,29 +189,37 @@ const heardBefore = `-- name: HeardBefore :many
 SELECT e.id, e.request_id, e.kind, e.conversation_id, e.author_id, e.payload, e.occurred_at, e.tz, e.because_of FROM events e
 JOIN members me ON me.conversation_id = e.conversation_id AND me.person_id = $1::uuid
 WHERE ($2::uuid IS NULL OR e.conversation_id = $2) AND e.author_id <> me.id
-  AND EXISTS (SELECT FROM deliveries d WHERE d.event_id = e.id AND d.member_id = me.id AND d.state <> 'unheard')
   AND CASE $3::text
+    WHEN '' THEN true
+    WHEN 'rooms' THEN outside(e.conversation_id) = '' AND NOT EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = e.conversation_id)
+    WHEN 'private' THEN outside(e.conversation_id) = 'private'
+    WHEN 'groups' THEN outside(e.conversation_id) = 'group'
+  END
+  AND EXISTS (SELECT FROM deliveries d WHERE d.event_id = e.id AND d.member_id = me.id AND d.state <> 'unheard')
+  AND CASE $4::text
     WHEN 'message' THEN e.kind = 'message'
     WHEN 'reaction' THEN e.kind = 'reaction'
     WHEN 'coding_agent' THEN e.kind = 'turn' OR e.kind = 'message' AND e.payload ? 'turn'
   END
-ORDER BY e.id DESC LIMIT $4
+ORDER BY e.id DESC LIMIT $5
 `
 
 type HeardBeforeParams struct {
 	AgentID        uuid.UUID
 	ConversationID *uuid.UUID
+	Place          string
 	Event          string
 	Most           int32
 }
 
-// The last that an agent was told of a kind that it can listen for, in one conversation or
-// wherever it is. What it was never told is not among them, such as what was whispered to
+// The last that an agent was told of a kind that it can listen for, in one conversation, in
+// those of a kind or wherever it is. What it was never told is not among them, such as what was whispered to
 // another.
 func (q *Queries) HeardBefore(ctx context.Context, arg HeardBeforeParams) ([]Event, error) {
 	rows, err := q.db.Query(ctx, heardBefore,
 		arg.AgentID,
 		arg.ConversationID,
+		arg.Place,
 		arg.Event,
 		arg.Most,
 	)
@@ -242,7 +252,7 @@ func (q *Queries) HeardBefore(ctx context.Context, arg HeardBeforeParams) ([]Eve
 }
 
 const listListeners = `-- name: ListListeners :many
-SELECT l.agent_id, l.number, l.member_id, l.event, l.conversation_id, l.once, l.text, l.state, l.set_at, l.filter, COALESCE(c.topic, '') AS topic, COALESCE(outside(c.id), '')::text AS outside,
+SELECT l.agent_id, l.number, l.member_id, l.event, l.conversation_id, l.once, l.text, l.state, l.set_at, l.filter, l.place, COALESCE(c.topic, '') AS topic, COALESCE(outside(c.id), '')::text AS outside,
     EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = l.conversation_id)::boolean AS main
 FROM listeners l LEFT JOIN conversations c ON c.id = l.conversation_id
 WHERE l.agent_id = $1 AND l.state = 'on'
@@ -276,6 +286,7 @@ func (q *Queries) ListListeners(ctx context.Context, agentID uuid.UUID) ([]ListL
 			&i.Listener.State,
 			&i.Listener.SetAt,
 			&i.Listener.Filter,
+			&i.Listener.Place,
 			&i.Topic,
 			&i.Outside,
 			&i.Main,
@@ -346,20 +357,22 @@ func (q *Queries) ListWakeRules(ctx context.Context, agentID uuid.UUID) ([]ListW
 }
 
 const listenersFor = `-- name: ListenersFor :many
-SELECT agent_id, number, member_id, event, conversation_id, once, text, state, set_at, filter FROM listeners l
-WHERE l.state = 'on' AND l.event = $1 AND (l.conversation_id IS NULL OR l.conversation_id = $2::uuid)
+SELECT agent_id, number, member_id, event, conversation_id, once, text, state, set_at, filter, place FROM listeners l
+WHERE l.state = 'on' AND l.event = $1
+  AND (l.conversation_id = $2::uuid OR l.conversation_id IS NULL AND l.place IN ('', $3))
 ORDER BY l.agent_id, l.number
 `
 
 type ListenersForParams struct {
 	Event          string
 	ConversationID uuid.UUID
+	Place          string
 }
 
-// Those of all agents for something that happens in a conversation. Whether the agent is
-// there to hear it is for the caller to say.
+// Those of all agents for something that happens in a conversation, which is in a place of
+// this kind. Whether the agent is there to hear it is for the caller to say.
 func (q *Queries) ListenersFor(ctx context.Context, arg ListenersForParams) ([]Listener, error) {
-	rows, err := q.db.Query(ctx, listenersFor, arg.Event, arg.ConversationID)
+	rows, err := q.db.Query(ctx, listenersFor, arg.Event, arg.ConversationID, arg.Place)
 	if err != nil {
 		return nil, err
 	}
@@ -378,6 +391,7 @@ func (q *Queries) ListenersFor(ctx context.Context, arg ListenersForParams) ([]L
 			&i.State,
 			&i.SetAt,
 			&i.Filter,
+			&i.Place,
 		); err != nil {
 			return nil, err
 		}

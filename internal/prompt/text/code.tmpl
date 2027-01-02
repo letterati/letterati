@@ -49,7 +49,7 @@ and a size is in bytes. */}}
 
 {{/* What wakes it. */}}
 {{define "code/wakes_listed"}}{{$reminders := list}}{{range .Reminder.Listed}}{{$reminders = push $reminders (($.Of .).Gives "reminder_given")}}{{end}}
-{{- $listeners := list}}{{range .Room.Listeners}}{{$place := "everywhere"}}{{if .Main}}{{$place = "main"}}{{else if .ID}}{{$place = id "room" .ID}}{{end}}
+{{- $listeners := list}}{{range .Room.Listeners}}{{$place := or .Place "everywhere"}}{{if .Main}}{{$place = "main"}}{{else if .ID}}{{$place = id "room" .ID}}{{end}}
 {{- $listeners = push $listeners (json "listener" (id "listener" .Number) "event" .On "place" $place "once" .Once "text" .Text "filter?" .Filter)}}{{end}}
 {{- json "reminders" $reminders "listeners" $listeners (.Gives "rules_known")}}{{end}}
 {{/* Among people from outside it is told nothing of its rules, which an empty list would deny. */}}

@@ -311,7 +311,7 @@ public 写 true 是公开记忆：不管和谁说话都照着做的做法，还�
 
 {{define "add_event_listener"}}你在的对话里发生某件事时唤醒你，给你看 text，在设它的地方。在这里对你说的话{{if .KnowsCoding}}、你在这里交给 Coding Agent 的一轮结束{{end}}，本来就会唤醒你，不用为{{if .KnowsCoding}}它们{{else}}它{{end}}设。{{if .Grouped}}群里的事，要在群里应声的，不在这里设：用 pass_on 传话给那里的自己去设。{{end}}{{end}}
 {{define "add_event_listener_event"}}message（有人说话，你自己说的不算）、reaction（有人用表情回应消息，或者收回）{{if .KnowsCoding}}、coding_agent（Coding Agent 的一轮结束，不管做成没有）{{end}}。{{end}}
-{{define "add_event_listener_place"}}在哪里：here（这里）、main（主对话）、everywhere（不限），或 list_rooms 给出的 id。{{end}}
+{{define "add_event_listener_place"}}在哪里：{{template "set_wake_rule_place" .}}{{end}}
 {{define "add_event_listener_filter"}}哪些才唤醒你，写成一个 JavaScript 函数，返回 true 就唤醒；null 是都唤醒。它每次收到一件，按 event 是：
 {{template "filter_given" .}}
 比如 e => e.text.includes("发布"){{end}}

@@ -311,7 +311,7 @@ With true for public it is your public memory: ways of doing things that hold wh
 
 {{define "add_event_listener"}}Wake when something happens in one of your conversations, where you set this, and see what you wrote in text. What is said to you here{{if .KnowsCoding}} and the end of a turn you gave a coding agent here wake{{else}} wakes{{end}} you anyway, without this.{{if .Grouped}} When you are to speak up in a group for what happens there, do not set it here: tell yourself there with pass_on to set it.{{end}}{{end}}
 {{define "add_event_listener_event"}}message (somebody else says something), reaction (somebody puts an emoji on a message or takes it back){{if .KnowsCoding}}, coding_agent (one ends a turn, done or failed){{end}}.{{end}}
-{{define "add_event_listener_place"}}Where: here, main (your main conversation), everywhere, or an id from list_rooms.{{end}}
+{{define "add_event_listener_place"}}Where: {{template "set_wake_rule_place" .}}{{end}}
 {{define "add_event_listener_filter"}}Which of these wake you, as a JavaScript function that returns true for them; null for all. It is given one at a time, by event:
 {{template "filter_given" .}}
 Such as e => e.text.includes("release"){{end}}

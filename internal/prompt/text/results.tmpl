@@ -241,7 +241,7 @@ Where none of yours matches:{{template "default_rows" .}}{{end}}
 {{define "listener_no_event"}}{{json "error" "unknown_event" "given" .Room.Name "allowed" listened}}{{end}}
 {{define "rule_no_place"}}{{$all := list "everywhere" "main" "rooms"}}{{if .Outside}}{{$all = push $all "private"}}{{end}}{{if .Grouped}}{{$all = push $all "groups"}}{{end}}{{$all = push $all "here"}}{{$all = push $all "room_…"}}
 {{- json "error" "place_not_found" "allowed" $all}}{{end}}
-{{define "listener_no_place"}}{{json "error" "place_not_found" "allowed" (list "here" "main" "room_…" "everywhere")}}{{end}}
+{{define "listener_no_place"}}{{template "rule_no_place" .}}{{end}}
 {{define "rule_no_wake"}}{{json "error" "invalid_wake" "allowed" (list "now" "quiet" "slow" "never" "default")}}{{end}}
 {{define "nap_no_wake"}}{{json "error" "invalid_wake" "allowed" (list "quiet" "never" "default")}}{{end}}
 {{define "nap_no_place"}}{{json "error" "nap_only_in_main" "field" "place" "allowed" (list "main")}}{{end}}

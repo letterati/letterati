@@ -310,10 +310,10 @@ func TestListeningToAGroup(t *testing.T) {
 	if _, err := m.pool.Exec(t.Context(), "UPDATE agents SET group_limit = 1"); err != nil {
 		t.Fatal(err)
 	}
-	m.mind("Ada", "home: Tell me what they say.", call("add_event_listener", map[string]any{"event": "message", "place": "room_" + group.String()[:8], "once": nil, "text": "Tell Kim."}), call("list_wakes", map[string]any{}))
+	m.mind("Ada", "home: Tell me what they say.", call("add_event_listener", map[string]any{"event": "message", "place": "groups", "once": nil, "text": "Tell Kim."}), call("list_wakes", map[string]any{}))
 	m.tells(home, "Tell me what they say.")
 	m.settled()
-	if got := m.sees("Ada", ""); !strings.Contains(got, "listener_1: message in the group “Garden” (room_"+group.String()[:8]+")") {
+	if got := m.sees("Ada", ""); !strings.Contains(got, "listener_1: message in groups. ") {
 		t.Fatalf("she listens: %s", got)
 	}
 	m.tells(group, "harbour xyzzy", "Bea")

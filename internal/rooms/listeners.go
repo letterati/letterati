@@ -38,8 +38,9 @@ type Listener struct {
 	// On is one of events.Listened.
 	On string
 	// ID and Topic are those of the conversation it is for, or whom the private chat is
-	// with; ID is empty for everywhere, and with Main it is the agent's main one.
-	ID, Topic            string
+	// with; with Main it is the agent's main one. Without an ID it is for all in a Place,
+	// one of those that a rule may be for, or for everywhere.
+	ID, Topic, Place     string
 	Main, Private, Group bool
 	Once                 bool
 	// Filter is what says which of these wake it; empty when all do.
@@ -64,7 +65,7 @@ func (c Call) listeners(ctx context.Context, tx pgx.Tx) ([]Listener, error) {
 	for i, r := range rows {
 		l := r.Listener
 		out[i] = Listener{
-			Number: l.Number, On: l.Event, Once: l.Once, Text: l.Text, Topic: Plain(r.Topic, MaxTopic),
+			Number: l.Number, On: l.Event, Once: l.Once, Text: l.Text, Topic: Plain(r.Topic, MaxTopic), Place: l.Place,
 			Main: r.Main, Private: r.Outside == events.OutsidePrivate, Group: r.Outside == events.OutsideGroup, member: l.MemberID,
 		}
 		if l.ConversationID != nil {
@@ -93,7 +94,14 @@ func (c Call) Listen(ctx context.Context, tx pgx.Tx, l Listening) (Result, error
 	if c.Apart {
 		place = hereName
 	}
-	if place != everywhere {
+	switch place {
+	case everywhere:
+	case InRooms, InPrivate, InGroups:
+		// Coding agents are in rooms alone.
+		if set.Place = place; set.Event == events.OnCoding && place != InRooms {
+			return no("listener_never", 0)
+		}
+	default:
 		at, found := c.Conversation, true
 		if place == mainName {
 			main, err := dbq.New(tx).MainConversation(ctx, c.Agent)
@@ -141,7 +149,7 @@ func (c Call) Listen(ctx context.Context, tx pgx.Tx, l Listening) (Result, error
 		if res.Size = utf8.RuneCountInString(written); res.Size > MaxFilter {
 			return no("listener_filter_long", MaxFilter)
 		}
-		if res.Tried, err = c.try(ctx, tx, set.Event, set.ConversationID, written); err != nil {
+		if res.Tried, err = c.try(ctx, tx, set, written); err != nil {
 			return Result{}, err
 		}
 		if res.Tried.Problem != "" {
@@ -213,7 +221,7 @@ func (p place) heed(ctx context.Context, tx pgx.Tx, h happening, now time.Time) 
 		return false, nil
 	}
 	q := dbq.New(tx)
-	rows, err := q.ListenersFor(ctx, dbq.ListenersForParams{Event: h.on, ConversationID: p.ID})
+	rows, err := q.ListenersFor(ctx, dbq.ListenersForParams{Event: h.on, Place: p.kind(), ConversationID: p.ID})
 	if err != nil {
 		return false, fmt.Errorf("who listens in %s: %w", p.ID, err)
 	}
