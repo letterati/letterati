@@ -37,7 +37,7 @@ func EditPublic(ctx context.Context, tx pgx.Tx, c Change) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), Result{Public: true, Max: MaxPublic})
+	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), Result{Which: ThePublic, Max: MaxPublic})
 	if res.Refused {
 		return res, nil
 	}
@@ -73,11 +73,9 @@ func ReadPublic(ctx context.Context, q dbq.DBTX, agent uuid.UUID, start int) (Re
 		return Result{}, err
 	}
 	if text == "" {
-		return Result{Say: "memory_public_empty"}, nil
+		return Result{Say: "memory_blank", Which: ThePublic}, nil
 	}
-	res := read(text, "", max(start, 1))
-	res.Public = true
-	return res, nil
+	return read(text, ThePublic, max(start, 1)), nil
 }
 
 // PublicVersions are all there were, the newest first.

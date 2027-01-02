@@ -147,16 +147,11 @@ func (w *wake) definitions() []llm.Tool {
 		there = append(there, w.driveTools()...)
 		there = append(there, tool(spacetools.CopyFile, param{"from_path", typeText}, param{"to_path", typeText}, param{"replace", typeYesOrNull}))
 	}
-	reading := []param{{"name", typeTextOrNull}, {"start_line", typeNumberOrNull}}
-	editing := []param{{"name", typeTextOrNull}, {"old_text", typeText}, {"new_text", typeText}}
-	if w.voice.Public {
-		reading, editing = append(reading, param{"public", typeYesOrNull}), append(editing, param{"public", typeYesOrNull})
-	}
 	var listing []param
 	if w.voice.Outside || w.voice.Grouped {
-		reading, listing = append(reading, param{"about", typeTextOrNull}), []param{{"refused", typeYesOrNull}}
+		listing = []param{{"refused", typeYesOrNull}}
 	}
-	read := tool(toolReadMemory, reading...)
+	read := tool(toolReadMemory, param{"memory", typeText}, param{"start_line", typeNumberOrNull})
 	search := tool(toolSearchPast, param{"words", typeTextOrNull}, param{"from", typeTextOrNull}, param{"to", typeTextOrNull})
 	wakes := append(w.reminderTools(), tool(toolSetWakeRule, param{"event", oneOrNull(append(w.voice.Ruled(), rooms.OnNap))}, param{"speaker", oneOrNull(w.voice.Speakers())}, param{"place", typeText},
 		param{"wake", `"string","enum":["now","quiet","slow","never","default"]`}, param{"quiet", typeTextOrNull}, param{"gap", typeTextOrNull}, param{"max_gap", typeTextOrNull}))
@@ -211,7 +206,7 @@ func (w *wake) definitions() []llm.Tool {
 		tool(toolSay, say...), w.reactTool(),
 		tool(toolChangeSelf, param{"name", typeTextOrNull}, param{"user_name", typeTextOrNull}, param{"hue", typeNumberOrNull}, param{"old_text", typeTextOrNull},
 			param{"new_text", typeTextOrNull}, param{"restore", typeNumberOrNull}),
-		tool(toolEditMemory, editing...),
+		tool(toolEditMemory, param{"memory", typeText}, param{"old_text", typeText}, param{"new_text", typeText}),
 		read, search,
 	}
 	tools = append(slices.Concat(tools, w.sentTools(), wakes), open,
@@ -331,8 +326,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		// Text is one in all tools but say, which takes several.
 		Text texts  `json:"text"`
 		Name string `json:"name"`
-		// Public is of what it keeps for all of its conversations.
-		Public bool   `json:"public"`
+		// Memory is which of them, or which note.
+		Memory string `json:"memory"`
 		Old    string `json:"old_text"`
 		New    string `json:"new_text"`
 		Start  int    `json:"start_line"`
@@ -366,9 +361,8 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 		// Of what it puts on a message.
 		Message json.RawMessage `json:"message"`
 		Emoji   string          `json:"emoji"`
-		// Of what concerns private chats and groups.
-		About   notation.Text `json:"about"`
-		Refused bool          `json:"refused"`
+		// Refused are those whom the user does not let talk.
+		Refused bool `json:"refused"`
 		// Sticker is the one that goes out with what it says, and Voice says that this is
 		// said aloud.
 		Sticker string `json:"sticker"`
@@ -510,40 +504,42 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 	case toolChangeSelf:
 		return w.changeSelf(tx, c.Args, call.Now)
 	case toolEditMemory:
-		change := memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: args.Name, Old: args.Old, New: args.New}
-		if !args.Public {
-			return remembered(memory.Edit(w.ctx, tx, change))
+		which, is := memory.ReadWhich(args.Memory)
+		change := memory.Change{Agent: w.agent.ID, Step: step, At: call.Now, Name: which.Note, Old: args.Old, New: args.New}
+		switch {
+		case which.Public && w.voice.Public:
+			return remembered(memory.EditPublic(w.ctx, tx, change))
+		case !is || which.Public:
+			return no("memory_unknown_to_edit")
+		case which.Room != "":
+			return remembered(memory.Result{Say: "memory_elsewhere", Refused: true, Which: notation.ID(notation.Room, which.Room)}, nil)
 		}
-		// What was meant for a note must not end up before everybody.
-		if strings.TrimSpace(args.Name) != "" {
-			return no("memory_which")
-		}
-		return remembered(memory.EditPublic(w.ctx, tx, change))
+		return remembered(memory.Edit(w.ctx, tx, change))
 	case toolReadMemory:
-		if args.Public {
-			if strings.TrimSpace(args.Name+string(args.About)) != "" {
-				return no("memory_which")
-			}
+		which, is := memory.ReadWhich(args.Memory)
+		switch {
+		case which.Public && w.voice.Public:
 			return remembered(memory.ReadPublic(w.ctx, tx, w.agent.ID, args.Start))
-		}
-		if (w.voice.Outside || w.voice.Grouped) && strings.TrimSpace(string(args.About)) != "" {
-			on, res, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, string(args.About))
+		case !is || which.Public:
+			return no("memory_unknown")
+		case which.Room != "":
+			person, chat, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, which.Room)
 			if err != nil {
 				return "", false, err
 			}
-			if res != nil {
-				g, found, err := rooms.FindGroup(w.ctx, tx, w.agent.ID, string(args.About))
-				if err != nil {
-					return "", false, err
-				}
-				if found {
-					return remembered(memory.ReadGroup(w.ctx, tx, w.agent.ID, g.Conversation.ID, g.Conversation.Topic, args.Start))
-				}
-				return told(*res, nil)
+			if chat != uuid.Nil {
+				return remembered(memory.ReadPerson(w.ctx, tx, w.agent.ID, person, rooms.Directory(chat), args.Start))
 			}
-			return remembered(memory.ReadPerson(w.ctx, tx, w.agent.ID, on.PersonID, on.Conversation.Topic, args.Start))
+			g, found, err := rooms.FindGroup(w.ctx, tx, w.agent.ID, which.Room)
+			if err != nil {
+				return "", false, err
+			}
+			if !found {
+				return no("memory_unknown")
+			}
+			return remembered(memory.ReadGroup(w.ctx, tx, w.agent.ID, g.Conversation.ID, rooms.Directory(g.Conversation.ID), args.Start))
 		}
-		return remembered(memory.Read(w.ctx, tx, w.agent.ID, args.Name, args.Start))
+		return remembered(memory.Read(w.ctx, tx, w.agent.ID, which.Note, args.Start))
 	case toolSearchPast:
 		var to string
 		if args.To != nil && json.Unmarshal(args.To, &to) != nil {

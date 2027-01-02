@@ -14,9 +14,14 @@ func call(name string, args map[string]any) llm.ToolCall {
 	return llm.ToolCall{ID: name, Name: name, Args: raw}
 }
 
-// note adds a line to the list, or to a document.
-func note(name any, text string) llm.ToolCall {
-	return call("edit_memory", map[string]any{"name": name, "old_text": "", "new_text": text})
+// note adds a line to the private memory, or to another, or to a note.
+func note(memory, text string) llm.ToolCall {
+	return call("edit_memory", map[string]any{"memory": memory, "old_text": "", "new_text": text})
+}
+
+// jots is note where people from outside speak, and there is one memory alone.
+func jots(text string) llm.ToolCall {
+	return call("edit_memory", map[string]any{"old_text": "", "new_text": text})
 }
 
 // answered waits until the message just sent is dealt with: the runner waits
@@ -36,8 +41,8 @@ func (w *world) answered(asked int) {
 // list as it is then.
 func TestAContextKeepsTheListItBeganWith(t *testing.T) {
 	w := newWorld(t,
-		calls(note(nil, "- Kim can’t have peanuts"), note("A trip", "24 December")), rests,
-		calls(note(nil, "- Kim lives in Oslo"), call("read_memory", map[string]any{"name": "A trip", "start_line": nil}),
+		calls(note("private", "- Kim can’t have peanuts"), note("note:A trip", "24 December")), rests,
+		calls(note("private", "- Kim lives in Oslo"), call("read_memory", map[string]any{"memory": "note:A trip", "start_line": nil}),
 			call("search_past", map[string]any{"words": "rain", "from": nil, "to": nil})), rests,
 		rests)
 	w.write(letter("Ferney", "It rains."))

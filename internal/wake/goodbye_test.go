@@ -50,7 +50,7 @@ func (h *house) parted(name string) {
 
 // remembers is a call by which an agent writes something on its list.
 func remembers(text string) llm.ToolCall {
-	return call("edit_memory", map[string]any{"name": nil, "old_text": "", "new_text": text})
+	return call("edit_memory", map[string]any{"memory": "private", "old_text": "", "new_text": text})
 }
 
 func pastOf(words string) llm.ToolCall {

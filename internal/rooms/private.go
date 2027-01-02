@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -354,27 +352,17 @@ func (c Call) private(ctx context.Context, q dbq.DBTX, shut bool, res *Result) e
 	return nil
 }
 
-// FindPrivate is an agent's private chat by as much of its id as the agent was given,
-// or by the name of the external person when no two have it. What it returns besides is what
-// to answer when there is none.
-func FindPrivate(ctx context.Context, q dbq.DBTX, agent uuid.UUID, which string) (dbq.FindPrivateRow, *Result, error) {
-	which = strings.TrimSpace(events.Clean(which))
-	rows, err := dbq.New(q).FindPrivate(ctx, dbq.FindPrivateParams{AgentID: agent, ID: strings.ToLower(which), Name: Plain(which, MaxTopic)})
+// FindPrivate is whom an agent's private chat is with, and its id, by as much of that as the
+// agent was given; none is found otherwise.
+func FindPrivate(ctx context.Context, q dbq.DBTX, agent uuid.UUID, id string) (person, chat uuid.UUID, err error) {
+	rows, err := dbq.New(q).FindPrivate(ctx, dbq.FindPrivateParams{AgentID: agent, ID: id})
 	if err != nil {
-		return dbq.FindPrivateRow{}, nil, fmt.Errorf("a private chat of agent %s: %w", agent, err)
+		return uuid.Nil, uuid.Nil, fmt.Errorf("a private chat of agent %s: %w", agent, err)
 	}
-	byID := utf8.RuneCountInString(which) >= shortID
-	switch {
-	case len(rows) == 0:
-		return dbq.FindPrivateRow{}, &Result{Say: "private_none", Refused: true, Name: Plain(which, MaxTopic)}, nil
-	case len(rows) > 1 && (!byID || !strings.HasPrefix(rows[0].Conversation.ID.String(), strings.ToLower(which))):
-		res := &Result{Say: "private_several", Refused: true, Name: rows[0].Conversation.Topic}
-		for _, r := range rows {
-			res.Names = append(res.Names, Short(r.Conversation.ID))
-		}
-		return dbq.FindPrivateRow{}, res, nil
+	if len(rows) == 0 {
+		return uuid.Nil, uuid.Nil, nil
 	}
-	return rows[0], nil, nil
+	return rows[0].PersonID, rows[0].Conversation.ID, nil
 }
 
 // PrivateChat is what an agent has with somebody who is not the user, as the user

@@ -23,7 +23,52 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/db/dbq"
+	"github.com/letterati/letterati/internal/notation"
 )
+
+// What the private and the public memory are called wherever an agent reads or writes that,
+// and what comes before the name of a note there. The name alone would not say that it is a
+// note, and a word that was meant for something else would become one.
+const (
+	ThePrivate = "private"
+	ThePublic  = "public"
+	noteKind   = "note:"
+)
+
+// Which is a memory or a note as a call names it: one of the two, a note by its name, or
+// what is about the person or the group of a conversation, by as much of the id of that as
+// was given.
+type Which struct {
+	Private, Public bool
+	Note, Room      string
+}
+
+// ReadWhich reads what a call names. It is none when it names nothing there can be.
+func ReadWhich(s string) (Which, bool) {
+	s = strings.TrimSpace(scrub(s))
+	switch s {
+	case ThePrivate:
+		return Which{Private: true}, true
+	case ThePublic:
+		return Which{Public: true}, true
+	}
+	if name, is := strings.CutPrefix(s, noteKind); is {
+		name = strings.TrimSpace(name)
+		return Which{Note: name}, name != ""
+	}
+	if id, is := notation.ReadRoom(s); is {
+		return Which{Room: id}, true
+	}
+	return Which{}, false
+}
+
+// called is the whole name of the private memory, whose name is empty, or of a note.
+func called(name string) string {
+	if name == "" {
+		return ThePrivate
+	}
+	return noteKind + name
+}
 
 // How long the private and the public memory may be, in characters, and one note or what
 // is kept about one person or group. The first two are before the agent together, at every
@@ -47,19 +92,16 @@ type Result struct {
 	Say string
 	// Refused means that nothing was done.
 	Refused bool
-	// Name is the note's; empty for the private memory. Public says that it was the public
-	// one, and Self that it was no memory, but the words on who the agent is.
-	Name         string
-	Public, Self bool
-	// About is whom or which group it was about, and is empty for everything else.
-	About string
+	// Which is what it was about, as a call names it; empty for the words on who the agent
+	// is, which are no memory.
+	Which string
 	// Size is how many characters it has, or would have had, and Max how
 	// many it may have.
 	Size, Max int
 	// Times is how often the text to replace is in there.
 	Times int
 	Page  Page
-	// Names are the notes there are.
+	// Names are the notes there are, as a call names them.
 	Names []string
 	Found Found
 	// Given is a date that was looked for with the weekday Wrote, though it is on Day.
@@ -137,6 +179,8 @@ type Change struct {
 	// Step is the timeline entry of the call.
 	Step int64
 	At   time.Time
+	// Name is the note's, and empty for the private memory. Of what is about a person or a
+	// group it is the id of the conversation with them, and the public memory has none.
 	Name string
 	// Old is what New takes the place of; empty to add a line at the end.
 	Old, New string
@@ -152,7 +196,7 @@ func Edit(ctx context.Context, tx pgx.Tx, c Change) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Name: name, Max: MaxNote}
+	res := Result{Which: called(name), Max: MaxNote}
 	if name == "" {
 		res.Max = MaxPrivate
 	}
@@ -171,7 +215,7 @@ func Edit(ctx context.Context, tx pgx.Tx, c Change) (Result, error) {
 // EditSelf changes a part of the words on who the agent is, or adds to them, as
 // Edit does with a note. It writes nothing: internal/agents keeps them.
 func EditSelf(text, old, with string, most int) (string, Result) {
-	return replace(text, scrub(old), scrub(with), Result{Self: true, Max: most})
+	return replace(text, scrub(old), scrub(with), Result{Max: most})
 }
 
 // replace is what becomes of a text, and how to tell.
@@ -180,6 +224,8 @@ func replace(text, part, with string, res Result) (string, Result) {
 		res.Say, res.Refused = say, true
 		return text, res
 	}
+	// These are always there, and only have nothing in them.
+	stays := res.Which == "" || res.Which == ThePrivate || res.Which == ThePublic
 	at, times := find(text, part)
 	res.Times = times
 	var next string
@@ -213,9 +259,9 @@ func replace(text, part, with string, res Result) (string, Result) {
 		return no("memory_too_long")
 	case res.Size > res.Max:
 		res.Say = "memory_still_too_long"
-	case next == "" && (res.Name != "" || res.About != ""):
+	case next == "" && !stays:
 		res.Say = "memory_deleted"
-	case text == "" && (res.Name != "" || res.About != ""):
+	case text == "" && !stays:
 		res.Say = "memory_created"
 	default:
 		res.Say = "memory_saved"
@@ -252,27 +298,27 @@ func Read(ctx context.Context, q dbq.DBTX, agent uuid.UUID, name string, start i
 		return Result{}, err
 	}
 	if m.Text != "" {
-		return read(m.Text, name, max(start, 1)), nil
+		return read(m.Text, called(name), max(start, 1)), nil
 	}
 	if name == "" {
-		return Result{Say: "memory_private_empty"}, nil
+		return Result{Say: "memory_blank", Which: ThePrivate}, nil
 	}
 	all, err := Current(ctx, q, agent)
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{Say: "memory_no_note", Refused: true, Name: name}
+	res := Result{Say: "memory_no_note", Refused: true, Which: called(name)}
 	for _, v := range all {
 		if v.Name != "" && v.Text != "" {
-			res.Names = append(res.Names, v.Name)
+			res.Names = append(res.Names, called(v.Name))
 		}
 	}
 	return res, nil
 }
 
-func read(text, name string, start int) Result {
+func read(text, which string, start int) Result {
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	res := Result{Say: "memory_page", Name: name, Page: Page{First: start, Lines: len(lines)}}
+	res := Result{Say: "memory_page", Which: which, Page: Page{First: start, Lines: len(lines)}}
 	if start > len(lines) {
 		res.Say, res.Refused = "memory_no_line", true
 		return res

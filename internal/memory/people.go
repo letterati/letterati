@@ -47,13 +47,12 @@ func latestOnPerson(ctx context.Context, q dbq.DBTX, agent, person uuid.UUID) (d
 }
 
 // EditPerson changes what an agent keeps about somebody, as Edit does with a note.
-// Name in the change is what they are called.
 func EditPerson(ctx context.Context, tx pgx.Tx, person uuid.UUID, c Change) (Result, error) {
 	was, err := latestOnPerson(ctx, tx, c.Agent, person)
 	if err != nil {
 		return Result{}, err
 	}
-	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), Result{About: c.Name, Max: MaxNote})
+	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), Result{Which: c.Name, Max: MaxNote})
 	if res.Refused {
 		return res, nil
 	}
@@ -65,18 +64,17 @@ func EditPerson(ctx context.Context, tx pgx.Tx, person uuid.UUID, c Change) (Res
 	return res, nil
 }
 
-// ReadPerson shows what an agent keeps about somebody, from a line on.
-func ReadPerson(ctx context.Context, q dbq.DBTX, agent, person uuid.UUID, name string, start int) (Result, error) {
+// ReadPerson shows what an agent keeps about somebody, from a line on. Which is what a call
+// names that by.
+func ReadPerson(ctx context.Context, q dbq.DBTX, agent, person uuid.UUID, which string, start int) (Result, error) {
 	n, err := latestOnPerson(ctx, q, agent, person)
 	if err != nil {
 		return Result{}, err
 	}
 	if n.Text == "" {
-		return Result{Say: "person_none", About: name}, nil
+		return Result{Say: "memory_blank", Which: which}, nil
 	}
-	res := read(n.Text, "", max(start, 1))
-	res.About = name
-	return res, nil
+	return read(n.Text, which, max(start, 1)), nil
 }
 
 // People are what an agent keeps about each person now, also where that is nothing

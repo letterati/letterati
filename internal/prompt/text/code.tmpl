@@ -73,11 +73,7 @@ and a size is in bytes. */}}
 
 {{/* What it keeps, and what it was. */}}
 {{define "code/memory_page"}}{{with .Memory.Page}}{{json ($.Gives "memory_what") "first" .First "last" .Last "total" .Lines "next?" .Next "line_cut" .Cut "text" .Text}}{{end}}{{end}}
-{{define "code/memory_nothing_yet"}}{{json (.Gives "memory_what") "first?" 0 "last?" 0 "total" 0 "next?" 0 "line_cut" false "text" ""}}{{end}}
-{{define "code/memory_private_empty"}}{{template "code/memory_nothing_yet" .}}{{end}}
-{{define "code/memory_public_empty"}}{{template "code/memory_nothing_yet" .}}{{end}}
-{{define "code/person_none"}}{{template "code/memory_nothing_yet" .}}{{end}}
-{{define "code/group_none"}}{{template "code/memory_nothing_yet" .}}{{end}}
+{{define "code/memory_blank"}}{{json (.Gives "memory_what") "first?" 0 "last?" 0 "total" 0 "next?" 0 "line_cut" false "text" ""}}{{end}}
 {{define "code/self_versions"}}{{$all := list}}{{range .Versions}}{{$all = push $all (json "version" .Number "time" .When "by" (($.By .).Told "version_by") "restored_from?" .Restored "same_as_now" .Same "began?" .Began)}}{{end}}{{json "versions" $all "older" .Most}}{{end}}
 
 {{/* web_search */}}

@@ -89,7 +89,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 			return next(ctx, req)
 		}
 	}
-	w = meet(t, unseen(calls(note(nil, "- Kim sleeps badly"))), unseen(writes("We said hello.")),
+	w = meet(t, unseen(calls(note("private", "- Kim sleeps badly"))), unseen(writes("We said hello.")),
 		calls(say("Still here.")), rests, writes("Then we met again."))
 	w.undisturbed()
 	w.passes(2*time.Hour - time.Second)
