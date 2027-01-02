@@ -20,13 +20,14 @@ import (
 const AwayFor = 2 * time.Minute
 
 // waitsForUser writes down that something in a room waits for the user from now on.
-// request is what a coding agent asks; nil for the end of a turn.
-func waitsForUser(ctx context.Context, tx pgx.Tx, room uuid.UUID, request *uuid.UUID, w events.Waits, now time.Time) error {
+// request is what a coding agent asks them to approve, and secret what to enter; both are nil
+// for the end of a turn.
+func waitsForUser(ctx context.Context, tx pgx.Tx, room uuid.UUID, request, secret *uuid.UUID, w events.Waits, now time.Time) error {
 	body, err := json.Marshal(w)
 	if err != nil {
 		return err
 	}
-	if err := dbq.New(tx).AddWaitForUser(ctx, dbq.AddWaitForUserParams{ConversationID: room, RequestID: request, Body: body, Since: now}); err != nil {
+	if err := dbq.New(tx).AddWaitForUser(ctx, dbq.AddWaitForUserParams{ConversationID: room, RequestID: request, SecretID: secret, Body: body, Since: now}); err != nil {
 		return fmt.Errorf("something waits for the user in %s: %w", room, err)
 	}
 	return nil
@@ -35,7 +36,7 @@ func waitsForUser(ctx context.Context, tx pgx.Tx, room uuid.UUID, request *uuid.
 // Asks writes down that a coding agent asks the user to approve something: request is the
 // id of that.
 func Asks(ctx context.Context, tx pgx.Tx, room, request uuid.UUID, w events.Waits, now time.Time) error {
-	return waitsForUser(ctx, tx, room, &request, w, now)
+	return waitsForUser(ctx, tx, room, &request, nil, w, now)
 }
 
 // WaitForUser is something that waits for the user.

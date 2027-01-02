@@ -19,6 +19,7 @@ import (
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/script"
+	"github.com/letterati/letterati/internal/secrets"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -158,6 +159,10 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	some[0].Reminder = reminders.Result{Now: soon.Due.Add(-26 * time.Hour), Zone: "Asia/Shanghai", One: soon, Listed: []reminders.Reminder{soon}}
 	some[1].Reminder = reminders.Result{Now: soon.Due.Add(-time.Second), Zone: "UTC", One: own, Listed: []reminders.Reminder{own, {Number: 1, Preset: true, Repeat: reminders.Daily}, {Number: 3, Text: "Look.", Repeat: "1h", Until: "2027-01-18 Mon 18:00"}}, Others: 2, Cut: true, Given: "so", Size: 1_001}
 	some[0].Due, some[1].Due = events.Reminder{Number: 2, Text: "Go."}, events.Reminder{Number: 2, Text: "Go.", Repeat: reminders.Monthly, Until: "2027-03-31", Zone: "Asia/Tokyo", Room: "Paint", LateMS: 7_200_000}
+	some[0].Settled = events.SecretSettled{Number: 7, Secrets: []string{"npm token"}, State: events.SecretWritten, Files: []string{"Laptop:~/.npm-token"}}
+	some[1].Settled = events.SecretSettled{Number: 8, Secrets: []string{"GPG passphrase"}, State: events.SecretDeclined, Space: "Laptop", Command: "gpg", Ran: true, ExitCode: 2, Output: "Bad passphrase", Cut: true, Room: "Paint"}
+	some[0].Secret, some[1].Secret = Secret{Number: 7}, Secret{Number: 8, Reminds: true, Route: im.Route{Via: &events.Via{Platform: "carrier", Name: "Carrier"}, Platform: "Carrier"}}
+	some[1].Wanted = []secrets.Request{{Number: 7, SpaceName: "Laptop", Asked: secrets.Asked{Secrets: []secrets.Wanted{{Name: "id", Path: "~/a"}, {Name: "key", Path: "~/b"}}}, AskedAt: soon.Due}, {Number: 8, SpaceName: "Laptop", Asked: secrets.Asked{Secrets: []secrets.Wanted{{Name: "GPG passphrase"}}, Command: "gpg"}, AskedAt: soon.Due}}
 	some[0].Changes = []memory.Changed{{Which: memory.ThePrivate, Gone: []string{"- a"}, Come: []string{"- b", "- c"}}, {Which: memory.ThePublic, Blank: true}}
 	some[1].Changes = []memory.Changed{{Which: memory.ThePublic, Come: []string{"- b"}, Whole: "- b"}}
 	some[0].Outdated, some[1].Outdated = []Outdated{{Name: "note:a"}}, []Outdated{{Name: "drive:/a.md", Gone: true}, {Name: "room_1a2b3c4d"}}
@@ -311,7 +316,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			heads[string(m[1])] = true
 		}
 	}
-	told := strings.Fields("message letter edited turn reaction nudge stopped happened summary pass reminder_due listener_due await_due program command note now pictures_lead goodbye met im not_reacted away rebuilt terminal forward profile changed avatar resumed access invited group")
+	told := strings.Fields("message letter edited turn reaction nudge stopped happened summary pass reminder_due listener_due await_due program command note now pictures_lead goodbye met im not_reacted away rebuilt terminal forward profile changed avatar resumed access invited group secret_settled")
 	for _, l := range append(slices.Clone(Languages), Command.Language) {
 		want := want
 		if got := names(l); l == Command.Language { // which has some of its own beside those of English
@@ -334,7 +339,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			{Language: l, Name: "Ferney", InRoom: true, Drive: true, Spaces: []spacetools.Place{yours}, Search: true},
 			{Language: l, Name: "Ferney", InRoom: true, Drive: true, Spaces: []spacetools.Place{yours}, Beside: "Codex"},
 			{Language: l, Name: "Ferney", Drive: true, Spaces: []spacetools.Place{yours}, Coders: true},
-			{Language: l, Name: "Ferney", User: "Kim", Drive: true, Spaces: []spacetools.Place{yours, atelier}},
+			{Language: l, Name: "Ferney", User: "Kim", Drive: true, Spaces: []spacetools.Place{yours, atelier}, AsksSecrets: true},
 			{Language: l, Name: "Ferney", User: "Kim", Drive: true, Spaces: []spacetools.Place{atelier}},
 			{Language: l, Name: "Ferney", User: "Kim", Drive: true, Spaces: []spacetools.Place{{Name: "Atelier", Own: true, Default: true, Preparing: true}}},
 		} {

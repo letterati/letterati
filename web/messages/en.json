@@ -2118,5 +2118,52 @@
   "status_changed": "The list was changed, which counts from the next wake on",
   "status_unlisted": "No longer in the list",
   "status_last": "Last used: {time}",
-  "status_since": "Instead of {model} since {time} ({why})"
+  "status_since": "Instead of {model} since {time} ({why})",
+  "nav_to_enter": "To enter",
+  "secret_asks": "{name} asks you to enter {names}",
+  "secret_waits": "{name} is waiting for {names}",
+  "secret_view": "View",
+  "secret_file": "Goes into {path}, and not into the conversation",
+  "secret_file_replace": "Replaces what is in {path}, and does not go into the conversation",
+  "secret_command": "Goes to this command on {space}. It is not kept, and does not go into the conversation",
+  "secret_command_in": "Goes to this command on {space}, which runs in {directory}. It is not kept, and does not go into the conversation",
+  "secret_write": "Write",
+  "secret_replace": "Replace",
+  "secret_submit": "Submit",
+  "secret_show": "Show {name}",
+  "secret_hide": "Hide {name}",
+  "secret_choose": "Choose a file for {name}",
+  "secret_clear": "Clear {name}",
+  "secret_lines": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count} line pasted",
+        "n=other": "{count} lines pasted"
+      }
+    }
+  ],
+  "secret_unreadable": "This file cannot be read",
+  "secret_writing": "Writing",
+  "secret_submitting": "Submitting",
+  "secret_running": "The command is running",
+  "secret_away": "{space} is not connected. You can go on once it is",
+  "secret_not_connected": "{space} was not connected, so it did not get there. Try again",
+  "secret_no_space": "{name} no longer has {space}, so it cannot get there",
+  "secret_there": "There already: {path}. Going on replaces what is there",
+  "secret_refused": "{path} cannot be written: {reason}",
+  "secret_command_refused": "The command cannot run: {reason}",
+  "secret_failed": "The command failed: {output}",
+  "secret_failed_code": "The command failed with exit code {code}",
+  "secret_unsure_file": "The connection broke, so it is not known whether it was written. Enter it again",
+  "secret_unsure_command": "The connection broke, so it is not known whether the command succeeded. Enter it again",
+  "secret_written": "{names} written",
+  "secret_taken": "{names} submitted",
+  "secret_declined": "You declined to give {names}",
+  "secret_withdrawn": "{name} no longer needs {names}",
+  "secret_page": "Enter a secret",
+  "secret_page_asks": "{name} asks you to enter this",
+  "secret_talk": "View the conversation",
+  "timeline_why_secret": "Your answer to its request for a secret"
 }

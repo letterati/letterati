@@ -497,6 +497,8 @@ func occasion(e *events.Event) letterativ1.Occasion {
 		return letterativ1.Occasion_OCCASION_REACTION
 	case events.KindEdited:
 		return letterativ1.Occasion_OCCASION_EDIT
+	case events.KindSecretSettled:
+		return letterativ1.Occasion_OCCASION_SECRET
 	case events.KindIM, events.KindRebuilt, events.KindChanged, events.KindProfile, events.KindAvatar, events.KindAccess, events.KindInvited, events.KindGroup, events.KindForward, events.KindTerminal:
 		return letterativ1.Occasion_OCCASION_SELF
 	}

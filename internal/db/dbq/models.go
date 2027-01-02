@@ -640,6 +640,21 @@ type Reminder struct {
 	EndedAt  *time.Time
 }
 
+type SecretRequest struct {
+	ID             uuid.UUID
+	Number         int64
+	ConversationID uuid.UUID
+	MemberID       uuid.UUID
+	SpaceID        uuid.UUID
+	SpaceName      string
+	Body           []byte
+	State          string
+	Tries          int32
+	Problem        []byte
+	AskedAt        time.Time
+	SettledAt      *time.Time
+}
+
 type Skill struct {
 	AgentID     uuid.UUID
 	Name        string
@@ -776,6 +791,7 @@ type UserWait struct {
 	RequestID      *uuid.UUID
 	Body           []byte
 	Since          time.Time
+	SecretID       *uuid.UUID
 }
 
 type WakeRule struct {

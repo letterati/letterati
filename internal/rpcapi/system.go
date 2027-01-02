@@ -14,6 +14,7 @@ import (
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/live"
 	"github.com/letterati/letterati/internal/presence"
+	"github.com/letterati/letterati/internal/secrets"
 	letterativ1 "github.com/letterati/letterati/rpc/letterati/v1"
 )
 
@@ -159,6 +160,13 @@ func (s *system) tell(ctx context.Context, stream *connect.ServerStream[letterat
 	res.Notices = &letterativ1.NoticesStanding{Revision: revision, Unseen: unseen}
 	if res.Events, err = s.told(ctx, found, list); err != nil {
 		return err
+	}
+	asked, err := secrets.Waiting(ctx, s.Pool)
+	if err != nil {
+		return err
+	}
+	for _, r := range asked {
+		res.Secrets = append(res.Secrets, s.secret(r))
 	}
 	clear(liveSent)
 	for _, it := range liveItems {

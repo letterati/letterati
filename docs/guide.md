@@ -138,6 +138,14 @@ A machine is charged while it runs. It stops after half an hour in which nobody 
 
 Files stay when a machine stops. Terminals and programs end, also those an agent left running there on its own. Deleting the Space deletes the machine in Kibotos Cloud, with its files. If Kibotos can't be reached or refuses the key just then, Letterati goes on trying, and shows under Spaces how many machines are still to be deleted. The machines have names that begin with `letterati-`, and Letterati touches no others.
 
+## Secrets
+
+When a program needs a key, a token or a passphrase such as that of GPG, do not send it in the conversation: an agent or a coding agent asks you to enter it. A card in the conversation says what to enter, and into which file of which machine it is written or to which command it goes. What you enter goes straight to that machine. It does not go into the conversation, Letterati does not keep it, and no model provider gets it.
+
+- Only the user of that machine can read and write such a file, but the agent runs its programs as that user, so it can read it, too. Enter only what you would let it use, and limit what that may do and for how long where you can.
+- What goes to a command is used this once. The agent writes the command, and the card shows all of it. If it is not clear to you, refuse, and ask what it is to do. The agent is told what the command prints. What you entered is taken out of that first, but may not be recognised where the command has changed it.
+- While you are not at the page, a message on your messaging platform leads you there. Do not answer that with the secret, or it is in the conversation.
+
 ## Programs that wake an agent
 
 An agent can write a program that keeps watch over something, such as a website, a mailbox or a log, and have it wake the agent when there is news. For that every Space has the command `letterati`, which the agents' own commands find by themselves: `letterati event "The page has changed."` tells the agent, in the conversation where the program was started. What the program says is never taken for your words. While Letterati is away or the machine cannot be reached, the event waits on the machine and arrives later.

@@ -29,6 +29,7 @@ import (
 	"github.com/letterati/letterati/internal/reminders"
 	"github.com/letterati/letterati/internal/rooms"
 	"github.com/letterati/letterati/internal/script"
+	"github.com/letterati/letterati/internal/secrets"
 	"github.com/letterati/letterati/internal/skills"
 	"github.com/letterati/letterati/internal/space"
 	"github.com/letterati/letterati/internal/spacetools"
@@ -45,59 +46,62 @@ var written embed.FS
 // functions are what the texts may call. Most are the numbers an agent is told
 // of beforehand.
 var functions = template.FuncMap{
-	"maxPrivate":     func() int { return memory.MaxPrivate },
-	"maxPublic":      func() int { return memory.MaxPublic },
-	"maxNote":        func() int { return memory.MaxNote },
-	"among":          among,
-	"often":          func() time.Duration { return reminders.Often },
-	"mostOften":      func() int { return reminders.MostOften },
-	"shortest":       func() time.Duration { return reminders.Shortest },
-	"maxPending":     func() int { return reminders.MaxPending },
-	"maxReminder":    func() int { return reminders.MaxText },
-	"maxQuiet":       func() string { return notation.Length(rooms.MaxQuiet) },
-	"minNap":         func() string { return notation.Length(rooms.MinNap) },
-	"maxNap":         func() string { return notation.Length(rooms.MaxNap) },
-	"maxYears":       func() int { return reminders.MaxYears },
-	"duration":       lengthOf,
-	"maxName":        func() int { return rooms.MaxName },
-	"maxTopic":       func() int { return rooms.MaxTopic },
-	"maxFiles":       func() int { return events.MaxFiles },
-	"kind":           kind,
-	"defaultWait":    func() int { return int(spacetools.DefaultWait / time.Second) },
-	"maxWait":        func() int { return int(spacetools.MaxWait / time.Second) },
-	"join":           strings.Join,
-	"plain":          func(s string) string { return rooms.Plain(s, len(s)+1) },
-	"short":          func(s string) string { return rooms.Plain(s, maxShort) },
-	"quote":          rooms.Quote,
-	"goodbyeMinutes": func() int { return int(events.GoodbyeWithin / time.Minute) },
-	"indent":         indent,
-	"size":           size,
-	"span":           func(ms int64) string { return notation.Length(time.Duration(ms) * time.Millisecond) },
-	"length":         notation.Length,
-	"id":             identify,
-	"maxDrivePath":   func() int { return drive.MaxPath },
-	"maxQuestion":    func() int { return MaxQuestion },
-	"maxCalls":       func() int { return MaxCalls },
-	"maxSearches":    func() int { return MaxSearches },
-	"maxPictures":    func() int { return MaxPictures },
-	"maxDrawings":    func() int { return MaxDrawings },
-	"drawWithin":     func() string { return notation.Length(llm.DrawWithin) },
-	"maxDrawing":     func() int { return MaxDrawing },
-	"maxReferences":  func() int { return MaxReferences },
-	"maxCodeHits":    func() int { return memory.CodeHits },
-	"maxCodeListed":  func() int { return memory.CodeListed },
-	"codeWithin":     func() string { return notation.Length(script.Within) },
-	"codeComputes":   func() string { return notation.Length(script.Computes) },
-	"maxAloud":       func() int { return MaxAloud },
-	"maxSaid":        func() int { return rooms.MaxSaid },
-	"listened":       func() []string { return events.Listened },
-	"maxSkill":       func() int64 { return skills.MaxBytes },
-	"maxEntries":     func() int { return skills.MaxEntries },
-	"maxSkills":      func() int { return skills.MaxSkills },
-	"maxDescription": func() int { return skills.MaxDescription },
-	"maxSticker":     func() int { return stickers.MaxName },
-	"maxStickerNote": func() int { return stickers.MaxNote },
-	"add":            func(a, b int) int { return a + b },
+	"maxPrivate":       func() int { return memory.MaxPrivate },
+	"maxPublic":        func() int { return memory.MaxPublic },
+	"maxNote":          func() int { return memory.MaxNote },
+	"among":            among,
+	"often":            func() time.Duration { return reminders.Often },
+	"mostOften":        func() int { return reminders.MostOften },
+	"shortest":         func() time.Duration { return reminders.Shortest },
+	"maxPending":       func() int { return reminders.MaxPending },
+	"maxReminder":      func() int { return reminders.MaxText },
+	"maxSecrets":       func() int { return secrets.Most },
+	"maxSecretName":    func() int { return secrets.MaxName },
+	"maxSecretCommand": func() int { return secrets.MaxCommand },
+	"maxQuiet":         func() string { return notation.Length(rooms.MaxQuiet) },
+	"minNap":           func() string { return notation.Length(rooms.MinNap) },
+	"maxNap":           func() string { return notation.Length(rooms.MaxNap) },
+	"maxYears":         func() int { return reminders.MaxYears },
+	"duration":         lengthOf,
+	"maxName":          func() int { return rooms.MaxName },
+	"maxTopic":         func() int { return rooms.MaxTopic },
+	"maxFiles":         func() int { return events.MaxFiles },
+	"kind":             kind,
+	"defaultWait":      func() int { return int(spacetools.DefaultWait / time.Second) },
+	"maxWait":          func() int { return int(spacetools.MaxWait / time.Second) },
+	"join":             strings.Join,
+	"plain":            func(s string) string { return rooms.Plain(s, len(s)+1) },
+	"short":            func(s string) string { return rooms.Plain(s, maxShort) },
+	"quote":            rooms.Quote,
+	"goodbyeMinutes":   func() int { return int(events.GoodbyeWithin / time.Minute) },
+	"indent":           indent,
+	"size":             size,
+	"span":             func(ms int64) string { return notation.Length(time.Duration(ms) * time.Millisecond) },
+	"length":           notation.Length,
+	"id":               identify,
+	"maxDrivePath":     func() int { return drive.MaxPath },
+	"maxQuestion":      func() int { return MaxQuestion },
+	"maxCalls":         func() int { return MaxCalls },
+	"maxSearches":      func() int { return MaxSearches },
+	"maxPictures":      func() int { return MaxPictures },
+	"maxDrawings":      func() int { return MaxDrawings },
+	"drawWithin":       func() string { return notation.Length(llm.DrawWithin) },
+	"maxDrawing":       func() int { return MaxDrawing },
+	"maxReferences":    func() int { return MaxReferences },
+	"maxCodeHits":      func() int { return memory.CodeHits },
+	"maxCodeListed":    func() int { return memory.CodeListed },
+	"codeWithin":       func() string { return notation.Length(script.Within) },
+	"codeComputes":     func() string { return notation.Length(script.Computes) },
+	"maxAloud":         func() int { return MaxAloud },
+	"maxSaid":          func() int { return rooms.MaxSaid },
+	"listened":         func() []string { return events.Listened },
+	"maxSkill":         func() int64 { return skills.MaxBytes },
+	"maxEntries":       func() int { return skills.MaxEntries },
+	"maxSkills":        func() int { return skills.MaxSkills },
+	"maxDescription":   func() int { return skills.MaxDescription },
+	"maxSticker":       func() int { return stickers.MaxName },
+	"maxStickerNote":   func() int { return stickers.MaxNote },
+	"add":              func(a, b int) int { return a + b },
 }
 
 // maxShort is how much is shown of a reminder that is only named.
@@ -231,6 +235,8 @@ type Voice struct {
 	// that do, as it names them, where there are several.
 	Draws    bool
 	Painters []string
+	// AsksSecrets says that the agent can ask the user for what it must not see.
+	AsksSecrets bool
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one: into a room of its own, or, when it is
 	// in a room, into that. KnowsCoding says that it can, or can read a room with one.
@@ -400,6 +406,11 @@ type words struct {
 	Forward events.Forward
 	// Terminal is the Space at whose terminal the user is.
 	Terminal events.Terminal
+	// Secret is what became of a call that asks the user for something, Wanted are those that it
+	// waits for, and Settled is what became of one.
+	Secret  Secret
+	Wanted  []secrets.Request
+	Settled events.SecretSettled
 	// Access is what the user decided on who may talk with it in private. Most is how
 	// often somebody can wake it there, and Present says that the user has the private chat open.
 	Access  events.Access
@@ -820,10 +831,10 @@ func (v Voice) NotCarried(why string, r im.Route, name string) string {
 // Reminder tells what became of a call about the agent's reminders.
 func (v Voice) Reminder(r reminders.Result) string { return v.write(r.Say, words{Reminder: r}) }
 
-// Wakes tells all that is to wake the agent, or is not to: its reminders, what it waits for
-// and its rules.
-func (v Voice) Wakes(r reminders.Result, others rooms.Result) string {
-	return v.write("wakes_listed", words{Reminder: r, Room: others})
+// Wakes tells all that is to wake the agent, or is not to: its reminders, what it waits for,
+// of which wanted is what the user is to enter, and its rules.
+func (v Voice) Wakes(r reminders.Result, others rooms.Result, wanted []secrets.Request) string {
+	return v.write("wakes_listed", words{Reminder: r, Room: others, Wanted: wanted})
 }
 
 // Messaging tells where else than on the web the user can talk with the agent, and whether
@@ -1138,7 +1149,7 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		events.KindChanged: &w.Changed, events.KindAvatar: &w.Avatar, events.KindProfile: &w.Profile, events.KindForward: &w.Forward,
 		events.KindTerminal: &w.Terminal, events.KindAccess: &w.Access, events.KindInvited: &w.Invited, events.KindGroup: &w.OfGroup,
 		events.KindStopped: &events.Stopped{}, events.KindResumed: &w.Met, events.KindMet: &w.Met,
-		events.KindLetter: &events.Letter{}, events.KindNap: &events.Nap{},
+		events.KindLetter: &events.Letter{}, events.KindNap: &events.Nap{}, events.KindSecretSettled: &w.Settled,
 	}[e.Kind]
 	if !tells {
 		if v.InRoom {
@@ -1170,6 +1181,8 @@ func (v Voice) heard(e *events.Event) (llm.Message, error) {
 		}
 	case events.KindProgram:
 		w.Words = v.unforged(w.Program.Text, "a program")
+	case events.KindSecretSettled:
+		w.Words = v.unforged(w.Settled.Output, "a command")
 	case events.KindReminder:
 		came := e.At.Add(time.Duration(w.Due.LateMS) * time.Millisecond)
 		w.When, w.WasDue = v.Time(came, e.TZ), w.When

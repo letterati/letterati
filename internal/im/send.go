@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -308,6 +309,51 @@ func (s *Service) Trouble(ctx context.Context, tx pgx.Tx, agent, member uuid.UUI
 	return s.say(ctx, q, r, "im:trouble:"+uuid.NewString(), nil, sayTrouble+kind)
 }
 
+// AsksForSecret tells the user on a platform that an agent asks them for something that no
+// model may see, and where to enter it: not there, or the agent would read it. That is where
+// they spoke that this wake is about, or, while they are at no page, where the agent writes
+// of its own accord; they need not have asked for it on the web to have left since. names is
+// what it is called. Via of what it returns is nil when nobody was told.
+func (s *Service) AsksForSecret(ctx context.Context, tx pgx.Tx, agent, member, request uuid.UUID, names []string) (Route, error) {
+	q := dbq.New(tx)
+	// Nobody disconnects it until the words are written.
+	if err := q.LockInstallation(ctx); err != nil {
+		return Route{}, err
+	}
+	from, err := q.UserSpokeFrom(ctx, member)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return Route{}, fmt.Errorf("where the user spoke: %w", err)
+	}
+	rows, err := s.accounts(ctx, q, agent)
+	if err != nil || len(rows) == 0 || from.Platform == "" && s.Presence.Present() {
+		return Route{}, err
+	}
+	to, err := chosen(ctx, q, agent, rows)
+	if err != nil {
+		return Route{}, err
+	}
+	if i := slices.IndexFunc(rows, func(a dbq.ImAccount) bool { return a.Platform == from.Platform }); i >= 0 {
+		to = rows[i]
+	}
+	if to.PeerID == nil {
+		return Route{}, nil
+	}
+	a, err := q.AgentOnIM(ctx, agent)
+	if err != nil {
+		return Route{}, err
+	}
+	what, where := sayToEnterWeb, ""
+	if at := s.secretsAt(); at != "" {
+		what, where = sayToEnter, "\n"+at+request.String()
+	}
+	text := words(a.Language, what, a.Name, strings.Join(names, words(a.Language, sayAnd, a.Name, ""))) + where
+	if _, err := q.AddOutgoing(ctx, dbq.AddOutgoingParams{AccountID: to.ID, Key: "im:secret:" + request.String(), Text: text, Now: s.Clock.Now()}); err != nil {
+		return Route{}, fmt.Errorf("write down what is to be sent: %w", err)
+	}
+	via := s.via(to)
+	return Route{Via: &via, Platform: via.Name, Stuck: to.Problem != "", account: to.ID, agent: agent}, nil
+}
+
 // KeepsPassing tells the user that an agent has passed on between two of its conversations
 // for long and does not stop, once for each time that this began. It is told wherever the
 // user is, since no page of the front has it. It returns what is sent for that; nothing
@@ -413,6 +459,11 @@ func (s *Service) next(ctx context.Context, adapter Adapter, r dbq.ImAccount, c 
 	m := Outgoing{Group: row.Grouped, Topic: o.Topic, Key: o.Key, Text: o.Text, System: o.EventID == nil || o.Key == filesKey(*o.EventID)}
 	if o.PeerID == nil && !m.Group && !m.System && o.Text != "" {
 		if m.Without, m.Doors, err = s.doors(ctx, q, r, o.Text); err != nil {
+			return 0, err
+		}
+	}
+	if m.System {
+		if m.Without, m.Doors, err = s.entry(ctx, q, r, o.Text); err != nil {
 			return 0, err
 		}
 	}

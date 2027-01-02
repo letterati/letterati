@@ -309,7 +309,8 @@ type Outgoing struct {
 	Text string
 	// Doors are the rooms that Text ends with a link to, and Without is what it says without
 	// those links, for a platform that shows them as buttons. Whatever it cannot show so, it
-	// sends Text of, which has all of them.
+	// sends Text of, which has all of them. What the core says may have the page of a secret
+	// that the user is to enter in the place of a room.
 	Doors   []Door
 	Without string
 	// System means that the core says this and not the agent, in plain words. It

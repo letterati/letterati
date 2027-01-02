@@ -12,6 +12,7 @@ import { useCore } from "@/lib/core"
 import { useNext } from "@/lib/draft"
 import { type Theme, theme, themes } from "@/lib/look"
 import { portraitOf } from "@/lib/portrait"
+import { useAskedIn } from "@/lib/secrets"
 import { m } from "@/paraglide/messages"
 import { Away } from "@/pausing"
 import { Rooms } from "@/side-rooms"
@@ -53,11 +54,12 @@ function ThemeButton() {
 function Agents() {
   const agents = useAgents()
   const next = useNext()
+  const asked = useAskedIn()
   if (!agents) return null
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-px">
       {agents.filter(isShown).map((agent) => (
-        <Row key={agent.id} agent={agent} />
+        <Row key={agent.id} agent={agent} asks={asked.has(agent.mainConversationId)} />
       ))}
       <Link to="/agents/$agentId" params={{ agentId: next }} className={row}>
         <New />
@@ -67,13 +69,14 @@ function Agents() {
   )
 }
 
-function Row({ agent }: { agent: Agent }) {
+function Row({ agent, asks }: { agent: Agent; asks: boolean }) {
   return (
     <Link to="/agents/$agentId" params={{ agentId: addressOf(agent) }} className={row}>
       <Seal {...portraitOf(agent)} size={24} />
       <span className="min-w-0 flex-1 truncate">{agent.name}</span>
       <Away agent={agent} />
       <State
+        asks={asks}
         working={standingOf(agent) === "here" && !!agent.workingSince}
         stuck={!!agent.problem}
         unread={agent.unread}

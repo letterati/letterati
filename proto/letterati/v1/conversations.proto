@@ -7,6 +7,7 @@ import "letterati/v1/agents.proto";
 import "letterati/v1/coding_agents.proto";
 import "letterati/v1/files.proto";
 import "letterati/v1/models.proto";
+import "letterati/v1/secrets.proto";
 
 // ConversationService is about what is said.
 service ConversationService {
@@ -364,6 +365,11 @@ message Event {
     // Somebody changed a message on a platform. Only SystemService.Watch tells of it, too;
     // ListEvents has the message as it is now.
     Edited edited = 26;
+    // Something that the user is asked to enter, as it stands now.
+    SecretRequest secret = 27;
+    // What became of it. Only SystemService.Watch tells of it; ListEvents has it where that
+    // was asked.
+    SecretRequest secret_settled = 28;
   }
   // What is on a message or a letter as it is asked for.
   repeated Reaction reactions = 25;

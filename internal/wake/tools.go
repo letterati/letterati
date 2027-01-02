@@ -149,6 +149,7 @@ func (w *wake) definitions() []llm.Tool {
 			tool(spacetools.WriteInput, param{"process", typeText}, param{"text", typeTextOrNull}, param{"end_input", typeYesOrNull}),
 			tool(spacetools.StopProcess, param{"process", typeText}),
 		}
+		there = append(there, w.secretTools(spaces)...)
 	}
 	if w.voice.Drive {
 		say = append(say, param{"files", typeTextsOrNull})
@@ -236,7 +237,7 @@ func (w *wake) definitions() []llm.Tool {
 // so there is never a call that may or may not have run. Only what is done in a
 // Space or the Drive, or fetched from there, is different (space.go), what has to be asked there
 // (coding.go), what is searched on the web (search.go) or drawn (draw.go), how it thinks (models.go), what is said aloud (aloud.go),
-// pictures and stickers (stickers.go), what was sent (attachment.go), and a program, whose calls come here one by one
+// pictures and stickers (stickers.go), what was sent (attachment.go), what the user is to enter (secrets.go), and a program, whose calls come here one by one
 // (script.go). What is called where
 // people from outside speak goes no further than actOutside (outside.go).
 func (w *wake) act(step int64, i int, c llm.ToolCall) error {
@@ -277,6 +278,8 @@ func (w *wake) act(step int64, i int, c llm.ToolCall) error {
 			return w.saveAvatar(step, i, c)
 		case toolArrangeModels:
 			return w.arrangeModels(step, c)
+		case toolSecretFile, toolSecretInput:
+			return w.askForSecret(step, i, c)
 		}
 	}
 	if w.ofPictures(c) {

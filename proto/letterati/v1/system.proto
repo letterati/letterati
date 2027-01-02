@@ -7,6 +7,7 @@ import "letterati/v1/agents.proto";
 import "letterati/v1/conversations.proto";
 import "letterati/v1/profile.proto";
 import "letterati/v1/rooms.proto";
+import "letterati/v1/secrets.proto";
 
 // SystemService reports on the running core.
 service SystemService {
@@ -75,6 +76,9 @@ message WatchResponse {
   // this is every active item with its full text; on a live_only frame it holds
   // only what changed or ended since the previous frame on this stream.
   repeated LiveItem live = 18;
+  // All that the user is asked to enter and that is not over, in any conversation, the first
+  // asked first.
+  repeated SecretRequest secrets = 19;
 }
 
 // LiveItem is ephemeral text still being streamed before it reaches the database:

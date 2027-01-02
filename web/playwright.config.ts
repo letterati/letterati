@@ -79,6 +79,7 @@ export default defineConfig({
       "memory",
       "reminders",
       "skills",
+      "secrets",
       "containers",
       "kibotos",
       "spaces",

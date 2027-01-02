@@ -32,6 +32,11 @@ const (
 	sayKeyDeleted = "passkey_deleted"
 	// sayOpen is on a button that opens a room.
 	sayOpen = "open"
+	// sayToEnter is of something that an agent asks the user to enter, and sayEnter on the
+	// button that opens the page for it. Without an address to open it is sayToEnterWeb.
+	sayToEnter    = "to_enter"
+	sayToEnterWeb = "to_enter_web"
+	sayEnter      = "enter"
 	// sayFiles is followed by the names of the files, with sayAnd between them.
 	sayFiles = "files"
 	sayAnd   = "and"
@@ -54,6 +59,9 @@ var said = map[string]map[string]string{
 		sayKeyAdded:   "This is Letterati, not {agent}. The passkey “{passkey}” was added, and Letterati on the web can be opened with it. If that was not you, delete it there under Settings.",
 		sayKeyDeleted: "This is Letterati, not {agent}. The passkey “{passkey}” was deleted, and Letterati on the web cannot be opened with it any more.",
 		sayOpen:       "Open “{room}”",
+		sayToEnter:    "{agent} asks you to enter: {asked}. Do that on the web, not here: what is written here, {agent} can read.",
+		sayToEnterWeb: "{agent} asks you to enter: {asked}. Do that in Letterati on the web, not here: what is written here, {agent} can read.",
+		sayEnter:      "Enter it",
 		sayFiles:      "Sent by {agent}, to be seen in Letterati on the web: ",
 		sayAnd:        ", ",
 
@@ -78,6 +86,9 @@ var said = map[string]map[string]string{
 		sayKeyAdded:   "这是 Letterati，不是 {agent}。已添加 Passkey“{passkey}”，可以用它登录 Letterati 的网页。如果不是你本人操作，请在网页的「设置」里删除。",
 		sayKeyDeleted: "这是 Letterati，不是 {agent}。已删除 Passkey“{passkey}”，不能再用它登录 Letterati 的网页。",
 		sayOpen:       "打开“{room}”",
+		sayToEnter:    "{agent} 需要你填写：{asked}。请在网页上填写，不要发在这里：发在这里的内容 {agent} 看得到。",
+		sayToEnterWeb: "{agent} 需要你填写：{asked}。请到 Letterati 的网页上填写，不要发在这里：发在这里的内容 {agent} 看得到。",
+		sayEnter:      "去填写",
 		sayFiles:      "{agent} 发了文件，在 Letterati 的网页上看：",
 		sayAnd:        "、",
 
@@ -90,7 +101,7 @@ var said = map[string]map[string]string{
 	},
 }
 
-// words fills in what the text names: a group, a passkey or a room, by its name.
+// words fills in what the text names: a group, a passkey, a room or what is asked for, by its name.
 func words(language, what, agent, named string) string {
 	in := said[language]
 	if in == nil {
@@ -101,7 +112,7 @@ func words(language, what, agent, named string) string {
 		text = in[sayTrouble]
 	}
 	// At once, so that nothing is put in what a name has in it.
-	return strings.NewReplacer("{agent}", agent, "{group}", named, "{passkey}", named, "{room}", named).Replace(text)
+	return strings.NewReplacer("{agent}", agent, "{group}", named, "{passkey}", named, "{room}", named, "{asked}", named).Replace(text)
 }
 
 // maxFileName is how many characters of a file's name are shown on a platform.

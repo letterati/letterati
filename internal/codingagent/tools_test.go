@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/letterati/letterati/internal/codingagent"
 	"github.com/letterati/letterati/internal/codingagent/driver"
+	"github.com/letterati/letterati/internal/secrets"
 	"github.com/letterati/letterati/internal/space"
 )
 
@@ -61,7 +63,7 @@ func TestTheToolsOfARoom(t *testing.T) {
 			t.Errorf("it was told %q, %q, %q", used[0].Output, used[1].Output, used[2].Output)
 		}
 		turns := d.turns()
-		if first := d.steps(turns[len(turns)-1].ID)[0]; first.Text != "room_say, room_history" {
+		if first := d.steps(turns[len(turns)-1].ID)[0]; first.Text != "room_say, room_history, ask_for_secret_file, ask_for_secret_input" {
 			t.Errorf("its tools are %q", first.Text)
 		}
 
@@ -262,4 +264,50 @@ func TestNothingOfItIsLogged(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A coding agent is told once that the user entered what it asked for, and never what it was. A
+// call that comes again asks them once, and nobody asks where the room is over.
+func TestACodingAgentAsksForASecret(t *testing.T) {
+	d := withVendors(t, "claude")
+	d.open("call ask_for_secret_file {\"secrets\":[{\"name\":\"Token\",\"path\":\"~/token\"}]}\nsay Asked.")
+	d.answered("Asked.")
+	if used := d.used(); len(used) != 1 || used[0].State != driver.Done || used[0].Output != `{"ok":true,"secret":"secret_1","card":"below_your_next_message"}` {
+		t.Fatalf("it used %+v", used)
+	}
+	waiting, err := secrets.Waiting(t.Context(), d.Pool)
+	if err != nil || len(waiting) != 1 || waiting[0].Secrets[0].Path != "~/token" || !waiting[0].ByCoding {
+		t.Fatalf("waiting %+v %v", waiting, err)
+	}
+	entered := secrets.New(secrets.Options{Pool: d.Pool, Clock: d.clock, Log: slog.New(slog.DiscardHandler), Bell: d.Bell, Spaces: d.Manager})
+	if r, err := entered.Provide(t.Context(), waiting[0].ID, [][]byte{[]byte("hush-hush")}, false); err != nil || r.State != secrets.Done {
+		t.Fatalf("it is %+v %v", r, err)
+	}
+	d.until("it hears of it", func() bool { return len(d.turns()) == 2 && d.agent().Turn == nil })
+	if n := d.count("SELECT count(*) FROM deliveries d JOIN events e ON e.id = d.event_id WHERE e.kind = 'secret_settled' AND d.state = 'handled'"); n != 1 {
+		t.Errorf("told %d times", n)
+	}
+	if got := d.Machine.Root("cat " + d.Machine.Home + "/token"); got != "hush-hush" {
+		t.Errorf("there is %q", got)
+	}
+
+	d.say("sleep 600")
+	d.works2()
+	_, own := d.credential()
+	same := space.Call{Space: d.ID, Credential: own, ID: uuid.NewString(), Tool: "ask_for_secret_input", Arguments: json.RawMessage(`{"name":"Passphrase","command":"cat"}`)}
+	for range 2 {
+		if a, err := d.host.Call(t.Context(), same); err != nil || a.Failed {
+			t.Errorf("%+v %v", a, err)
+		}
+	}
+	if n := d.count("SELECT count(*) FROM secret_requests WHERE state = 'open'"); n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+	// What nobody waits for any more is taken back.
+	if err := d.rooms.Archive(t.Context(), d.room); err != nil {
+		t.Fatal(err)
+	}
+	if n := d.count("SELECT count(*) FROM secret_requests WHERE state = 'open'"); n != 0 {
+		t.Error("it is still asked for")
+	}
 }

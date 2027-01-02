@@ -89,18 +89,18 @@ UPDATE listeners SET state = 'over' WHERE conversation_id = @conversation_id::uu
 UPDATE listeners SET state = 'cancelled' WHERE agent_id = @agent_id AND state = 'on' RETURNING text;
 
 -- name: AddWaitForUser :exec
-INSERT INTO user_waits (conversation_id, request_id, body, since) VALUES (@conversation_id, sqlc.narg(request_id), @body, @since);
+INSERT INTO user_waits (conversation_id, request_id, secret_id, body, since) VALUES (@conversation_id, sqlc.narg(request_id), sqlc.narg(secret_id), @body, @since);
 
 -- name: EndWaitsForUser :exec
 -- The coding agent in a room goes on, and the end of its turn is not the last of it any
 -- more. What it asked waits still, unless that is over too.
-DELETE FROM user_waits WHERE conversation_id = @conversation_id AND (@requests::boolean OR request_id IS NULL);
+DELETE FROM user_waits WHERE conversation_id = @conversation_id AND (@requests::boolean OR request_id IS NULL AND secret_id IS NULL);
 
 -- name: WaitsForUser :many
 -- Since when things wait for the user, the first one first. The end of a turn does not
 -- while a subagent is at work: the coding agent begins another with what that reports.
 SELECT w.id, w.since FROM user_waits w
-WHERE w.request_id IS NOT NULL OR NOT EXISTS (
+WHERE w.request_id IS NOT NULL OR w.secret_id IS NOT NULL OR NOT EXISTS (
     SELECT FROM members m JOIN coding_turns t ON t.coding_agent_id = m.coding_agent_id JOIN coding_steps s ON s.turn_id = t.id
     WHERE m.conversation_id = w.conversation_id AND s.kind = 'agent' AND s.state = 'running')
 ORDER BY w.since, w.id;
@@ -109,7 +109,8 @@ ORDER BY w.since, w.id;
 -- Whoever takes some deals with them. What was answered meanwhile waits no more.
 WITH taken AS (DELETE FROM user_waits WHERE id = ANY(@ids::bigint[]) RETURNING *)
 SELECT w.id, w.conversation_id, w.body, w.since FROM taken w
-WHERE w.request_id IS NULL OR EXISTS (SELECT FROM coding_requests r WHERE r.id = w.request_id AND r.state = 'waiting')
+WHERE (w.request_id IS NULL OR EXISTS (SELECT FROM coding_requests r WHERE r.id = w.request_id AND r.state = 'waiting'))
+  AND (w.secret_id IS NULL OR EXISTS (SELECT FROM secret_requests r WHERE r.id = w.secret_id AND r.state = 'open'))
 ORDER BY w.since, w.id;
 
 -- name: TellsOfAgentless :one

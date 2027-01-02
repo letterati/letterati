@@ -36,19 +36,24 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		plain["message_thread_id"], full["message_thread_id"] = topic, topic
 	}
 	if m.System {
-		plain["text"] = "<b>Letterati</b>\n<blockquote>" + html.EscapeString(m.Text) + "</blockquote>"
+		plain["text"] = official(m.Text)
 		plain["parse_mode"] = "HTML"
 		// Telegram makes links of file names such as notes.md, and would show
 		// whatever site there is.
 		plain["link_preview_options"] = map[string]any{"is_disabled": true}
+		if len(m.Doors) > 0 {
+			whole := plain["text"]
+			plain["text"], plain["reply_markup"] = official(m.Without), buttons(m.Doors)
+			if answer := t.send(ctx, c, "sendMessage", plain); !rejected(answer) {
+				return answer
+			}
+			delete(plain, "reply_markup") // as below
+			plain["text"] = whole
+		}
 		return t.send(ctx, c, "sendMessage", plain)
 	}
 	if len(m.Doors) > 0 {
-		rows := make([][]map[string]string, len(m.Doors))
-		for i, d := range m.Doors {
-			rows[i] = []map[string]string{{"text": d.Label, "url": d.URL}}
-		}
-		full["rich_message"], full["reply_markup"] = map[string]any{"markdown": rich(m.Without)}, map[string]any{"inline_keyboard": rows}
+		full["rich_message"], full["reply_markup"] = map[string]any{"markdown": rich(m.Without)}, buttons(m.Doors)
 		answer, is := t.post(ctx, c, "sendRichMessage", full)
 		if !rejected(answer) {
 			if is.Rich != nil {
@@ -78,6 +83,20 @@ func (t *Telegram) Send(ctx context.Context, c im.Connection, m im.Outgoing) im.
 		answer.Astray.Emoji = events.EmojiIDs(m.Text)
 	}
 	return answer
+}
+
+// official is what the core says, as HTML.
+func official(text string) string {
+	return "<b>Letterati</b>\n<blockquote>" + html.EscapeString(text) + "</blockquote>"
+}
+
+// buttons are what a message leads to, one below the other.
+func buttons(doors []im.Door) map[string]any {
+	rows := make([][]map[string]string, len(doors))
+	for i, d := range doors {
+		rows[i] = []map[string]string{{"text": d.Label, "url": d.URL}}
+	}
+	return map[string]any{"inline_keyboard": rows}
 }
 
 // replyTo names the message that one is a reply to, or is nil. Without more, Telegram

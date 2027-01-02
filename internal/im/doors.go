@@ -12,7 +12,7 @@ import (
 	"github.com/letterati/letterati/internal/db/dbq"
 )
 
-// Door is a room that a message leads to, for a platform that can show that as a button.
+// Door is a room that a message leads to, or the page of a secret, for a platform that can show that as a button.
 type Door struct{ Label, URL string }
 
 const (
@@ -109,6 +109,28 @@ func (s *Service) roomsAt() string {
 		return ""
 	}
 	return strings.TrimSuffix(s.PublicURL, "/") + "/rooms/"
+}
+
+// secretsAt is the same for the page where the user enters a secret.
+func (s *Service) secretsAt() string {
+	if s.PublicURL == "" {
+		return ""
+	}
+	return strings.TrimSuffix(s.PublicURL, "/") + "/secrets/"
+}
+
+// entry is the page of a secret that what the core says ends with, and what it says without
+// that.
+func (s *Service) entry(ctx context.Context, q *dbq.Queries, r dbq.ImAccount, text string) (string, []Door, error) {
+	without, last, found := strings.Cut(text, "\n")
+	if at := s.secretsAt(); !found || at == "" || !strings.HasPrefix(last, at) {
+		return "", nil, nil
+	}
+	a, err := q.AgentOnIM(ctx, r.AgentID)
+	if err != nil {
+		return "", nil, err
+	}
+	return without, []Door{{Label: words(a.Language, sayEnter, a.Name, ""), URL: last}}, nil
 }
 
 // addressed has the links to rooms lead to where the Web UI is now: what an agent was given

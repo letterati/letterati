@@ -104,10 +104,11 @@ LIMIT @most;
 -- name: EventsBefore :many
 -- The latest first; before is 0 for the end of the conversation. Reactions and
 -- edits are not among them: they belong to the message that they are about (ReactionsOn,
--- LastEdits).
+-- LastEdits). Nor is what became of a secret that was asked for, which is shown where that
+-- was asked (SecretsByID).
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author, COALESCE(p.kind = 'user', false)::boolean AS by_user, COALESCE(p.kind = 'external', false)::boolean AS by_external
 FROM events e LEFT JOIN members m ON m.id = e.author_id LEFT JOIN persons p ON p.id = m.person_id
-WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('reaction', 'edited', 'command', 'turn', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
+WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before) AND e.kind NOT IN ('reaction', 'edited', 'secret_settled', 'command', 'turn', 'reminder', 'program', 'await', 'listener', 'away', 'im', 'rebuilt', 'changed', 'profile', 'avatar', 'forward', 'terminal', 'goodbye', 'access', 'group')
 ORDER BY e.id DESC
 LIMIT @most;
 
@@ -160,14 +161,14 @@ WHERE member_id = @member_id AND state = 'pending' AND wakes AND (sqlc.narg(even
 -- name: ShelveDeliveriesIn :execrows
 -- The same for everybody in a conversation. Unless it is everything, some things
 -- stay a reason to wake: a reminder, the end of a command, what a program told an
--- agent, what an agent waited for, and what the user or somebody from outside said
+-- agent, what an agent waited for, what the user entered for it, and what they or somebody from outside said
 -- while nobody whom it was to wake has seen it: that another read it in passing does
 -- not count. A coding agent has seen what its process was given, though that has not
 -- said so yet.
 UPDATE deliveries d SET wakes = false FROM members m, events e
 WHERE m.id = d.member_id AND m.conversation_id = @conversation_id AND e.id = d.event_id AND d.state = 'pending' AND d.wakes
-  AND (@everything::boolean OR e.kind NOT IN ('reminder', 'command', 'program', 'await', 'listener') AND NOT (
-    e.kind IN ('letter', 'message', 'nudge')
+  AND (@everything::boolean OR NOT (e.kind IN ('reminder', 'command', 'program', 'await', 'listener') OR e.kind = 'secret_settled' AND m.person_id IS NOT NULL) AND NOT (
+    e.kind IN ('letter', 'message', 'nudge', 'secret_settled')
     AND EXISTS (SELECT FROM members a JOIN persons p ON p.id = a.person_id WHERE a.id = e.author_id AND p.kind IN ('user', 'external'))
     AND NOT EXISTS (SELECT FROM deliveries o WHERE o.event_id = e.id AND o.wakes AND o.state IN ('seen', 'handled'))
     AND NOT EXISTS (SELECT FROM deliveries o JOIN members t ON t.id = o.member_id JOIN coding_agents c ON c.id = t.coding_agent_id

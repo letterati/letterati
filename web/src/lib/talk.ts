@@ -95,6 +95,9 @@ const asEdited = (events: Event[]) =>
       : e
   })
 
+/** What the stream tells of something that is there already. */
+const changes = new Set<Event["body"]["case"]>(["reacted", "edited", "secretSettled"])
+
 /** What happened while the latest of a conversation was on its way. */
 const loading = new Map<string, Event[]>()
 
@@ -126,7 +129,7 @@ listen(({ events: all, agents, lastEvent }) => {
     else if (body.case === "edited" && body.value.message)
       edits.set(body.value.eventId, body.value.message)
   // These change what is there and are nothing that anybody said.
-  const events = all.filter((e) => e.body.case !== "reacted" && e.body.case !== "edited")
+  const events = all.filter((e) => !changes.has(e.body.case))
   const changed = events.length < all.length
   const were = mains
   mains = new Set(agents.map((a) => a.mainConversationId))

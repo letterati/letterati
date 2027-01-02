@@ -722,9 +722,13 @@ func (s *Store) Archived(ctx context.Context) (dbq.ArchivedStandingRow, error) {
 	return out, nil
 }
 
-// archive takes a room off the list, and nobody listens any more for what happens there.
+// archive takes a room off the list, and nobody listens any more for what happens there, nor
+// waits for what the user was to enter.
 func archive(ctx context.Context, tx pgx.Tx, room uuid.UUID, now time.Time) error {
 	if err := dbq.New(tx).EndListenersIn(ctx, dbq.EndListenersInParams{ConversationID: room}); err != nil {
+		return err
+	}
+	if err := withdrawSecrets(ctx, tx, room, nil, now); err != nil {
 		return err
 	}
 	return dbq.New(tx).SetArchived(ctx, dbq.SetArchivedParams{ID: room, Now: now})

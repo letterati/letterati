@@ -549,7 +549,7 @@ func (t *Tools) holding(ctx context.Context, c Call, a args) (here, string, erro
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return here{}, "", fmt.Errorf("look up a command: %w", err)
 	}
-	if err == nil && !was.Ending {
+	if err == nil && !was.Ending && !strings.HasPrefix(id, space.Unlisted) {
 		all, err := t.Spaces.As(c.Agent).Spaces(ctx)
 		if err != nil {
 			return here{}, "", err

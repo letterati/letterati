@@ -1519,6 +1519,21 @@ func (q *Queries) SetMain(ctx context.Context, arg SetMainParams) error {
 	return err
 }
 
+const stopProcess = `-- name: StopProcess :exec
+UPDATE space_commands SET stopping = true WHERE space_id = $1 AND process_id = $2 AND NOT ending
+`
+
+type StopProcessParams struct {
+	SpaceID   uuid.UUID
+	ProcessID string
+}
+
+// One that is over is none the worse for it.
+func (q *Queries) StopProcess(ctx context.Context, arg StopProcessParams) error {
+	_, err := q.db.Exec(ctx, stopProcess, arg.SpaceID, arg.ProcessID)
+	return err
+}
+
 const stopProcessesOf = `-- name: StopProcessesOf :exec
 UPDATE space_commands SET stopping = true WHERE agent_id = $1::uuid AND NOT ending
 `

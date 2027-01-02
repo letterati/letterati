@@ -186,12 +186,32 @@ function bare(event: Event): Bare | undefined {
   }
 }
 
+/** Has what somebody asks the user to enter stand below what they say of that, though they
+ * asked first: below all they said until it was over, or somebody else spoke. */
+function askedBelow(all: Bare[]) {
+  const out = [...all]
+  // From the end, so that several in a row stay in their order.
+  for (let at = out.length - 1; at >= 0; at--) {
+    const one = out[at]!
+    if (one.event?.body.case !== "secret") continue
+    const { settledAt } = one.event.body.value
+    const until = settledAt ? timestampMs(settledAt) : Infinity
+    let to = at
+    for (let next = out[to + 1]; next; next = out[to + 1]) {
+      if (next.own || next.by !== one.by || next.text === undefined || next.at >= until) break
+      out[to++] = next
+    }
+    out[to] = one
+  }
+  return out
+}
+
 /** How long after its first message a run may go on. */
 const runFor = 5 * 60 * 1000
 
 export function lines(events: Event[], sent: Sent[]): Line[] {
   const all: Bare[] = [
-    ...events.flatMap((event) => bare(event) ?? []),
+    ...askedBelow(events.flatMap((event) => bare(event) ?? [])),
     ...sent.map((s) => ({
       key: s.id,
       by: "",

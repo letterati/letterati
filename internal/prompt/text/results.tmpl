@@ -218,7 +218,23 @@ take the pictures of all results of a step only behind the last one, each after 
 {{define "reminder_unknown"}}{{json "error" "not_found" "id" (id "reminder" .Reminder.One.Number)}}{{end}}
 {{define "listener_unknown"}}{{json "error" "not_found" "id" (id "listener" .Room.Number)}}{{end}}
 {{define "reminder_over"}}{{with .Reminder.One}}{{if eq .State "cancelled"}}{{json "error" "already_cancelled" "id" (id "reminder" .Number)}}{{else}}{{json "error" "already_came" "id" (id "reminder" .Number)}}{{end}}{{end}}{{end}}
-{{define "cancel_no_id"}}{{json "error" "invalid_id" "expected" (list "reminder_…" "listener_…")}}{{end}}
+{{define "cancel_no_id"}}{{$all := list "reminder_…" "listener_…"}}{{if .AsksSecrets}}{{$all = push $all "secret_…"}}{{end}}{{json "error" "invalid_id" "expected" $all}}{{end}}
+{{/* ask_for_secret_file, ask_for_secret_input, and cancel_wake of what they asked for. A coding agent asks first and says what it is for at the end of its turn, and the page has the card below that. Before "card" said so here, gpt-6.3-astra sent the user to a card above its words in 3 of 3, in Chinese. */}}
+{{define "secret_asked"}}{{with .Secret}}{{$to := ""}}{{if .Route.Via}}{{$to = $.On .Route.Platform}}{{end}}
+{{- json "ok" true "secret" (id "secret" .Number) "shown_on" (list "web") "sending_to?" $to "may_notify_devices?" .Reminds "wakes_you" true}}{{end}}{{end}}
+{{define "coding_secret_asked"}}{{json "ok" true "secret" (id "secret" .Secret.Number) "card" "below_your_next_message"}}{{end}}
+{{define "secret_cancelled"}}{{json "ok" true "cancelled" (id "secret" .Secret.Number)}}{{end}}
+{{define "secret_unknown"}}{{json "error" "not_found" "id" (id "secret" .Secret.Number)}}{{end}}
+{{define "secret_over"}}{{json "error" "being_entered" "id" (id "secret" .Secret.Number)}}{{end}}
+{{define "secret_count"}}{{json "error" "invalid" "field" "secrets" "min" 1 "max" maxSecrets}}{{end}}
+{{define "secret_name"}}{{json "error" "invalid" "field" "name" "expected" (printf "a name, and at most %d characters" maxSecretName)}}{{end}}
+{{define "secret_same_file"}}{{json "error" "same_file_twice" "field" "path"}}{{end}}
+{{define "secret_url"}}{{json "error" "invalid" "field" "url" "expected" "https://…"}}{{end}}
+{{define "secret_command"}}{{json "error" "too_long" "field" "command" "max" maxSecretCommand}}{{end}}
+{{define "secret_hides"}}{{json "error" "invisible_characters" "fields" (list "command" "path" "directory") "expected" "only what the user can see"}}{{end}}
+{{define "secret_in_drive"}}{{json "error" "only_in_space" "field" "path"}}{{end}}
+{{define "secret_spaces"}}{{json "error" "several_spaces" "field" "path" "spaces" .Space.Names "expected" "one Space for each call"}}{{end}}
+{{define "secrets_counted"}}{{if .AsksSecrets}}{{json "secrets" (len .Wanted)}}{{else}}{{json}}{{end}}{{end}}
 {{define "reminder_no_text"}}{{json "error" "empty" "field" "text"}}{{end}}
 {{define "listener_no_text"}}{{json "error" "empty" "field" "text"}}{{end}}
 {{/* The hint: they left something out otherwise, or named a note that they never wrote. */}}
@@ -239,11 +255,13 @@ take the pictures of all results of a step only behind the last one, each after 
 {{define "reminder_never"}}{{json "error" "until_before_first" "until" .Reminder.Given}}{{end}}
 {{define "reminder_full"}}{{json "error" "too_many" "pending" .Reminder.Others "max" maxPending}}{{end}}
 {{define "listener_full"}}{{json "error" "too_many" "max" .Room.Max}}{{end}}
-{{define "wakes_listed"}}{{$here := or .Private .Group}}{{if $here}}{{json "reminders" (len .Reminder.Listed) "listeners" (len .Room.Listeners)}}{{else}}{{json "reminders" (len .Reminder.Listed) "listeners" (len .Room.Listeners) (.Gives "rules_counted")}}{{end}}{{if .Reminder.Listed}}
+{{define "wakes_listed"}}{{$here := or .Private .Group}}{{if $here}}{{json "reminders" (len .Reminder.Listed) "listeners" (len .Room.Listeners)}}{{else}}{{json "reminders" (len .Reminder.Listed) "listeners" (len .Room.Listeners) (.Gives "secrets_counted") (.Gives "rules_counted")}}{{end}}{{if .Reminder.Listed}}
 
 Reminders, the next one first:{{template "reminder_rows" .}}{{end}}{{if .Room.Listeners}}
 
-Listeners:{{template "listener_rows" .}}{{end}}{{if not $here}}{{template "rules_listed" .}}{{end}}{{end}}
+Listeners:{{template "listener_rows" .}}{{end}}{{if .Wanted}}
+
+Asked of {{template "user" .}}, and not entered yet:{{template "secret_rows" .}}{{end}}{{if not $here}}{{template "rules_listed" .}}{{end}}{{end}}
 {{define "rules_counted"}}{{$nap := ""}}{{if .Room.Rules.Nap}}{{$nap = length .Room.Rules.Rests}}{{end}}{{json "rules" (len .Room.Rules.Own) "nap_after" (maybe $nap)}}{{end}}
 {{define "rules_listed"}}{{if .Room.Rules.Own}}
 
@@ -545,4 +563,4 @@ models often left out where it is, and "your page" they took for the user's. */}
 {{define "space_state"}}{{with .Space.State}}{{if or (eq . "disabled") (eq . "preparing") (eq . "stopped") (eq . "starting")}}{{.}}{{else if or (eq . "confirm_host_key") (eq . "taken") (eq . "key_lost")}}needs_attention{{else if eq . "connected"}}no_response{{else}}reconnecting{{end}}{{end}}{{end}}
 {{define "broken_off"}}{{if .Space.State}}{{json "error" "connection_lost" "space_state" (.Told "space_state")}}{{else}}{{json "error" "interrupted"}}{{end}}{{end}}
 {{define "space_gone"}}{{json "error" "space_removed" "space" .Space.Space "by" .Whom}}{{end}}
-{{define "space_refused"}}{{json "error" "space_error" "space" .Space.Space "message" .Space.Reason}}{{end}}
+{{define "space_refused"}}{{json "error" "space_error" "space?" .Space.Space "message" .Space.Reason}}{{end}}

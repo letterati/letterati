@@ -533,6 +533,9 @@ func Part(ctx context.Context, tx pgx.Tx, agent uuid.UUID, ended events.Ended, n
 	if err != nil {
 		return fmt.Errorf("the main conversation of agent %s: %w", agent, err)
 	}
+	if err := withdrawSecrets(ctx, tx, home, nil, now); err != nil {
+		return err
+	}
 	p, err := enter(ctx, tx, home)
 	if err != nil {
 		return err
@@ -736,6 +739,9 @@ func (p *place) part(ctx context.Context, tx pgx.Tx, member uuid.UUID, now time.
 		return fmt.Errorf("take %s out of %s: %w", member, p.ID, err)
 	}
 	if err := q.DropWake(ctx, member); err != nil {
+		return err
+	}
+	if err := withdrawSecrets(ctx, tx, p.ID, &member, now); err != nil {
 		return err
 	}
 	who := p.members[slices.IndexFunc(p.members, func(m dbq.MembersOfRow) bool { return m.ID == member })].Who

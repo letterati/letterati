@@ -497,6 +497,10 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 	if err != nil {
 		return nil, err
 	}
+	asked, err := o.secretsOf(ctx, found)
+	if err != nil {
+		return nil, err
+	}
 	for _, e := range found {
 		if e.Conversation == uuid.Nil {
 			continue
@@ -523,6 +527,15 @@ func (o Options) told(ctx context.Context, found []events.Event, list []agents.A
 		}
 		if m := one.GetMessage(); m != nil {
 			m.Edited = latest[e.ID]
+		}
+		if e.Kind == events.KindSecret || e.Kind == events.KindSecretSettled {
+			var s events.Secret
+			if err := e.Decode(&s); err != nil {
+				return nil, err
+			}
+			if one.Body = (&letterativ1.Event_Secret{Secret: asked[s.Request]}); e.Kind == events.KindSecretSettled {
+				one.Body = &letterativ1.Event_SecretSettled{SecretSettled: asked[s.Request]}
+			}
 		}
 		switch message := on[e.ID]; {
 		case message == e.ID:

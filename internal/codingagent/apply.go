@@ -283,8 +283,8 @@ func (a *applying) taken(ctx context.Context, h driver.Taken) error {
 		a.mem.Begun = true
 		return nil
 	}
-	if said.Kind == events.KindNudge {
-		return nil // an agent may read what the turn did, and a nudge is for one alone
+	if said.Kind == events.KindNudge || said.Kind == events.KindSecretSettled {
+		return nil // an agent may read what the turn did, and these are for one alone
 	}
 	event := said.ID
 	return a.did(ctx, h.Turn, Step{Step: driver.Step{Key: "heard:" + strconv.FormatInt(event, 10), Kind: Heard, State: driver.Done}, Event: event})
