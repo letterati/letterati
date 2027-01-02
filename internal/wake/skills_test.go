@@ -48,19 +48,19 @@ func TestAnAgentHasItsSkillsBeforeIt(t *testing.T) {
 	if next.System != first.System || next.CacheKey != first.CacheKey {
 		t.Error("a Skill more changes her instructions")
 	}
-	if got := all(next); strings.Count(got, "- There is bake-bread now: How to bake bread.") != 1 || strings.Contains(got, "\nThe whole of bake-bread.") {
+	if got := all(next); strings.Count(got, "- Added bake-bread: How to bake bread.") != 1 || strings.Contains(got, "\nThe whole of bake-bread.") {
 		t.Errorf("she sees %s", got)
 	}
 	w.tells(home, "And then?")
 	w.passed()
-	if got := w.sees("Ada", ""); strings.Count(got, "There is bake-bread now") != 1 {
+	if got := w.sees("Ada", ""); strings.Count(got, "Added bake-bread") != 1 {
 		t.Errorf("she is told again: %s", got)
 	}
 
 	// In a room it is in the list from the start.
 	room := w.open("Which colour?", "Ada", "Bea")
 	w.passed()
-	if got := latest(w.asked("Ada")); !inRoom(got) || !strings.Contains(got.System, listed) || !strings.Contains(got.System, "- bake-bread: How to bake bread.") || strings.Contains(all(got), "There is bake-bread now") {
+	if got := latest(w.asked("Ada")); !inRoom(got) || !strings.Contains(got.System, listed) || !strings.Contains(got.System, "- bake-bread: How to bake bread.") || strings.Contains(all(got), "Added bake-bread") {
 		t.Errorf("in a room she is told %s", all(got))
 	}
 	if got := latest(w.asked("Bea")); strings.Contains(all(got), "Skill") {
@@ -73,18 +73,18 @@ func TestAnAgentHasItsSkillsBeforeIt(t *testing.T) {
 		w.tells(home, "What is new?")
 		w.passed()
 	}
-	if got := w.sees("Ada", ""); strings.Count(got, "- bake-bread is now described as: How to bake any bread.") != 1 || strings.Count(got, "- sketch: there is no SKILL.md in it") != 1 {
+	if got := w.sees("Ada", ""); strings.Count(got, "- Updated bake-bread description: How to bake any bread.") != 1 || strings.Count(got, "- sketch: missing SKILL.md") != 1 {
 		t.Errorf("she sees %s", got)
 	}
 	w.as("rm -r ~/skills/bake-bread")
 	w.tells(home, "And now?")
 	w.passed()
-	if got := w.sees("Ada", ""); strings.Count(got, "- bake-bread is gone") != 1 || strings.Count(got, "- sketch: ") != 1 {
+	if got := w.sees("Ada", ""); strings.Count(got, "- Removed bake-bread") != 1 || strings.Count(got, "- sketch: ") != 1 {
 		t.Errorf("she sees %s", got)
 	}
 	w.tells(room, "Sure?", "Ada")
 	w.passed()
-	if got := w.sees("Ada", "Which colour?"); strings.Count(got, "- bake-bread is gone") != 1 || strings.Count(got, "- sketch: ") != 1 {
+	if got := w.sees("Ada", "Which colour?"); strings.Count(got, "- Removed bake-bread") != 1 || strings.Count(got, "- sketch: ") != 1 {
 		t.Errorf("in the room she sees %s", got)
 	}
 }
@@ -111,11 +111,11 @@ func TestAContextBeginsWithTheSkillsThereAre(t *testing.T) {
 	w.as(writesSkill("bake-bread", "How to bake bread."))
 	w.tells(home, "And now?")
 	w.passed()
-	if got := w.sees("Ada", ""); !strings.Contains(got, "There is bake-bread now") {
+	if got := w.sees("Ada", ""); !strings.Contains(got, "Added bake-bread") {
 		t.Fatalf("she sees %s", got)
 	}
 	w.slept(1)
-	if got := w.sees("Ada", ""); !strings.Contains(got, "goes into a Skill, not into your memory") {
+	if got := w.sees("Ada", ""); !strings.Contains(got, "belong in a Skill, not in your memory") {
 		t.Errorf("when she looks back she is told %s", got)
 	}
 	w.tells(home, "Good morning.")
@@ -124,7 +124,7 @@ func TestAContextBeginsWithTheSkillsThereAre(t *testing.T) {
 	if !strings.Contains(req.System, "- bake-bread: How to bake bread.") {
 		t.Errorf("she is told %s", req.System)
 	}
-	if got := all(req); strings.Contains(got, "There is bake-bread now") || strings.Count(got, "- sketch: ") > 1 {
+	if got := all(req); strings.Contains(got, "Added bake-bread") || strings.Count(got, "- sketch: ") > 1 {
 		t.Errorf("she sees %s", got)
 	}
 }
@@ -190,7 +190,7 @@ func TestSkillsAfterAGoodbye(t *testing.T) {
 	w.tells(home, "Look.")
 	w.passed()
 	if got := w.sees("Ada", ""); !strings.Contains(got, "The whole of bake-bread.\nThe whole of water-plants.") ||
-		strings.Count(got, "Your main Space is another machine now. These Skills were put back into ~/skills/: bake-bread, water-plants. The software") != 1 || !strings.Contains(got, "- water-plants: Which wants how much.") {
+		strings.Count(got, "Your main Space was moved to another machine. These Skills were restored to ~/skills/: bake-bread, water-plants. Any software") != 1 || !strings.Contains(got, "- water-plants: Which wants how much.") {
 		t.Errorf("she sees %s", got)
 	}
 	if got := m.Root("ls " + m.Home + "/skills"); got != "bake-bread\nwater-plants" {
@@ -247,7 +247,7 @@ func TestSkillsOnAMachineThatStops(t *testing.T) {
 	w.mind("Ada", "home: Look.", commandIn("Next", "tail -n1 ~/skills/bake-bread/SKILL.md", 100), say("Yes."))
 	w.tells(home, "Look.")
 	w.passed()
-	if got := w.sees("Ada", ""); !strings.Contains(got, "}\nThe whole of bake-bread.") || strings.Count(got, "Your main Space is another machine now.") != 1 {
+	if got := w.sees("Ada", ""); !strings.Contains(got, "}\nThe whole of bake-bread.") || strings.Count(got, "Your main Space was moved to another machine.") != 1 {
 		t.Errorf("she sees %s", got)
 	}
 }

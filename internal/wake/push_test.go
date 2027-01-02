@@ -66,7 +66,7 @@ func TestAnAgentIsToldOfNotifications(t *testing.T) {
 	w.device()
 	w.write(letter("Ada", "Hello."))
 	w.rested()
-	if got := all(w.asked[0]); !strings.Contains(got, "a notification may remind Kim on a device of theirs") {
+	if got := all(w.asked[0]); !strings.Contains(got, "a push notification may alert Kim on their device") {
 		t.Errorf("does not read of it in %s", got)
 	}
 	w.retold(w.agent(), w.asked)

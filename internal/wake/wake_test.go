@@ -602,7 +602,7 @@ func TestSayingAgainAndAgain(t *testing.T) {
 func TestALongConversationIsSummedUp(t *testing.T) {
 	writes := func(text string) reply {
 		return func(_ context.Context, req llm.Request) (llm.Result, error) {
-			if !req.NoTools || len(req.Tools) == 0 || !strings.Contains(last(req), "write the summary directly") {
+			if !req.NoTools || len(req.Tools) == 0 || !strings.Contains(last(req), "write only the summary directly") {
 				t.Errorf("not asked for a summary: %q", last(req))
 			}
 			return llm.Result{Text: text}, nil

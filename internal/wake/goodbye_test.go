@@ -187,7 +187,7 @@ func TestAGoodbyeAndMeetingAgain(t *testing.T) {
 	w.meets("Ada")
 	w.passed()
 	w.once("Ada", "", "You and Kim have met again. You said goodbye on 2026-12-23 Wed 17:", "3 days ago, and have not been awake since.",
-		"cancelled: “Kim wants tea.”, “Water the plants.”", "taken back: “Test”", "archived: “Which tree?”", "You left these rooms: ", "“Which bird?”", "“Which colour?”", "- The door is not mended yet.")
+		"cancelled: “Kim wants tea.”, “Water the plants.”", "removed: “Test”", "archived: “Which tree?”", "You left these rooms: ", "“Which bird?”", "“Which colour?”", "- The door is not mended yet.")
 	if got := w.sees("Ada", ""); !strings.Contains(strings.SplitAfter(got, "You left these rooms: ")[1], "“The door”") || strings.Contains(got, "You could not be woken") || strings.Contains(got, ", reminder ") {
 		t.Errorf("she sees %s", got)
 	}
@@ -231,7 +231,7 @@ func TestWhatWaitedIsNotHandedOver(t *testing.T) {
 	h.mind("Ada", "home: have met again", pastOf("key paint"), say("I looked it up."))
 	h.meets("Ada")
 	h.passed()
-	h.once("Ada", "", "You could not be woken for it then, so this is the first you hear of it. Kim said to you:", "Farewell.\n\nKim")
+	h.once("Ada", "", "You could not be woken then, so this is the first you are hearing of it. Kim said to you:", "Farewell.\n\nKim")
 	asked := h.asked("Ada")
 	for _, req := range asked {
 		if strings.Contains(all(req), "has met again") && strings.Contains(req.Messages[req.History-1].Text, "under the mat") {

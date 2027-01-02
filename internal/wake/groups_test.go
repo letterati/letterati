@@ -395,7 +395,7 @@ func TestTurnsInAGroup(t *testing.T) {
 		{func() { m.talks(mira, "One.", "Ada") }, 1, 1, "One."},
 		{func() { m.talks(mira, "By the way.") }, 1, 1, "One."},
 		{func() { m.talks(there, "Ada, two.", "Ada") }, 2, 1, "By the way."},
-		{func() { m.talks(mira, "Three.", "Ada") }, 3, 2, "People in this group can wake you 2 times within 24 hours at most, and this was the last."},
+		{func() { m.talks(mira, "Three.", "Ada") }, 3, 2, "People in this group can wake you at most 2 times in 24 hours, and this is the last one."},
 		{func() { m.talks(mira, "Four.", "Ada") }, 3, 2, "Three."},
 		{func() { m.tells(group, "Are you there?", "Ada") }, 4, 2, "Four."},
 		{func() { m.talks(mira, "Five.", "Ada") }, 4, 2, "Are you there?"},
