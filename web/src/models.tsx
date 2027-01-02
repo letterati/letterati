@@ -1,9 +1,10 @@
+import { timestampMs } from "@bufbuild/protobuf/wkt"
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ChevronDown } from "lucide-react"
 import { type ReactNode, useEffect, useId, useState } from "react"
 
-import { setOwnModels } from "@/lib/agents"
+import { arrange, setOwnModels, useAgents } from "@/lib/agents"
 import {
   briefly,
   canDraw,
@@ -18,7 +19,6 @@ import {
   type Model,
   model,
   modelProviders,
-  mostModels,
   ownUses,
   providerName,
   purpose,
@@ -28,6 +28,7 @@ import {
   searches,
   servesNow,
   setModels,
+  talksWith,
   type Target,
   transcriber,
   troubleOf,
@@ -36,6 +37,7 @@ import {
   useModels,
   useOffers,
   uses,
+  withOwn,
 } from "@/lib/models"
 import { plain } from "@/lib/plain"
 import { when } from "@/lib/when"
@@ -126,7 +128,8 @@ export function DefaultModels({
                   use={use}
                   all={data}
                   list={list}
-                  save={(to) => setModels(use, to)}
+                  save={(to, everywhere) => setModels(use, to, undefined, everywhere)}
+                  common
                   wanted={use === begun || (choose && use === "chat")}
                 />
               </Card>
@@ -195,8 +198,9 @@ const taken = (use: Use, list: Target[], all: GetModelsResponse) =>
  * will do. */
 function standIn(use: Use, chat: Target[], all: GetModelsResponse) {
   if (use === "chat" || use === "draw") return undefined
-  const first = use === "search" ? chat.find((of) => isConnected(of, all)) : taken(use, chat, all)
-  return first && (use !== "search" || searches(first)) ? first : undefined
+  return use === "search"
+    ? chat.find((of) => isConnected(of, all) && searches(of))
+    : taken(use, chat, all)
 }
 
 /** The model that is taken for a use, and what is up with it. */
@@ -259,10 +263,15 @@ function AgentList({
   const named = useNamed({ use })
   const common = listOf(all, use)
   const own = agent[use]?.models
+  // To talk with, it may have them in another order than they are in its list.
+  const talks = talksWith(agent, all)
+  const arranged = use === "chat" ? agent.arranged : undefined
+  const line = use === "chat" ? talks : (own ?? common)
   // Its own begin with the default ones. Where there are none to talk with, nothing can
   // be kept before the first is chosen.
   const [begun, setBegun] = useState(false)
   const set = useChange((to?: Target[]) => setOwnModels(agent.id, use, to))
+  const restore = useChange(() => arrange(agent.id))
   const is = own || begun ? "own" : "same"
   // Whether the user is being asked, since its own list goes away with the default one.
   const [asked, setAsked] = useState(false)
@@ -286,7 +295,7 @@ function AgentList({
     }
     const nothing = use === "chat" && common.length === 0
     setBegun(to === "own" && nothing)
-    if (to === "own" && !nothing) set.mutate(common)
+    if (to === "own" && !nothing) set.mutate(line)
     else if (own) set.mutate(undefined)
   }
 
@@ -309,8 +318,9 @@ function AgentList({
         >
           <Now
             use={use}
-            list={own ?? common}
-            chat={agent.chat?.models ?? listOf(all, "chat")}
+            list={line}
+            // What Letterati does by itself goes by the list as the user has it.
+            chat={use === "background" ? (agent.chat?.models ?? listOf(all, "chat")) : talks}
             own={!!own}
             all={all}
           />
@@ -333,7 +343,29 @@ function AgentList({
               {m.list_own()}
             </ToggleGroupItem>
           </ToggleGroup>
-          {is === "same" ? (
+          {arranged && !asked && (
+            <div className="remark flex flex-wrap items-center gap-x-3 px-4.5 pb-2 text-muted-foreground">
+              <p className="wrap-anywhere">
+                {(arranged.byAgent ? m.list_arranged_by : m.list_arranged_by_you)({
+                  name: agent.name,
+                  time: arranged.at ? when(timestampMs(arranged.at)) : "",
+                })}
+              </p>
+              <Button
+                variant="link"
+                className="remark h-auto p-0 max-md:h-11"
+                disabled={restore.isPending}
+                onClick={() => restore.mutate(undefined)}
+              >
+                {own ? m.list_arranged_back_own() : m.list_arranged_back()}
+              </Button>
+            </div>
+          )}
+          {is === "same" && use === "chat" && common.length > 0 ? (
+            <div className="border-t">
+              <List use={use} all={all} list={talks} save={(to) => arrange(agent.id, to)} fixed />
+            </div>
+          ) : is === "same" ? (
             common.length > 0 && (
               <p className="remark px-4.5 pb-3 wrap-anywhere text-muted-foreground">
                 {names(common)}
@@ -353,14 +385,14 @@ function AgentList({
               <List
                 use={use}
                 all={all}
-                list={own ?? []}
+                list={own ? line : []}
                 save={(to) => setOwnModels(agent.id, use, to)}
               />
             </div>
           )}
-          {set.error && (
-            <div className="px-4.5 pb-3">
-              <Why reason={reason(set.error) ?? { text: m.models_failed() }} />
+          {(set.error ?? restore.error) && (
+            <div className="px-4.5 py-3">
+              <Why reason={reason(set.error ?? restore.error) ?? { text: m.models_failed() }} />
             </div>
           )}
         </div>
@@ -412,6 +444,8 @@ export function State({
 /** The levels have the names that the providers give them, in every language. */
 const levelName = (effort: string) => plain(effort) || m.list_effort_default()
 
+const called = (agents: Agent[]) => agents.map((a) => a.name).join(m.list_separator())
+
 /** The models for a use, in the order in which they are taken. */
 function List({
   use,
@@ -419,68 +453,131 @@ function List({
   list,
   save,
   wanted,
+  common,
+  fixed,
 }: {
   use: Use
   all: GetModelsResponse
   list: Target[]
-  save(list: Target[]): Promise<unknown>
+  save(list: Target[], everywhere?: Target): Promise<unknown>
   /** The page was opened to add one. */
   wanted?: boolean
+  /** It is the default one, which others may be changed along with. */
+  common?: boolean
+  /** Which there are is decided elsewhere. */
+  fixed?: boolean
 }) {
   const named = useNamed({ use })
   const offers = useOffers(useConnected(use), use === "draw")
+  const agents = useAgents() ?? []
+  // The one that was added last, until the user has said whether others are to have it, too.
+  const [added, setAdded] = useState<Target>()
+  const lack = added && list.some((of) => same(of, added)) ? withOwn(agents, use, added, false) : []
+  const spread = useChange((of: Target) => save(list, of))
+
+  /** What to ask before one goes that agents have in lists of their own. */
+  function alsoIn(of: Target) {
+    const having = common ? withOwn(agents, use, of, true) : []
+    if (having.length === 0) return
+    const last = use === "chat" ? having.filter((a) => a.chat?.models.length === 1) : []
+    const ask = m.list_out_also({ name: named(of).label, agents: called(having) })
+    return {
+      ask: last.length > 0 ? `${ask}${m.list_out_last({ agents: called(last) })}` : ask,
+      only: m.list_out_default(),
+      all: m.list_out_all(),
+    }
+  }
+
   return (
-    <Ordered
-      list={list}
-      save={save}
-      keyOf={(of) => model(of.provider, of.model).value}
-      nameOf={(of) => named(of).label}
-      most={mostModels}
-      // The last one to talk with cannot be taken out.
-      least={use === "chat" ? 1 : 0}
-      full={m.list_full({ count: mostModels })}
-      renderRow={(of, placed, change) => {
-        const { label } = named(of)
-        const offer = offers.find((o) => o.provider === of.provider)
-        const efforts = use === "hearing" || use === "draw" ? [] : effortsOf(of, all, offer)
-        return (
-          <div className="flex min-w-0 flex-1 items-center gap-x-2 max-md:flex-wrap">
-            <div className="min-w-0 flex-1 max-md:basis-full">
-              <p className="ui wrap-anywhere">{label}</p>
-              <div className="flex flex-wrap gap-x-3">
-                <p className="caption text-muted-foreground">{providerName(of.provider)}</p>
-                {/* Only to talk with and for background jobs is one left out for a while. The
+    <>
+      <Ordered
+        list={list}
+        save={save}
+        keyOf={(of) => model(of.provider, of.model).value}
+        nameOf={(of) => named(of).label}
+        // The last one to talk with cannot be taken out.
+        least={fixed ? Infinity : use === "chat" ? 1 : 0}
+        alsoIn={alsoIn}
+        renderRow={(of, placed, change) => {
+          const { label } = named(of)
+          const offer = offers.find((o) => o.provider === of.provider)
+          const efforts = use === "hearing" || use === "draw" ? [] : effortsOf(of, all, offer)
+          return (
+            <div className="flex min-w-0 flex-1 items-center gap-x-2 max-md:flex-wrap">
+              <div className="min-w-0 flex-1 max-md:basis-full">
+                <p className="ui wrap-anywhere">{label}</p>
+                <div className="flex flex-wrap gap-x-3">
+                  <p className="caption text-muted-foreground">{providerName(of.provider)}</p>
+                  {/* Only to talk with and for background jobs is one left out for a while. The
                     others are asked each time, and what passes by itself is not worth a
                     word there. */}
-                <State of={of} line={placed} waits={waitsFor(use)} all={all} />
+                  <State of={of} line={placed} waits={waitsFor(use)} all={all} />
+                </div>
               </div>
+              {efforts.length > 0 && (
+                <div className="flex min-w-0 max-md:-ml-2">
+                  <OneOf
+                    label={m.list_effort({ model: label })}
+                    value={of.effort ?? ""}
+                    choices={["", ...efforts].map((one) => [one, levelName(one)])}
+                    choose={(effort) =>
+                      effort !== (of.effort ?? "") &&
+                      change(
+                        { ...of, effort },
+                        m.list_effort_set({ model: label, effort: levelName(effort) }),
+                      )
+                    }
+                  />
+                </div>
+              )}
             </div>
-            {efforts.length > 0 && (
-              <div className="flex min-w-0 max-md:-ml-2">
-                <OneOf
-                  label={m.list_effort({ model: label })}
-                  value={of.effort ?? ""}
-                  choices={["", ...efforts].map((one) => [one, levelName(one)])}
-                  choose={(effort) =>
-                    effort !== (of.effort ?? "") &&
-                    change(
-                      { ...of, effort },
-                      m.list_effort_set({ model: label, effort: levelName(effort) }),
-                    )
-                  }
+          )
+        }}
+        renderAdd={
+          hasModels(all) && !fixed
+            ? (id, placed, add) => (
+                <Add
+                  id={id}
+                  use={use}
+                  list={placed}
+                  add={(to) => add(to).then(() => common && setAdded(to))}
+                  wanted={wanted}
                 />
-              </div>
-            )}
+              )
+            : undefined
+        }
+        renderWhy={(error) => <Why reason={reason(error) ?? { text: m.models_failed() }} />}
+      />
+      {added && lack.length > 0 && (
+        <section
+          aria-label={m.list_in_also_label()}
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4.5 py-2.5"
+        >
+          <p className="ui min-w-0 text-pretty wrap-anywhere">
+            {m.list_in_also({ name: named(added).label, agents: called(lack) })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              disabled={spread.isPending}
+              onClick={() => setAdded(undefined)}
+            >
+              {m.list_in_default()}
+            </Button>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              disabled={spread.isPending}
+              onClick={() => spread.mutate(added)}
+            >
+              {m.list_in_all()}
+            </Button>
           </div>
-        )
-      }}
-      renderAdd={
-        hasModels(all)
-          ? (id, placed, add) => <Add id={id} use={use} list={placed} add={add} wanted={wanted} />
-          : undefined
-      }
-      renderWhy={(error) => <Why reason={reason(error) ?? { text: m.models_failed() }} />}
-    />
+          {spread.error && <Why reason={reason(spread.error) ?? { text: m.models_failed() }} />}
+        </section>
+      )}
+    </>
   )
 }
 

@@ -281,6 +281,13 @@ Pages:
 {{define "web_search_interrupted"}}{{json "error" "interrupted"}}{{end}}
 {{define "web_search_empty"}}{{json "error" "empty_or_too_long" "field" "question" "max" maxQuestion}}{{end}}
 
+{{/* arrange_models */}}
+{{define "models_arranged"}}{{with .Arranged}}{{$all := list}}{{range .Models}}{{$all = push $all (json "model" .Name "effort" .Effort "efforts" .Efforts)}}{{end}}
+{{- $effort := ""}}{{if .Effort}}{{$effort = "next_step"}}{{end}}{{$order := ""}}{{if .Order}}{{$order = "next_wake"}}{{end}}
+{{- json "ok" true "in_use" .InUse "efforts_effective?" $effort "order_effective?" $order "models" $all}}{{end}}{{end}}
+{{define "unknown_model"}}{{with .Arranged}}{{json "error" "unknown_model" "given" .Given "allowed" .Allowed "needs" $.Whom}}{{end}}{{end}}
+{{define "unknown_effort"}}{{with .Arranged}}{{json "error" "unknown_effort" "model" .Model "given" .Given "allowed" .Allowed}}{{end}}{{end}}
+
 {{/* run_js. What a program returned stands below as it is: a text, or JSON. Where it did not come
 to its end, the calls are listed that did something, since they are not taken back. */}}
 {{define "code_ran"}}{{with .Ran}}{{json "ok" true "calls" .Calls "returned" (ne .Returned nil) "cut?" (ne .Cut 0) "characters?" .Cut "pictures?" (ids "file" .Pictures) ($.Gives "code_hint")}}{{template "code_shown" $}}{{end}}{{end}}

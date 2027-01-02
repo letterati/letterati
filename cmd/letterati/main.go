@@ -259,7 +259,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	scans := lark.NewScans(larks, messaging, log)
 	runner := wake.New(wake.Options{
 		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
-		Line: providers.Line, Outages: providers.Outages, Searchers: providers.Searchers, Painters: providers.Painters, Voices: speak,
+		Line: providers.Line, Models: providers, Outages: providers.Outages, Searchers: providers.Searchers, Painters: providers.Painters, Voices: speak,
 		Spaces: tools, Skills: ways, Coding: coding, IM: messaging, Push: alerts, Presence: pages, Notices: troubles, Files: attached, Sees: providers.Sees, Address: cfg.Server.PublicURL,
 	})
 	var awake sync.WaitGroup

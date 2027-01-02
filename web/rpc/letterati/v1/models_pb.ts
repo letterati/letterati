@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file letterati/v1/models.proto.
  */
 export const file_letterati_v1_models: GenFile = /*@__PURE__*/
-  fileDesc("ChlsZXR0ZXJhdGkvdjEvbW9kZWxzLnByb3RvEgxsZXR0ZXJhdGkudjEiEgoQR2V0TW9kZWxzUmVxdWVzdCKoAwoRR2V0TW9kZWxzUmVzcG9uc2USKQoJcHJvdmlkZXJzGAEgAygLMhYubGV0dGVyYXRpLnYxLlByb3ZpZGVyEhgKEHNtYWxsZXN0X2NvbnRleHQYAyABKAUSKgoHb3V0YWdlcxgGIAMoCzIZLmxldHRlcmF0aS52MS5Nb2RlbE91dGFnZRIlCgRjaGF0GAcgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsTGlzdBInCgZzZWFyY2gYCCABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EigKB291dHNpZGUYCiABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EisKCmJhY2tncm91bmQYDCABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EiUKBGRyYXcYCyABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EigKB2hlYXJpbmcYCSABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0SgQIAhADSgQIBBAFSgQIBRAGUgZ1c2FnZXNSB2xlbmd0aHNSB2JhY2t1cHMiNgoJTW9kZWxMaXN0EikKBm1vZGVscxgBIAMoCzIZLmxldHRlcmF0aS52MS5DaG9zZW5Nb2RlbCJOCgtDaG9zZW5Nb2RlbBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCRITCgZlZmZvcnQYAyABKAlIAIgBAUIJCgdfZWZmb3J0IoQBCgtNb2RlbE91dGFnZRIrCgdwcm9ibGVtGAEgASgLMhoubGV0dGVyYXRpLnYxLk1vZGVsUHJvYmxlbRINCgVtb2RlbBgCIAEoCRIpCgV1bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGZWZmb3J0GAQgASgJIscBCghQcm92aWRlchIKCgJpZBgBIAEoCRIRCgljb25uZWN0ZWQYAiABKAgSDwoHYWNjb3VudBgDIAEoCRIQCghiYXNlX3VybBgEIAEoCRISCgpjb21wYXRpYmxlGAUgASgIEgwKBG5hbWUYBiABKAkSDwoHZWZmb3J0cxgIIAMoCRIOCgZzcGVha3MYCSABKAgSEwoLb25seV9zcGVha3MYCiABKAgSCwoDYXBpGAsgASgJSgQIBxAIUg5jb250ZXh0X2xlbmd0aCJBCg5Db25uZWN0UmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRILCgNrZXkYAiABKAkSEAoIYmFzZV91cmwYAyABKAkiEQoPQ29ubmVjdFJlc3BvbnNlIoMBChhDb25uZWN0Q29tcGF0aWJsZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIQCghiYXNlX3VybBgDIAEoCRIQCgNrZXkYBCABKAlIAIgBARILCgNhcGkYBiABKAlCBgoEX2tleUoECAUQBlIOY29udGV4dF9sZW5ndGgiJwoZQ29ubmVjdENvbXBhdGlibGVSZXNwb25zZRIKCgJpZBgBIAEoCSIaChhTdGFydENoYXRHUFRMb2dpblJlcXVlc3QiMgoZU3RhcnRDaGF0R1BUTG9naW5SZXNwb25zZRIVCg1hdXRob3JpemVfdXJsGAEgASgJIjEKGUZpbmlzaENoYXRHUFRMb2dpblJlcXVlc3QSFAoMY2FsbGJhY2tfdXJsGAEgASgJIhwKGkZpbmlzaENoYXRHUFRMb2dpblJlc3BvbnNlIiUKEURpc2Nvbm5lY3RSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIhQKEkRpc2Nvbm5lY3RSZXNwb25zZSI7ChlMaXN0UHJvdmlkZXJNb2RlbHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEgwKBGRyYXcYAiABKAgiogEKGkxpc3RQcm92aWRlck1vZGVsc1Jlc3BvbnNlEj4KBm1vZGVscxgBIAMoCzIuLmxldHRlcmF0aS52MS5MaXN0UHJvdmlkZXJNb2RlbHNSZXNwb25zZS5Nb2RlbBpECgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHNlYXJjaGVzGAMgASgIEg8KB2VmZm9ydHMYBCADKAkibAoQU2V0TW9kZWxzUmVxdWVzdBIVCghhZ2VudF9pZBgBIAEoCUgAiAEBEg0KBXVzYWdlGAIgASgJEiUKBGxpc3QYAyABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0QgsKCV9hZ2VudF9pZCITChFTZXRNb2RlbHNSZXNwb25zZSIyCg9UcnlNb2RlbFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkiEgoQVHJ5TW9kZWxSZXNwb25zZSI2ChNDb25maXJtTW9kZWxSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJIhYKFENvbmZpcm1Nb2RlbFJlc3BvbnNlIukCCgxNb2RlbFByb2JsZW0SLQoEa2luZBgBIAEoDjIfLmxldHRlcmF0aS52MS5Nb2RlbFByb2JsZW0uS2luZBIQCghwcm92aWRlchgCIAEoCRIOCgZkZXRhaWwYAyABKAkSFQoNcHJvdmlkZXJfbmFtZRgEIAEoCRIPCgdjb250ZXh0GAUgASgFIt8BCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABIWChJLSU5EX05PVF9DT05ORUNURUQQARINCglLSU5EX0FVVEgQAhIOCgpLSU5EX0xJTUlUEAMSFQoRS0lORF9SQVRFX0xJTUlURUQQBBIUChBLSU5EX1VOQVZBSUxBQkxFEAUSFAoQS0lORF9CQURfUkVRVUVTVBAGEhEKDUtJTkRfTk9fTU9ERUwQBxIRCg1LSU5EX05PX1RPT0xTEAgSEAoMS0lORF9DT05URVhUEAkSDwoLS0lORF9FRkZPUlQQCjKDBwoMTW9kZWxTZXJ2aWNlEkwKCUdldE1vZGVscxIeLmxldHRlcmF0aS52MS5HZXRNb2RlbHNSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLkdldE1vZGVsc1Jlc3BvbnNlEkYKB0Nvbm5lY3QSHC5sZXR0ZXJhdGkudjEuQ29ubmVjdFJlcXVlc3QaHS5sZXR0ZXJhdGkudjEuQ29ubmVjdFJlc3BvbnNlEmQKEUNvbm5lY3RDb21wYXRpYmxlEiYubGV0dGVyYXRpLnYxLkNvbm5lY3RDb21wYXRpYmxlUmVxdWVzdBonLmxldHRlcmF0aS52MS5Db25uZWN0Q29tcGF0aWJsZVJlc3BvbnNlEmQKEVN0YXJ0Q2hhdEdQVExvZ2luEiYubGV0dGVyYXRpLnYxLlN0YXJ0Q2hhdEdQVExvZ2luUmVxdWVzdBonLmxldHRlcmF0aS52MS5TdGFydENoYXRHUFRMb2dpblJlc3BvbnNlEmcKEkZpbmlzaENoYXRHUFRMb2dpbhInLmxldHRlcmF0aS52MS5GaW5pc2hDaGF0R1BUTG9naW5SZXF1ZXN0GigubGV0dGVyYXRpLnYxLkZpbmlzaENoYXRHUFRMb2dpblJlc3BvbnNlEk8KCkRpc2Nvbm5lY3QSHy5sZXR0ZXJhdGkudjEuRGlzY29ubmVjdFJlcXVlc3QaIC5sZXR0ZXJhdGkudjEuRGlzY29ubmVjdFJlc3BvbnNlEmcKEkxpc3RQcm92aWRlck1vZGVscxInLmxldHRlcmF0aS52MS5MaXN0UHJvdmlkZXJNb2RlbHNSZXF1ZXN0GigubGV0dGVyYXRpLnYxLkxpc3RQcm92aWRlck1vZGVsc1Jlc3BvbnNlEkwKCVNldE1vZGVscxIeLmxldHRlcmF0aS52MS5TZXRNb2RlbHNSZXF1ZXN0Gh8ubGV0dGVyYXRpLnYxLlNldE1vZGVsc1Jlc3BvbnNlEkkKCFRyeU1vZGVsEh0ubGV0dGVyYXRpLnYxLlRyeU1vZGVsUmVxdWVzdBoeLmxldHRlcmF0aS52MS5UcnlNb2RlbFJlc3BvbnNlElUKDENvbmZpcm1Nb2RlbBIhLmxldHRlcmF0aS52MS5Db25maXJtTW9kZWxSZXF1ZXN0GiIubGV0dGVyYXRpLnYxLkNvbmZpcm1Nb2RlbFJlc3BvbnNlQq0BChBjb20ubGV0dGVyYXRpLnYxQgtNb2RlbHNQcm90b1ABWjtnaXRodWIuY29tL2xldHRlcmF0aS9sZXR0ZXJhdGkvcnBjL2xldHRlcmF0aS92MTtsZXR0ZXJhdGl2MaICA0xYWKoCDExldHRlcmF0aS5WMcoCDExldHRlcmF0aVxWMeICGExldHRlcmF0aVxWMVxHUEJNZXRhZGF0YeoCDUxldHRlcmF0aTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChlsZXR0ZXJhdGkvdjEvbW9kZWxzLnByb3RvEgxsZXR0ZXJhdGkudjEiEgoQR2V0TW9kZWxzUmVxdWVzdCKoAwoRR2V0TW9kZWxzUmVzcG9uc2USKQoJcHJvdmlkZXJzGAEgAygLMhYubGV0dGVyYXRpLnYxLlByb3ZpZGVyEhgKEHNtYWxsZXN0X2NvbnRleHQYAyABKAUSKgoHb3V0YWdlcxgGIAMoCzIZLmxldHRlcmF0aS52MS5Nb2RlbE91dGFnZRIlCgRjaGF0GAcgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsTGlzdBInCgZzZWFyY2gYCCABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EigKB291dHNpZGUYCiABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EisKCmJhY2tncm91bmQYDCABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EiUKBGRyYXcYCyABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0EigKB2hlYXJpbmcYCSABKAsyFy5sZXR0ZXJhdGkudjEuTW9kZWxMaXN0SgQIAhADSgQIBBAFSgQIBRAGUgZ1c2FnZXNSB2xlbmd0aHNSB2JhY2t1cHMiNgoJTW9kZWxMaXN0EikKBm1vZGVscxgBIAMoCzIZLmxldHRlcmF0aS52MS5DaG9zZW5Nb2RlbCJOCgtDaG9zZW5Nb2RlbBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCRITCgZlZmZvcnQYAyABKAlIAIgBAUIJCgdfZWZmb3J0IoQBCgtNb2RlbE91dGFnZRIrCgdwcm9ibGVtGAEgASgLMhoubGV0dGVyYXRpLnYxLk1vZGVsUHJvYmxlbRINCgVtb2RlbBgCIAEoCRIpCgV1bnRpbBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGZWZmb3J0GAQgASgJIscBCghQcm92aWRlchIKCgJpZBgBIAEoCRIRCgljb25uZWN0ZWQYAiABKAgSDwoHYWNjb3VudBgDIAEoCRIQCghiYXNlX3VybBgEIAEoCRISCgpjb21wYXRpYmxlGAUgASgIEgwKBG5hbWUYBiABKAkSDwoHZWZmb3J0cxgIIAMoCRIOCgZzcGVha3MYCSABKAgSEwoLb25seV9zcGVha3MYCiABKAgSCwoDYXBpGAsgASgJSgQIBxAIUg5jb250ZXh0X2xlbmd0aCJBCg5Db25uZWN0UmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRILCgNrZXkYAiABKAkSEAoIYmFzZV91cmwYAyABKAkiEQoPQ29ubmVjdFJlc3BvbnNlIoMBChhDb25uZWN0Q29tcGF0aWJsZVJlcXVlc3QSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIQCghiYXNlX3VybBgDIAEoCRIQCgNrZXkYBCABKAlIAIgBARILCgNhcGkYBiABKAlCBgoEX2tleUoECAUQBlIOY29udGV4dF9sZW5ndGgiJwoZQ29ubmVjdENvbXBhdGlibGVSZXNwb25zZRIKCgJpZBgBIAEoCSIaChhTdGFydENoYXRHUFRMb2dpblJlcXVlc3QiMgoZU3RhcnRDaGF0R1BUTG9naW5SZXNwb25zZRIVCg1hdXRob3JpemVfdXJsGAEgASgJIjEKGUZpbmlzaENoYXRHUFRMb2dpblJlcXVlc3QSFAoMY2FsbGJhY2tfdXJsGAEgASgJIhwKGkZpbmlzaENoYXRHUFRMb2dpblJlc3BvbnNlIiUKEURpc2Nvbm5lY3RSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIhQKEkRpc2Nvbm5lY3RSZXNwb25zZSI7ChlMaXN0UHJvdmlkZXJNb2RlbHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEgwKBGRyYXcYAiABKAgiogEKGkxpc3RQcm92aWRlck1vZGVsc1Jlc3BvbnNlEj4KBm1vZGVscxgBIAMoCzIuLmxldHRlcmF0aS52MS5MaXN0UHJvdmlkZXJNb2RlbHNSZXNwb25zZS5Nb2RlbBpECgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhAKCHNlYXJjaGVzGAMgASgIEg8KB2VmZm9ydHMYBCADKAkimwEKEFNldE1vZGVsc1JlcXVlc3QSFQoIYWdlbnRfaWQYASABKAlIAIgBARINCgV1c2FnZRgCIAEoCRIlCgRsaXN0GAMgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsTGlzdBItCgpldmVyeXdoZXJlGAQgASgLMhkubGV0dGVyYXRpLnYxLkNob3Nlbk1vZGVsQgsKCV9hZ2VudF9pZCITChFTZXRNb2RlbHNSZXNwb25zZSJPChRBcnJhbmdlTW9kZWxzUmVxdWVzdBIQCghhZ2VudF9pZBgBIAEoCRIlCgRsaXN0GAIgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsTGlzdCIXChVBcnJhbmdlTW9kZWxzUmVzcG9uc2UicwoQTW9kZWxBcnJhbmdlbWVudBIlCgRsaXN0GAEgASgLMhcubGV0dGVyYXRpLnYxLk1vZGVsTGlzdBIQCghieV9hZ2VudBgCIAEoCBImCgJhdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiMgoPVHJ5TW9kZWxSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJIhIKEFRyeU1vZGVsUmVzcG9uc2UiNgoTQ29uZmlybU1vZGVsUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRINCgVtb2RlbBgCIAEoCSIWChRDb25maXJtTW9kZWxSZXNwb25zZSLpAgoMTW9kZWxQcm9ibGVtEi0KBGtpbmQYASABKA4yHy5sZXR0ZXJhdGkudjEuTW9kZWxQcm9ibGVtLktpbmQSEAoIcHJvdmlkZXIYAiABKAkSDgoGZGV0YWlsGAMgASgJEhUKDXByb3ZpZGVyX25hbWUYBCABKAkSDwoHY29udGV4dBgFIAEoBSLfAQoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASFgoSS0lORF9OT1RfQ09OTkVDVEVEEAESDQoJS0lORF9BVVRIEAISDgoKS0lORF9MSU1JVBADEhUKEUtJTkRfUkFURV9MSU1JVEVEEAQSFAoQS0lORF9VTkFWQUlMQUJMRRAFEhQKEEtJTkRfQkFEX1JFUVVFU1QQBhIRCg1LSU5EX05PX01PREVMEAcSEQoNS0lORF9OT19UT09MUxAIEhAKDEtJTkRfQ09OVEVYVBAJEg8KC0tJTkRfRUZGT1JUEAoy3QcKDE1vZGVsU2VydmljZRJMCglHZXRNb2RlbHMSHi5sZXR0ZXJhdGkudjEuR2V0TW9kZWxzUmVxdWVzdBofLmxldHRlcmF0aS52MS5HZXRNb2RlbHNSZXNwb25zZRJGCgdDb25uZWN0EhwubGV0dGVyYXRpLnYxLkNvbm5lY3RSZXF1ZXN0Gh0ubGV0dGVyYXRpLnYxLkNvbm5lY3RSZXNwb25zZRJkChFDb25uZWN0Q29tcGF0aWJsZRImLmxldHRlcmF0aS52MS5Db25uZWN0Q29tcGF0aWJsZVJlcXVlc3QaJy5sZXR0ZXJhdGkudjEuQ29ubmVjdENvbXBhdGlibGVSZXNwb25zZRJkChFTdGFydENoYXRHUFRMb2dpbhImLmxldHRlcmF0aS52MS5TdGFydENoYXRHUFRMb2dpblJlcXVlc3QaJy5sZXR0ZXJhdGkudjEuU3RhcnRDaGF0R1BUTG9naW5SZXNwb25zZRJnChJGaW5pc2hDaGF0R1BUTG9naW4SJy5sZXR0ZXJhdGkudjEuRmluaXNoQ2hhdEdQVExvZ2luUmVxdWVzdBooLmxldHRlcmF0aS52MS5GaW5pc2hDaGF0R1BUTG9naW5SZXNwb25zZRJPCgpEaXNjb25uZWN0Eh8ubGV0dGVyYXRpLnYxLkRpc2Nvbm5lY3RSZXF1ZXN0GiAubGV0dGVyYXRpLnYxLkRpc2Nvbm5lY3RSZXNwb25zZRJnChJMaXN0UHJvdmlkZXJNb2RlbHMSJy5sZXR0ZXJhdGkudjEuTGlzdFByb3ZpZGVyTW9kZWxzUmVxdWVzdBooLmxldHRlcmF0aS52MS5MaXN0UHJvdmlkZXJNb2RlbHNSZXNwb25zZRJMCglTZXRNb2RlbHMSHi5sZXR0ZXJhdGkudjEuU2V0TW9kZWxzUmVxdWVzdBofLmxldHRlcmF0aS52MS5TZXRNb2RlbHNSZXNwb25zZRJYCg1BcnJhbmdlTW9kZWxzEiIubGV0dGVyYXRpLnYxLkFycmFuZ2VNb2RlbHNSZXF1ZXN0GiMubGV0dGVyYXRpLnYxLkFycmFuZ2VNb2RlbHNSZXNwb25zZRJJCghUcnlNb2RlbBIdLmxldHRlcmF0aS52MS5UcnlNb2RlbFJlcXVlc3QaHi5sZXR0ZXJhdGkudjEuVHJ5TW9kZWxSZXNwb25zZRJVCgxDb25maXJtTW9kZWwSIS5sZXR0ZXJhdGkudjEuQ29uZmlybU1vZGVsUmVxdWVzdBoiLmxldHRlcmF0aS52MS5Db25maXJtTW9kZWxSZXNwb25zZUKtAQoQY29tLmxldHRlcmF0aS52MUILTW9kZWxzUHJvdG9QAVo7Z2l0aHViLmNvbS9sZXR0ZXJhdGkvbGV0dGVyYXRpL3JwYy9sZXR0ZXJhdGkvdjE7bGV0dGVyYXRpdjGiAgNMWFiqAgxMZXR0ZXJhdGkuVjHKAgxMZXR0ZXJhdGlcVjHiAhhMZXR0ZXJhdGlcVjFcR1BCTWV0YWRhdGHqAg1MZXR0ZXJhdGk6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message letterati.v1.GetModelsRequest
@@ -62,7 +62,7 @@ export type GetModelsResponse = Message<"letterati.v1.GetModelsResponse"> & {
   chat?: ModelList | undefined;
 
   /**
-   * Without any, an agent searches the web with the first model it talks with, if that
+   * Without any, an agent searches the web with the first of the models it talks with that
    * can.
    *
    * @generated from field: letterati.v1.ModelList search = 8;
@@ -579,6 +579,15 @@ export type SetModelsRequest = Message<"letterati.v1.SetModelsRequest"> & {
    * @generated from field: letterati.v1.ModelList list = 3;
    */
   list?: ModelList | undefined;
+
+  /**
+   * With a default list, one model that the agents' own lists for the use are to have, too, if
+   * it is in that, and not to have if it is not. An agent that would have none left to talk
+   * with has the default list again.
+   *
+   * @generated from field: letterati.v1.ChosenModel everywhere = 4;
+   */
+  everywhere?: ChosenModel | undefined;
 };
 
 /**
@@ -602,6 +611,77 @@ export const SetModelsResponseSchema: GenMessage<SetModelsResponse> = /*@__PURE_
   messageDesc(file_letterati_v1_models, 19);
 
 /**
+ * @generated from message letterati.v1.ArrangeModelsRequest
+ */
+export type ArrangeModelsRequest = Message<"letterati.v1.ArrangeModelsRequest"> & {
+  /**
+   * @generated from field: string agent_id = 1;
+   */
+  agentId: string;
+
+  /**
+   * Without it they stand as in the agent's list again.
+   *
+   * @generated from field: letterati.v1.ModelList list = 2;
+   */
+  list?: ModelList | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.ArrangeModelsRequest.
+ * Use `create(ArrangeModelsRequestSchema)` to create a new message.
+ */
+export const ArrangeModelsRequestSchema: GenMessage<ArrangeModelsRequest> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 20);
+
+/**
+ * @generated from message letterati.v1.ArrangeModelsResponse
+ */
+export type ArrangeModelsResponse = Message<"letterati.v1.ArrangeModelsResponse"> & {
+};
+
+/**
+ * Describes the message letterati.v1.ArrangeModelsResponse.
+ * Use `create(ArrangeModelsResponseSchema)` to create a new message.
+ */
+export const ArrangeModelsResponseSchema: GenMessage<ArrangeModelsResponse> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 21);
+
+/**
+ * ModelArrangement is how the models that an agent talks with stand where that is otherwise
+ * than in its list.
+ *
+ * @generated from message letterati.v1.ModelArrangement
+ */
+export type ModelArrangement = Message<"letterati.v1.ModelArrangement"> & {
+  /**
+   * All of them.
+   *
+   * @generated from field: letterati.v1.ModelList list = 1;
+   */
+  list?: ModelList | undefined;
+
+  /**
+   * Whether the agent put them so, and not the user.
+   *
+   * @generated from field: bool by_agent = 2;
+   */
+  byAgent: boolean;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp at = 3;
+   */
+  at?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message letterati.v1.ModelArrangement.
+ * Use `create(ModelArrangementSchema)` to create a new message.
+ */
+export const ModelArrangementSchema: GenMessage<ModelArrangement> = /*@__PURE__*/
+  messageDesc(file_letterati_v1_models, 22);
+
+/**
  * @generated from message letterati.v1.TryModelRequest
  */
 export type TryModelRequest = Message<"letterati.v1.TryModelRequest"> & {
@@ -621,7 +701,7 @@ export type TryModelRequest = Message<"letterati.v1.TryModelRequest"> & {
  * Use `create(TryModelRequestSchema)` to create a new message.
  */
 export const TryModelRequestSchema: GenMessage<TryModelRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 20);
+  messageDesc(file_letterati_v1_models, 23);
 
 /**
  * @generated from message letterati.v1.TryModelResponse
@@ -634,7 +714,7 @@ export type TryModelResponse = Message<"letterati.v1.TryModelResponse"> & {
  * Use `create(TryModelResponseSchema)` to create a new message.
  */
 export const TryModelResponseSchema: GenMessage<TryModelResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 21);
+  messageDesc(file_letterati_v1_models, 24);
 
 /**
  * @generated from message letterati.v1.ConfirmModelRequest
@@ -656,7 +736,7 @@ export type ConfirmModelRequest = Message<"letterati.v1.ConfirmModelRequest"> & 
  * Use `create(ConfirmModelRequestSchema)` to create a new message.
  */
 export const ConfirmModelRequestSchema: GenMessage<ConfirmModelRequest> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 22);
+  messageDesc(file_letterati_v1_models, 25);
 
 /**
  * @generated from message letterati.v1.ConfirmModelResponse
@@ -669,7 +749,7 @@ export type ConfirmModelResponse = Message<"letterati.v1.ConfirmModelResponse"> 
  * Use `create(ConfirmModelResponseSchema)` to create a new message.
  */
 export const ConfirmModelResponseSchema: GenMessage<ConfirmModelResponse> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 23);
+  messageDesc(file_letterati_v1_models, 26);
 
 /**
  * ModelProblem says why a provider did not do what it was asked to.
@@ -715,7 +795,7 @@ export type ModelProblem = Message<"letterati.v1.ModelProblem"> & {
  * Use `create(ModelProblemSchema)` to create a new message.
  */
 export const ModelProblemSchema: GenMessage<ModelProblem> = /*@__PURE__*/
-  messageDesc(file_letterati_v1_models, 24);
+  messageDesc(file_letterati_v1_models, 27);
 
 /**
  * @generated from enum letterati.v1.ModelProblem.Kind
@@ -796,7 +876,7 @@ export enum ModelProblem_Kind {
  * Describes the enum letterati.v1.ModelProblem.Kind.
  */
 export const ModelProblem_KindSchema: GenEnum<ModelProblem_Kind> = /*@__PURE__*/
-  enumDesc(file_letterati_v1_models, 24, 0);
+  enumDesc(file_letterati_v1_models, 27, 0);
 
 /**
  * ModelService connects model providers and chooses which models serve which
@@ -892,7 +972,7 @@ export const ModelService: GenService<{
    * "draw" and "hearing". A compatible provider's is also tried first: whether it is there
    * and calls tools, or for "hearing" with a second of silence. That takes minutes where a local
    * model has to be loaded. One for "draw" has to be in its provider's list of those that
-   * do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+   * do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem
    * for one that is there twice or cannot do it, for an effort that is none, and for an
    * empty list to talk with.
    *
@@ -902,6 +982,19 @@ export const ModelService: GenService<{
     methodKind: "unary";
     input: typeof SetModelsRequestSchema;
     output: typeof SetModelsResponseSchema;
+  },
+  /**
+   * ArrangeModels puts the models that an agent talks with in another order, and sets how
+   * hard each thinks, as the agent may itself. Which there are does not change: for others
+   * than those of its list it fails with FailedPrecondition. An agent without a list of its
+   * own goes on having the default one.
+   *
+   * @generated from rpc letterati.v1.ModelService.ArrangeModels
+   */
+  arrangeModels: {
+    methodKind: "unary";
+    input: typeof ArrangeModelsRequestSchema;
+    output: typeof ArrangeModelsResponseSchema;
   },
   /**
    * TryModel tries one as SetModels does, for a model that is chosen later on.

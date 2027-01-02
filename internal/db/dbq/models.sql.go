@@ -42,24 +42,18 @@ INSERT INTO model_lists (usage, place, provider, model)
 SELECT $1::text, COALESCE(max(l.place), 0) + 1, $2::text, $3::text
 FROM model_lists l LEFT JOIN providers p ON p.id = l.provider
 WHERE l.agent_id IS NULL AND l.usage = $1
-HAVING count(p.id) = 0 AND count(*) < $4::integer
+HAVING count(p.id) = 0
 `
 
 type AddModelIfNoneParams struct {
 	Usage    string
 	Provider string
 	Model    string
-	Most     int32
 }
 
-// Puts one at the end of a default list of which none is connected, if there is room.
+// Puts one at the end of a default list of which none is connected.
 func (q *Queries) AddModelIfNone(ctx context.Context, arg AddModelIfNoneParams) error {
-	_, err := q.db.Exec(ctx, addModelIfNone,
-		arg.Usage,
-		arg.Provider,
-		arg.Model,
-		arg.Most,
-	)
+	_, err := q.db.Exec(ctx, addModelIfNone, arg.Usage, arg.Provider, arg.Model)
 	return err
 }
 
@@ -109,6 +103,35 @@ func (q *Queries) DeleteProvider(ctx context.Context, id string) error {
 	return err
 }
 
+const forgetArrangement = `-- name: ForgetArrangement :exec
+DELETE FROM model_arrangements WHERE agent_id = $1 AND models = '[]'
+`
+
+// An agent whose models stand as in its list again, and that knows it, need not hear of what
+// becomes of the list.
+func (q *Queries) ForgetArrangement(ctx context.Context, agentID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetArrangement, agentID)
+	return err
+}
+
+const getArrangement = `-- name: GetArrangement :one
+SELECT agent_id, by_agent, at, models, ordered, known FROM model_arrangements WHERE agent_id = $1
+`
+
+func (q *Queries) GetArrangement(ctx context.Context, agentID uuid.UUID) (ModelArrangement, error) {
+	row := q.db.QueryRow(ctx, getArrangement, agentID)
+	var i ModelArrangement
+	err := row.Scan(
+		&i.AgentID,
+		&i.ByAgent,
+		&i.At,
+		&i.Models,
+		&i.Ordered,
+		&i.Known,
+	)
+	return i, err
+}
+
 const getChatGPTClient = `-- name: GetChatGPTClient :one
 SELECT client_id FROM chatgpt_client
 `
@@ -152,6 +175,51 @@ func (q *Queries) IsModelConfirmed(ctx context.Context, arg IsModelConfirmedPara
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const knowsModels = `-- name: KnowsModels :exec
+UPDATE model_arrangements SET known = $1 WHERE agent_id = $2
+`
+
+type KnowsModelsParams struct {
+	Known   string
+	AgentID uuid.UUID
+}
+
+func (q *Queries) KnowsModels(ctx context.Context, arg KnowsModelsParams) error {
+	_, err := q.db.Exec(ctx, knowsModels, arg.Known, arg.AgentID)
+	return err
+}
+
+const listArrangements = `-- name: ListArrangements :many
+SELECT agent_id, by_agent, at, models, ordered, known FROM model_arrangements
+`
+
+func (q *Queries) ListArrangements(ctx context.Context) ([]ModelArrangement, error) {
+	rows, err := q.db.Query(ctx, listArrangements)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModelArrangement
+	for rows.Next() {
+		var i ModelArrangement
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.ByAgent,
+			&i.At,
+			&i.Models,
+			&i.Ordered,
+			&i.Known,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listModels = `-- name: ListModels :many
@@ -279,6 +347,32 @@ func (q *Queries) ModelsOf(ctx context.Context, arg ModelsOfParams) ([]ModelsOfR
 		return nil, err
 	}
 	return items, nil
+}
+
+const putArrangement = `-- name: PutArrangement :exec
+INSERT INTO model_arrangements (agent_id, by_agent, at, models, ordered, known)
+VALUES ($1, $2, $3, $4, $5, '')
+ON CONFLICT (agent_id) DO UPDATE SET by_agent = excluded.by_agent, at = excluded.at, models = excluded.models, ordered = excluded.ordered
+`
+
+type PutArrangementParams struct {
+	AgentID uuid.UUID
+	ByAgent bool
+	At      time.Time
+	Models  []byte
+	Ordered bool
+}
+
+// The agent does not know of it before it is told (KnowsModels).
+func (q *Queries) PutArrangement(ctx context.Context, arg PutArrangementParams) error {
+	_, err := q.db.Exec(ctx, putArrangement,
+		arg.AgentID,
+		arg.ByAgent,
+		arg.At,
+		arg.Models,
+		arg.Ordered,
+	)
+	return err
 }
 
 const putChatGPTClient = `-- name: PutChatGPTClient :exec

@@ -131,7 +131,6 @@ func TestAPageArrangesTheModels(t *testing.T) {
 	}
 	for name, got := range map[string]connect.Code{
 		"twice": set(nil, "chat", list("openai/m-1", "openai/m-1")), "none": set(nil, "chat", nil), "for nobody": set(&nobody, "chat", both), "for nothing": set(nil, "", both),
-		"too many":     set(nil, "chat", list("openai/1", "openai/2", "openai/3", "openai/4", "openai/5", "openai/6", "openai/7")),
 		"no effort":    set(nil, "chat", unheard),
 		"cannot":       set(nil, "search", list("anthropic/m-1")),
 		"cannot draw":  set(nil, "draw", list("anthropic/m-1")),

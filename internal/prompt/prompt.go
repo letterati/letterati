@@ -316,6 +316,7 @@ type words struct {
 	Coding                      Coding
 	Reminder                    reminders.Result
 	Found                       Found
+	Arranged                    Arranged
 	Unspoken                    string // why something was not said aloud
 	Draw                        Drawing
 	Files                       []events.File
@@ -1358,6 +1359,50 @@ func (v Voice) Found(f Found) string {
 		name = "web_search_failed"
 	}
 	return v.write(name, words{Found: f})
+}
+
+// Arranged is how the models stand that the agent thinks with, or why a call to put them
+// otherwise did nothing.
+type Arranged struct {
+	// InUse is the one it thinks with now.
+	InUse string
+	// Models are all of them, in the order in which they are asked.
+	Models []ArrangedModel
+	// Effort says that the call gave one another effort, and Order that another comes first
+	// now.
+	Effort, Order bool
+	// ByUser says that the user put them so.
+	ByUser bool
+
+	// Problem is "unknown_model" or "unknown_effort", Given what was not known, and Allowed
+	// what there is in its place. Model is the one that the effort was for, and Has the effort
+	// that it has again once it refused one.
+	Problem, Given, Model, Has string
+	Allowed                    []string
+}
+
+// ArrangedModel is one of them, with the effort it has and those it can have.
+type ArrangedModel struct {
+	Name, Effort string
+	Efforts      []string
+}
+
+// Arranged tells what came of a call to arrange the models.
+func (v Voice) Arranged(a Arranged) string {
+	name := "models_arranged"
+	if a.Problem != "" {
+		name = a.Problem
+	}
+	return v.write(name, words{Arranged: a})
+}
+
+// ModelsChanged tells how the models stand now, and EffortRefused that one did not take the
+// effort that the agent gave it.
+func (v Voice) ModelsChanged(a Arranged) string {
+	return v.write("models_changed", words{Arranged: a})
+}
+func (v Voice) EffortRefused(a Arranged) string {
+	return v.write("effort_refused", words{Arranged: a})
 }
 
 // Drawing is what became of a call of `letterati draw`.

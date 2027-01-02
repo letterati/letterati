@@ -38,10 +38,15 @@ service ModelService {
   // "draw" and "hearing". A compatible provider's is also tried first: whether it is there
   // and calls tools, or for "hearing" with a second of silence. That takes minutes where a local
   // model has to be loaded. One for "draw" has to be in its provider's list of those that
-  // do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem for more than six,
+  // do. A model whose provider is not connected may stay in it, but not be added. It fails with InvalidArgument and no ModelProblem
   // for one that is there twice or cannot do it, for an effort that is none, and for an
   // empty list to talk with.
   rpc SetModels(SetModelsRequest) returns (SetModelsResponse);
+  // ArrangeModels puts the models that an agent talks with in another order, and sets how
+  // hard each thinks, as the agent may itself. Which there are does not change: for others
+  // than those of its list it fails with FailedPrecondition. An agent without a list of its
+  // own goes on having the default one.
+  rpc ArrangeModels(ArrangeModelsRequest) returns (ArrangeModelsResponse);
   // TryModel tries one as SetModels does, for a model that is chosen later on.
   rpc TryModel(TryModelRequest) returns (TryModelResponse);
   // ConfirmModel keeps that the user said a model takes enough for an agent, after it was
@@ -63,7 +68,7 @@ message GetModelsResponse {
   repeated ModelOutage outages = 6;
   // The default lists for each use: those of every agent that has none of its own.
   ModelList chat = 7;
-  // Without any, an agent searches the web with the first model it talks with, if that
+  // Without any, an agent searches the web with the first of the models it talks with that
   // can.
   ModelList search = 8;
   // For private chats with people other than the user, and for groups. Without any an agent talks there
@@ -206,9 +211,31 @@ message SetModelsRequest {
   string usage = 2;
   // Without it an agent has the default list again.
   ModelList list = 3;
+  // With a default list, one model that the agents' own lists for the use are to have, too, if
+  // it is in that, and not to have if it is not. An agent that would have none left to talk
+  // with has the default list again.
+  ChosenModel everywhere = 4;
 }
 
 message SetModelsResponse {}
+
+message ArrangeModelsRequest {
+  string agent_id = 1;
+  // Without it they stand as in the agent's list again.
+  ModelList list = 2;
+}
+
+message ArrangeModelsResponse {}
+
+// ModelArrangement is how the models that an agent talks with stand where that is otherwise
+// than in its list.
+message ModelArrangement {
+  // All of them.
+  ModelList list = 1;
+  // Whether the agent put them so, and not the user.
+  bool by_agent = 2;
+  google.protobuf.Timestamp at = 3;
+}
 
 message TryModelRequest {
   string provider = 1;

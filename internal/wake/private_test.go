@@ -501,7 +501,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			names[tool.Name] = true
 		}
 	}
-	for _, name := range []string{"list_spaces", "open_room", "web_search", "change_self", "invite"} {
+	for _, name := range []string{"list_spaces", "open_room", "web_search", "change_self", "invite", "arrange_models"} {
 		names[name] = true
 	}
 	for _, name := range []string{"run_command", "read_file", "list_rooms", "view_picture"} {

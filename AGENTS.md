@@ -32,7 +32,7 @@ For everyone who changes this repository, people and coding agents alike.
 | `internal/live` | Ephemeral text that is still being written before it reaches the database, such as a coding agent's thinking, intermediate words, reply or running command output; kept in memory and bounded |
 | `internal/llm` | Calls to model providers, each over its own protocol, with one shape of request, result and error |
 | `internal/memory` | What an agent keeps for itself: its private memory, the public one that it has in all of its conversations, one about each person it has a private chat with and each group, and its notes; and the search of what was said |
-| `internal/models` | Which providers are connected, and which models serve which use, in their order, by default and for an agent |
+| `internal/models` | Which providers are connected, which models serve which use, in their order, by default and for an agent, and how the agent or the user arranged those that it talks with |
 | `internal/notation` | How an agent is told of ids, times, zones and lengths of time, the same in every language, and how what it gives back of them is read |
 | `internal/notices` | What went wrong and the user has to know of, and changes to the passkeys, counted and kept for the administration to show, without an error's own words; no agent is told of it |
 | `internal/presence` | Whether the user is at a page, as the pages report it, which conversation is open there, and which page makes a sound; kept in memory |

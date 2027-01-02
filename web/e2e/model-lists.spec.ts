@@ -83,3 +83,32 @@ test("the next one answers when the key is refused, and one line says so", async
   other.close()
   first.close()
 })
+
+test("an agent arranges its models, and one more comes into the lists of all", async ({ page }) => {
+  const provider = await connected(page)
+  await giveModel(page, "Voltaire", "swift-1")
+  await page.goto("/admin/models")
+  await modelsFor(page).add("swift-2")
+  await modelsFor(page).press("Add to all").click()
+  await administer(page, "Voltaire")
+  const { list, rows, press } = modelsFor(page)
+  await press("Conversations").click()
+  await expect(rows).toHaveText([/swift-1/, /swift-2/])
+
+  const second = { model: "openrouter:birds/swift-2", effort: "high" }
+  provider.will(
+    { calls: [["arrange_models", { models: [second] }]] },
+    { calls: [["say", { text: "I think harder now." }]] },
+  )
+  await write(page, "Think harder.")
+  await expect(conversation(page).getByText("I think harder now.")).toBeVisible()
+  await administer(page, "Ferney")
+  await press("Conversations").click()
+  await expect(rows).toHaveText([/swift-2.*high/, /swift-1/])
+  await expect(list.getByText(/^Order and effort set by Ferney/)).toBeVisible()
+  await press("Restore the default").click()
+  await expect(rows).toHaveText([/swift-1/, /swift-2.*Model default/])
+
+  await giveModel(page, "Voltaire")
+  provider.close()
+})

@@ -49,6 +49,21 @@ type Provider struct {
 	Lost bool
 }
 
+// Named are the providers by their ids and by what the user calls them, and nothing else of
+// them. Unlike Service.Providers it can be asked within a transaction, which would otherwise
+// wait for a second connection while it holds one.
+func Named(ctx context.Context, db dbq.DBTX) ([]Provider, error) {
+	rows, err := dbq.New(db).ListProviders(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the providers: %w", err)
+	}
+	out := make([]Provider, len(rows))
+	for i, r := range rows {
+		out[i] = Provider{ID: r.ID, Name: r.Name}
+	}
+	return out, nil
+}
+
 // Service keeps the providers and the lists.
 type Service struct {
 	// Outages are which models are in trouble. Whoever asks one notes it there.
@@ -73,6 +88,9 @@ type Service struct {
 	listed  time.Time
 	// tried are the models of compatible providers that called a tool.
 	tried map[llm.Target]bool
+	// efforts are what the providers' models take, as their lists said.
+	offering sync.Mutex
+	efforts  map[string]offered
 }
 
 // New returns the service.
@@ -146,7 +164,7 @@ func (s *Service) connect(ctx context.Context, row dbq.PutProviderParams, access
 		if first < 0 {
 			return nil // the user has to say that one of these will do
 		}
-		return q.AddModelIfNone(ctx, dbq.AddModelIfNoneParams{Usage: Chat, Provider: row.ID, Model: list[first].ID, Most: MaxModels})
+		return q.AddModelIfNone(ctx, dbq.AddModelIfNoneParams{Usage: Chat, Provider: row.ID, Model: list[first].ID})
 	})
 	if err != nil {
 		return fmt.Errorf("keep the provider: %w", err)

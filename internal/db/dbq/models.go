@@ -434,6 +434,15 @@ type Memory struct {
 	CreatedAt time.Time
 }
 
+type ModelArrangement struct {
+	AgentID uuid.UUID
+	ByAgent bool
+	At      time.Time
+	Models  []byte
+	Ordered bool
+	Known   string
+}
+
 type ModelCall struct {
 	ID           int64
 	AgentID      *uuid.UUID

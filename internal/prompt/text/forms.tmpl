@@ -177,6 +177,8 @@ letterati help  # more of each{{end}}
 {{define "tried_rows"}}{{range .Room.Tried.Shown}}
 - {{$.Time .At $.Room.Page.Zone}}, {{id "room" .ID}}{{if eq .On "coding_agent"}}, {{if .Failed}}failed{{else}}done{{end}}{{range $i, $f := .Files}}{{if lt $i 3}}, {{plain $f.Path}}{{else if eq $i 3}}, …{{end}}{{end}}{{else}}, {{plain .From}}{{with .Account}} ({{plain .}}){{end}}{{if eq .On "reaction"}}, {{if .Emoji}}{{join .Emoji " "}} on{{else}}took it back from{{end}} {{id "message" .Message}}{{else}}, {{id "message" .Message}}{{end}}{{end}}{{if .Text}}: {{short .Text}}{{end}}{{end}}{{end}}
 {{define "reminder_when"}}{{with .Reminder}}{{if .One.Zone}}{{$.Time .One.Due .One.Zone}} {{.One.Zone}}, which is {{$.Time .One.Due .Zone}} where {{template "user" $}} is{{else}}{{$.Time .One.Due .Zone}} ({{.Zone}}){{end}}; that is in {{length $.In}}{{if .One.Repeat}}; {{template "every" .One}}{{end}}{{end}}{{end}}
+{{define "model_rows"}}{{range .Arranged.Models}}
+- {{plain .Name}}, effort {{.Effort}}{{end}}{{end}}
 {{define "reminder_rows"}}{{range .Reminder.Listed}}
 - {{id "reminder" .Number}}: {{template "reminder_when" ($.Of .)}}{{if .Room}}; set in {{if .Private}}the private chat with{{else if .Group}}the group{{else}}the room{{end}} “{{plain .Room}}”{{end}}. {{if .Preset}}The one that was there from the start: time of your own.{{else}}{{indent .Text}}{{end}}{{end}}{{end}}
 {{define "sticker_rows"}}{{range .Stickers.Items}}

@@ -175,7 +175,10 @@ type Agent struct {
 	Voices []*Voice   `protobuf:"bytes,26,rep,name=voices,proto3" json:"voices,omitempty"`
 	Draw   *ModelList `protobuf:"bytes,27,opt,name=draw,proto3" json:"draw,omitempty"`
 	// Those that do for it what Letterati does by itself with a model.
-	Background    *ModelList `protobuf:"bytes,28,opt,name=background,proto3" json:"background,omitempty"`
+	Background *ModelList `protobuf:"bytes,28,opt,name=background,proto3" json:"background,omitempty"`
+	// How the models it talks with stand, where it or the user has put them otherwise than its
+	// list has them.
+	Arranged      *ModelArrangement `protobuf:"bytes,29,opt,name=arranged,proto3" json:"arranged,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -381,6 +384,13 @@ func (x *Agent) GetDraw() *ModelList {
 func (x *Agent) GetBackground() *ModelList {
 	if x != nil {
 		return x.Background
+	}
+	return nil
+}
+
+func (x *Agent) GetArranged() *ModelArrangement {
+	if x != nil {
+		return x.Arranged
 	}
 	return nil
 }
@@ -1942,7 +1952,7 @@ var File_letterati_v1_agents_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\x1a\x19letterati/v1/voices.proto\"\x83\b\n" +
+	"\x19letterati/v1/agents.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19letterati/v1/models.proto\x1a\x19letterati/v1/voices.proto\"\xbf\b\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -1973,7 +1983,8 @@ const file_letterati_v1_agents_proto_rawDesc = "" +
 	"\x04draw\x18\x1b \x01(\v2\x17.letterati.v1.ModelListR\x04draw\x127\n" +
 	"\n" +
 	"background\x18\x1c \x01(\v2\x17.letterati.v1.ModelListR\n" +
-	"backgroundB\x06\n" +
+	"background\x12:\n" +
+	"\barranged\x18\x1d \x01(\v2\x1e.letterati.v1.ModelArrangementR\barrangedB\x06\n" +
 	"\x04_hueJ\x04\b\t\x10\n" +
 	"J\x04\b\x11\x10\x12J\x04\b\x12\x10\x13R\x05modelR\abackupsR\bstand_in\"\xdf\x01\n" +
 	"\fAgentVersion\x12\x18\n" +
@@ -2140,7 +2151,8 @@ var file_letterati_v1_agents_proto_goTypes = []any{
 	(*ModelProblem)(nil),                  // 35: letterati.v1.ModelProblem
 	(*ModelList)(nil),                     // 36: letterati.v1.ModelList
 	(*Voice)(nil),                         // 37: letterati.v1.Voice
-	(*ChosenModel)(nil),                   // 38: letterati.v1.ChosenModel
+	(*ModelArrangement)(nil),              // 38: letterati.v1.ModelArrangement
+	(*ChosenModel)(nil),                   // 39: letterati.v1.ChosenModel
 }
 var file_letterati_v1_agents_proto_depIdxs = []int32{
 	34, // 0: letterati.v1.Agent.working_since:type_name -> google.protobuf.Timestamp
@@ -2153,46 +2165,47 @@ var file_letterati_v1_agents_proto_depIdxs = []int32{
 	37, // 7: letterati.v1.Agent.voices:type_name -> letterati.v1.Voice
 	36, // 8: letterati.v1.Agent.draw:type_name -> letterati.v1.ModelList
 	36, // 9: letterati.v1.Agent.background:type_name -> letterati.v1.ModelList
-	34, // 10: letterati.v1.AgentVersion.at:type_name -> google.protobuf.Timestamp
-	4,  // 11: letterati.v1.WriteFirstLetterRequest.letter:type_name -> letterati.v1.Letter
-	38, // 12: letterati.v1.WriteFirstLetterRequest.model:type_name -> letterati.v1.ChosenModel
-	0,  // 13: letterati.v1.WriteFirstLetterRequest.new_machine:type_name -> letterati.v1.NewMachine
-	3,  // 14: letterati.v1.ListVersionsResponse.versions:type_name -> letterati.v1.AgentVersion
-	23, // 15: letterati.v1.CompareVersionResponse.about:type_name -> letterati.v1.TextPiece
-	1,  // 16: letterati.v1.TextPiece.kind:type_name -> letterati.v1.TextPiece.Kind
-	5,  // 17: letterati.v1.AgentService.WriteFirstLetter:input_type -> letterati.v1.WriteFirstLetterRequest
-	7,  // 18: letterati.v1.AgentService.WithdrawLetter:input_type -> letterati.v1.WithdrawLetterRequest
-	9,  // 19: letterati.v1.AgentService.Change:input_type -> letterati.v1.ChangeRequest
-	19, // 20: letterati.v1.AgentService.ListVersions:input_type -> letterati.v1.ListVersionsRequest
-	21, // 21: letterati.v1.AgentService.CompareVersion:input_type -> letterati.v1.CompareVersionRequest
-	24, // 22: letterati.v1.AgentService.RestoreVersion:input_type -> letterati.v1.RestoreVersionRequest
-	26, // 23: letterati.v1.AgentService.SetHue:input_type -> letterati.v1.SetHueRequest
-	11, // 24: letterati.v1.AgentService.Pause:input_type -> letterati.v1.PauseRequest
-	13, // 25: letterati.v1.AgentService.Resume:input_type -> letterati.v1.ResumeRequest
-	15, // 26: letterati.v1.AgentService.SayGoodbye:input_type -> letterati.v1.SayGoodbyeRequest
-	17, // 27: letterati.v1.AgentService.Meet:input_type -> letterati.v1.MeetRequest
-	28, // 28: letterati.v1.AgentService.SetLanguage:input_type -> letterati.v1.SetLanguageRequest
-	30, // 29: letterati.v1.AgentService.SetSeesAgentlessRooms:input_type -> letterati.v1.SetSeesAgentlessRoomsRequest
-	32, // 30: letterati.v1.AgentService.TryAgain:input_type -> letterati.v1.TryAgainRequest
-	6,  // 31: letterati.v1.AgentService.WriteFirstLetter:output_type -> letterati.v1.WriteFirstLetterResponse
-	8,  // 32: letterati.v1.AgentService.WithdrawLetter:output_type -> letterati.v1.WithdrawLetterResponse
-	10, // 33: letterati.v1.AgentService.Change:output_type -> letterati.v1.ChangeResponse
-	20, // 34: letterati.v1.AgentService.ListVersions:output_type -> letterati.v1.ListVersionsResponse
-	22, // 35: letterati.v1.AgentService.CompareVersion:output_type -> letterati.v1.CompareVersionResponse
-	25, // 36: letterati.v1.AgentService.RestoreVersion:output_type -> letterati.v1.RestoreVersionResponse
-	27, // 37: letterati.v1.AgentService.SetHue:output_type -> letterati.v1.SetHueResponse
-	12, // 38: letterati.v1.AgentService.Pause:output_type -> letterati.v1.PauseResponse
-	14, // 39: letterati.v1.AgentService.Resume:output_type -> letterati.v1.ResumeResponse
-	16, // 40: letterati.v1.AgentService.SayGoodbye:output_type -> letterati.v1.SayGoodbyeResponse
-	18, // 41: letterati.v1.AgentService.Meet:output_type -> letterati.v1.MeetResponse
-	29, // 42: letterati.v1.AgentService.SetLanguage:output_type -> letterati.v1.SetLanguageResponse
-	31, // 43: letterati.v1.AgentService.SetSeesAgentlessRooms:output_type -> letterati.v1.SetSeesAgentlessRoomsResponse
-	33, // 44: letterati.v1.AgentService.TryAgain:output_type -> letterati.v1.TryAgainResponse
-	31, // [31:45] is the sub-list for method output_type
-	17, // [17:31] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	38, // 10: letterati.v1.Agent.arranged:type_name -> letterati.v1.ModelArrangement
+	34, // 11: letterati.v1.AgentVersion.at:type_name -> google.protobuf.Timestamp
+	4,  // 12: letterati.v1.WriteFirstLetterRequest.letter:type_name -> letterati.v1.Letter
+	39, // 13: letterati.v1.WriteFirstLetterRequest.model:type_name -> letterati.v1.ChosenModel
+	0,  // 14: letterati.v1.WriteFirstLetterRequest.new_machine:type_name -> letterati.v1.NewMachine
+	3,  // 15: letterati.v1.ListVersionsResponse.versions:type_name -> letterati.v1.AgentVersion
+	23, // 16: letterati.v1.CompareVersionResponse.about:type_name -> letterati.v1.TextPiece
+	1,  // 17: letterati.v1.TextPiece.kind:type_name -> letterati.v1.TextPiece.Kind
+	5,  // 18: letterati.v1.AgentService.WriteFirstLetter:input_type -> letterati.v1.WriteFirstLetterRequest
+	7,  // 19: letterati.v1.AgentService.WithdrawLetter:input_type -> letterati.v1.WithdrawLetterRequest
+	9,  // 20: letterati.v1.AgentService.Change:input_type -> letterati.v1.ChangeRequest
+	19, // 21: letterati.v1.AgentService.ListVersions:input_type -> letterati.v1.ListVersionsRequest
+	21, // 22: letterati.v1.AgentService.CompareVersion:input_type -> letterati.v1.CompareVersionRequest
+	24, // 23: letterati.v1.AgentService.RestoreVersion:input_type -> letterati.v1.RestoreVersionRequest
+	26, // 24: letterati.v1.AgentService.SetHue:input_type -> letterati.v1.SetHueRequest
+	11, // 25: letterati.v1.AgentService.Pause:input_type -> letterati.v1.PauseRequest
+	13, // 26: letterati.v1.AgentService.Resume:input_type -> letterati.v1.ResumeRequest
+	15, // 27: letterati.v1.AgentService.SayGoodbye:input_type -> letterati.v1.SayGoodbyeRequest
+	17, // 28: letterati.v1.AgentService.Meet:input_type -> letterati.v1.MeetRequest
+	28, // 29: letterati.v1.AgentService.SetLanguage:input_type -> letterati.v1.SetLanguageRequest
+	30, // 30: letterati.v1.AgentService.SetSeesAgentlessRooms:input_type -> letterati.v1.SetSeesAgentlessRoomsRequest
+	32, // 31: letterati.v1.AgentService.TryAgain:input_type -> letterati.v1.TryAgainRequest
+	6,  // 32: letterati.v1.AgentService.WriteFirstLetter:output_type -> letterati.v1.WriteFirstLetterResponse
+	8,  // 33: letterati.v1.AgentService.WithdrawLetter:output_type -> letterati.v1.WithdrawLetterResponse
+	10, // 34: letterati.v1.AgentService.Change:output_type -> letterati.v1.ChangeResponse
+	20, // 35: letterati.v1.AgentService.ListVersions:output_type -> letterati.v1.ListVersionsResponse
+	22, // 36: letterati.v1.AgentService.CompareVersion:output_type -> letterati.v1.CompareVersionResponse
+	25, // 37: letterati.v1.AgentService.RestoreVersion:output_type -> letterati.v1.RestoreVersionResponse
+	27, // 38: letterati.v1.AgentService.SetHue:output_type -> letterati.v1.SetHueResponse
+	12, // 39: letterati.v1.AgentService.Pause:output_type -> letterati.v1.PauseResponse
+	14, // 40: letterati.v1.AgentService.Resume:output_type -> letterati.v1.ResumeResponse
+	16, // 41: letterati.v1.AgentService.SayGoodbye:output_type -> letterati.v1.SayGoodbyeResponse
+	18, // 42: letterati.v1.AgentService.Meet:output_type -> letterati.v1.MeetResponse
+	29, // 43: letterati.v1.AgentService.SetLanguage:output_type -> letterati.v1.SetLanguageResponse
+	31, // 44: letterati.v1.AgentService.SetSeesAgentlessRooms:output_type -> letterati.v1.SetSeesAgentlessRoomsResponse
+	33, // 45: letterati.v1.AgentService.TryAgain:output_type -> letterati.v1.TryAgainResponse
+	32, // [32:46] is the sub-list for method output_type
+	18, // [18:32] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_letterati_v1_agents_proto_init() }

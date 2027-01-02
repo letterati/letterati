@@ -437,7 +437,7 @@ func TestANapInAnOutage(t *testing.T) {
 }
 
 // Without a model chosen for it, a search is done by the one that answers now, if that
-// can, and by nobody else.
+// can, and by none that is in trouble.
 func TestASearchInAnOutage(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

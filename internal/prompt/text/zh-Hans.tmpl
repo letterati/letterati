@@ -329,6 +329,9 @@ memory 写 public 是公开记忆：不管和谁说话都照着做的做法，�
 
 {{define "reminder_preset"}}现在没有人找你，这是留给你自己的时间，每天一次。可以做点自己的事，可以和{{template "user" .}}说说话，也可以接着休息。没有要说的，就不用说。你也可以自己设提醒，安排自己的日子。这个钟点不合适，就取消这一条，换个时间另设；取消以后，它不会自己回来。{{end}}
 
+{{define "arrange_models"}}调你思考时用的模型：先用哪个，想得多深。有哪些模型由{{template "user" .}}定，你只能调顺序和强度。排在最前的先用，它用不了时才依次用后面的。你在主对话和聊天室里都按这个来，直到再改。想得深不深、回得快不快，由这里的强度决定，只写进记忆不会变。{{end}}
+{{define "arrange_models_models"}}要放到最前面的，按顺序写，没写的照原来的顺序跟在后面。null 是只看现在的。{{end}}
+{{define "arrange_models_effort"}}想得多深。越高想得越久，回得也越慢。null 是不改。{{end}}
 {{define "web_search"}}在网上查一件事：新近发生的、可能变了的，或者你没有把握的。由另一个模型替你搜索，把查到的写下来，附上网页地址。它只看得到 question，所以要用到的都写进去；question 会发到外面，私事不要写。一次查一个问题，最多要一分钟左右。{{if .Searchers}}默认由 {{index .Searchers 0}} 搜索，也可以指定别的模型：{{range $i, $m := slice .Searchers 1}}{{if $i}}、{{end}}{{$m}}{{end}}。{{end}}{{end}}
 {{define "web_search_question"}}完整的问题，一两句话，用最可能查到资料的语言写。写清楚说的是哪里、什么时候、哪个版本；写日期，不要写「今天」。{{end}}
 {{define "web_search_model"}}由哪个模型搜索，写说明里的名字。用默认的就写 null。{{end}}
@@ -579,6 +582,10 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是 {{.H
 {{- range .Outdated}}
 - {{if .Of}}关于 {{.Of}} 的记忆{{else}}{{.Name}}{{end}}{{if .Gone}}（已经不在了）{{end}}
 {{- end}}{{end}}
+
+{{define "models_changed"}}{{if .Arranged.ByUser}}{{template "user" .}}调了你思考时用的模型{{else}}你思考时用的模型变了{{end}}，以这里为准，排在前面的先用：{{template "model_rows" .}}{{end}}
+
+{{define "effort_refused"}}{{with .Arranged}}{{plain .Model}} 不支持你设的强度 {{plain .Given}}，已经改回 {{.Has}}。{{end}}{{end}}
 
 {{define "skills_changed"}}~/skills/ 里的 Skill 有变化，你自己改的也算：
 {{- range .News.New}}

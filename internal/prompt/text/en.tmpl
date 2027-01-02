@@ -329,6 +329,9 @@ Such as e => e.text.includes("release"){{end}}
 
 {{define "reminder_preset"}}Nobody wants anything of you now: this is time of your own, once a day. Do something of your own, say something to {{template "user" .}}, or go on resting. When there is nothing to say, say nothing. With reminders you can arrange your days yourself. If this hour does not suit you, cancel this reminder and set another; once cancelled, it does not come back on its own.{{end}}
 
+{{define "arrange_models"}}Arrange the models you think with: which comes first, and how hard each thinks. {{template "user" .}} decides which models there are; you can only change their order and effort. The first is used, and those behind it only in turn when it cannot be. This holds in your main conversation and in every room until you change it again. How deeply you think and how fast you answer is decided by the effort here; to note it in your memory alone changes nothing.{{end}}
+{{define "arrange_models_models"}}Those to put first, in order; the others follow as they stood. null only shows you how it is now.{{end}}
+{{define "arrange_models_effort"}}How hard it thinks. The higher, the longer it thinks, and the slower you answer. null leaves it.{{end}}
 {{define "web_search"}}Look something up on the web: what is new, what may have changed, or what you do not know for certain. Another model searches for you and writes down what it found, with the addresses of the pages. It sees only question, so put in all it needs. The question goes outside, so put in nothing private. One search answers one question; it takes up to a minute.{{if .Searchers}} It is done by {{index .Searchers 0}}, unless you name another model: {{range $i, $m := slice .Searchers 1}}{{if $i}}, {{end}}{{$m}}{{end}}.{{end}}{{end}}
 {{define "web_search_question"}}The question in full, in one or a few sentences, in the language in which the most is likely to be written about it. Say which place, which time or which version is meant, with the date instead of “today”.{{end}}
 {{define "web_search_model"}}Which model searches, by the name in the description. null for the usual one.{{end}}
@@ -579,6 +582,10 @@ Put in:{{range .Come}}
 {{- range .Outdated}}
 - {{if .Of}}your memory about {{.Of}}{{else}}{{.Name}}{{end}}{{if .Gone}} (gone){{end}}
 {{- end}}{{end}}
+
+{{define "models_changed"}}{{if .Arranged.ByUser}}{{template "user" .}} has changed how the models stand that you think with.{{else}}How the models stand that you think with has changed.{{end}} This is what holds, and the first is used first:{{template "model_rows" .}}{{end}}
+
+{{define "effort_refused"}}{{with .Arranged}}{{plain .Model}} does not take the effort {{plain .Given}} that you gave it, so it is at {{.Has}} again.{{end}}{{end}}
 
 {{define "skills_changed"}}Your Skills in ~/skills/ have changed, whether by you or not:
 {{- range .News.New}}
