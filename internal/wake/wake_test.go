@@ -536,7 +536,7 @@ func TestSayingAgainAndAgain(t *testing.T) {
 		return len(w.asked)
 	}
 	several := func(texts ...string) llm.ToolCall { return call("say", map[string]any{"text": texts}) }
-	work := func(id string) llm.ToolCall { c := note(nil, "- "+id); c.ID = id; return c }
+	work := func(id string) llm.ToolCall { c := note("private", "- "+id); c.ID = id; return c }
 	late := func(ctx context.Context, req llm.Request) (llm.Result, error) {
 		w.message("One more thing.") // while it is about to say its second
 		return calls(say("b"))(ctx, req)
@@ -819,7 +819,7 @@ func TestStrangeAnswersStopNobody(t *testing.T) {
 	}
 	w := newWorld(t,
 		calls(llm.ToolCall{ID: "x", Name: "fly", Args: json.RawMessage(`{}`)}, llm.ToolCall{Name: "say", Raw: "{"}, color(`"blue"`), color("400"),
-			call("edit_memory", map[string]any{"name": 3, "old_text": "", "new_text": "x"}), call("edit_memory", nil), call("search_past", nil)),
+			call("edit_memory", map[string]any{"memory": 3, "old_text": "", "new_text": "x"}), call("edit_memory", nil), call("search_past", nil)),
 		calls(say("nul \x00 and half a pair \xed\xa0\x80")),
 		cut, cut, cut)
 	w.write(letter("Ferney", "Hello."))

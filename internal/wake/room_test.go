@@ -701,7 +701,7 @@ func TestWhoComesInCatchesUpAndWhoIsRemovedIsDone(t *testing.T) {
 
 func TestMemoryIsReadOnlyInARoom(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
-	edit := call("edit_memory", map[string]any{"name": nil, "old_text": "", "new_text": "- Kim likes blue"})
+	edit := call("edit_memory", map[string]any{"memory": "private", "old_text": "", "new_text": "- Kim likes blue"})
 	h.mind("Ada", "home: Remember blue.", edit)
 	h.tells(h.home("Ada").Conversation, "Remember blue.")
 	h.passed()
@@ -794,7 +794,7 @@ func TestACoreIsKilledAtAnyMoment(t *testing.T) {
 			h.mind("Bea", "room: Blue.", sayTo("Why blue?", "Ada"))
 			h.mind("Ada", "room: Why blue?", call("pass_on", map[string]any{"room": "main", "text": "Kim likes blue."}), sayTo("Kim likes it.", "Bea"))
 			h.mind("Bea", "room: Kim likes it.", sayTo("Fine."))
-			h.mind("Ada", "home: Kim likes blue.", call("edit_memory", map[string]any{"name": nil, "old_text": "", "new_text": "- likes blue"}), say("You like blue."))
+			h.mind("Ada", "home: Kim likes blue.", call("edit_memory", map[string]any{"memory": "private", "old_text": "", "new_text": "- likes blue"}), say("You like blue."))
 			room := h.open("Which colour?", "Ada", "Bea")
 
 			k := &killer{}

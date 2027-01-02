@@ -24,7 +24,7 @@ func program(code string) llm.ToolCall { return call("run_js", map[string]any{"c
 
 // keeps is the line of a program that writes one into her private memory.
 func keeps(line string) string {
-	return fmt.Sprintf("await edit_memory({ old_text: \"\", new_text: \"- %s\" });\n", line)
+	return fmt.Sprintf("await edit_memory({ memory: \"private\", old_text: \"\", new_text: \"- %s\" });\n", line)
 }
 
 // What the functions give back fits together: what one says can be given to the next one, and
@@ -46,7 +46,7 @@ const { messages, before } = await room_history({ room });
 const asked: any = messages.find((m) => m.from === "Kim");
 const past = await search_past({ words: "wall", from: asked.at, to: asked.at });
 `+keeps("the wall")+`
-const { text } = await read_memory({});
+const { text } = await read_memory({ memory: "private" });
 await change_sticker({ name: "cat", new_name: "kitten", favorite: true });
 const { stickers } = await find_stickers({});
 await view_picture({ id: stickers[0].file });

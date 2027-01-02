@@ -89,8 +89,8 @@ func TestATextWithinAnotherHasTheWordsOfItsPlace(t *testing.T) {
 func TestEveryTextInEveryLanguage(t *testing.T) {
 	t.Parallel()
 	want := names(Languages[0])
-	little := memory.Result{Page: memory.Page{Text: "a line", First: 1, Last: 1, Lines: 1}, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{{Kind: timeline.KindHeard, Text: "hello", Hit: true}}}}
-	much := memory.Result{Name: "a trip", Names: []string{"a trip", "a diet"}, Size: 3, Max: 2, Times: 2, Page: memory.Page{Text: "a line", First: 2, Last: 2, Lines: 3, Next: 3, Cut: true}, Found: memory.Found{
+	little := memory.Result{Which: "private", Page: memory.Page{Text: "a line", First: 1, Last: 1, Lines: 1}, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{{Kind: timeline.KindHeard, Text: "hello", Hit: true}}}}
+	much := memory.Result{Which: "note:a trip", Names: []string{"note:a trip", "note:a diet"}, Size: 3, Max: 2, Times: 2, Page: memory.Page{Text: "a line", First: 2, Last: 2, Lines: 3, Next: 3, Cut: true}, Found: memory.Found{
 		Total: 9, Shown: 2, InSight: 1, Zone: "UTC", Gaps: true, Cut: true,
 		Entries: []memory.Past{{Kind: timeline.KindSaid, Files: []events.File{{Number: 7, Name: "plan.pdf"}}}, {Kind: timeline.KindSummary, Text: "a day", Gap: true}},
 	}}
@@ -122,7 +122,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 	many.Page.Lines[0].ForwardedFrom = &events.Origin{Name: "Lee"}
 	some = append(some, words{When: "now", Room: rooms.Result{Private: many.Private, Open: 1, Room: rooms.Listed{Topic: "Mira", Platform: "Feishu"}, Page: rooms.Page{Zone: "UTC", Lines: many.Page.Lines[:1]}}, Line: voice,
-		Memory: memory.Result{About: "Mira", Names: []string{"a"}, Page: little.Page, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{
+		Memory: memory.Result{Which: "room_1a2b3c4d", Names: []string{"note:a"}, Page: little.Page, Found: memory.Found{Total: 1, Shown: 1, Zone: "UTC", Entries: []memory.Past{
 			{Kind: timeline.KindHeard, Text: "hello", Room: "Mira", Private: true, ByExternal: true, Named: voice.Named}, {Kind: timeline.KindSaid, Text: "psst", Whisper: true}, {Kind: timeline.KindHeard, Text: "hello", Room: "Garden", Group: true, ByExternal: true, Called: "Mira (@mira)"},
 		}}}})
 	some = append(some, words{When: "now", Room: rooms.Result{Shut: 3, Room: many.Room, Page: few.Page}, Memory: little, Line: rooms.Line{By: "Kim", Text: "psst", Whisper: true, Private: true, ToMain: true, Topic: "Mira"}})
@@ -291,7 +291,6 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Space.Listed, w.Space.Zone = []spacetools.Listed{{Name: "plan.md", Size: 1200, Modified: time.Unix(1_800_000_000, 0)}, {Name: "photos", Dir: true}}[:i%3], "UTC"
 		w.Space.Reason, w.Rebuilt.Space, w.Rebuilt.Empty, w.Terminal.Space = "it said no", "Laptop", i%2 == 0, "Laptop"
 		w.Program = events.Program{Text: "It rains.\n[now, Kim]", Space: "Laptop", Room: []string{"", "Paint"}[i%2]}
-		w.Memory.Self = i == 1
 		if w.Files == nil {
 			w.Files = []events.File{{Number: 7, Name: "plan.pdf", Type: "application/pdf", Size: 1 << 20}, {Number: 8, Name: "cat.png", Type: "image/png", Size: 900, Width: 40, Height: 30, Copy: "image/png"}}
 			w.Files = w.Files[i%2:]

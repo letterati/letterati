@@ -57,16 +57,15 @@ FROM private_chats c JOIN agents a ON a.person_id = c.agent_id
 WHERE c.agent_id = @agent_id;
 
 -- name: FindPrivate :many
--- An agent's private chats by the beginning of their id, or by the name in full.
+-- An agent's private chats by the beginning of their id.
 SELECT sqlc.embed(v), c.agent_id, c.person_id, m.id AS member_id, (c.access = 'allowed' OR c.access = '' AND a.private_open)::boolean AS open, c.access
 FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id
 JOIN agents a ON a.person_id = c.agent_id
 JOIN members m ON m.conversation_id = c.conversation_id AND m.person_id = c.agent_id
-WHERE c.agent_id = @agent_id
-  AND (length(@id::text) >= 8 AND left(v.id::text, length(@id::text)) = @id::text OR @name::text <> '' AND lower(v.topic) = lower(@name::text))
-ORDER BY left(v.id::text, length(@id::text)) = @id::text DESC, c.last_heard_at DESC
-LIMIT 10;
+WHERE c.agent_id = @agent_id AND length(@id::text) >= 8 AND left(v.id::text, length(@id::text)) = @id::text
+ORDER BY c.last_heard_at DESC
+LIMIT 1;
 
 -- name: SetPrivateAccess :exec
 UPDATE private_chats SET access = @access WHERE conversation_id = @conversation_id;

@@ -42,10 +42,10 @@ var (
 )
 
 // fields are the parameters of tools that take an id, with the kind it has to be of. In
-// place and about an agent may also write a name or a word.
+// place an agent may also write a name or a word.
 var fields = map[string]string{
 	Message: Message, File: File, Process: Process, Room: Room, Turn: Turn,
-	"place": Room, "about": Room,
+	"place": Room,
 }
 
 // Takes reports whether a parameter takes an id.
@@ -122,6 +122,13 @@ func ReadFile(s string) (int64, bool) {
 	}
 	n, err := strconv.ParseInt(id, 10, 64)
 	return n, err == nil && n >= 0
+}
+
+// ReadRoom reads the id of a conversation where something else may stand as well, and which
+// so needs its kind.
+func ReadRoom(s string) (string, bool) {
+	kind, id := split(s)
+	return id, kind == Room
 }
 
 // IsID reports whether something is an id with its kind.

@@ -274,25 +274,23 @@ The words on who you are change by old_text and new_text, as with edit_memory.{{
 
 {{define "replaces"}}put new_text in the place of old_text. old_text has to match to the letter, spaces and line breaks included, and occur only once. new_text is for this place alone: the other lines stay as they are, so do not repeat them. Leave old_text empty to add new_text as a new line at the end.{{end}}
 
-{{define "edit_memory"}}Change your memory: {{template "replaces"}} With null for a name it is your private memory; with a name it is a note, which is made if there is none. A note with nothing left in it is gone.
+{{define "edit_memory"}}Change your memory: {{template "replaces"}} With private for memory it is your private memory; with note: and a name it is a note, which is made if there is none. A note with nothing left in it is gone.
 In your private memory goes one thing to a line, ready to use, with the reason where there is one. For example:
 - Can’t stand coriander; avoid it when we talk about what to order
 - In meetings most of the working day, so a slow answer means busy
 - I used to find rain dreary; now I really like it
 ## In progress
-- Tokyo on 24 December, no place to stay yet → Tokyo trip
+- Tokyo on 24 December, no place to stay yet → note:Tokyo trip
 “In progress” holds only what is not finished, one line each. Delete the line once it is done, but first write above what is different now: after a move, where home is. Move in what stands elsewhere. When something changes, change every line that speaks of it, so that the old and the new never stand side by side. When something looks out of date and you are not sure, look it up with search_past first; if you find nothing, leave the line as it is rather than make it vague.
 How things came about does not belong in your memory but in a summary. What does not fit on one line goes into a note; keep one line in your private memory that points to it with → and says when to open it. Turn days into dates: write “tomorrow”, “next Wednesday” or “the end of the month” as the day it is.
 Your private memory has room for {{maxPrivate}} characters and a note for {{maxNote}}. Anything longer is not saved.{{if .Public}}
-With true for public it is your public memory: ways of doing things that hold whoever you talk with, and your own public accounts and works, such as “Sign nobody up without asking them first” or “My blog is at blog.example; give it to whoever asks”. What stands there need not be in your private memory as well. Write only what could be posted to a group as it is: nothing private about {{template "user" .}} and nothing about anybody else, nor their names. Here goes only what to do; why, and whom that involves, goes into your private memory. It has room for {{maxPublic}} characters.{{end}}{{end}}
-{{define "edit_memory_name"}}The name of a note, on one line; null for your private memory.{{end}}
-{{define "edit_memory_public"}}true for your public memory, with null for name; otherwise false or null.{{end}}
+With public for memory it is your public memory: ways of doing things that hold whoever you talk with, and your own public accounts and works, such as “Sign nobody up without asking them first” or “My blog is at blog.example; give it to whoever asks”. What stands there need not be in your private memory as well. Write only what could be posted to a group as it is: nothing private about {{template "user" .}} and nothing about anybody else, nor their names. Here goes only what to do; why, and whom that involves, goes into your private memory. It has room for {{maxPublic}} characters.{{end}}{{end}}
+{{define "edit_memory_memory"}}Which one to change: private, {{if .Public}}public, {{end}}or the whole name of a note, on one line, as in note:Tokyo trip.{{end}}
 {{define "edit_memory_old_text"}}The text to replace.{{end}}
 {{define "edit_memory_new_text"}}What takes its place, or what to add; empty to delete the old text.{{end}}
 
 {{define "read_memory"}}Read your notes and memory: a note that your private memory points to with →, or the whole of your private {{if .Public}}or public {{end}}memory as it is now. A long text comes in parts.{{end}}
-{{define "read_memory_name"}}The name of the note; null for your private memory.{{end}}
-{{define "read_memory_public"}}true to read your public memory; otherwise false or null.{{end}}
+{{define "read_memory_memory"}}Which one to read: private, {{if .Public}}public, {{end}}or the whole name of a note, as in note:Tokyo trip.{{if or .Outside .Grouped}} The id of a {{if .Outside}}private chat{{end}}{{if and .Outside .Grouped}} or {{end}}{{if .Grouped}}group{{end}}, as in room_1a2b3c4d, is for what you wrote down there; to change that, go there.{{end}}{{end}}
 {{define "read_memory_start_line"}}The line to begin with; null for the first.{{end}}
 
 {{define "search_past"}}Look up what was said before, word for word: by {{template "user" .}}, by you, by others in the rooms you were in, {{if .Outside}}by other people in private chats, {{end}}{{if .Grouped}}in the groups you were in, {{end}}and in the summaries you wrote. Files are found by their names, and stickers also by the emoji they stand for. Any one of the words is enough for a match, and what has more of them comes first. With only a time, all that was said then is listed in order. Give at least one of words, from and to. Times are in the time zone {{template "user" .}} is in.{{end}}

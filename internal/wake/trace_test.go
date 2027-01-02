@@ -108,7 +108,7 @@ func TestTheWakesOfATalk(t *testing.T) {
 }
 
 func TestTheWakeOfANap(t *testing.T) {
-	w := meet(t, calls(note(nil, "- Kim sleeps badly")), writes("We said hello."), calls(say("Yes.")), rests)
+	w := meet(t, calls(note("private", "- Kim sleeps badly")), writes("We said hello."), calls(say("Yes.")), rests)
 	w.undisturbed()
 	w.slept(1)
 	w.message("Awake?")

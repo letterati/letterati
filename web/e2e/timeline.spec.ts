@@ -28,8 +28,11 @@ test("an answer is traced back to what the agent did for it", async ({ page }) =
   provider.will(
     {
       calls: [
-        ["edit_memory", { name: "Owls", old_text: "They sing", new_text: "They hoot" }],
-        ["edit_memory", { name: "Owls", old_text: "", new_text: `${"tu-whit ".repeat(400)}end` }],
+        ["edit_memory", { memory: "note:Owls", old_text: "They sing", new_text: "They hoot" }],
+        [
+          "edit_memory",
+          { memory: "note:Owls", old_text: "", new_text: `${"tu-whit ".repeat(400)}end` },
+        ],
       ],
     },
     { calls: [["say", { text: "They hoot at night." }]] },

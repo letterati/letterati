@@ -5,9 +5,9 @@ import { connected } from "./openrouter"
 // Ferney and Voltaire are there. Ferney writes something down, and Voltaire
 // never has.
 
-const edit = (name: string | null, from: string, to: string): [string, object] => [
+const edit = (memory: string, from: string, to: string): [string, object] => [
   "edit_memory",
-  { name, old_text: from, new_text: to },
+  { memory, old_text: from, new_text: to },
 ]
 const part = (page: Page, name: string) =>
   page.getByRole("main").getByRole("region", { name, exact: true })
@@ -19,9 +19,16 @@ test("what an agent keeps is shown to the owner, and only the public part in the
   page.on("request", (r) => asked.push(r.url()))
   const provider = await connected(page)
   provider.will(
-    { calls: [edit(null, "", "- Can’t have peanuts\n- Lives in Oslo"), edit("A diet", "", "Tea")] },
-    { calls: [edit(null, "Oslo", "Kyoto"), edit("A trip", "", "24 December\n**early**")] },
-    { calls: [edit("A diet", "Tea", ""), ["say", { text: "I see." }]] },
+    {
+      calls: [
+        edit("private", "", "- Can’t have peanuts\n- Lives in Oslo"),
+        edit("note:A diet", "", "Tea"),
+      ],
+    },
+    {
+      calls: [edit("private", "Oslo", "Kyoto"), edit("note:A trip", "", "24 December\n**early**")],
+    },
+    { calls: [edit("note:A diet", "Tea", ""), ["say", { text: "I see." }]] },
   )
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Ferney" }).click()
   await page.getByRole("textbox").fill("I moved.")

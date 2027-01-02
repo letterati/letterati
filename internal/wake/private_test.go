@@ -469,16 +469,13 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		m.rules(name, true, 48)
 	}
 	home := m.home("Ada").Conversation
-	add := func(name any, text string) llm.ToolCall {
-		return call("edit_memory", map[string]any{"name": name, "old_text": "", "new_text": text})
-	}
 
 	// The same word is with a secret in each place there is.
-	m.mind("Ada", "home: harbour xyzzy-home", add(nil, "harbour xyzzy-list"), say("harbour xyzzy-said"), remind("2026-12-30 09:00", "harbour xyzzy-reminder"))
-	m.mind("Ada", "home: Another.", add("harbour", "harbour xyzzy-document"), call("edit_file", map[string]any{"path": "drive:/harbour.txt", "old_text": "", "new_text": "harbour xyzzy-drive"}))
+	m.mind("Ada", "home: harbour xyzzy-home", note("private", "harbour xyzzy-list"), say("harbour xyzzy-said"), remind("2026-12-30 09:00", "harbour xyzzy-reminder"))
+	m.mind("Ada", "home: Another.", note("note:harbour", "harbour xyzzy-document"), call("edit_file", map[string]any{"path": "drive:/harbour.txt", "old_text": "", "new_text": "harbour xyzzy-drive"}))
 	m.mind("Ada", "room: harbour xyzzy-room", sayTo("harbour xyzzy-round"))
-	m.mind("Ada", "chat: I am Noor, harbour xyzzy-noor", add(nil, "harbour xyzzy-notes-noor"), say("harbour xyzzy-to-noor"))
-	m.mind("Bea", "chat: To Bea, harbour xyzzy-bea", add(nil, "harbour xyzzy-notes-bea"), say("harbour xyzzy-from-bea"))
+	m.mind("Ada", "chat: I am Noor, harbour xyzzy-noor", jots("harbour xyzzy-notes-noor"), say("harbour xyzzy-to-noor"))
+	m.mind("Bea", "chat: To Bea, harbour xyzzy-bea", jots("harbour xyzzy-notes-bea"), say("harbour xyzzy-from-bea"))
 	m.tells(home, "harbour xyzzy-home")
 	m.settled()
 	m.tells(home, "Another.")
@@ -521,7 +518,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 	}
 	args := func(name string, more map[string]any) map[string]any {
 		a := map[string]any{
-			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "about": "Noor", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
+			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "memory": "note:harbour", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
 			"command": "cat harbour.txt", "path": "drive:/harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
 			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "old_text": "nothing like it", "new_text": "x",
 			"message": 1, "emoji": "👍",
@@ -542,7 +539,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 			second = fmt.Sprint(picture.Number)
 		}
 		plan = append(plan, call(name, args(name, map[string]any{"id": first})))
-		again := call(name, args(name, map[string]any{"room": noorChat, "words": "xyzzy", "about": noorChat, "id": second, "from": "2026-12-01", "name": nil, "path": "Test:~/harbour.txt"}))
+		again := call(name, args(name, map[string]any{"room": noorChat, "words": "xyzzy", "memory": "room_" + noorChat, "id": second, "from": "2026-12-01", "name": nil, "path": "Test:~/harbour.txt"}))
 		again.ID += "-again"
 		plan = append(plan, again)
 	}
@@ -617,7 +614,7 @@ func TestWhatItKeepsAboutSomebody(t *testing.T) {
 	m := visited(t, "Ada")
 	m.rules("Ada", true, 48)
 	home := m.home("Ada").Conversation
-	m.mind("Ada", "chat: I like tea.", call("edit_memory", map[string]any{"old_text": "", "new_text": "- Mira likes tea"}))
+	m.mind("Ada", "chat: I like tea.", jots("- Mira likes tea"))
 	m.mind("Ada", "chat: What do you know?", call("read_memory", map[string]any{"start_line": nil}))
 	m.writes(mira, "Ada", "I like tea.")
 	m.settled()
@@ -626,7 +623,7 @@ func TestWhatItKeepsAboutSomebody(t *testing.T) {
 	if got := last(latest(m.inside("Ada"))); !strings.Contains(got, "- Mira likes tea") {
 		t.Errorf("there she reads %q", got)
 	}
-	m.mind("Ada", "home: What does Mira like?", call("read_memory", map[string]any{"name": nil, "about": "mira", "start_line": nil}))
+	m.mind("Ada", "home: What does Mira like?", call("read_memory", map[string]any{"memory": "room_" + m.chat("Ada", mira).ID.String()[:8], "start_line": nil}))
 	m.tells(home, "What does Mira like?")
 	m.settled()
 	if got := last(latest(m.asked("Ada"))); !strings.Contains(got, "- Mira likes tea") {

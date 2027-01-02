@@ -92,16 +92,14 @@ FROM private_chats c
 JOIN conversations v ON v.id = c.conversation_id
 JOIN agents a ON a.person_id = c.agent_id
 JOIN members m ON m.conversation_id = c.conversation_id AND m.person_id = c.agent_id
-WHERE c.agent_id = $1
-  AND (length($2::text) >= 8 AND left(v.id::text, length($2::text)) = $2::text OR $3::text <> '' AND lower(v.topic) = lower($3::text))
-ORDER BY left(v.id::text, length($2::text)) = $2::text DESC, c.last_heard_at DESC
-LIMIT 10
+WHERE c.agent_id = $1 AND length($2::text) >= 8 AND left(v.id::text, length($2::text)) = $2::text
+ORDER BY c.last_heard_at DESC
+LIMIT 1
 `
 
 type FindPrivateParams struct {
 	AgentID uuid.UUID
 	ID      string
-	Name    string
 }
 
 type FindPrivateRow struct {
@@ -113,9 +111,9 @@ type FindPrivateRow struct {
 	Access       string
 }
 
-// An agent's private chats by the beginning of their id, or by the name in full.
+// An agent's private chats by the beginning of their id.
 func (q *Queries) FindPrivate(ctx context.Context, arg FindPrivateParams) ([]FindPrivateRow, error) {
-	rows, err := q.db.Query(ctx, findPrivate, arg.AgentID, arg.ID, arg.Name)
+	rows, err := q.db.Query(ctx, findPrivate, arg.AgentID, arg.ID)
 	if err != nil {
 		return nil, err
 	}

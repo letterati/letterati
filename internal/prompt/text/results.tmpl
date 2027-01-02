@@ -159,7 +159,7 @@ take the pictures of all results of a step only behind the last one, each after 
 {{define "self_no_version"}}{{json "error" "version_not_found" "version" .Most}}{{end}}
 
 {{/* What it keeps. */}}
-{{define "memory_what"}}{{with .Memory}}{{if .About}}{{json "about" .About}}{{else if .Self}}{{json "memory" "self"}}{{else if .Public}}{{json "memory" "public"}}{{else if .Name}}{{json "note" .Name}}{{else}}{{json "memory" "private"}}{{end}}{{end}}{{end}}
+{{define "memory_what"}}{{json "memory?" .Memory.Which}}{{end}}
 {{define "memory_saved"}}{{json "ok" true (.Gives "memory_what") "characters" .Memory.Size "max" .Memory.Max}}{{end}}
 {{define "memory_created"}}{{json "ok" true (.Gives "memory_what") "created" true "characters" .Memory.Size "max" .Memory.Max}}{{end}}
 {{define "memory_deleted"}}{{json "ok" true (.Gives "memory_what") "deleted" true}}{{end}}
@@ -171,16 +171,17 @@ take the pictures of all results of a step only behind the last one, each after 
 {{define "memory_not_found"}}{{json "error" "old_text_not_found" (.Gives "memory_what")}}{{end}}
 {{define "memory_ambiguous"}}{{json "error" "old_text_not_unique" (.Gives "memory_what") "occurrences" .Memory.Times}}{{end}}
 {{define "memory_name_lines"}}{{json "error" "invalid_name" "reason" "several_lines"}}{{end}}
-{{define "memory_name_long"}}{{json "error" "too_long" "field" "name" "characters" .Memory.Size "max" .Memory.Max}}{{end}}
-{{define "memory_which"}}{{json "error" "conflicting_arguments" "fields" (list "public" "name")}}{{end}}
+{{define "memory_name_long"}}{{json "error" "too_long" "field" "memory" "characters" .Memory.Size "max" .Memory.Max}}{{end}}
+{{define "memory_unknown"}}{{$all := list "private"}}{{if .Public}}{{$all = push $all "public"}}{{end}}{{$all = push $all "note:…"}}{{if or .Outside .Grouped}}{{$all = push $all "room_…"}}{{end}}
+{{- json "error" "memory_not_found" "allowed" $all}}{{end}}
+{{define "memory_unknown_to_edit"}}{{$all := list "private"}}{{if .Public}}{{$all = push $all "public"}}{{end}}{{$all = push $all "note:…"}}
+{{- json "error" "memory_not_found" "allowed" $all}}{{end}}
+{{define "memory_elsewhere"}}{{json "error" "read_only_here" (.Gives "memory_what")}}{{end}}
 {{define "memory_page"}}{{with .Memory.Page}}{{if or .Next .Cut (gt .First 1)}}{{json ($.Gives "memory_what") "first" .First "last" .Last "total" .Lines "next" (maybe .Next) "line_cut?" .Cut}}{{else}}{{json ($.Gives "memory_what")}}{{end}}
 {{.Text}}{{end}}{{end}}
 {{define "memory_no_line"}}{{json "error" "no_such_line" (.Gives "memory_what") "line" .Memory.Page.First "total" .Memory.Page.Lines}}{{end}}
-{{define "memory_private_empty"}}{{json "memory" "private" "characters" 0}}{{end}}
-{{define "memory_public_empty"}}{{json "memory" "public" "characters" 0}}{{end}}
-{{define "memory_no_note"}}{{json "error" "note_not_found" "note" .Memory.Name "notes" .Memory.Names}}{{end}}
-{{define "person_none"}}{{json "about" .Memory.About "characters" 0}}{{end}}
-{{define "group_none"}}{{template "person_none" .}}{{end}}
+{{define "memory_blank"}}{{json (.Gives "memory_what") "characters" 0}}{{end}}
+{{define "memory_no_note"}}{{json "error" "note_not_found" (.Gives "memory_what") "notes" .Memory.Names}}{{end}}
 
 {{/* search_past */}}
 {{define "search_found"}}{{with .Memory.Found}}{{json "found" (add .Total .InSight) "shown" .Shown "order" "time" "zone" .Zone "in_sight?" .InSight}}{{end}}{{template "found_lines" .}}{{end}}
@@ -342,8 +343,6 @@ Printed:
 {{define "room_none"}}{{json "error" "room_not_found"}}{{end}}
 {{define "room_which"}}{{json "error" "room_required" "allowed" (list "here" "main" "room_…")}}{{end}}
 {{define "room_only"}}{{if .Room.Room.Main}}{{json "error" "not_a_room" "is" "main"}}{{else if .Room.Room.Group}}{{json "error" "not_a_room" "is" "group"}}{{else}}{{json "error" "not_a_room" "is" "private"}}{{end}}{{end}}
-{{define "private_none"}}{{json "error" "person_not_found" "name" .Room.Name}}{{end}}
-{{define "private_several"}}{{json "error" "several_people" "name" .Room.Name "rooms" (ids "room" .Room.Names)}}{{end}}
 {{define "history"}}{{json (.Gives "history_of") "zone" .Room.Page.Zone "before" (maybe .Room.Page.Before)}}{{template "history_lines" .}}{{end}}
 {{define "history_none"}}{{json (.Gives "history_of") "shown" 0 "before" nil}}{{end}}
 {{define "history_of"}}{{with .Room.Room}}{{if .Main}}{{json "room" "main"}}{{else if .ID}}{{if .Group}}{{json "room" (id "room" .ID) "group" .Topic "platform" ($.On .Platform)}}{{else if .Platform}}{{json "room" (id "room" .ID) "private" .Topic "platform" ($.On .Platform)}}{{else}}{{json "room" (id "room" .ID) "topic" .Topic}}{{end}}{{end}}{{end}}{{end}}

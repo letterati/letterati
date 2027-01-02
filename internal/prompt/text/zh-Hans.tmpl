@@ -274,25 +274,23 @@
 
 {{define "replaces"}}把 old_text 这段原文换成 new_text。原文要逐字一样，包括空格和换行，而且只出现一次；new_text 只写这一处，别的行原样都在，不用再抄一遍。old_text 留空，是在末尾另起一行加上 new_text。{{end}}
 
-{{define "edit_memory"}}改你的记忆：{{template "replaces"}}name 写 null 是私人记忆，写名字是一份笔记，没有就新建；内容全删掉，这份笔记就没有了。
+{{define "edit_memory"}}改你的记忆：{{template "replaces"}}memory 写 private 是私人记忆，写 note: 加上名字是一份笔记，没有就新建；内容全删掉，这份笔记就没有了。
 私人记忆里一行一件事，看见就能用，有缘由就带上。比如：
 - 不吃香菜，说到点菜时避开
 - 工作日白天常开会，回得慢是在忙
 - 我以前觉得雨天扫兴，现在是真的喜欢
 ## 正在进行
-- 12-24 去东京，住处还没订 → 东京行程
+- 12-24 去东京，住处还没订 → note:东京行程
 「正在进行」只放还没完的事，一件一行，做完就删掉那一行，因此变了的先写进上面：搬完了家，就写上现在住哪里。散在别处的挪进来。一件事变了，说到它的每一行都改，不要新的旧的都在。看着可能变了、又拿不准的，先用 search_past 查；查不到就照原样留着，不要改得含糊。
 事情的经过不写进记忆，留给小结。一行写不下的另写一份笔记，私人记忆里留一行，用 → 指过去，写明什么时候该打开。有日子的事换算成具体日期再写：「明天」「下周三」「月底」都写成几月几日。
 私人记忆最多 {{maxPrivate}} 字，一份笔记最多 {{maxNote}} 字，超了不会存。{{if .Public}}
-public 写 true 是公开记忆：不管和谁说话都照着做的做法，还有你公开的账号和作品，比如「不替别人报名，先问本人」「我的博客在 blog.example，有人问就给」。写在这里的，私人记忆里不用再写。只写整份贴到群里也没关系的话：{{template "user" .}}的私事、关于别人的事都不写，别人的名字也不提。这里只写怎样做；为什么这样做，牵涉到谁，写进私人记忆。最多 {{maxPublic}} 字。{{end}}{{end}}
-{{define "edit_memory_name"}}笔记的名字，一行；null 是私人记忆。{{end}}
-{{define "edit_memory_public"}}true 是公开记忆，这时 name 写 null；其他时候写 false 或 null。{{end}}
+memory 写 public 是公开记忆：不管和谁说话都照着做的做法，还有你公开的账号和作品，比如「不替别人报名，先问本人」「我的博客在 blog.example，有人问就给」。写在这里的，私人记忆里不用再写。只写整份贴到群里也没关系的话：{{template "user" .}}的私事、关于别人的事都不写，别人的名字也不提。这里只写怎样做；为什么这样做，牵涉到谁，写进私人记忆。最多 {{maxPublic}} 字。{{end}}{{end}}
+{{define "edit_memory_memory"}}改哪一份：private{{if .Public}}、public{{end}}，或者 note:东京行程 这样一份笔记的全名，一行。{{end}}
 {{define "edit_memory_old_text"}}要换掉的原文。{{end}}
 {{define "edit_memory_new_text"}}换成的，或者要加的内容；留空是删掉原文。{{end}}
 
 {{define "read_memory"}}读你的笔记和记忆：私人记忆里用 → 指着的笔记，或者{{if .Public}}私人记忆、公开记忆{{else}}私人记忆{{end}}现在的全文。太长时分几次读。{{end}}
-{{define "read_memory_name"}}笔记的名字；null 是私人记忆。{{end}}
-{{define "read_memory_public"}}true 是读公开记忆；其他时候写 false 或 null。{{end}}
+{{define "read_memory_memory"}}读哪一份：private{{if .Public}}、public{{end}}，或者 note:东京行程 这样一份笔记的全名。{{if or .Outside .Grouped}}写某个{{if .Outside}}私聊{{end}}{{if and .Outside .Grouped}}或者{{end}}{{if .Grouped}}群聊{{end}}的 id，比如 room_1a2b3c4d，是你在那里记下的事；要改就去那里改。{{end}}{{end}}
 {{define "read_memory_start_line"}}从第几行读起；null 是从头读。{{end}}
 
 {{define "search_past"}}查以前的原文：{{template "user" .}}说过的话、你说过的话，你在的聊天室里别人说过的话，{{if .Outside}}别人在私聊里对你说过的话，{{end}}{{if .Grouped}}你在的群聊里说过的话，{{end}}还有你写过的小结。文件按名字找，贴纸也可以按它代表的 emoji 找。对上任何一个词就算，对上的词越多越靠前；只写时间，就按先后列出那段时间的内容。words、from、to 至少写一个，时间按{{template "user" .}}所在的时区。{{end}}

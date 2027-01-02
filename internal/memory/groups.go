@@ -80,13 +80,13 @@ func latestOnGroup(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID) (dbq
 	return n, nil
 }
 
-// EditGroup is EditPerson about a group. Name in the change is what that is called.
+// EditGroup is EditPerson about a group.
 func EditGroup(ctx context.Context, tx pgx.Tx, group uuid.UUID, c Change) (Result, error) {
 	was, err := latestOnGroup(ctx, tx, c.Agent, group)
 	if err != nil {
 		return Result{}, err
 	}
-	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), Result{About: c.Name, Max: MaxNote})
+	text, res := replace(was.Text, scrub(c.Old), scrub(c.New), Result{Which: c.Name, Max: MaxNote})
 	if res.Refused {
 		return res, nil
 	}
@@ -134,17 +134,15 @@ func set(was string, version int, text string, seen, most int) (string, int, err
 }
 
 // ReadGroup is ReadPerson about a group.
-func ReadGroup(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID, name string, start int) (Result, error) {
+func ReadGroup(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID, which string, start int) (Result, error) {
 	text, err := OnGroup(ctx, q, agent, group)
 	if err != nil {
 		return Result{}, err
 	}
 	if text == "" {
-		return Result{Say: "group_none", About: name}, nil
+		return Result{Say: "memory_blank", Which: which}, nil
 	}
-	res := read(text, "", max(start, 1))
-	res.About = name
-	return res, nil
+	return read(text, which, max(start, 1)), nil
 }
 
 // GroupVersions are all there were about a group, the newest first.

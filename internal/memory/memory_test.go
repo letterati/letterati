@@ -139,7 +139,7 @@ func says(t *testing.T, r memory.Result, say string, has ...string) {
 
 func TestItWritesDownWhatItKeeps(t *testing.T) {
 	w := newWorld(t)
-	says(t, w.read("", 0), "memory_private_empty")
+	says(t, w.read("", 0), "memory_blank", `{"memory":"private","characters":0}`)
 	says(t, w.edit("", "", "- Lives in Oslo"), "memory_saved", `"characters":15,"max":8000`)
 	says(t, w.edit(" ", "", "- Can’t have peanuts"), "memory_saved")
 	w.is("", "- Lives in Oslo\n- Can’t have peanuts", 2)
@@ -152,14 +152,14 @@ func TestItWritesDownWhatItKeeps(t *testing.T) {
 	}
 
 	// A text that ends its last line gets no empty one in between.
-	says(t, w.edit("Kyoto trip", "", "24 December\n"), "memory_created", `"note":"Kyoto trip","created":true`, `"max":5000`)
+	says(t, w.edit("Kyoto trip", "", "24 December\n"), "memory_created", `"memory":"note:Kyoto trip","created":true`, `"max":5000`)
 	says(t, w.edit("  Kyoto trip ", "", "back on the 28th \x00"), "memory_saved")
 	w.is("Kyoto trip", "24 December\nback on the 28th ", 2)
 
 	says(t, w.edit("Kyoto trip", "24 December\nback on the 28th ", " \n"), "memory_deleted", `"deleted":true`)
 	says(t, w.read("Kyoto trip", 1), "memory_no_note", `"notes":[]`)
 	says(t, w.edit("A diet", "", "Tea"), "memory_created")
-	says(t, w.read("Kyoto trip", 1), "memory_no_note", `"notes":["A diet"]`)
+	says(t, w.read("Kyoto trip", 1), "memory_no_note", `"memory":"note:Kyoto trip","notes":["note:A diet"]`)
 	all, err := memory.Current(t.Context(), w.pool, w.me.ID)
 	if err != nil || len(all) != 3 || all[0].Name != "" || all[1].Name != "A diet" || all[2].Text != "" || all[2].Version != 3 || !all[0].At.Equal(start.Add(time.Minute)) {
 		t.Errorf("all %+v %v", all, err)
@@ -188,6 +188,18 @@ func TestAChangeIsRefused(t *testing.T) {
 	w.is("", "- aaa\n- b", 1)
 	w.is("nothing", "", 0)
 	says(t, w.edit(strings.Repeat("é", 60), "", "x"), "memory_created")
+}
+
+// What names nothing is not taken for the private memory, which has no name of its own.
+func TestWhatACallNames(t *testing.T) {
+	for given, want := range map[string]memory.Which{
+		"private": {Private: true}, " public ": {Public: true}, "note: Kyoto trip": {Note: "Kyoto trip"}, "note:public": {Note: "public"}, "room_1A2B3C4D": {Room: "1a2b3c4d"},
+		"": {}, "null": {}, "note:": {}, "note: \x00": {}, "Kyoto trip": {}, "1a2b3c4d": {}, "file_7": {},
+	} {
+		if got, is := memory.ReadWhich(given); got != want || is != (want != memory.Which{}) {
+			t.Errorf("%q is %+v, %v", given, got, is)
+		}
+	}
 }
 
 func TestNothingIsCutToFit(t *testing.T) {

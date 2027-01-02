@@ -165,7 +165,7 @@ func TestSeveralMessagesAtOnce(t *testing.T) {
 	m := newMessaging(t, "Ada")
 	m.connect("Ada", "carrier", &there)
 	several := func(texts ...string) llm.ToolCall { return call("say", map[string]any{"text": texts}) }
-	m.mind("Ada", "home: Tell me.", several("One.", " ", "Two\nlines.", "Three."), several("One.", "Two\nlines.", "Three."), note(nil, "- Kim asks."), several("Three.", "Four."), several(" "))
+	m.mind("Ada", "home: Tell me.", several("One.", " ", "Two\nlines.", "Three."), several("One.", "Two\nlines.", "Three."), note("private", "- Kim asks."), several("Three.", "Four."), several(" "))
 	m.carrier.Write("Ada", incoming("1", "Tell me."))
 	m.until("she hears", func() bool { return m.count("SELECT count(*) FROM pending_wakes") == 1 })
 	m.passed()
