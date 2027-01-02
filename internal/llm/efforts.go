@@ -29,6 +29,11 @@ func Efforts(provider string) []string {
 	case ProviderGemini:
 		return []string{"low", "medium", "high"}
 	}
+	if IsCompatible(provider) {
+		// No such server says which it takes, and some models have the highest, Kimi's for one.
+		// One that is refused is told of by its own kind of error.
+		return []string{"none", "low", "medium", "high", "xhigh", "max"}
+	}
 	return []string{"none", "low", "medium", "high"}
 }
 
@@ -79,5 +84,6 @@ func refusesEffort(err *Error) bool {
 	said := strings.ToLower(err.Error())
 	return slices.ContainsFunc([]string{
 		"effort", "thinking level", "thinking_level", "thinkinglevel", "support thinking", "support reasoning", "reasoning is mandatory",
+		"invalid reasoning value", // Ollama's, from before it took the highest
 	}, func(s string) bool { return strings.Contains(said, s) })
 }

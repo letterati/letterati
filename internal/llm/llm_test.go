@@ -435,6 +435,7 @@ func TestAnEffortThatIsRefused(t *testing.T) {
 		`{"error":{"code":400,"message":"Thinking level MAX is not supported for this model.","status":"INVALID_ARGUMENT"}}`:                            llm.ProviderGemini,
 		`{"error":{"code":400,"message":"Reasoning is mandatory for this endpoint and cannot be disabled."}}`:                                           llm.ProviderOpenRouter,
 		`{"error":"\"m-1\" does not support thinking"}`:                                                                                                 local,
+		`{"error":{"message":"invalid reasoning value: 'max' (must be \"high\", \"medium\", \"low\", or \"none\")","type":"invalid_request_error"}}`:    local,
 	} {
 		p := answering(t, http.StatusOK)
 		p.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
