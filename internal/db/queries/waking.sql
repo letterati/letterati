@@ -32,8 +32,8 @@ UPDATE agents SET nap_minutes = sqlc.narg(minutes) WHERE person_id = @agent_id;
 
 -- name: AddListener :one
 -- Whoever calls this holds the agent's timeline, so that no number is given twice.
-INSERT INTO listeners (agent_id, number, member_id, event, conversation_id, filter, once, text, set_at)
-SELECT @agent_id, COALESCE(max(l.number), 0) + 1, @member_id, @event, sqlc.narg(conversation_id), sqlc.narg(filter), @once, @text, @now
+INSERT INTO listeners (agent_id, number, member_id, event, place, conversation_id, filter, once, text, set_at)
+SELECT @agent_id, COALESCE(max(l.number), 0) + 1, @member_id, @event, @place, sqlc.narg(conversation_id), sqlc.narg(filter), @once, @text, @now
 FROM listeners l WHERE l.agent_id = @agent_id
 RETURNING number;
 
@@ -45,22 +45,29 @@ WHERE l.agent_id = @agent_id AND l.state = 'on'
 ORDER BY l.number;
 
 -- name: ListenersFor :many
--- Those of all agents for something that happens in a conversation. Whether the agent is
--- there to hear it is for the caller to say.
+-- Those of all agents for something that happens in a conversation, which is in a place of
+-- this kind. Whether the agent is there to hear it is for the caller to say.
 SELECT * FROM listeners l
-WHERE l.state = 'on' AND l.event = @event AND (l.conversation_id IS NULL OR l.conversation_id = @conversation_id::uuid)
+WHERE l.state = 'on' AND l.event = @event
+  AND (l.conversation_id = @conversation_id::uuid OR l.conversation_id IS NULL AND l.place IN ('', @place))
 ORDER BY l.agent_id, l.number;
 
 -- name: EndListener :exec
 UPDATE listeners SET state = 'over' WHERE agent_id = @agent_id AND number = @number;
 
 -- name: HeardBefore :many
--- The last that an agent was told of a kind that it can listen for, in one conversation or
--- wherever it is. What it was never told is not among them, such as what was whispered to
+-- The last that an agent was told of a kind that it can listen for, in one conversation, in
+-- those of a kind or wherever it is. What it was never told is not among them, such as what was whispered to
 -- another.
 SELECT e.* FROM events e
 JOIN members me ON me.conversation_id = e.conversation_id AND me.person_id = @agent_id::uuid
 WHERE (sqlc.narg(conversation_id)::uuid IS NULL OR e.conversation_id = sqlc.narg(conversation_id)) AND e.author_id <> me.id
+  AND CASE @place::text
+    WHEN '' THEN true
+    WHEN 'rooms' THEN outside(e.conversation_id) = '' AND NOT EXISTS (SELECT FROM agents a WHERE a.main_conversation_id = e.conversation_id)
+    WHEN 'private' THEN outside(e.conversation_id) = 'private'
+    WHEN 'groups' THEN outside(e.conversation_id) = 'group'
+  END
   AND EXISTS (SELECT FROM deliveries d WHERE d.event_id = e.id AND d.member_id = me.id AND d.state <> 'unheard')
   AND CASE @event::text
     WHEN 'message' THEN e.kind = 'message'

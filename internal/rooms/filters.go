@@ -209,15 +209,16 @@ var madeUp = map[string][]Heeded{
 	events.OnCoding:   {{}, {Text: "It fails.", Failed: true, Files: []events.TurnFile{{Path: "src/main.go", Added: 1}}}},
 }
 
-// try runs a new filter on what the agent was told before, in one conversation or wherever
-// it is.
-func (c Call) try(ctx context.Context, tx pgx.Tx, on string, place *uuid.UUID, written string) (Tried, error) {
+// try runs a new filter on what the agent was told before, in the place that it is set
+// for.
+func (c Call) try(ctx context.Context, tx pgx.Tx, set dbq.AddListenerParams, written string) (Tried, error) {
 	var out Tried
+	on := set.Event
 	ear, err := listening(ctx, tx, c.Member)
 	if err != nil {
 		return out, err
 	}
-	rows, err := dbq.New(tx).HeardBefore(ctx, dbq.HeardBeforeParams{AgentID: c.Agent, ConversationID: place, Event: on, Most: mostTried})
+	rows, err := dbq.New(tx).HeardBefore(ctx, dbq.HeardBeforeParams{AgentID: c.Agent, ConversationID: set.ConversationID, Place: set.Place, Event: on, Most: mostTried})
 	if err != nil {
 		return out, fmt.Errorf("what agent %s was told before: %w", c.Agent, err)
 	}

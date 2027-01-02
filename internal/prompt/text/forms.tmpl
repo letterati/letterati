@@ -135,7 +135,7 @@ one by one. */}}
 - {{if .Speaker}}speaker {{.Speaker}}{{else}}{{.On}}{{end}}: {{template "rule_how" .}}{{end}}{{end}}
 {{define "rule_how"}}{{if eq .How "quiet"}}quiet, {{length .Quiet}}{{else if eq .How "slow"}}slow, gap {{length .Gap}}{{if .MaxGap}}, max_gap {{length .MaxGap}}{{end}}{{else}}{{.How}}{{end}}{{end}}
 {{define "rule_place"}}{{if .ID}}{{if .Private}}in the private chat with {{plain .Topic}}{{else if .Group}}in the group “{{plain .Topic}}”{{else}}in the room “{{plain .Topic}}”{{end}} ({{id "room" .ID}}){{else if .Place}}in {{.Place}}{{else}}everywhere{{end}}{{end}}
-{{define "listener_one"}}{{id "listener" .Number}}: {{.On}}{{if .ID}}{{template "listener_place" .}}{{else}} everywhere{{end}}{{if .Once}}, once{{end}}{{end}}
+{{define "listener_one"}}{{id "listener" .Number}}: {{.On}}{{if .ID}}{{template "listener_place" .}}{{else if .Place}} in {{.Place}}{{else}} everywhere{{end}}{{if .Once}}, once{{end}}{{end}}
 {{define "listener_rows"}}{{range .Room.Listeners}}
 - {{template "listener_one" .}}. You wrote: {{indent .Text}}{{if .Filter}}
   filter: {{indent .Filter}}{{end}}{{end}}{{end}}

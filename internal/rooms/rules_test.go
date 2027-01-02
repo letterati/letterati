@@ -271,6 +271,38 @@ func TestListening(t *testing.T) {
 	w.want("nothing is left", fmt.Sprint(len(w.as("Ada", home, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Wakes(ctx, tx) }).Listeners)), "0")
 }
 
+// One that is for all places of a kind hears in those that come later, and in no others.
+func TestListeningInAKindOfPlace(t *testing.T) {
+	w := newWorld(t, "Ada", "Bea")
+	home := w.main("Ada")
+	w.must(w.user(w.open("Paint.", "Ada"), "Blue."))
+	w.must(w.user(home, "Hello."))
+	for on, place := range map[string]string{events.OnCoding: rooms.InPrivate, events.OnCoding + " ": rooms.InGroups} {
+		w.want("no coding agent is there", w.listens("Ada", home, rooms.Listening{On: on, Place: place, Text: "Look."}), "listener_never")
+	}
+	heard := func(number int) int {
+		return w.count("SELECT count(*) FROM events WHERE kind = 'listener' AND (payload->>'number')::int = $1", number)
+	}
+	for i, place := range []string{rooms.InRooms, rooms.InPrivate, rooms.InGroups} {
+		got := w.as("Ada", home, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
+			return c.Listen(ctx, tx, rooms.Listening{On: events.OnMessage, Place: place, Filter: "() => true", Text: "Look."})
+		})
+		// It is tried on what was said in such a place alone.
+		if got.Say != "listener_set" || got.Listeners[0].Place != place || got.Tried.Of != []int{2, 0, 0}[i] {
+			t.Errorf("in %s: %+v", place, got)
+		}
+	}
+	w.must(w.user(home, "Well?"))
+	w.must(w.user(w.open("Doors.", "Bea"), "Red."))
+	w.want("neither her main conversation nor where she is not", fmt.Sprint(heard(1), heard(2), heard(3)), "0 0 0")
+	w.must(w.user(w.open("Doors.", "Ada"), "Red."))
+	w.want("a room that came later", fmt.Sprint(heard(1), heard(2), heard(3)), "2 0 0")
+	chat := w.writes("Ada", "mira_m", "Mira", "Hello.")
+	w.must(w.rooms.SetAccess(t.Context(), chat.ID, rooms.Allowed))
+	w.writes("Ada", "mira_m", "Mira", "It rains.")
+	w.want("a private chat", fmt.Sprint(heard(1), heard(2), heard(3)), "2 1 0")
+}
+
 // A filter decides which of these wake an agent. One that goes wrong is refused, or is over
 // once it does so later, and its agent is told: it must not listen in vain.
 func TestFilters(t *testing.T) {
