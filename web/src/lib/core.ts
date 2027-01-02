@@ -17,9 +17,16 @@ const system = createClient(SystemService, transport)
 
 export type Core =
   | { state: "connecting" }
+  /** It has not answered since the page was opened, or since somebody logged out, so there is
+   * nothing to show. */
+  | { state: "unreached" }
   | { state: "connected"; version: string; migration: number; startedAt: number }
   | { state: "lost" }
   | { state: "logged-out" }
+
+/** How long after it was asked for the page stays blank for an answer. The service worker may
+ * have waited as long before it gave the one that it keeps. */
+const patience = 3_000
 
 /** What the core knows this page by, until it is loaded anew. */
 export const pageId = uuid()
@@ -35,7 +42,11 @@ const listeners: ((told: WatchResponse) => void)[] = []
 export const listen = (heard: (told: WatchResponse) => void) => void listeners.push(heard)
 
 const core = store<Core>({ state: "connecting" }, () => {
-  stream = follow({
+  const late = setTimeout(
+    () => core.get().state === "connecting" && core.set({ state: "unreached" }),
+    Math.max(1_000, patience - performance.now()),
+  )
+  const following = follow({
     open: (signal) => system.watch({ after: last, pageId }, { signal }),
     heard(told) {
       if (told.liveOnly) {
@@ -55,11 +66,17 @@ const core = store<Core>({ state: "connecting" }, () => {
     // Logged out it goes on trying as well: another tab may log in.
     ended(error) {
       const out = error && ConnectError.from(error).code === Code.Unauthenticated
-      const state = out ? "logged-out" : "lost"
-      if (core.get().state !== state) core.set({ state })
+      const was = core.get().state
+      const shown = was === "connected" || was === "lost"
+      const state = out ? "logged-out" : shown ? "lost" : "unreached"
+      if (was !== state) core.set({ state })
     },
   })
-  return stream.stop
+  stream = following
+  return () => {
+    clearTimeout(late)
+    following.stop()
+  }
 })
 
 export const useCore = core.use

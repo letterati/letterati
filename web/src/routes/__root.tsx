@@ -11,6 +11,7 @@ import { useMeeting } from "@/lib/talk"
 import { Login } from "@/login"
 import { Missing } from "@/missing"
 import { Side } from "@/side"
+import { Unreached } from "@/unreached"
 
 export const Route = createRootRoute({ component: Shell, notFoundComponent: Missing })
 
@@ -19,6 +20,7 @@ function Shell() {
   const admin = useLocation({ select: (l) => /^\/admin(\/|$)/.test(l.pathname) })
   // Until the core has answered, nobody knows which page this is.
   if (state === "connecting") return null
+  if (state === "unreached") return <Unreached />
   if (state === "logged-out") return <Login />
   return admin ? <Outlet /> : <Front />
 }

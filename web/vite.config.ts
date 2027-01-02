@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
 import path from "node:path"
 
 import { compile, paraglideVitePlugin } from "@inlang/paraglide-js"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
-import { build as bundle, loadEnv, type Plugin } from "vite"
+import { build as bundle, loadEnv, type Plugin, type Rolldown } from "vite"
 import { defineConfig } from "vitest/config"
 
 import { emojiData } from "./emoji-data.ts"
@@ -59,19 +61,52 @@ const alias = {
   "@rpc": path.resolve(import.meta.dirname, "rpc"),
 }
 
+/** The fonts of the one page that is there to be seen without the core, src/unreached.tsx. Its
+ * Chinese is in some of a hundred slices, and the system has such characters, too. */
+const shellFonts =
+  /\/(LetteratiTitle-CJKLatin|Baskervville-Roman-latin|LibreFranklin-latin)-[^/]{8}\.woff2$/
+
+/** What the service worker keeps of a build: what index.html loads and the code of every page,
+ * so that one goes on to any of them without the core. The rest, such as other fonts and the
+ * languages of code, is kept once it was used. */
+function shellOf(built: Rolldown.OutputBundle) {
+  const files = new Set<string>()
+  function add(name: string) {
+    const chunk = built[name]
+    if (files.has(name) || chunk?.type !== "chunk") return
+    files.add(name)
+    for (const css of chunk.viteMetadata?.importedCss ?? []) files.add(css)
+    for (const one of chunk.imports) add(one)
+    for (const one of chunk.dynamicImports) {
+      const to = built[one]
+      if (to?.type === "chunk" && to.facadeModuleId?.includes("/src/routes/")) add(one)
+    }
+  }
+  const html = path.resolve(import.meta.dirname, "index.html")
+  const all = Object.values(built)
+  const entry = all.find((one) => one.type === "chunk" && one.facadeModuleId === html)
+  if (!entry) throw new Error("There is no page for the service worker to keep.")
+  add(entry.fileName)
+  for (const { fileName } of all) if (shellFonts.test(fileName)) files.add(fileName)
+  const names = [...files].map((name) => `/${name}`).toSorted()
+  const version = createHash("sha256").update(names.join()).update(readFileSync(html))
+  return { version: version.digest("hex").slice(0, 12), files: names }
+}
+
 /** Makes /sw.js of src/sw.ts. A browser finds a service worker at one address for good, and
  * not every one takes a module, so it is one file of its own, without a hash. */
 function serviceWorker(): Plugin {
   const name = "sw.js"
   // The plugin writes the words for the one build that it is in, so this one has its own.
   const own = path.resolve(import.meta.dirname, "node_modules/.letterati-sw")
-  async function made() {
+  async function made(shell: ReturnType<typeof shellOf> | null) {
     await compile({ project: "./project.inlang", outdir: own })
     const built = await bundle({
       configFile: false,
       logLevel: "warn",
       publicDir: false,
       resolve: { alias: { "@/paraglide": own, ...alias } },
+      define: { SHELL: JSON.stringify(shell) },
       build: {
         write: false,
         rolldownOptions: {
@@ -85,15 +120,15 @@ function serviceWorker(): Plugin {
   }
   return {
     name: "letterati:service-worker",
-    async generateBundle() {
-      this.emitFile({ type: "asset", fileName: name, source: await made() })
+    async generateBundle(_, built) {
+      this.emitFile({ type: "asset", fileName: name, source: await made(shellOf(built)) })
     },
     configureServer({ middlewares }) {
       middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== `/${name}`) return next()
         res.setHeader("Content-Type", "text/javascript")
         res.setHeader("Cache-Control", "no-cache")
-        made().then((code) => res.end(code), next)
+        made(null).then((code) => res.end(code), next)
       })
     },
   }

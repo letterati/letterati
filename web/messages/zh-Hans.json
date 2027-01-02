@@ -10,6 +10,7 @@
   "core_connecting": "正在连接",
   "core_connected": "已连接",
   "core_lost": "无法连接Letterati",
+  "core_lost_text": "Letterati未在运行，或网络已断开。恢复后将自动打开。",
   "core_version": "版本",
   "core_migration": "数据库迁移版本",
   "core_since": "启动时间",

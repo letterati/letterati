@@ -16,6 +16,7 @@ import { listen, transport } from "./core"
 import { locale } from "./look"
 import { queries } from "./models"
 import { keep, recall } from "./preference"
+import { registerWorker } from "./worker"
 
 export const api = createClient(NotificationService, transport)
 
@@ -67,7 +68,7 @@ export function useReady(publicKey: string | undefined, device: NotificationDevi
     if (!publicKey || hindrance()) return
     let ignore = false
     async function prepare() {
-      await navigator.serviceWorker.register(`/sw.js?lang=${language}`)
+      await registerWorker(language)
       const registration = await navigator.serviceWorker.ready
       const was = await registration.pushManager.getSubscription()
       const lost = was && (gone || isObsolete(was, bytes(publicKey!)))
