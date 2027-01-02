@@ -256,7 +256,7 @@ func TestAnAgentInvitesACodingAgent(t *testing.T) {
 				}
 				ada := w.asked("Ada")
 				first, told, then := ada[1], all(ada[2]), latest(ada)
-				if got := toolsOf(first); !strings.Contains(toolNames(first), "invite") || !strings.Contains(got, "Bring another agent or a coding agent into this room.") || !strings.Contains(got, "Not here now: Bea. Or “Codex”") {
+				if got := toolsOf(first); !strings.Contains(toolNames(first), "invite") || !strings.Contains(got, "Invite another agent or a coding agent into this room.") || !strings.Contains(got, "Available to invite: Bea. Or “Codex”") {
 					t.Errorf("she could do %s", got)
 				}
 				for _, want := range []string{`"joined":"` + name + `","working":false`, `"error":"coding_agent_needs_room_alone"`} {
@@ -265,7 +265,7 @@ func TestAnAgentInvitesACodingAgent(t *testing.T) {
 					}
 				}
 				// From the next wake on she knows how to work with it, and remembers.
-				if tools := toolNames(then); strings.Contains(tools, "invite") || !strings.Contains(toolsOf(then), "to read what a coding agent did in that turn") || !strings.Contains(then.System, "# Working with "+name) {
+				if tools := toolNames(then); strings.Contains(tools, "invite") || !strings.Contains(toolsOf(then), "to inspect what a coding agent did in that turn") || !strings.Contains(then.System, "# Working with "+name) {
 					t.Errorf("she can %s, and is told %s", tools, then.System)
 				}
 				if got := all(then); !strings.Contains(got, "The door creaks.") || !strings.Contains(got, `"working":false`) || !strings.Contains(last(then), ">\nOiled.\n") {

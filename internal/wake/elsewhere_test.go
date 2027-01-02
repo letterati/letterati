@@ -72,7 +72,7 @@ func TestWhatChangedElsewhereIsTold(t *testing.T) {
 		if !inRoom(now) {
 			t.Fatalf("it was not asked in the room: %s", now.System)
 		}
-		is(told(now, "memory_changed"), []string{"Taken out:\n- Kim lives in Oslo\nPut in:\n- Kim lives in Rome\n", "!cat"})
+		is(told(now, "memory_changed"), []string{"Removed:\n- Kim lives in Oslo\nAdded:\n- Kim lives in Rome\n", "!cat"})
 		is(told(now, "seen_changed"), []string{"\n- drive:/plan.md\n- note:Trip\n", "!Garden", "!list.md", "!other.md"})
 	}
 

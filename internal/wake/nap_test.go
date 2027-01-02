@@ -98,7 +98,7 @@ func TestANapEndsWithASummary(t *testing.T) {
 	}
 	w.slept(1)
 	nap := w.asked[2]
-	if got := last(nap); !strings.Contains(got, `<event type="nap"`) || !strings.Contains(got, "it has 0 characters now, and room for 8000") {
+	if got := last(nap); !strings.Contains(got, `<event type="nap"`) || !strings.Contains(got, "it currently has 0 characters, out of 8000 max") {
 		t.Errorf("told %s", got)
 	}
 	if nap.CacheKey != w.asked[0].CacheKey || nap.NoTools {

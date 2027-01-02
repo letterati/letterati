@@ -279,7 +279,7 @@ func TestAnAgentIsWhatItWas(t *testing.T) {
 		t.Errorf("she sees %s", got)
 	}
 	got := results(req, "change_self")
-	if len(got) != 3 || !strings.Contains(got[0], `{"version":3,`) || !strings.Contains(got[0], `"by":"Kim","restored_from":1,"same_as_now":true}`) || !strings.Contains(got[0], "\n  - Taken out: I like rain.") ||
+	if len(got) != 3 || !strings.Contains(got[0], `{"version":3,`) || !strings.Contains(got[0], `"by":"Kim","restored_from":1,"same_as_now":true}`) || !strings.Contains(got[0], "\n  - Removed: I like rain.") ||
 		!strings.HasPrefix(got[1], `{"error":"version_not_found","version":9}`) || !strings.HasPrefix(got[2], `{"ok":true,"version":2,`) || !strings.Contains(got[2], `"by":"Kim","began":"About Ada. I like rain."`) {
 		t.Errorf("she is answered %q", got)
 	}
@@ -329,7 +329,7 @@ func TestTheUserIsInAnotherZone(t *testing.T) {
 		h.passed()
 		return all(latest(h.asked("Ada")))
 	}
-	const moved = "Kim is in another time zone now: Asia/Tokyo, and no longer Asia/Shanghai."
+	const moved = "Kim switched time zones: now Asia/Tokyo (previously Asia/Shanghai)."
 	if got := says("Hello.", "Asia/Shanghai"); strings.Contains(got, "zone_changed") || !strings.Contains(got, "<event type=\"now\" time=\"2026-12-23 Wed 17:00\" from=\"Letterati\">\n{\"zone\":\"Asia/Shanghai\"}\n</event>") {
 		t.Errorf("at home she sees %s", got)
 	}
@@ -378,7 +378,7 @@ func TestTheUserSaysWhoTheyAre(t *testing.T) {
 	if got := all(bea); strings.Count(got, `{"name":{"before":"Kim","now":"Kim Lee"},"time_zone":{"before":null,"now":"Europe/Berlin"}`) != 1 || !strings.Contains(got, "2026-12-23 Wed 10:") {
 		t.Errorf("Bea sees %s", got)
 	}
-	if !strings.Contains(bea.System, "Kim Lee lives in the time zone Europe/Berlin") || !strings.Contains(bea.System, "The public bio of Kim Lee: “Gardener. Has a cat (Biscuit).”") || !strings.Contains(bea.System, "set up by Kim Lee") {
+	if !strings.Contains(bea.System, "Kim Lee’s usual time zone is Europe/Berlin") || !strings.Contains(bea.System, "Kim Lee’s public bio: “Gardener. Has a cat (Biscuit).”") || !strings.Contains(bea.System, "set up by Kim Lee") {
 		t.Errorf("Bea is told %.600s", bea.System)
 	}
 	clock := func(in string) string { return daily.In(reminders.Place(in)).Format("15:04") }

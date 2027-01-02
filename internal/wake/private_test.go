@@ -175,7 +175,7 @@ func TestAPrivateChat(t *testing.T) {
 		t.Errorf("sent to %s", to)
 	}
 	first := m.inside("Ada")[0]
-	for _, want := range []string{"You are Ada.", "About Ada.", "This is your private chat with “Mira” on Carrier, whose account there is @mira_m.", "They are somebody Kim lets talk with you in private."} {
+	for _, want := range []string{"You are Ada.", "About Ada.", "This is your private chat with “Mira” on Carrier, whose account there is @mira_m.", "Kim lets them chat with you privately."} {
 		if !strings.Contains(first.System, want) {
 			t.Errorf("no %q in %s", want, first.System)
 		}
@@ -340,7 +340,7 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	if got := m.insight("Ada"); !strings.Contains(got, `<event type="reaction"`) || !strings.Contains(got, `{"emoji":["👍"]}`) || !strings.Contains(got, `>The first.</quote>`) {
 		t.Errorf("she reads %s", got)
 	}
-	if taken() != 1 || strings.Contains(m.insight("Ada"), "this was the last") {
+	if taken() != 1 || strings.Contains(m.insight("Ada"), "this is the last one") {
 		t.Fatalf("%d wakes, and she reads %s", taken(), m.insight("Ada"))
 	}
 	if _, err := m.pool.Exec(t.Context(), "INSERT INTO private_wakes (conversation_id, at) SELECT $1, $2::timestamptz + n * interval '1 second' FROM generate_series(1, 46) n", c.ID, start.Add(time.Hour)); err != nil {
@@ -351,7 +351,7 @@ func TestTurnsInAPrivateChat(t *testing.T) {
 	// She takes in the 48th, is told that it is the last, and until when.
 	m.writes(mira, "Ada", "The last.")
 	m.settled()
-	if got := m.insight("Ada"); taken() != 48 || !strings.Contains(got, "The other can wake you 48 times within 24 hours at most, and this was the last. What they say after this comes to you at about 2026-12-24 Thu 17:0") {
+	if got := m.insight("Ada"); taken() != 48 || !strings.Contains(got, "The other person can wake you at most 48 times in 24 hours, and this is the last one. Messages they send after this will be held and delivered together around 2026-12-24 Thu 17:0") {
 		t.Errorf("%d wakes, and she reads %s", taken(), got)
 	}
 	n := len(m.inside("Ada"))
@@ -447,7 +447,7 @@ func TestATurnWhileItIsAwake(t *testing.T) {
 	m.mind("Ada", "chat: And something else.", say("Which?"))
 	m.writes(mira, "Ada", "Hello.")
 	m.settled()
-	if got := m.insight("Ada"); m.count("SELECT count(*) FROM private_wakes") != 2 || strings.Count(got, "this was the last") != 1 {
+	if got := m.insight("Ada"); m.count("SELECT count(*) FROM private_wakes") != 2 || strings.Count(got, "this is the last one") != 1 {
 		t.Errorf("she reads %s", got)
 	}
 	m.until("one answer is sent", func() bool { return sent(m.carrier.Sent("Ada")) == "Which?" })
@@ -780,7 +780,7 @@ func TestTheUserLooksIntoAPrivateChat(t *testing.T) {
 	m.rules("Ada", true, 48)
 	m.writes(mira, "Ada", "Hello.")
 	m.settled()
-	const is, isNot = "Kim has this private chat open now.", "Kim does not have this private chat open now."
+	const is, isNot = "Kim is viewing this private chat right now.", "Kim is not viewing this private chat right now."
 	// ends is what she is told after what was said last.
 	ends := func(req llm.Request, said string) string {
 		_, after, _ := strings.Cut(all(req), said)
@@ -807,7 +807,7 @@ func TestTheUserLooksIntoAPrivateChat(t *testing.T) {
 	m.settled()
 	inside := m.inside("Ada")[n:]
 	// It stands there for her next step too, and once.
-	if len(inside) != 2 || strings.Count(ends(inside[0], "Who is there?"), is) != 1 || strings.Count(ends(inside[1], "Who is there?"), "private chat open") != 1 || !strings.Contains(ends(inside[1], "Who is there?"), is) {
+	if len(inside) != 2 || strings.Count(ends(inside[0], "Who is there?"), is) != 1 || strings.Count(ends(inside[1], "Who is there?"), "viewing this private chat") != 1 || !strings.Contains(ends(inside[1], "Who is there?"), is) {
 		t.Fatalf("asked %d times, and she sees %s", len(inside), all(inside[len(inside)-1]))
 	}
 

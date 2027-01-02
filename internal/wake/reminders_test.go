@@ -313,7 +313,7 @@ func TestTheDailyWakeBringsNoNap(t *testing.T) {
 	h.at("2026-12-24 17:00") // silent
 	h.passed()
 	h.passes(20 * time.Hour)
-	h.mind("Ada", "home: this is time of your own", say("I watched the rain."))
+	h.mind("Ada", "home: this is your daily time of your own", say("I watched the rain."))
 	h.at("2026-12-25 17:00") // and not
 	h.passed()
 	h.passes(20 * time.Hour)
@@ -329,7 +329,7 @@ func TestTheDailyWakeBringsNoNap(t *testing.T) {
 func TestEveryAgentHasADailyReminder(t *testing.T) {
 	t.Parallel()
 	for language, want := range map[string]string{
-		"en":      "<event type=\"reminder\" time=\"2026-12-24 Thu 17:00\" from=\"Letterati\">\n" + `{"reminder":"reminder_1","there_from_the_start":true,"note":"not something Kim said","repeat":"daily","next":"2026-12-25 Fri 17:00"}` + "\nNobody wants anything of you now",
+		"en":      "<event type=\"reminder\" time=\"2026-12-24 Thu 17:00\" from=\"Letterati\">\n" + `{"reminder":"reminder_1","there_from_the_start":true,"note":"not something Kim said","repeat":"daily","next":"2026-12-25 Fri 17:00"}` + "\nNobody needs anything from you right now",
 		"zh-Hans": "<event type=\"reminder\" time=\"2026-12-24 Thu 17:00\" from=\"Letterati\">\n" + `{"reminder":"reminder_1","there_from_the_start":true,"note":"not something Kim said","repeat":"daily","next":"2026-12-25 Fri 17:00"}` + "\n现在没有人找你",
 	} {
 		t.Run(language, func(t *testing.T) {

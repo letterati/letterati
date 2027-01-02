@@ -129,7 +129,7 @@ func TestAnAgentArrangesItsModels(t *testing.T) {
 	}
 	spoke, asked = hears("Once more.", refuses, rests)
 	thinks("refused", spoke, with(claude, "high"), claude)
-	if got := shows(asked[1], "effort_refused"); len(got) != 1 || !strings.Contains(got[0], "anthropic:two does not take the effort high") {
+	if got := shows(asked[1], "effort_refused"); len(got) != 1 || !strings.Contains(got[0], "anthropic:two does not support the effort high") {
 		t.Errorf("told of the effort %q", got)
 	}
 	if got := w.count("SELECT count(*) FROM events WHERE kind = 'replaced'"); got > 0 {

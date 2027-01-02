@@ -156,7 +156,7 @@ func TestAnAgentChoosesWhoSearches(t *testing.T) {
 		i := slices.IndexFunc(req.Tools, func(t llm.Tool) bool { return t.Name == "web_search" })
 		return req.Tools[i].Description + string(req.Tools[i].Parameters)
 	}
-	if got := tool(w.asked[0]); !strings.Contains(got, "It is done by gemini:finder, unless you name another model: openai:seeker, openai:looker.") || !strings.Contains(got, `"required":["question","model"]`) {
+	if got := tool(w.asked[0]); !strings.Contains(got, "Defaults to gemini:finder, or specify another model: openai:seeker, openai:looker.") || !strings.Contains(got, `"required":["question","model"]`) {
 		t.Errorf("the tool is %s", got)
 	}
 	for i, want := range []string{
