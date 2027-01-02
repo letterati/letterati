@@ -533,6 +533,19 @@ Drive 是你自己收东西的地方，要留到以后的文件放在这里。{{
 {{- if not .InRoom}}
 - 以后还要用的，在私人记忆里写一行：它的路径，什么时候该打开。不写，以后的你想不起来有它。
 {{- end}}
+{{- if or .Outside .Grouped}}
+- 每个{{if .Outside}}私聊{{end}}{{if and .Outside .Grouped}}、{{end}}{{if .Grouped}}群聊{{end}}在最上层有自己的一个目录，用那里的 id 命名，比如 drive:/room_1a2b3c4d/。在那里的你只看得到那一个目录：要给那里的自己用的文件，就复制进去。
+{{- end}}
+{{- end}}{{end}}
+
+{{define "drive_outside"}}{{if .Drive}}
+
+# 你的 Drive
+
+Drive 是你自己收东西的地方，不会过期。在这里你只有它的一个目录：drive:/{{with .Group}}{{roomID .ID}}{{end}}{{with .Private}}{{roomID .ID}}{{end}}/，只放和{{if .Group}}这个群{{else}}这个私聊{{end}}有关的。你在主对话里也看得到它，别处的文件在这里打不开。
+- 路径写成 drive: 加上这个目录里的路径，比如 drive:账本.csv。工具里、记忆里都这样写。
+- 要一直记下去的账、名单、约定，写成文件放在这里，再用 edit_memory 写一行：它的路径，什么时候该打开。不写，以后的你想不起来有它。
+- {{if .Group}}群里的人{{else}}对方{{end}}看不到里面。要给{{if .Group}}大家{{else}}对方{{end}}看，用 say 的 files 发。
 {{- end}}{{end}}
 
 {{/* 只有有主 Space 的 Agent 才听说 Skill：它们就在那里。 */}}
@@ -589,7 +602,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是 {{.H
 {{template "letterati_uses" .}}{{end}}
 {{define "run_command_command"}}要运行的命令或脚本。第一行写 #!python3 这样的，就改用那个程序运行；这样的脚本找不到当前目录里的模块，要用就写 python3 <<'EOF'。{{end}}
 {{/* A file, wherever it is: the Space or drive, and the path there. */}}
-{{define "paths"}}{{with .Spaces}}{{(index . 0).Name}}:~/work/plan.md 或 {{end}}drive:/garden/plan.md{{end}}
+{{define "paths"}}{{if or .Private .Group}}drive:plan.md{{else}}{{with .Spaces}}{{(index . 0).Name}}:~/work/plan.md 或 {{end}}drive:/garden/plan.md{{end}}{{end}}
 {{define "begins"}}{{if .Works.Name}}这个聊天室的目录（别的 Space 上是家目录）{{else}}家目录{{end}}{{end}}
 {{define "run_command_directory"}}在哪个目录里运行，相对路径从{{template "begins" .}}算；null 就是那里。{{end}}
 {{define "run_command_input"}}从标准输入给它的内容，给完输入就结束。{{end}}
@@ -624,7 +637,7 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是 {{.H
 {{define "save_attachment_path"}}存成什么路径，先写在哪里，比如 {{template "paths" .}}，缺的目录会一起建。以 / 结尾，就是放进那个目录，用它自己的名字。{{end}}
 {{define "save_attachment_replace"}}那个路径上已经有文件时，写 true 把它盖掉；其他时候写 null。{{end}}
 
-{{define "copy_file"}}复制一个文件：在 Space 和 Drive 之间，或者从一台 Space 到另一台。{{end}}
+{{define "copy_file"}}复制一个文件{{if .Spaces}}：在 Space 和 Drive 之间，从一台 Space 到另一台，或者在同一处{{else}}，在 Drive 里{{end}}。{{end}}
 {{define "copy_file_from_path"}}从哪个路径，先写它在哪里，比如 {{template "paths" .}}。{{end}}
 {{define "copy_file_to_path"}}存成什么路径，写法一样，缺的目录会一起建。以 / 结尾，就是放进那个目录，名字不变。{{end}}
 {{define "copy_file_replace"}}{{template "save_attachment_replace" .}}{{end}}

@@ -76,11 +76,15 @@ func (t *Tools) place(ctx context.Context, c Call, full, field string) (where, s
 		return nil, "", no(Result{Say: "file_no_path", Field: field})
 	}
 	if name, is := begins(full, drive.Name); is {
-		return &shelf{t: t, of: drive.Of{Agent: c.Agent}}, name, nil
+		return t.shelf(c), name, nil
 	}
-	all, names, err := t.spaces(ctx, c)
-	if err != nil {
-		return nil, "", err
+	var all []space.Granted
+	var names []string
+	if c.Within == "" {
+		var err error
+		if all, names, err = t.spaces(ctx, c); err != nil {
+			return nil, "", err
+		}
 	}
 	// What a Space was called before its name could have no colon may begin like another.
 	found, name := -1, ""
@@ -151,9 +155,34 @@ func (h *here) put(ctx context.Context, c Call, name string, data io.Reader, how
 // shelf is an agent in its Drive.
 type shelf struct {
 	t  *Tools
-	of drive.Of
+	of uuid.UUID // whose it is
+	// within is the directory that it has where the call is made, and sees nothing beside; empty
+	// for all of the Drive.
+	within string
 	// last is the file that was opened last.
 	last uuid.UUID
+}
+
+func (t *Tools) shelf(c Call) *shelf {
+	return &shelf{t: t, of: c.Agent, within: c.Within}
+}
+
+// at is the path of a file from the top of the Drive on, and whether the agent gets there. What
+// does not begin with a slash begins at the directory that it has.
+func (s *shelf) at(name string) (string, bool) {
+	if s.within == "" {
+		return drive.Clean(name), true
+	}
+	if name = strings.TrimSpace(name); !strings.HasPrefix(name, "/") {
+		name = s.within + "/" + name
+	}
+	name = drive.Clean(name)
+	return name, name == s.within || strings.HasPrefix(name, s.within+"/")
+}
+
+// beside refuses to write where the agent does not get.
+func (s *shelf) beside(name string) error {
+	return no(Result{Say: "file_beside", Space: drive.Name, File: File{Path: cut("/"+name, 300)}, Names: []string{Full(drive.Name, "/"+s.within+"/")}})
 }
 
 func (s *shelf) called() string { return drive.Name }
@@ -170,7 +199,14 @@ func driven(err error) error {
 }
 
 func (s *shelf) open(ctx context.Context, name string) (space.File, io.ReadCloser, error) {
-	f, err := drive.Get(ctx, s.t.Pool, s.of, name)
+	at, mine := s.at(name)
+	if at == "" || at == s.within {
+		return space.File{}, nil, &drive.DirectoryError{Path: at}
+	}
+	if !mine {
+		return space.File{}, nil, space.ErrMissing
+	}
+	f, err := drive.Get(ctx, s.t.Pool, s.of, at)
 	if err != nil {
 		return space.File{}, nil, driven(err)
 	}
@@ -188,19 +224,34 @@ func onShelf(f drive.File) space.File {
 }
 
 func (s *shelf) list(ctx context.Context, name string) (space.File, []space.File, bool, error) {
-	all, err := drive.List(ctx, s.t.Pool, s.of, name)
+	at, mine := s.at(name)
+	if !mine && at != "" {
+		return space.File{}, nil, false, space.ErrMissing
+	}
+	all, err := drive.List(ctx, s.t.Pool, s.of, at)
+	if errors.Is(err, drive.ErrNone) && at == s.within {
+		err = nil // it is there, and nothing is in it yet
+	}
 	if err != nil {
 		return space.File{}, nil, false, driven(err)
 	}
-	out := make([]space.File, len(all))
-	for i, f := range all {
-		out[i] = onShelf(f)
+	var out []space.File
+	for _, f := range all {
+		if mine || f.Path == s.within {
+			out = append(out, onShelf(f))
+		}
 	}
-	return space.File{Path: "/" + drive.Clean(name), Dir: true}, out, false, nil
+	return space.File{Path: "/" + at, Dir: true}, out, false, nil
 }
 
 func (s *shelf) put(ctx context.Context, _ Call, name string, data io.Reader, how manner) (space.File, settling, error) {
-	name = drive.Clean(name)
+	name, mine := s.at(name)
+	if !mine {
+		return space.File{}, nil, s.beside(name)
+	}
+	if name == s.within && name != "" {
+		return space.File{}, nil, &drive.DirectoryError{Path: name} // also while nothing is in it
+	}
 	// Before all of it is taken in, and again when it is put there.
 	if _, err := drive.May(ctx, s.t.Pool, s.of, name, how != fresh); err != nil {
 		return space.File{}, nil, driven(err)
@@ -319,31 +370,37 @@ func (t *Tools) copy(ctx context.Context, c Call, a args) (Result, error) {
 	return Result{Say: "file_copied", Space: to.called(), File: File{Path: made.Path, Size: max(f.Size, made.Size)}, later: later}, nil
 }
 
-// kept is the path in the Drive that a call gives, as it is written there, to move or delete a
-// file. In a Space a command does that.
-func (t *Tools) kept(full, field string) (string, error) {
+// kept is the path in the Drive that a call gives, to move or delete a file there: that from
+// its top on, and as the call has it. In a Space a command does that.
+func (s *shelf) kept(full, field string) (at, given string, err error) {
 	if full = strings.TrimSpace(full); full == "" {
-		return "", no(Result{Say: "file_no_path", Field: field})
+		return "", "", no(Result{Say: "file_no_path", Field: field})
 	}
-	name, is := begins(full, drive.Name)
+	given, is := begins(full, drive.Name)
 	if !is {
-		return "", no(Result{Say: "file_by_command", Field: field, File: File{Path: cut(space.Clean(full), 300)}})
+		return "", "", no(Result{Say: "file_by_command", Field: field, File: File{Path: cut(space.Clean(full), 300)}})
 	}
-	return name, nil
+	at, mine := s.at(given)
+	if !mine {
+		return "", "", s.beside(at)
+	}
+	return at, given, nil
 }
 
-func (t *Tools) move(c Call, a args) (Result, error) {
-	from, err := t.kept(a.FromPath, "from_path")
+func (t *Tools) move(ctx context.Context, c Call, a args) (Result, error) {
+	s := t.shelf(c)
+	from, _, err := s.kept(a.FromPath, "from_path")
 	if err != nil {
 		return Result{}, err
 	}
-	to, err := t.kept(a.ToPath, "to_path")
+	_, given, err := s.kept(a.ToPath, "to_path")
 	if err != nil {
 		return Result{}, err
 	}
-	from = drive.Clean(from)
-	to = drive.Clean(into(to, path.Base(from)))
-	s := &shelf{t: t, of: drive.Of{Agent: c.Agent}}
+	to, _ := s.at(into(given, path.Base(from)))
+	if to == s.within && to != "" {
+		return Result{}, s.refused(ctx, &drive.DirectoryError{Path: to}, "")
+	}
 	return Result{Say: "file_moved", Space: drive.Name, File: File{Path: "/" + to}, later: s.settling(from, to, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := drive.Move(ctx, tx, s.of, from, to, a.Replace)
 		return err
@@ -351,12 +408,11 @@ func (t *Tools) move(c Call, a args) (Result, error) {
 }
 
 func (t *Tools) remove(c Call, a args) (Result, error) {
-	at, err := t.kept(a.Path, "path")
+	s := t.shelf(c)
+	at, _, err := s.kept(a.Path, "path")
 	if err != nil {
 		return Result{}, err
 	}
-	at = drive.Clean(at)
-	s := &shelf{t: t, of: drive.Of{Agent: c.Agent}}
 	return Result{Say: "file_deleted", Space: drive.Name, File: File{Path: "/" + at}, later: s.settling(at, at, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := drive.Delete(ctx, tx, s.of, at)
 		return err
@@ -371,6 +427,8 @@ type Listed struct {
 	Link     bool
 	Size     int64
 	Modified time.Time
+	// Of is the private chat or the group that a directory of the Drive belongs to.
+	Of string
 }
 
 // entries is how many of a directory a result has, and entriesCode how many a program is
@@ -398,8 +456,15 @@ func directory(ctx context.Context, h where, name string, c Call, a args) (Resul
 		return Result{}, no(Result{Say: "file_no_line", Space: h.called(), File: f})
 	}
 	res := Result{Say: "file_directory", Space: h.called(), Zone: c.Zone}
+	var of map[string]string
+	if s, is := h.(*shelf); is && in.Path == "/" {
+		if of, err = rooms.Directories(ctx, s.t.Pool, s.of); err != nil {
+			return Result{}, err
+		}
+	}
 	for _, one := range all[first-1 : min(len(all), first-1+most)] {
-		res.Listed = append(res.Listed, Listed{Name: path.Base(one.Path), Dir: one.Dir, Link: one.Link, Size: one.Size, Modified: one.ModifiedAt})
+		name := path.Base(one.Path)
+		res.Listed = append(res.Listed, Listed{Name: name, Dir: one.Dir, Link: one.Link, Size: one.Size, Modified: one.ModifiedAt, Of: of[name]})
 	}
 	if f.Last = first - 1 + len(res.Listed); f.Last < len(all) {
 		f.Next = f.Last + 1

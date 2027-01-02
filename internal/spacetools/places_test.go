@@ -113,7 +113,7 @@ func TestTheDriveKeepsFiles(t *testing.T) {
 	want("file_missing", move("Test:nothing", "drive:a", false))
 	want("space_refused", move("Test:.", "drive:a", false))
 	want("file_nowhere", move("plan.md", "drive:a", false))
-	all, err := drive.All(t.Context(), b.Pool, drive.Of{Agent: b.agent.ID})
+	all, err := drive.All(t.Context(), b.Pool, b.agent.ID)
 	if err != nil || len(all) != 1 || all[0].ID == uuid.Nil || all[0].Size != int64(len("beans\ncorn\n")) || strings.HasPrefix(all[0].Path, "/") {
 		t.Errorf("in the end: %+v %v", all, err)
 	}

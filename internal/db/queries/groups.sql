@@ -340,3 +340,8 @@ DELETE FROM conversations WHERE id = @id;
 -- What waits for a group goes to the id that it has now.
 UPDATE im_outgoing SET peer_id = @chat_id::text, due_at = LEAST(due_at, @now)
 WHERE peer_id = @was::text AND state IN ('waiting', 'sending') AND account_id IN (SELECT id FROM im_accounts WHERE platform = @platform);
+
+-- name: PlacesOutside :many
+-- The private chats and groups with people from outside that an agent is in, or was.
+SELECT DISTINCT c.id, c.topic FROM conversations c JOIN members m ON m.conversation_id = c.id
+WHERE m.person_id = @agent_id::uuid AND outside(c.id) <> '';

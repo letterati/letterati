@@ -100,13 +100,13 @@ func (w *wake) functions() []llm.Tool {
 		return llm.Tool{Name: name, Parameters: all}
 	}
 	out := slices.DeleteFunc(slices.Clone(w.tools), func(t llm.Tool) bool { return t.Name == toolRunJS || slices.Contains(spoken, t.Name) })
+	if w.voice.Drive {
+		out = append(out, only(spacetools.MoveFile, "from_path", "to_path", "replace"), only(spacetools.DeleteFile, "path"))
+	}
 	if w.outside() {
 		return out
 	}
 	out = append(out, only(toolChangeSticker, "name", "new_name", "note", "favorite"), only(toolDeleteSticker, "name"))
-	if w.voice.Drive {
-		out = append(out, only(spacetools.MoveFile, "from_path", "to_path", "replace"), only(spacetools.DeleteFile, "path"))
-	}
 	if w.voice.MeetsCoders {
 		out = append(out, only(toolCodingStatus))
 	}

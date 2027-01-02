@@ -1,7 +1,7 @@
 // Package drive is where agents keep files that are to last: each has one of its own, apart
-// from any machine, and a private chat or a group with people from outside has one that is
-// for that conversation alone. Only the agent puts something there, with its own tools, and
-// no program in a Space gets to it.
+// from any machine. Only the agent puts something there, with its own tools, and no program in
+// a Space gets to it. A private chat or a group with people from outside has a directory in it
+// that is called by its id, and is all that the agent has there (spacetools.Call.Within).
 //
 // What is in a file lies in internal/files and never changes, so whoever reads one reads it
 // as it was when they began. To change a file is to put another in its place, which takes a
@@ -57,20 +57,6 @@ func (e *DirectoryError) Error() string {
 	return "a directory is where a file has to be"
 }
 
-// Of says whose a drive is: an agent's own, or its one for a conversation with people from
-// outside.
-type Of struct {
-	Agent        uuid.UUID
-	Conversation uuid.UUID // uuid.Nil for its own
-}
-
-func (o Of) within() *uuid.UUID {
-	if o.Conversation == uuid.Nil {
-		return nil
-	}
-	return &o.Conversation
-}
-
 // File is a file, or a directory, which has no more than a path.
 type File struct {
 	// Path begins at the top, without a slash there. That of the top itself is empty.
@@ -105,9 +91,9 @@ func Clean(p string) string {
 }
 
 // Get returns a file. A *DirectoryError says that it is a directory.
-func Get(ctx context.Context, db dbq.DBTX, of Of, at string) (File, error) {
+func Get(ctx context.Context, db dbq.DBTX, agent uuid.UUID, at string) (File, error) {
 	q, at := dbq.New(db), Clean(at)
-	row, err := q.DriveFile(ctx, dbq.DriveFileParams{AgentID: of.Agent, ConversationID: of.within(), Path: at})
+	row, err := q.DriveFile(ctx, dbq.DriveFileParams{AgentID: agent, Path: at})
 	if err == nil {
 		return file(row.DriveFile, row.Size, row.Type), nil
 	}
@@ -117,7 +103,7 @@ func Get(ctx context.Context, db dbq.DBTX, of Of, at string) (File, error) {
 	if at == "" {
 		return File{}, &DirectoryError{}
 	}
-	is, err := q.HasDriveFiles(ctx, dbq.HasDriveFilesParams{AgentID: of.Agent, ConversationID: of.within(), Below: at + "/"})
+	is, err := q.HasDriveFiles(ctx, dbq.HasDriveFilesParams{AgentID: agent, Below: at + "/"})
 	if err != nil {
 		return File{}, fmt.Errorf("look for a directory in the drive: %w", err)
 	}
@@ -128,10 +114,12 @@ func Get(ctx context.Context, db dbq.DBTX, of Of, at string) (File, error) {
 }
 
 // All returns every file there is, by its path.
-func All(ctx context.Context, db dbq.DBTX, of Of) ([]File, error) { return below(ctx, db, of, "") }
+func All(ctx context.Context, db dbq.DBTX, agent uuid.UUID) ([]File, error) {
+	return below(ctx, db, agent, "")
+}
 
-func below(ctx context.Context, db dbq.DBTX, of Of, top string) ([]File, error) {
-	rows, err := dbq.New(db).DriveFiles(ctx, dbq.DriveFilesParams{AgentID: of.Agent, ConversationID: of.within(), Below: top})
+func below(ctx context.Context, db dbq.DBTX, agent uuid.UUID, top string) ([]File, error) {
+	rows, err := dbq.New(db).DriveFiles(ctx, dbq.DriveFilesParams{AgentID: agent, Below: top})
 	if err != nil {
 		return nil, fmt.Errorf("list the files in the drive: %w", err)
 	}
@@ -144,12 +132,12 @@ func below(ctx context.Context, db dbq.DBTX, of Of, top string) ([]File, error) 
 
 // List returns what is in a directory, by name. A directory there has the time of what was
 // changed last in it. Of one that is not there ErrNone says so, but the top always is.
-func List(ctx context.Context, db dbq.DBTX, of Of, at string) ([]File, error) {
+func List(ctx context.Context, db dbq.DBTX, agent uuid.UUID, at string) ([]File, error) {
 	top := Clean(at)
 	if top != "" {
 		top += "/"
 	}
-	all, err := below(ctx, db, of, top)
+	all, err := below(ctx, db, agent, top)
 	if err != nil {
 		return nil, err
 	}
@@ -177,14 +165,14 @@ func List(ctx context.Context, db dbq.DBTX, of Of, at string) ([]File, error) {
 
 // free looks whether a file can be at a path where there is none: no file is where one of its
 // directories has to be.
-func free(ctx context.Context, q *dbq.Queries, of Of, at string) error {
+func free(ctx context.Context, q *dbq.Queries, agent uuid.UUID, at string) error {
 	var above []string
 	for i, r := range at {
 		if r == '/' {
 			above = append(above, at[:i])
 		}
 	}
-	in, err := q.DriveFileAmong(ctx, dbq.DriveFileAmongParams{AgentID: of.Agent, ConversationID: of.within(), Paths: above})
+	in, err := q.DriveFileAmong(ctx, dbq.DriveFileAmongParams{AgentID: agent, Paths: above})
 	if err == nil {
 		return &DirectoryError{Path: in, File: true}
 	}
@@ -196,15 +184,15 @@ func free(ctx context.Context, q *dbq.Queries, of Of, at string) error {
 
 // May says whether a file may be put at a path, and what is there now: the zero File when
 // nothing is. With replace there may be one.
-func May(ctx context.Context, db dbq.DBTX, of Of, at string, replace bool) (File, error) {
+func May(ctx context.Context, db dbq.DBTX, agent uuid.UUID, at string, replace bool) (File, error) {
 	at = Clean(at)
 	if at == "" || utf8.RuneCountInString(at) > MaxPath {
 		return File{}, ErrPath
 	}
-	was, err := Get(ctx, db, of, at)
+	was, err := Get(ctx, db, agent, at)
 	switch {
 	case errors.Is(err, ErrNone):
-		return File{}, free(ctx, dbq.New(db), of, at)
+		return File{}, free(ctx, dbq.New(db), agent, at)
 	case err != nil:
 		return File{}, err
 	case !replace:
@@ -215,9 +203,9 @@ func May(ctx context.Context, db dbq.DBTX, of Of, at string, replace bool) (File
 
 // Put puts a file that was taken in at a path. With was, the file there has to be still that
 // one (ErrChanged). The caller holds the installation, so that nothing changes meanwhile.
-func Put(ctx context.Context, tx pgx.Tx, of Of, at string, id uuid.UUID, was *uuid.UUID, replace bool, now time.Time) (File, error) {
+func Put(ctx context.Context, tx pgx.Tx, agent uuid.UUID, at string, id uuid.UUID, was *uuid.UUID, replace bool, now time.Time) (File, error) {
 	q, at := dbq.New(tx), Clean(at)
-	old, err := May(ctx, tx, of, at, replace || was != nil)
+	old, err := May(ctx, tx, agent, at, replace || was != nil)
 	if err != nil {
 		return File{}, err
 	}
@@ -234,18 +222,18 @@ func Put(ctx context.Context, tx pgx.Tx, of Of, at string, id uuid.UUID, was *uu
 		err = files.ErrNone
 	}
 	if err == nil {
-		err = q.PutDriveFile(ctx, dbq.PutDriveFileParams{AgentID: of.Agent, ConversationID: of.within(), Path: at, FileID: id, Now: now})
+		err = q.PutDriveFile(ctx, dbq.PutDriveFileParams{AgentID: agent, Path: at, FileID: id, Now: now})
 	}
 	if err != nil {
 		return File{}, fmt.Errorf("put a file into the drive: %w", err)
 	}
-	return Get(ctx, tx, of, at)
+	return Get(ctx, tx, agent, at)
 }
 
 // Move gives a file another path. The caller holds the installation.
-func Move(ctx context.Context, tx pgx.Tx, of Of, from, to string, replace bool) (File, error) {
+func Move(ctx context.Context, tx pgx.Tx, agent uuid.UUID, from, to string, replace bool) (File, error) {
 	q, to := dbq.New(tx), Clean(to)
-	f, err := Get(ctx, tx, of, from)
+	f, err := Get(ctx, tx, agent, from)
 	if err != nil {
 		return File{}, err
 	}
@@ -255,7 +243,7 @@ func Move(ctx context.Context, tx pgx.Tx, of Of, from, to string, replace bool) 
 	if strings.HasPrefix(to, f.Path+"/") { // it is that file itself that is in the way
 		return File{}, &DirectoryError{Path: f.Path, File: true}
 	}
-	old, err := May(ctx, tx, of, to, replace)
+	old, err := May(ctx, tx, agent, to, replace)
 	if err != nil {
 		return File{}, err
 	}
@@ -272,8 +260,8 @@ func Move(ctx context.Context, tx pgx.Tx, of Of, from, to string, replace bool) 
 }
 
 // Delete takes a file out for good. The caller holds the installation.
-func Delete(ctx context.Context, tx pgx.Tx, of Of, at string) (File, error) {
-	f, err := Get(ctx, tx, of, at)
+func Delete(ctx context.Context, tx pgx.Tx, agent uuid.UUID, at string) (File, error) {
+	f, err := Get(ctx, tx, agent, at)
 	if err != nil {
 		return File{}, err
 	}

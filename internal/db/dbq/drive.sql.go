@@ -13,14 +13,13 @@ import (
 )
 
 const driveFile = `-- name: DriveFile :one
-SELECT d.agent_id, d.conversation_id, d.path, d.file_id, d.modified_at, f.size, f.type FROM drive_files d JOIN files f ON f.id = d.file_id
-WHERE d.agent_id = $1 AND d.conversation_id IS NOT DISTINCT FROM $2::uuid AND d.path = $3
+SELECT d.agent_id, d.path, d.file_id, d.modified_at, f.size, f.type FROM drive_files d JOIN files f ON f.id = d.file_id
+WHERE d.agent_id = $1 AND d.path = $2
 `
 
 type DriveFileParams struct {
-	AgentID        uuid.UUID
-	ConversationID *uuid.UUID
-	Path           string
+	AgentID uuid.UUID
+	Path    string
 }
 
 type DriveFileRow struct {
@@ -30,11 +29,10 @@ type DriveFileRow struct {
 }
 
 func (q *Queries) DriveFile(ctx context.Context, arg DriveFileParams) (DriveFileRow, error) {
-	row := q.db.QueryRow(ctx, driveFile, arg.AgentID, arg.ConversationID, arg.Path)
+	row := q.db.QueryRow(ctx, driveFile, arg.AgentID, arg.Path)
 	var i DriveFileRow
 	err := row.Scan(
 		&i.DriveFile.AgentID,
-		&i.DriveFile.ConversationID,
 		&i.DriveFile.Path,
 		&i.DriveFile.FileID,
 		&i.DriveFile.ModifiedAt,
@@ -46,34 +44,32 @@ func (q *Queries) DriveFile(ctx context.Context, arg DriveFileParams) (DriveFile
 
 const driveFileAmong = `-- name: DriveFileAmong :one
 SELECT d.path FROM drive_files d
-WHERE d.agent_id = $1 AND d.conversation_id IS NOT DISTINCT FROM $2::uuid AND d.path = ANY($3::text[])
+WHERE d.agent_id = $1 AND d.path = ANY($2::text[])
 ORDER BY d.path LIMIT 1
 `
 
 type DriveFileAmongParams struct {
-	AgentID        uuid.UUID
-	ConversationID *uuid.UUID
-	Paths          []string
+	AgentID uuid.UUID
+	Paths   []string
 }
 
 // One of these paths that is a file.
 func (q *Queries) DriveFileAmong(ctx context.Context, arg DriveFileAmongParams) (string, error) {
-	row := q.db.QueryRow(ctx, driveFileAmong, arg.AgentID, arg.ConversationID, arg.Paths)
+	row := q.db.QueryRow(ctx, driveFileAmong, arg.AgentID, arg.Paths)
 	var path string
 	err := row.Scan(&path)
 	return path, err
 }
 
 const driveFiles = `-- name: DriveFiles :many
-SELECT d.agent_id, d.conversation_id, d.path, d.file_id, d.modified_at, f.size, f.type FROM drive_files d JOIN files f ON f.id = d.file_id
-WHERE d.agent_id = $1 AND d.conversation_id IS NOT DISTINCT FROM $2::uuid AND starts_with(d.path, $3)
+SELECT d.agent_id, d.path, d.file_id, d.modified_at, f.size, f.type FROM drive_files d JOIN files f ON f.id = d.file_id
+WHERE d.agent_id = $1 AND starts_with(d.path, $2)
 ORDER BY d.path COLLATE "C"
 `
 
 type DriveFilesParams struct {
-	AgentID        uuid.UUID
-	ConversationID *uuid.UUID
-	Below          string
+	AgentID uuid.UUID
+	Below   string
 }
 
 type DriveFilesRow struct {
@@ -84,7 +80,7 @@ type DriveFilesRow struct {
 
 // All below a directory, which ends with a slash; an empty one is the top.
 func (q *Queries) DriveFiles(ctx context.Context, arg DriveFilesParams) ([]DriveFilesRow, error) {
-	rows, err := q.db.Query(ctx, driveFiles, arg.AgentID, arg.ConversationID, arg.Below)
+	rows, err := q.db.Query(ctx, driveFiles, arg.AgentID, arg.Below)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +90,6 @@ func (q *Queries) DriveFiles(ctx context.Context, arg DriveFilesParams) ([]Drive
 		var i DriveFilesRow
 		if err := rows.Scan(
 			&i.DriveFile.AgentID,
-			&i.DriveFile.ConversationID,
 			&i.DriveFile.Path,
 			&i.DriveFile.FileID,
 			&i.DriveFile.ModifiedAt,
@@ -134,20 +129,41 @@ func (q *Queries) GiveUpDriveFiles(ctx context.Context, agentID uuid.UUID) error
 
 const hasDriveFiles = `-- name: HasDriveFiles :one
 SELECT EXISTS (SELECT FROM drive_files d
-WHERE d.agent_id = $1 AND d.conversation_id IS NOT DISTINCT FROM $2::uuid AND starts_with(d.path, $3))
+WHERE d.agent_id = $1 AND starts_with(d.path, $2))
 `
 
 type HasDriveFilesParams struct {
-	AgentID        uuid.UUID
-	ConversationID *uuid.UUID
-	Below          string
+	AgentID uuid.UUID
+	Below   string
 }
 
 func (q *Queries) HasDriveFiles(ctx context.Context, arg HasDriveFilesParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasDriveFiles, arg.AgentID, arg.ConversationID, arg.Below)
+	row := q.db.QueryRow(ctx, hasDriveFiles, arg.AgentID, arg.Below)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const moveDriveDirectory = `-- name: MoveDriveDirectory :exec
+UPDATE drive_files d SET path = CASE WHEN EXISTS (
+    SELECT FROM drive_files o WHERE o.agent_id = d.agent_id AND (
+        o.path = $1::text || substr(d.path, length($2::text) + 1)
+        OR starts_with(o.path, $1 || substr(d.path, length($2) + 1) || '/')
+        OR starts_with($1 || substr(d.path, length($2) + 1), o.path || '/'))
+    ) THEN $1 || '/' || d.path ELSE $1 || substr(d.path, length($2) + 1) END
+WHERE starts_with(d.path, $2 || '/')
+`
+
+type MoveDriveDirectoryParams struct {
+	Kept      string
+	Directory string
+}
+
+// What is in one of all agents goes into another. Where something is in the way there, it
+// comes to stand in a directory of that one which is called as it was.
+func (q *Queries) MoveDriveDirectory(ctx context.Context, arg MoveDriveDirectoryParams) error {
+	_, err := q.db.Exec(ctx, moveDriveDirectory, arg.Kept, arg.Directory)
+	return err
 }
 
 const moveDriveFile = `-- name: MoveDriveFile :exec
@@ -168,22 +184,19 @@ func (q *Queries) MoveDriveFile(ctx context.Context, arg MoveDriveFileParams) er
 }
 
 const putDriveFile = `-- name: PutDriveFile :exec
-INSERT INTO drive_files (agent_id, conversation_id, path, file_id, modified_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO drive_files (agent_id, path, file_id, modified_at) VALUES ($1, $2, $3, $4)
 `
 
 type PutDriveFileParams struct {
-	AgentID        uuid.UUID
-	ConversationID *uuid.UUID
-	Path           string
-	FileID         uuid.UUID
-	Now            time.Time
+	AgentID uuid.UUID
+	Path    string
+	FileID  uuid.UUID
+	Now     time.Time
 }
 
 func (q *Queries) PutDriveFile(ctx context.Context, arg PutDriveFileParams) error {
 	_, err := q.db.Exec(ctx, putDriveFile,
 		arg.AgentID,
-		arg.ConversationID,
 		arg.Path,
 		arg.FileID,
 		arg.Now,

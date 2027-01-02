@@ -455,6 +455,8 @@ models often left out where it is, and "your page" they took for the user's. */}
 {{/* A path that does not say where the file is, or names no Space that there is. */}}
 {{define "file_nowhere"}}{{json "error" "path_incomplete" "field" .Space.Field "path" .Space.File.Path "allowed" (colons .Space.Names)}}{{end}}
 {{define "file_unplaced"}}{{json "error" "space_not_found" "field" .Space.Field "space" .Space.Space "allowed" (colons .Space.Names)}}{{end}}
+{{/* Where people from outside speak, all but one directory of the Drive is out of reach. */}}
+{{define "file_beside"}}{{json "error" "not_here" "path" .Space.File.Path "allowed" .Space.Names}}{{end}}
 {{define "file_path"}}{{json "error" "invalid" "field" "path" "expected" (printf "a name, and at most %d characters" maxDrivePath)}}{{end}}
 {{define "file_missing"}}{{json "error" "file_not_found" "path" .Space.File.Path}}{{end}}
 {{define "file_no_path"}}{{json "error" "empty" "field" (or .Space.Field "path")}}{{end}}

@@ -519,7 +519,13 @@ func Fetch(ctx context.Context, store *files.Store, asked string, open func(cont
 
 // save puts an attachment, a file that was sent to the agent, into a Space or the Drive.
 func (t *Tools) save(ctx context.Context, c Call, a args) (Result, error) {
-	f, err := t.Files.For(ctx, t.Pool, c.Agent, int64(a.File))
+	var f events.File
+	var err error
+	if c.Within != "" {
+		f, err = t.Files.In(ctx, t.Pool, c.Conversation, c.Agent, int64(a.File))
+	} else {
+		f, err = t.Files.For(ctx, t.Pool, c.Agent, int64(a.File))
+	}
 	if errors.Is(err, files.ErrNone) {
 		return Result{}, no(Result{Say: "file_unknown", Files: []events.File{{Number: int64(a.File)}}})
 	}

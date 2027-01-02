@@ -90,7 +90,7 @@ and a size is in bytes. */}}
 {{- json "state" $state "exit_code" .ExitCode "output" $output "cut" .Cut "bytes" .Size "all_in?" (path .Space .Path) "took" (span .TookMS) "process" (id "process" .ID) "reason?" $why}}{{end}}{{end}}
 {{define "code/command_background"}}{{if .Space.State}}{{json "state" "running" "exit_code" nil "output" "" "cut" true "bytes?" 0 "all_in?" "" "took?" "" "process" (id "process" .Command.ID) "reason" (printf "space %s" (.Told "space_state"))}}{{else}}{{template "code/command_state" .}}{{end}}{{end}}
 {{define "code/file_page"}}{{with .Space.File}}{{json ($.Gives "file_which") "first" .First "last" .Last "next?" .Next "lines_cut" .Cut "text" .Text}}{{end}}{{end}}
-{{define "code/file_directory"}}{{$all := list}}{{range .Space.Listed}}{{$all = push $all (json "name" .Name "directory" .Dir "link" .Link "bytes" .Size "modified" ($.Time .Modified $.Space.Zone))}}{{end}}
+{{define "code/file_directory"}}{{$all := list}}{{range .Space.Listed}}{{$all = push $all (json "name" .Name "directory" .Dir "of?" .Of "link" .Link "bytes" .Size "modified" ($.Time .Modified $.Space.Zone))}}{{end}}
 {{- with .Space.File}}{{json "directory" .Path "entries" $all "next?" .Next "more" .Cut}}{{end}}{{end}}
 {{define "code/file_empty"}}{{json (.Gives "file_which") "first?" 0 "last?" 0 "next?" 0 "lines_cut" false "text" ""}}{{end}}
 

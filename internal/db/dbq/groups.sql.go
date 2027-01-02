@@ -1204,6 +1204,37 @@ func (q *Queries) PersonOnPlatform(ctx context.Context, arg PersonOnPlatformPara
 	return person_id, err
 }
 
+const placesOutside = `-- name: PlacesOutside :many
+SELECT DISTINCT c.id, c.topic FROM conversations c JOIN members m ON m.conversation_id = c.id
+WHERE m.person_id = $1::uuid AND outside(c.id) <> ''
+`
+
+type PlacesOutsideRow struct {
+	ID    uuid.UUID
+	Topic string
+}
+
+// The private chats and groups with people from outside that an agent is in, or was.
+func (q *Queries) PlacesOutside(ctx context.Context, agentID uuid.UUID) ([]PlacesOutsideRow, error) {
+	rows, err := q.db.Query(ctx, placesOutside, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlacesOutsideRow
+	for rows.Next() {
+		var i PlacesOutsideRow
+		if err := rows.Scan(&i.ID, &i.Topic); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const renameMemberIn = `-- name: RenameMemberIn :exec
 UPDATE events SET payload = replace(payload::text, ($1::uuid)::text, ($2::uuid)::text)::jsonb
 WHERE conversation_id = $3::uuid AND position(($1::uuid)::text IN payload::text) > 0

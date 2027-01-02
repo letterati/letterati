@@ -17,6 +17,15 @@ message ListDriveFilesRequest {
 
 message ListDriveFilesResponse {
   repeated DriveFile files = 1;
+  // Of the directories at the top, those that belong to a private chat or a group with people
+  // from outside.
+  repeated DriveDirectory outside = 2;
+}
+
+message DriveDirectory {
+  string name = 1;
+  // Whom the private chat is with, or what the group is called.
+  string of = 2;
 }
 
 message DriveFile {

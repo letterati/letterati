@@ -46,7 +46,11 @@ export function AgentDrive({ agentId, chosen }: { agentId: string; chosen?: stri
     )
   const [first] = data.files
   return first ? (
-    <Kept files={[first, ...data.files.slice(1)]} chosen={chosen} />
+    <Kept
+      files={[first, ...data.files.slice(1)]}
+      outside={new Map(data.outside.map(({ name, of }) => [name, of]))}
+      chosen={chosen}
+    />
   ) : (
     <p className="ui text-pretty text-muted-foreground lg:px-4.5 lg:py-3.5">{m.drive_none()}</p>
   )
@@ -56,9 +60,12 @@ const sum = (files: DriveFile[]) => size(files.reduce((all, one) => all + one.si
 
 function Kept({
   files,
+  outside,
   chosen,
 }: {
   files: [DriveFile, ...DriveFile[]]
+  /** Whom or what the directories of private chats and groups are for. */
+  outside: Map<string, string>
   /** The path of the one that is open. */
   chosen?: string
 }) {
@@ -82,6 +89,7 @@ function Kept({
           <Directory
             files={files}
             path=""
+            outside={outside}
             open={open}
             directories={directories}
             toggle={(one) => setDirectories((now) => toggled(now, one))}
@@ -109,11 +117,14 @@ const above = ({ path }: DriveFile) =>
 function Directory({
   files,
   path,
+  outside,
   ...rest
 }: {
   /** All that is below it. */
   files: DriveFile[]
   path: string
+  /** At the top, what those are called that have an id for a name. */
+  outside?: Map<string, string>
   open: DriveFile
   /** Those that are open. */
   directories: string[]
@@ -123,7 +134,8 @@ function Directory({
   const depth = path.split("/").length - 1
   const { compare } = new Intl.Collator(locale.get(), { numeric: true })
   const right = Map.groupBy(files, (one) => one.path.slice(path.length).split("/")[0]!)
-  const names = [...right.keys()].toSorted(compare)
+  const called = (name: string) => outside?.get(name) ?? name
+  const names = [...right.keys()].toSorted((a, b) => compare(called(a), called(b)))
   // No file is called as a directory beside it is.
   const isFile = (name: string) => right.get(name)![0]!.path === path + name
   return (
@@ -142,7 +154,7 @@ function Directory({
                 onClick={() => toggle(here)}
                 className={cn("ui", ringed, lit(false))}
               >
-                <Named name={name} size={sum(below)} />
+                <Named name={called(name)} id={outside?.has(name) && name} size={sum(below)} />
               </Branch>
               {directories.includes(here) && <Directory files={below} path={here} {...rest} />}
             </li>
@@ -157,9 +169,13 @@ function Directory({
   )
 }
 
-const Named = ({ name, size: bytes }: { name: string; size: string }) => (
+const Named = ({ name, id, size: bytes }: { name: string; id?: string | false; size: string }) => (
   <>
-    <span className="min-w-0 flex-1 truncate">{name}</span>
+    <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      <span className="truncate">{name}</span>
+      {/* Where both have no room, it is the id that is cut. */}
+      {id && <span className="label shrink-9999 truncate text-muted-foreground">{id}</span>}
+    </span>
     <span className="label shrink-0 text-muted-foreground tabular-nums">{bytes}</span>
   </>
 )

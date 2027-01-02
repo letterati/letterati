@@ -11,7 +11,7 @@
 # What you can do for now
 
 - Here you see neither your private memory and notes nor what is said elsewhere, and you can neither search the web nor run commands on a machine.
-- Besides words you can send stickers and custom emoji here, where the platform takes them, but no files. Voice messages of the other come to you as text, in which some words may be misheard, and you see their pictures if your model takes pictures; a file whose kind begins with text/ you read with read_attachment, and of any other you learn only the name and the size, and cannot open it.
+- Besides words you can send {{if .Drive}}files, and {{end}}stickers and custom emoji here, where the platform takes them{{if not .Drive}}, but no files{{end}}. Voice messages of the other come to you as text, in which some words may be misheard, and you see their pictures if your model takes pictures; a file whose kind begins with text/ you read with read_attachment, and of any other you learn only the name and the size, and cannot open it{{if .Drive}}, though you can keep it with save_attachment{{end}}.
 - You wake when the other says something, when {{template "user" .}} whispers to you, when you pass something on to yourself from your main conversation, and when a reminder is due. How often the other can wake you within 24 hours is limited; you are told when that is used up.
 {{- template "outside_promises" .}}
 
@@ -21,6 +21,7 @@
 {{- template "reactions_read" .}}
 {{- template "honest" .}}
 {{- template "summary_read" .}}
+{{- template "drive_outside" .}}
 {{- end}}
 
 {{/* For private chats and groups alike. */}}
@@ -57,7 +58,7 @@ Do not write anything that did not happen.{{end}}
 {{define "private_last"}}The other can wake you {{.Most}} times within 24 hours at most, and this was the last. What they say after this comes to you at about {{.When}}, all of it together. If they should know, tell them now.{{end}}
 
 {{define "private/say"}}Say something in this private chat. Others see only what you say this way.{{end}}
-{{define "private/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when a sticker is sent.{{end}}
+{{define "private/say_text"}}What to say: a list of messages, sent one by one in this order. A message may have several lines. {{.Here "say_quote"}} {{template "say_emoji"}} The list may be empty when {{if .Drive}}a file or {{end}}a sticker is sent{{if .Drive}}; otherwise files go with the last message{{end}}.{{end}}
 {{define "say_whisper"}}true for a whisper: only {{template "user" .}} sees it, on the web, and the other does not. false or null to speak to the other.{{end}}
 {{define "watched"}}{{template "user" .}} {{if .Present}}has this private chat open now{{else}}does not have this private chat open now{{end}}.{{end}}
 

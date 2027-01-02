@@ -117,8 +117,8 @@ func (r *Runner) wake(ctx context.Context, member uuid.UUID) error {
 		if w.voice.Spaces, err = r.Spaces.Places(ctx, a.ID); err != nil {
 			return err
 		}
-		w.voice.Drive = true
 	}
+	w.voice.Drive = r.Spaces != nil
 	if r.Searchers != nil && a.Outside == "" {
 		list, _, err := r.Searchers(ctx, a.ID)
 		if err != nil {
@@ -641,7 +641,7 @@ func (w *wake) closeCalls(tx pgx.Tx, t *timeline.Writer) error {
 	}
 	for _, c := range open {
 		res := timeline.Result{CallID: c.ID, Name: c.Name, Text: w.voice.Say("interrupted"), Error: true}
-		if w.r.Spaces != nil && !w.outside() && spacetools.Is(c.Name) {
+		if w.r.Spaces != nil && spacetools.Is(c.Name) {
 			known, err := w.r.Spaces.Interrupted(w.ctx, tx, w.spaceCall(c.step, c.place, c.ToolCall))
 			if err != nil {
 				return err

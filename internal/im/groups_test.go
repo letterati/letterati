@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/letterati/letterati/internal/drive"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/im/imtest"
@@ -280,12 +281,21 @@ func TestGroupMoves(t *testing.T) {
 			w.tells(w.ada, nil, "On my way.")
 			w.until("it waits", func() bool { return w.carrier.Tried() == 2 && w.count("im_outgoing WHERE state = 'waiting'") == 1 })
 			want := "Before.|On my way."
+			var kept []string // in the Drive of one of them
 			if early {
 				w.carrier.Write("c2", imtest.Stands(is, mira, true, start), im.Incoming{ID: "1", From: mira, Text: "Early.", At: start.Add(time.Second), In: &is})
 				w.until("there are two", func() bool {
 					return w.count("group_chats") == 2 && w.count("events WHERE payload->>'text' = 'Early.'") == 1
 				})
 				want += "|Early."
+				var other uuid.UUID
+				w.must(w.pool.QueryRow(t.Context(), "SELECT conversation_id FROM group_chats WHERE conversation_id <> $1", g.ID).Scan(&other))
+				from, to := rooms.Directory(other), rooms.Directory(g.ID)
+				for _, path := range []string{to + "/plan.md", from + "/plan.md", from + "/old/list.md"} {
+					w.exec(`WITH f AS (INSERT INTO files (id, name, state, created_at) VALUES (gen_random_uuid(), 'f', 'kept', now()) RETURNING id)
+						INSERT INTO drive_files (agent_id, path, file_id, modified_at) SELECT $1, $2, id, now() FROM f`, w.ada, path)
+				}
+				kept = []string{to + "/old/list.md", to + "/plan.md", to + "/" + from + "/plan.md"}
 			}
 			moved := is
 			moved.Was = "g1"
@@ -301,8 +311,19 @@ func TestGroupMoves(t *testing.T) {
 			if now.ID != g.ID || a.Access != rooms.Allowed || w.count("conversations") != 3 || w.count("members WHERE conversation_id = $1", g.ID) != 3 {
 				t.Errorf("%+v", now)
 			}
-			if kept, err := w.rooms().GroupMemory(t.Context(), g.ID, w.ada); err != nil || len(kept) != 1 {
-				t.Errorf("it keeps %+v, %v", kept, err)
+			if memory, err := w.rooms().GroupMemory(t.Context(), g.ID, w.ada); err != nil || len(memory) != 1 {
+				t.Errorf("it remembers %+v, %v", memory, err)
+			}
+			files, err := drive.All(t.Context(), w.pool, w.ada)
+			w.must(err)
+			var paths []string
+			for _, f := range files {
+				paths = append(paths, f.Path)
+			}
+			slices.Sort(paths)
+			slices.Sort(kept)
+			if !slices.Equal(paths, kept) {
+				t.Errorf("its Drive has %q and not %q", paths, kept)
 			}
 			w.until("what waited goes there", func() bool {
 				sent := w.carrier.Sent("c1")
