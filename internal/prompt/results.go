@@ -15,6 +15,7 @@ import (
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/notation"
 	"github.com/letterati/letterati/internal/rooms"
+	"github.com/letterati/letterati/internal/spacetools"
 	"github.com/letterati/letterati/internal/stickers"
 )
 
@@ -27,6 +28,20 @@ var resultFunctions = template.FuncMap{
 	"list":  func(all ...any) []any { return append([]any{}, all...) },
 	"push":  func(all []any, one any) []any { return append(all, one) },
 	"maybe": maybe,
+	// path is the whole path of a file in a Space, and colons are what one can begin with.
+	"path": func(in, name string) string {
+		if name == "" {
+			return ""
+		}
+		return spacetools.Full(in, name)
+	},
+	"colons": func(names []string) []string {
+		out := make([]string, len(names))
+		for i, n := range names {
+			out[i] = n + ":"
+		}
+		return out
+	},
 	"ids":   identified,
 	"lines": objects,
 	// These are for programs. What has no value is empty, for a name that ends in ?.

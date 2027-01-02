@@ -56,29 +56,71 @@ func over(replace bool) manner {
 // cannot be made any more.
 type settling func(ctx context.Context, tx pgx.Tx) (*Result, error)
 
-// place finds what a call names, a Space or the Drive. field is the parameter that does.
-func (t *Tools) place(ctx context.Context, c Call, name, field string) (where, error) {
-	if strings.EqualFold(rooms.Plain(name, maxShown), drive.Name) {
-		return &shelf{t: t, of: drive.Of{Agent: c.Agent}}, nil
+// Full is the whole path of a file, as an agent is told of it and gives it in a call: where
+// the file is, a Space or the Drive, and its path there.
+func Full(in, name string) string { return in + ":" + name }
+
+// begins reports whether a path is one in this Space, or in the Drive, and what it is there.
+func begins(full, in string) (string, bool) {
+	if len(full) <= len(in) || full[len(in)] != ':' || !strings.EqualFold(full[:len(in)], in) {
+		return "", false
 	}
-	h, err := t.at(ctx, c, name)
-	if r, ok := errors.AsType[refusal](err); ok {
-		switch r.Say {
-		case "space_none":
-			r.Say, r.Space = "space_unknown", rooms.Plain(name, 60)
-			if r.Space == "" {
-				r.Say = "space_which"
-			}
-			fallthrough
-		case "space_which", "space_unknown":
-			r.Field, r.Names = field, append(r.Names, drive.Name)
-		}
-		return nil, r
+	return full[len(in)+1:], true
+}
+
+// place finds what a path that a call gives is in, a Space or the Drive, and what the path is
+// there. field is the parameter that has it.
+func (t *Tools) place(ctx context.Context, c Call, full, field string) (where, string, error) {
+	full = strings.TrimSpace(full)
+	if full == "" {
+		return nil, "", no(Result{Say: "file_no_path", Field: field})
 	}
+	if name, is := begins(full, drive.Name); is {
+		return &shelf{t: t, of: drive.Of{Agent: c.Agent}}, name, nil
+	}
+	all, names, err := t.spaces(ctx, c)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return &h, nil
+	// What a Space was called before its name could have no colon may begin like another.
+	found, name := -1, ""
+	for i, one := range names {
+		if rest, is := begins(full, one); is && (found < 0 || len(one) > len(names[found])) {
+			found, name = i, rest
+		}
+	}
+	if found < 0 {
+		refused := Result{Say: "file_nowhere", Field: field, File: File{Path: cut(space.Clean(full), 300)}, Names: append(names, drive.Name)}
+		if in, _, is := strings.Cut(full, ":"); is && !strings.Contains(in, "/") {
+			refused.Say, refused.Space, refused.File = "file_unplaced", rooms.Plain(in, 60), File{}
+		}
+		return nil, "", no(refused)
+	}
+	h, err := t.there(ctx, c, all[found])
+	if err != nil {
+		return nil, "", err
+	}
+	return &h, name, nil
+}
+
+// into is where a file goes that is called name, when a call gives this path: one that ends
+// with a slash, or says no more than the Space, is a directory.
+func into(at, name string) string {
+	switch at = strings.TrimSpace(at); {
+	case at == "":
+		return "./" + name // whatever that begins with
+	case strings.HasSuffix(at, "/"):
+		return at + name
+	}
+	return at
+}
+
+// told is a result as the agent is given it, with the whole path of the file it speaks of.
+func told(r Result) Result {
+	if r.Space != "" && r.File.Path != "" {
+		r.File.Path = Full(r.Space, r.File.Path)
+	}
+	return r
 }
 
 var errNoDirectory = errors.New("this is no directory")
@@ -195,6 +237,7 @@ func (s *shelf) settling(of, to string, change func(context.Context, pgx.Tx) err
 		}
 		if r, ok := errors.AsType[refusal](err); ok {
 			r.Refused, r.Space = true, drive.Name
+			r.Result = told(r.Result)
 			return &r.Result, nil
 		}
 		return nil, err
@@ -244,29 +287,20 @@ func (r reading) Read(p []byte) (int, error) {
 
 // copy copies a file, whole or not at all, from one place to another.
 func (t *Tools) copy(ctx context.Context, c Call, a args) (Result, error) {
-	if strings.TrimSpace(a.FromPath) == "" {
-		return Result{}, no(Result{Say: "file_no_path", Field: "from_path"})
-	}
-	if strings.TrimSpace(a.ToPath) == "" {
-		return Result{}, no(Result{Say: "file_no_path", Field: "to_path"})
-	}
-	from, err := t.place(ctx, c, a.FromSpace, "from_space")
+	from, source, err := t.place(ctx, c, a.FromPath, "from_path")
 	if err != nil {
 		return Result{}, err
 	}
-	to, err := t.place(ctx, c, a.ToSpace, "to_space")
+	to, target, err := t.place(ctx, c, a.ToPath, "to_path")
 	if err != nil {
 		return Result{}, err
 	}
-	target := a.ToPath
-	if strings.HasSuffix(strings.TrimSpace(target), "/") { // into that directory
-		target = strings.TrimSpace(target) + path.Base(strings.TrimRight(a.FromPath, "/"))
-	}
+	target = into(target, path.Base(strings.TrimRight(source, "/")))
 	ctx, through, stop := space.Moving(ctx, moveWithin, errNoAnswer)
 	defer stop()
-	f, body, err := from.open(ctx, a.FromPath)
+	f, body, err := from.open(ctx, source)
 	if errors.Is(err, space.ErrMissing) {
-		return Result{}, no(Result{Say: "file_missing", Space: from.called(), File: File{Path: cut(space.Clean(a.FromPath), 300)}})
+		return Result{}, no(Result{Say: "file_missing", Space: from.called(), File: File{Path: cut(space.Clean(source), 300)}})
 	}
 	if err != nil {
 		return Result{}, from.refused(ctx, err, "space_away")
@@ -285,30 +319,31 @@ func (t *Tools) copy(ctx context.Context, c Call, a args) (Result, error) {
 	return Result{Say: "file_copied", Space: to.called(), File: File{Path: made.Path, Size: max(f.Size, made.Size)}, later: later}, nil
 }
 
-// kept finds the Drive that a call names, to move or delete a file in it. In a Space a
-// command does that.
-func (t *Tools) kept(c Call, a args) (*shelf, error) {
-	name := rooms.Plain(a.Space, 60)
-	switch {
-	case name == "":
-		return nil, no(Result{Say: "space_which", Field: "space", Names: []string{drive.Name}})
-	case !strings.EqualFold(name, drive.Name):
-		return nil, no(Result{Say: "file_by_command", Space: name})
-	case strings.TrimSpace(a.Path) == "":
-		return nil, no(Result{Say: "file_no_path", Field: "path"})
+// kept is the path in the Drive that a call gives, as it is written there, to move or delete a
+// file. In a Space a command does that.
+func (t *Tools) kept(full, field string) (string, error) {
+	if full = strings.TrimSpace(full); full == "" {
+		return "", no(Result{Say: "file_no_path", Field: field})
 	}
-	return &shelf{t: t, of: drive.Of{Agent: c.Agent}}, nil
+	name, is := begins(full, drive.Name)
+	if !is {
+		return "", no(Result{Say: "file_by_command", Field: field, File: File{Path: cut(space.Clean(full), 300)}})
+	}
+	return name, nil
 }
 
 func (t *Tools) move(c Call, a args) (Result, error) {
-	s, err := t.kept(c, a)
+	from, err := t.kept(a.FromPath, "from_path")
 	if err != nil {
 		return Result{}, err
 	}
-	if strings.TrimSpace(a.NewPath) == "" {
-		return Result{}, no(Result{Say: "file_no_path", Field: "new_path"})
+	to, err := t.kept(a.ToPath, "to_path")
+	if err != nil {
+		return Result{}, err
 	}
-	from, to := drive.Clean(a.Path), drive.Clean(a.NewPath)
+	from = drive.Clean(from)
+	to = drive.Clean(into(to, path.Base(from)))
+	s := &shelf{t: t, of: drive.Of{Agent: c.Agent}}
 	return Result{Say: "file_moved", Space: drive.Name, File: File{Path: "/" + to}, later: s.settling(from, to, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := drive.Move(ctx, tx, s.of, from, to, a.Replace)
 		return err
@@ -316,11 +351,12 @@ func (t *Tools) move(c Call, a args) (Result, error) {
 }
 
 func (t *Tools) remove(c Call, a args) (Result, error) {
-	s, err := t.kept(c, a)
+	at, err := t.kept(a.Path, "path")
 	if err != nil {
 		return Result{}, err
 	}
-	at := drive.Clean(a.Path)
+	at = drive.Clean(at)
+	s := &shelf{t: t, of: drive.Of{Agent: c.Agent}}
 	return Result{Say: "file_deleted", Space: drive.Name, File: File{Path: "/" + at}, later: s.settling(at, at, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := drive.Delete(ctx, tx, s.of, at)
 		return err
@@ -345,8 +381,8 @@ const (
 )
 
 // directory lists one, from the entry start on, or as many as count says.
-func directory(ctx context.Context, h where, c Call, a args) (Result, error) {
-	in, all, more, err := h.list(ctx, a.Path)
+func directory(ctx context.Context, h where, name string, c Call, a args) (Result, error) {
+	in, all, more, err := h.list(ctx, name)
 	if err != nil {
 		return Result{}, err
 	}

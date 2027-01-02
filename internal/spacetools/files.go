@@ -62,21 +62,24 @@ func (t *Tools) read(ctx context.Context, c Call, a args) (Result, error) {
 	if a.Lines < 0 {
 		return Result{}, no(Result{Say: "negative", Field: "lines"})
 	}
-	h, err := t.place(ctx, c, a.Space, "space")
+	h, name, err := t.place(ctx, c, a.Path, "path")
 	if err != nil {
 		return Result{}, err
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "."
 	}
 	reading, done := within(ctx, moveWithin)
 	defer done()
 	lost := func(err error) (Result, error) { return Result{}, h.refused(reading, err, "space_away") }
-	f, r, err := h.open(reading, a.Path)
+	f, r, err := h.open(reading, name)
 	if errors.Is(err, space.ErrMissing) {
-		return Result{}, no(Result{Say: "file_missing", Space: h.called(), File: File{Path: cut(space.Clean(a.Path), 300)}})
+		return Result{}, no(Result{Say: "file_missing", Space: h.called(), File: File{Path: cut(space.Clean(name), 300)}})
 	}
 	_, odd := errors.AsType[*space.InvalidError](err)
 	if _, is := errors.AsType[*drive.DirectoryError](err); is || odd {
 		// What is no file may be a directory, and otherwise it is as it was said.
-		res, listing := directory(reading, h, c, a)
+		res, listing := directory(reading, h, name, c, a)
 		if _, no := errors.AsType[refusal](listing); no || listing == nil {
 			return res, listing
 		}
@@ -312,22 +315,23 @@ func readLine(in *bufio.Reader, most int) (line string, took int, whole bool, er
 
 func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 	switch {
-	case strings.TrimSpace(a.Path) == "":
-		return Result{}, no(Result{Say: "file_no_path", Field: "path"})
 	case a.Old != "" && a.Old == a.New:
 		return Result{}, no(Result{Say: "edit_same"})
 	case len(a.New) > maxEdit:
 		return Result{}, no(Result{Say: "edit_too_large", File: File{Path: cut(space.Clean(a.Path), 300), Size: maxEdit}})
 	}
-	h, err := t.place(ctx, c, a.Space, "space")
+	h, name, err := t.place(ctx, c, a.Path, "path")
 	if err != nil {
 		return Result{}, err
 	}
+	if strings.TrimSpace(name) == "" {
+		return Result{}, no(Result{Say: "file_no_path", Field: "path"})
+	}
 	moving, done := within(ctx, moveWithin)
 	defer done()
-	file := File{Path: cut(space.Clean(a.Path), 300)}
+	file := File{Path: cut(space.Clean(name), 300)}
 	if a.Old == "" {
-		f, later, err := h.put(moving, c, a.Path, strings.NewReader(a.New), fresh)
+		f, later, err := h.put(moving, c, name, strings.NewReader(a.New), fresh)
 		if errors.Is(err, space.ErrFileExists) {
 			return Result{}, no(Result{Say: "edit_exists", Space: h.called(), File: file})
 		}
@@ -337,7 +341,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{Say: "edit_created", Space: h.called(), File: File{Path: f.Path, Lines: lines(a.New)}, later: later}, nil
 	}
 
-	f, r, err := h.open(moving, a.Path)
+	f, r, err := h.open(moving, name)
 	if errors.Is(err, space.ErrMissing) {
 		return Result{}, no(Result{Say: "file_missing", Space: h.called(), File: file})
 	}
@@ -367,7 +371,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 		return Result{}, no(Result{Say: "edit_ambiguous", Space: h.called(), File: file})
 	}
 	changed := bytes.Join([][]byte{data[:at], []byte(a.New), data[at+len(a.Old):]}, nil)
-	_, later, err := h.put(moving, c, a.Path, bytes.NewReader(changed), opened)
+	_, later, err := h.put(moving, c, name, bytes.NewReader(changed), opened)
 	if err != nil {
 		return Result{}, h.refused(moving, err, "edit_uncertain")
 	}
@@ -429,26 +433,26 @@ func (t *Tools) storage(err error, at string) error {
 // had, it returns none, and what to tell the agent. As with Do, the machine is
 // asked without a transaction; whatever comes of the message, files that end up
 // in none are cleared away.
-func (t *Tools) Send(ctx context.Context, c Call, in string, paths []string) ([]uuid.UUID, Result, error) {
-	ids, err := t.send(ctx, c, in, paths)
+func (t *Tools) Send(ctx context.Context, c Call, paths []string) ([]uuid.UUID, Result, error) {
+	ids, err := t.send(ctx, c, paths)
 	if r, ok := errors.AsType[refusal](err); ok {
 		r.Refused = true
-		return nil, r.Result, nil
+		return nil, told(r.Result), nil
 	}
 	return ids, Result{}, err
 }
 
-func (t *Tools) send(ctx context.Context, c Call, in string, paths []string) ([]uuid.UUID, error) {
+func (t *Tools) send(ctx context.Context, c Call, paths []string) ([]uuid.UUID, error) {
 	if len(paths) > events.MaxFiles {
 		return nil, no(Result{Say: "files_many"})
 	}
-	h, err := t.place(ctx, c, in, "space")
-	if err != nil {
-		return nil, err
-	}
 	var ids []uuid.UUID
 	for _, p := range paths {
-		f, err := t.sendOne(ctx, h, p)
+		h, name, err := t.place(ctx, c, p, "files")
+		if err != nil {
+			return nil, err
+		}
+		f, err := t.sendOne(ctx, h, name)
 		if err != nil {
 			return nil, err
 		}
@@ -467,6 +471,7 @@ func (t *Tools) sendOne(ctx context.Context, h where, asked string) (events.File
 		return events.File{}, h.refused(ctx, err, "space_away")
 	}
 	if res.Refused {
+		res.Space = h.called()
 		return events.File{}, refusal{res}
 	}
 	return kept, nil
@@ -521,14 +526,11 @@ func (t *Tools) save(ctx context.Context, c Call, a args) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	h, err := t.place(ctx, c, a.Space, "space")
+	h, to, err := t.place(ctx, c, a.Path, "path")
 	if err != nil {
 		return Result{}, err
 	}
-	to := a.Path
-	if strings.TrimSpace(to) == "" {
-		to = "./" + f.Name // whatever that begins with
-	}
+	to = into(to, f.Name)
 	ctx, through, stop := space.Moving(ctx, moveWithin, errNoAnswer)
 	defer stop()
 	body, err := t.Files.Open(ctx, f.ID)

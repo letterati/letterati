@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -187,16 +188,20 @@ func (p *place) remove(ctx context.Context, tx pgx.Tx, one dbq.MembersOfRow, by 
 // mine is a room of the agent's that it changes: the one it is in, or from its main
 // conversation the one it names.
 func (c Call) mine(ctx context.Context, tx pgx.Tx, room string) (place, *Result, error) {
+	if strings.TrimSpace(room) == "" {
+		return place{}, &noName, nil
+	}
 	in, found, err := c.Where(ctx, tx, room)
 	if err != nil {
 		return place{}, nil, err
 	}
 	if found {
 		p, err := enter(ctx, tx, in.ID)
-		if err != nil || !p.outside() {
+		if err != nil || !p.outside() && !p.main {
 			return p, nil, err
 		}
 		no := onlyRooms(p.group)
+		no.Room.Main = p.main
 		return place{}, &no, nil
 	}
 	return place{}, &noRoom, nil
@@ -205,7 +210,7 @@ func (c Call) mine(ctx context.Context, tx pgx.Tx, room string) (place, *Result,
 // SetPlace says where the room works that the agent is in, as Store.SetPlace does for the
 // user.
 func (c Call) SetPlace(ctx context.Context, tx pgx.Tx, at Place) (Result, error) {
-	p, no, err := c.mine(ctx, tx, "")
+	p, no, err := c.mine(ctx, tx, hereName)
 	if err != nil {
 		return Result{}, err
 	}

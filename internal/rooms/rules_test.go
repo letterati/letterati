@@ -42,10 +42,10 @@ func TestAnAgentsOwnRules(t *testing.T) {
 		t.Helper()
 		w.want("set", w.rules("Ada", home, rooms.Ruling{Speaker: speaker, Place: place, Wake: wake, Quiet: quiet}), "rule_set")
 	}
-	set("", "", events.WakeNever, "")
+	set("", "everywhere", events.WakeNever, "")
 	says(room, "")
 	w.want("it is there all the same", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending' AND NOT wakes AND member_id = (SELECT id FROM members WHERE conversation_id = $1 AND person_id = $2)", room, w.ids["Ada"])), "1")
-	set(events.ByUser, "", events.WakeNow, "")
+	set(events.ByUser, "everywhere", events.WakeNow, "")
 	says(room, "Ada 0s")
 	set("", "rooms", events.WakeQuiet, "1m")
 	says(room, "Ada 1m0s")
@@ -65,7 +65,7 @@ func TestAnAgentsOwnRules(t *testing.T) {
 
 	slow := func(gap, most, want string) {
 		t.Helper()
-		w.want("at intervals", w.rules("Ada", home, rooms.Ruling{Speaker: events.ByAgent, Wake: events.WakeSlow, Gap: gap, MaxGap: most}), want)
+		w.want("at intervals", w.rules("Ada", home, rooms.Ruling{Speaker: events.ByAgent, Place: "everywhere", Wake: events.WakeSlow, Gap: gap, MaxGap: most}), want)
 	}
 	hears := func(want string) {
 		t.Helper()
@@ -81,11 +81,11 @@ func TestAnAgentsOwnRules(t *testing.T) {
 		}
 		w.want("what another agent says", strings.Join(got, " "), want)
 	}
-	for _, place := range []string{"", "rooms"} {
+	for _, place := range []string{"everywhere", "rooms"} {
 		w.want("deleted", w.rules("Ada", home, rooms.Ruling{Place: place, Wake: "default"}), "rule_deleted")
 	}
 	hears("0s 1s 2s 4s 8s") // a rule for what people say is none for that
-	set(events.ByAgent, "", events.WakeNow, "")
+	set(events.ByAgent, "everywhere", events.WakeNow, "")
 	hears("0s 0s 0s 0s 0s")
 	slow("2m", "5m", "rule_set")
 	hears("0s 2m0s 4m0s 5m0s 5m0s")
@@ -95,8 +95,9 @@ func TestAnAgentsOwnRules(t *testing.T) {
 	w.rest()
 	w.clock.Advance(time.Hour)
 	hears("0s 2m0s 2m0s 2m0s 2m0s")
-	set(events.ByAgent, "", events.WakeNever, "")
+	set(events.ByAgent, "everywhere", events.WakeNever, "")
 	hears("    ")
+	w.want("nowhere", w.rules("Ada", home, rooms.Ruling{Wake: events.WakeNever}), "rule_no_place")
 	w.want("a room it is not in", w.rules("Ada", home, rooms.Ruling{Place: theirs.String(), Wake: events.WakeNever}), "rule_no_place")
 	nap := func(place, wake, quiet, want string) {
 		t.Helper()
@@ -105,15 +106,15 @@ func TestAnAgentsOwnRules(t *testing.T) {
 	const minutes = "SELECT COALESCE(nap_minutes, 0) FROM agents WHERE person_id = $1"
 	nap("here", events.WakeQuiet, "3h", "rule_set")
 	w.want("after so long", fmt.Sprint(w.count(minutes, w.ids["Ada"])), "180")
-	nap("", events.WakeNever, "", "rule_set")
+	nap("main", events.WakeNever, "", "rule_set")
 	w.want("never", fmt.Sprint(w.count(minutes, w.ids["Ada"])), "0")
-	nap("", "default", "", "rule_set")
+	nap("main", "default", "", "rule_set")
 	w.want("as Bea does", fmt.Sprint(w.count(minutes, w.ids["Ada"])), fmt.Sprint(w.count(minutes, w.ids["Bea"])))
-	nap("", events.WakeQuiet, "1m", "nap_no_quiet")
-	nap("", events.WakeNow, "", "nap_no_wake")
+	nap("main", events.WakeQuiet, "1m", "nap_no_quiet")
+	nap("main", events.WakeNow, "", "nap_no_wake")
 	nap("rooms", events.WakeNever, "", "nap_no_place")
-	w.want("of nobody she knows", w.rules("Ada", home, rooms.Ruling{Speaker: "Bea", Wake: events.WakeNow}), "rule_no_speaker")
-	w.want("nobody else's", w.rules("Bea", w.main("Bea"), rooms.Ruling{On: events.OnMessage, Wake: "default"}), "rule_unknown")
+	w.want("of nobody she knows", w.rules("Ada", home, rooms.Ruling{Speaker: "Bea", Place: "everywhere", Wake: events.WakeNow}), "rule_no_speaker")
+	w.want("nobody else's", w.rules("Bea", w.main("Bea"), rooms.Ruling{On: events.OnMessage, Place: "everywhere", Wake: "default"}), "rule_unknown")
 }
 
 // What people from outside, the user and other agents say is one and the same event, in a group
@@ -181,7 +182,7 @@ func TestAnAgentSpeaksToEveryone(t *testing.T) {
 	waits := w.as("Bea", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) { return c.Waiting(ctx, tx) })
 	w.want("whom Bea owes an answer", strings.Join(waits.Names, " "), "")
 
-	w.want("listens", w.listens("Bea", room, rooms.Listening{On: events.OnReaction, Text: "Look."}), "listener_set")
+	w.want("listens", w.listens("Bea", room, rooms.Listening{On: events.OnReaction, Place: "here", Text: "Look."}), "listener_set")
 	last := int64(w.count("SELECT max(id) FROM events WHERE kind = 'message'"))
 	w.as("Cy", room, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
 		return c.React(ctx, tx, &events.Reply{Event: last, By: w.of("Ada")[0]}, "👍")
@@ -212,13 +213,13 @@ func TestListening(t *testing.T) {
 	}
 	set("listener_no_event", "Ada", home, "letter", "everywhere", false)
 	set("listener_no_place", "Ada", home, events.OnMessage, theirs.String()[:8], false)
-	set("listener_never", "Ada", home, events.OnCoding, "", false)
-	set("listener_never", "Ada", talk, events.OnCoding, "", false)
+	set("listener_never", "Ada", home, events.OnCoding, "here", false)
+	set("listener_never", "Ada", talk, events.OnCoding, "here", false)
 	set("listener_set", "Ada", home, events.OnCoding, room.String()[:8], false)   // 1
-	set("listener_set", "Ada", room, events.OnCoding, "", true)                   // 2
+	set("listener_set", "Ada", room, events.OnCoding, "here", true)               // 2
 	set("listener_set", "Ada", home, events.OnMessage, talk.String()[:8], false)  // 3
-	set("listener_set", "Ada", talk, events.OnMessage, "", false)                 // 4
-	set("listener_set", "Ada", home, events.OnMessage, "", true)                  // 5
+	set("listener_set", "Ada", talk, events.OnMessage, "here", false)             // 4
+	set("listener_set", "Ada", home, events.OnMessage, "here", true)              // 5
 	set("listener_set", "Cy", w.main("Cy"), events.OnMessage, "everywhere", true) // 1
 	w.rest()
 
@@ -278,7 +279,7 @@ func TestFilters(t *testing.T) {
 	set := func(in uuid.UUID, on, filter string, once bool) rooms.Result {
 		t.Helper()
 		return w.as("Ada", in, func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
-			return c.Listen(ctx, tx, rooms.Listening{On: on, Filter: filter, Text: "Look.", Once: once})
+			return c.Listen(ctx, tx, rooms.Listening{On: on, Place: "here", Filter: filter, Text: "Look.", Once: once})
 		})
 	}
 	heard := func() string {

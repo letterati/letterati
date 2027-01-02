@@ -105,7 +105,7 @@ func (w *wake) functions() []llm.Tool {
 	}
 	out = append(out, only(toolChangeSticker, "name", "new_name", "note", "favorite"), only(toolDeleteSticker, "name"))
 	if w.voice.Drive {
-		out = append(out, only(spacetools.MoveFile, "space", "path", "new_path", "replace"), only(spacetools.DeleteFile, "space", "path"))
+		out = append(out, only(spacetools.MoveFile, "from_path", "to_path", "replace"), only(spacetools.DeleteFile, "path"))
 	}
 	if w.voice.MeetsCoders {
 		out = append(out, only(toolCodingStatus))

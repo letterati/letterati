@@ -12,7 +12,7 @@ and a size is in bytes. */}}
 {{define "code/history"}}{{$all := list}}{{range .Room.Page.Lines}}{{$all = push $all (($.Telling .).Gives "line")}}{{end}}
 {{- json (.Gives "history_of") "zone" .Room.Page.Zone "before?" .Room.Page.Before "messages" $all}}{{end}}
 {{define "code/history_none"}}{{json (.Gives "history_of") "zone?" "" "before?" 0 "messages" list}}{{end}}
-{{define "code/history_of"}}{{with .Room.Room}}{{json "room" (id "room" .ID) "topic" .Topic "platform?" .Platform}}{{end}}{{end}}
+{{define "code/history_of"}}{{with .Room.Room}}{{$room := "main"}}{{if not .Main}}{{$room = id "room" .ID}}{{end}}{{json "room" $room "topic?" .Topic "platform?" .Platform}}{{end}}{{end}}
 {{define "code/line"}}{{$text := .Line.Text}}{{$turn := ""}}
 {{- if eq .Line.Kind "message"}}{{with .Line.Turn}}{{$turn = .ID}}{{end}}
 {{- else if eq .Line.Kind "turn"}}{{$text = .Told "turn_brief"}}{{$turn = .Line.Turn.ID}}
@@ -35,7 +35,7 @@ and a size is in bytes. */}}
 {{define "code/past"}}{{with index .Memory.Found.Entries 0}}{{$kind := "message"}}{{$by := "you"}}
 {{- if .Edited}}{{$kind = "edited"}}{{end}}
 {{- if .Passed}}{{$kind = "pass"}}{{else if .Called}}{{$by = .Called}}{{else if .ByExternal}}{{$by = .Room}}{{if $.Private}}{{$by = $.Who $.Private.Person}}{{end}}{{else if eq .Kind "heard"}}{{$by = $.Who .By}}{{else if eq .Kind "summary"}}{{$kind = "summary"}}{{end}}
-{{- json "message?" (known "message" .Number) "kind" $kind "at" ($.Time .At $.Memory.Found.Zone) (account $by) "text" .Text "files" ($.GivenFiles .Files .Named) "whisper" .Whisper "room?" (roomID .In) "topic?" .Room}}{{end}}{{end}}
+{{- json "message?" (known "message" .Number) "kind" $kind "at" ($.Time .At $.Memory.Found.Zone) (account $by) "text" .Text "files" ($.GivenFiles .Files .Named) "whisper" .Whisper "room" (or (roomID .In) "main") "topic?" .Room}}{{end}}{{end}}
 
 {{/* list_rooms */}}
 {{define "code/rooms_listed"}}{{json "rooms" (.GivenRooms .Room.Listed "room_given") "without_agents" (.GivenRooms .Room.Agentless "room_given") "private" (.GivenRooms .Room.Private "private_given") "groups" (.GivenRooms .Room.Groups "group_given") "refused" (add .Room.Shut .Room.ShutGroups)}}{{end}}
@@ -49,15 +49,15 @@ and a size is in bytes. */}}
 
 {{/* What wakes it. */}}
 {{define "code/wakes_listed"}}{{$reminders := list}}{{range .Reminder.Listed}}{{$reminders = push $reminders (($.Of .).Gives "reminder_given")}}{{end}}
-{{- $listeners := list}}{{range .Room.Listeners}}{{$place := ""}}{{if .Main}}{{$place = "main"}}{{else if .ID}}{{$place = id "room" .ID}}{{end}}
-{{- $listeners = push $listeners (json "listener" (id "listener" .Number) "event" .On "place?" $place "once" .Once "text" .Text "filter?" .Filter)}}{{end}}
+{{- $listeners := list}}{{range .Room.Listeners}}{{$place := "everywhere"}}{{if .Main}}{{$place = "main"}}{{else if .ID}}{{$place = id "room" .ID}}{{end}}
+{{- $listeners = push $listeners (json "listener" (id "listener" .Number) "event" .On "place" $place "once" .Once "text" .Text "filter?" .Filter)}}{{end}}
 {{- json "reminders" $reminders "listeners" $listeners (.Gives "rules_known")}}{{end}}
 {{/* Among people from outside it is told nothing of its rules, which an empty list would deny. */}}
 {{define "code/rules_known"}}{{if or .Private .Group}}{{json}}{{else}}{{.Gives "rules_given"}}{{end}}{{end}}
-{{define "code/reminder_given"}}{{$zone := .Reminder.Zone}}{{with .Reminder.One}}{{if .Zone}}{{$zone = .Zone}}{{end}}{{$room := ""}}{{if .Room}}{{$room = roomID .Conversation}}{{end}}
-{{- json "reminder" (id "reminder" .Number) "time" ($.Time .Due $zone) "zone" $zone "repeat?" .Repeat "until?" .Until "text" .Text "preset" .Preset "room?" $room}}{{end}}{{end}}
-{{define "code/rules_given"}}{{$own := list}}{{range .Room.Rules.Own}}{{$place := .Place}}{{if .ID}}{{$place = id "room" .ID}}{{end}}
-{{- $own = push $own (json "event?" .On "speaker?" .Speaker "place?" $place "wake" .How "quiet?" (pause .Quiet) "gap?" (pause .Gap) "max_gap?" (pause .MaxGap))}}{{end}}
+{{define "code/reminder_given"}}{{$zone := .Reminder.Zone}}{{with .Reminder.One}}{{if .Zone}}{{$zone = .Zone}}{{end}}{{$room := "main"}}{{if .Room}}{{$room = roomID .Conversation}}{{end}}
+{{- json "reminder" (id "reminder" .Number) "time" ($.Time .Due $zone) "zone" $zone "repeat?" .Repeat "until?" .Until "text" .Text "preset" .Preset "room" $room}}{{end}}{{end}}
+{{define "code/rules_given"}}{{$own := list}}{{range .Room.Rules.Own}}{{$place := or .Place "everywhere"}}{{if .ID}}{{$place = id "room" .ID}}{{end}}
+{{- $own = push $own (json "event?" .On "speaker?" .Speaker "place" $place "wake" .How "quiet?" (pause .Quiet) "gap?" (pause .Gap) "max_gap?" (pause .MaxGap))}}{{end}}
 {{- $else := list}}{{range .Defaults}}{{$else = push $else (json "event?" .On "speaker?" .Speaker "wake" .How "quiet?" (pause .Quiet) "gap?" (pause .Gap) "max_gap?" (pause .MaxGap))}}{{end}}
 {{- json "rules" $own "defaults" $else "nap_after?" (pause .Room.Rules.Rests)}}{{end}}
 {{define "code/rule_set"}}{{json "ok" true (.Gives "rules_given")}}{{end}}
@@ -87,7 +87,7 @@ and a size is in bytes. */}}
 {{/* Commands and files in a Space, and files in the Drive. */}}
 {{define "code/command_state"}}{{$end := .Space.End}}{{with .Command}}{{$state := .State}}{{$why := .Reason}}{{if eq .State "gone"}}{{$state = "unknown"}}{{$why = "space_removed"}}{{else if eq .State "lost"}}{{$state = "unknown"}}{{end}}
 {{- $output := .Output}}{{if $end}}{{$output = printf "%s\n… (left out here) …\n%s" .Output $end}}{{end}}
-{{- json "state" $state "exit_code" .ExitCode "output" $output "cut" .Cut "bytes" .Size "all_in?" .Path "took" (span .TookMS) "process" (id "process" .ID) "reason?" $why}}{{end}}{{end}}
+{{- json "state" $state "exit_code" .ExitCode "output" $output "cut" .Cut "bytes" .Size "all_in?" (path .Space .Path) "took" (span .TookMS) "process" (id "process" .ID) "reason?" $why}}{{end}}{{end}}
 {{define "code/command_background"}}{{if .Space.State}}{{json "state" "running" "exit_code" nil "output" "" "cut" true "bytes?" 0 "all_in?" "" "took?" "" "process" (id "process" .Command.ID) "reason" (printf "space %s" (.Told "space_state"))}}{{else}}{{template "code/command_state" .}}{{end}}{{end}}
 {{define "code/file_page"}}{{with .Space.File}}{{json ($.Gives "file_which") "first" .First "last" .Last "next?" .Next "lines_cut" .Cut "text" .Text}}{{end}}{{end}}
 {{define "code/file_directory"}}{{$all := list}}{{range .Space.Listed}}{{$all = push $all (json "name" .Name "directory" .Dir "link" .Link "bytes" .Size "modified" ($.Time .Modified $.Space.Zone))}}{{end}}

@@ -88,8 +88,10 @@ func TestAContainer(t *testing.T) {
 	if _, err := f.CreateContainer(ctx, "home"); !errors.Is(err, space.ErrNameTaken) {
 		t.Errorf("a second one of this name: %v", err)
 	}
-	if _, err := f.CreateContainer(ctx, " "); !errors.Is(err, space.ErrName) {
-		t.Errorf("one without a name: %v", err)
+	for _, name := range []string{" ", "my:home"} {
+		if _, err := f.CreateContainer(ctx, name); !errors.Is(err, space.ErrName) {
+			t.Errorf("one called %q: %v", name, err)
+		}
 	}
 	if err := f.ConfirmHostKey(ctx, f.ID, ""); !errors.Is(err, space.ErrKind) {
 		t.Errorf("confirm a host key: %v", err)

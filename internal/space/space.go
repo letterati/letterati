@@ -52,7 +52,7 @@ var ErrNotFound = errors.New("no such Space")
 
 // What the user is told of what they entered or asked for.
 var (
-	ErrName      = errors.New("the name is empty, longer than 40 characters or has a line break")
+	ErrName      = errors.New("the name is empty, longer than 40 characters or has a line break or a colon")
 	ErrNameTaken = errors.New("another Space has this name")
 	// ErrReserved means that the name says something else where an agent says which Space.
 	ErrReserved = errors.New("this is what the Drive of an agent is called")
@@ -78,9 +78,11 @@ type Place struct {
 	User string
 }
 
+// checkName is the name of a Space as it is kept. It has no colon, since that ends it where an
+// agent writes a whole path, as in Laptop:~/plan.md.
 func checkName(name string) (string, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || Clean(name) != name || utf8.RuneCountInString(name) > maxName || strings.ContainsAny(name, "\t\r\n") {
+	if name == "" || Clean(name) != name || utf8.RuneCountInString(name) > maxName || strings.ContainsAny(name, "\t\r\n:") {
 		return name, ErrName
 	}
 	if strings.EqualFold(name, drive.Name) {

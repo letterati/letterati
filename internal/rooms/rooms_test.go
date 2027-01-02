@@ -154,7 +154,7 @@ func (w *world) unseen(room uuid.UUID) string {
 // lines are what an agent reads in a room.
 func (w *world) lines(name string, room uuid.UUID) []string {
 	w.t.Helper()
-	return strings.Split(talk(w.history(name, room, "", 0)), "\n")
+	return strings.Split(talk(w.history(name, room, "here", 0)), "\n")
 }
 
 // wakes are who wakes in a conversation, in order, and after how long.
@@ -700,7 +700,7 @@ func TestPassingOn(t *testing.T) {
 	w := newWorld(t, "Ada", "Bea")
 	room := w.open("Hello.", "Ada", "Bea")
 	w.rest()
-	res := w.passes("Ada", room, "", "Kim likes blue.")
+	res := w.passes("Ada", room, "main", "Kim likes blue.")
 	if res.Refused || res.Say != "passed_to_main" {
 		t.Fatalf("passed %+v", res)
 	}
@@ -719,18 +719,18 @@ func TestPassingOn(t *testing.T) {
 		w.want(fmt.Sprint("into the room ", i), w.wakes(room), "Ada 0s")
 		w.rest()
 	}
-	w.want("nor does what goes out wait", w.passes("Bea", room, "", "Slow.").Say+" "+w.wakes(w.main("Bea")), "passed_to_main Bea 0s")
+	w.want("nor does what goes out wait", w.passes("Bea", room, "main", "Slow.").Say+" "+w.wakes(w.main("Bea")), "passed_to_main Bea 0s")
 
 	if got := texts(w.history("Ada", home, room.String(), 0)); strings.Contains(got, "Slow.") || !strings.Contains(got, "Kim likes blue.") {
 		t.Errorf("Ada reads %s", got)
 	}
-	if got := texts(w.history("Bea", room, "", 0)); got != "Hello.|Slow." {
+	if got := texts(w.history("Bea", room, "here", 0)); got != "Hello.|Slow." {
 		t.Errorf("Bea reads %s", got)
 	}
 }
 
 // What was found out in a room gets back to the one that asked for it, wakes the agent
-// there once, and stands in both. Who is not in that one goes to their main conversation.
+// there once, and stands in both. Who is not in that one cannot pass anything there.
 func TestWhatComesBackToWhereARoomWasOpened(t *testing.T) {
 	w := newWorld(t, "Ada", "Bea", "Cyd")
 	asks := w.open("Hello.", "Ada", "Bea")
@@ -744,18 +744,19 @@ func TestWhatComesBackToWhereARoomWasOpened(t *testing.T) {
 	var aside uuid.UUID
 	w.must(w.pool.QueryRow(t.Context(), "SELECT id FROM conversations WHERE topic = 'Aside'").Scan(&aside))
 	w.rest()
-	w.want("back", w.passes("Ada", aside, "", "Navy.").Say, "passed_to_room")
+	w.want("back", w.passes("Ada", aside, asks.String(), "Navy.").Say, "passed_to_room")
 	w.want("she wakes where she asked", w.wakes(asks), "Ada 0s")
 	w.want("and not here", w.wakes(aside)+w.wakes(w.main("Ada")), "")
 	w.want("it is told once", fmt.Sprint(w.count("SELECT count(*) FROM deliveries WHERE state = 'pending'")), "1")
 	for _, room := range []uuid.UUID{asks, aside} {
-		if got := texts(w.history("Ada", room, "", 0)); !strings.Contains(got, "Navy.") {
+		if got := texts(w.history("Ada", room, "here", 0)); !strings.Contains(got, "Navy.") {
 			t.Errorf("Ada reads %s", got)
 		}
 	}
-	w.want("nobody else reads it", texts(w.history("Bea", asks, "", 0)), "Hello.")
+	w.want("nobody else reads it", texts(w.history("Bea", asks, "here", 0)), "Hello.")
 	w.rest()
-	w.want("Cyd was not asked there", w.passes("Cyd", aside, "", "Navy.").Say+" "+w.wakes(w.main("Cyd")), "passed_to_main Cyd 0s")
+	w.want("nowhere", w.passes("Cyd", aside, "", "Navy.").Say, "room_which")
+	w.want("Cyd passes it home", w.passes("Cyd", aside, "main", "Navy.").Say+" "+w.wakes(w.main("Cyd")), "passed_to_main Cyd 0s")
 	w.want("nor may she say it there", w.passes("Cyd", aside, asks.String(), "Navy.").Say, "room_none")
 	w.want("to the main one by its name", w.passes("Ada", aside, "main", "Navy.").Say, "passed_to_main")
 
@@ -1297,12 +1298,12 @@ func TestTwoJoinARoomAtOnce(t *testing.T) {
 func TestAnAgentTakesACodingAgentOut(t *testing.T) {
 	w := newWorld(t, "Ada")
 	room := w.coding("Fix the door.", "Ada")
-	w.want("it listens for the end", w.listens("Ada", room, rooms.Listening{On: events.OnCoding, Text: "Look."}), "listener_set")
+	w.want("it listens for the end", w.listens("Ada", room, rooms.Listening{On: events.OnCoding, Place: "here", Text: "Look."}), "listener_set")
 	coding := w.count2("SELECT id FROM members WHERE coding_agent_id IS NOT NULL")
 	ada := w.count2("SELECT m.id FROM members m JOIN conversations c ON c.id = m.conversation_id JOIN persons p ON p.id = m.person_id WHERE c.topic <> '' AND p.name = 'Ada'")
 	w.rest()
 	dismiss := func(ctx context.Context, c rooms.Call, tx pgx.Tx) (rooms.Result, error) {
-		return c.Dismiss(ctx, tx, "")
+		return c.Dismiss(ctx, tx, "here")
 	}
 	w.want("taken out", w.as("Ada", room, dismiss).Say, "coding_dismissed")
 	w.must(pgx.BeginFunc(t.Context(), w.pool, func(tx pgx.Tx) error {
@@ -1371,7 +1372,7 @@ you → Codex, Kim: Oil the hinges.
 Codex: Two of three are rusty.
 Codex → you, Kim: Shall I replace them?
 Codex → you: Done.`
-	w.want("the agent reads", talk(w.history("Ada", room, "", 0)), want)
+	w.want("the agent reads", talk(w.history("Ada", room, "here", 0)), want)
 	w.want("the coding agent reads", talk(w.tool("", func(ctx context.Context, c rooms.CodingCall, tx pgx.Tx) (rooms.Result, error) {
 		return c.History(ctx, tx, 0)
 	})),
@@ -1653,7 +1654,7 @@ func TestAReplyIsForWhomeverItAnswers(t *testing.T) {
 	room := w.open("Hello.", "Ada", "Bea", "Cy")
 	said := w.says("Bea", room, "Shall I?", "Kim").Events[0]
 	last := func() rooms.Line {
-		lines := w.history("Cy", room, "", 0).Page.Lines
+		lines := w.history("Cy", room, "here", 0).Page.Lines
 		return lines[len(lines)-1]
 	}
 	w.rest()

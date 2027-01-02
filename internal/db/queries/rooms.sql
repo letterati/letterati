@@ -181,15 +181,16 @@ ORDER BY last.id DESC NULLS LAST, c.id;
 -- name: History :many
 -- What happened in a conversation before an event, the latest first; before
 -- is 0 for the end. What another agent told itself, was reminded of or heard from
--- a program, and how its commands ended, is not for this one, nor what did not arrive elsewhere or which model answers, and
--- whom the user nudged is for nobody but that one, who was told then. A reaction is nothing
--- that was said, and is told only as it happens; an edit is seen by what its message says. With missed_by
+-- a program, and how its commands ended, is not for this one. Everything else is told only as it happens,
+-- and is nothing to read up on: whom the user nudged, a reaction, a new day, which model answers. An edit
+-- is seen by what its message says. With missed_by
 -- it is only what was said without that member, or was not handed to it because the user had said goodbye.
 -- What the user and another agent whisper to each other is for those two alone.
 SELECT sqlc.embed(e), COALESCE(m.person_id, m.coding_agent_id) AS author
 FROM events e LEFT JOIN members m ON m.id = e.author_id
 WHERE e.conversation_id = @conversation_id AND (@before::bigint = 0 OR e.id < @before)
-  AND e.kind NOT IN ('nudge', 'im', 'replaced', 'group', 'reaction', 'edited') AND (e.kind NOT IN ('pass', 'command', 'reminder', 'program', 'await', 'listener') OR m.person_id = @agent_id::uuid)
+  AND (e.kind IN ('letter', 'message', 'turn', 'joined', 'removed', 'renamed', 'named', 'stopped', 'paused', 'resumed', 'parted', 'met')
+    OR e.kind IN ('pass', 'command', 'reminder', 'program', 'await', 'listener') AND m.person_id = @agent_id::uuid)
   AND may_find(e.conversation_id, e.author_id, e.payload, @agent_id::uuid)
   AND (sqlc.narg(missed_by)::uuid IS NULL OR e.kind IN ('message', 'turn') AND e.author_id <> sqlc.narg(missed_by)
     AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.member_id = sqlc.narg(missed_by) AND d.state <> 'unheard'))

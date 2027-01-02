@@ -234,7 +234,7 @@ func TestAPrivateChat(t *testing.T) {
 			t.Errorf("at home no %q in %s", want, got)
 		}
 	}
-	if got := m.insight("Ada"); !strings.Contains(got, "{\"in\":\"your main conversation\",\"seen_by\":\"you alone\"}\nOn Friday.") {
+	if got := m.insight("Ada"); !strings.Contains(got, "{\"in\":\"main\",\"seen_by\":\"you alone\"}\nOn Friday.") {
 		t.Errorf("there she reads %s", got)
 	}
 	m.until("it is sent", func() bool { return sent(m.carrier.Sent("Ada")) == "Hello, Mira.|On Friday, then." })
@@ -523,7 +523,7 @@ func TestNothingIsFoundInAPrivateChat(t *testing.T) {
 		a := map[string]any{
 			"text": "harbour", "words": "harbour", "from": nil, "to": nil, "name": "harbour", "about": "Noor", "start_line": nil, "room": room.String(), "before": nil, "turn": nil,
 			"command": "cat harbour.txt", "path": "harbour.txt", "file": picture.Number, "question": "harbour", "refused": nil, "topic": "x", "with": "Bea", "time": nil,
-			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "space": nil, "old_text": "nothing like it", "new_text": "x",
+			"repeat": nil, "until": nil, "event": nil, "place": nil, "wake": "never", "whisper": true, "files": nil, "hue": 200, "old_text": "nothing like it", "new_text": "x",
 			"message": 1, "emoji": "👍",
 		}
 		maps.Copy(a, more)

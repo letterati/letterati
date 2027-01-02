@@ -32,7 +32,7 @@ than it was: text/before.tmpl says what to do about that. */}}
 
 {{/* Whose words these are, and who did it. */}}
 {{define "you"}}you{{end}}
-{{define "main_place"}}your main conversation{{end}}
+{{define "main_place"}}main{{end}}
 {{define "from"}}{{with .Speaker}}{{if .Guest}}{{attrs "from" "guest" (attributes .)}}{{else}}{{attrs "from?" .Name}}{{end}}{{end}}{{end}}
 {{define "by"}}{{with .Speaker}}{{if .Guest}}{{attrs "by" "guest" (attributes .)}}{{else}}{{attrs "by?" .Name}}{{end}}{{end}}{{end}}
 {{define "speaker"}}{{with .Speaker}}{{if .Guest}}{{json "by" "guest" "name?" .Name "account?" .Account "kind?" .Kind "signed?" .Signed}}{{else}}{{json "by" .Name}}{{end}}{{end}}{{end}}
