@@ -311,7 +311,6 @@ func (c *cutter) files(files []driver.File) ([]driver.File, int) {
 // CodingSpace is how the programs of the coding agents stand in one of an agent's Spaces.
 type CodingSpace struct {
 	Name string
-	Own  bool
 	// State is how the Space stands when it is not connected. Then Programs are those of
 	// which something is known from before.
 	State    space.State
@@ -338,9 +337,4 @@ type CodingWindow struct {
 	Used     int
 	Long, In time.Duration
 	Over     bool
-}
-
-// CodingStatus tells whoever called `letterati coding-agent status`.
-func (v Voice) CodingStatus(all []CodingSpace) string {
-	return v.write("coding_status", words{CodingSpaces: all})
 }

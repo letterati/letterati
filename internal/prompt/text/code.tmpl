@@ -68,7 +68,9 @@ and a size is in bytes. */}}
 {{define "code/sticker_found"}}{{$all := list}}{{range .Stickers.Items}}{{$all = push $all (($.Sticking .).Gives "sticker_given")}}{{end}}{{json "stickers" $all "total" .Stickers.Total}}{{end}}
 {{define "code/sticker_unfound"}}{{json "stickers" list "total" .Stickers.Total}}{{end}}
 {{define "code/sticker_empty"}}{{json "stickers" list "total" 0}}{{end}}
-{{define "code/sticker_given"}}{{with .Stickers.Item}}{{json "name" .Name "kind" .Kind "emoji" .File.Sticker.Emoji "moves" (ne .File.Sticker.Format "static") "set?" .File.Sticker.Set "note?" .Note "favorite" .Favorite "file" (id "file" .File.Number)}}{{end}}{{end}}
+{{define "code/sticker_given"}}{{with .Stickers.Item}}{{json "name" .Name "kind" .Kind "emoji" .File.Sticker.Emoji "moves" (ne .File.Sticker.Format "static") "set?" .File.Sticker.Set "note?" .Note "favorite" .Favorite "file" (id "file" .File.Number) ($.Gives "sticker_uses")}}{{end}}{{end}}
+{{/* Among people from outside it is not told how it uses them elsewhere, which a 0 would deny. */}}
+{{define "code/sticker_uses"}}{{if or .Private .Group}}{{json}}{{else}}{{with .Stickers.Use}}{{json "times_sent" .Times "last_sent?" .Last}}{{end}}{{end}}{{end}}
 {{define "code/sticker_shown"}}{{with .Stickers}}{{$one := .One.Sticker}}{{if .One.Copy}}{{json "ok" true "name?" .Item.Name "emoji" $one.Emoji "moves" (ne $one.Format "static") "set?" $one.Set}}{{else}}{{json "error" "picture_unavailable" "name?" .Item.Name}}{{end}}{{end}}{{end}}
 
 {{/* What it keeps, and what it was. */}}
@@ -76,9 +78,18 @@ and a size is in bytes. */}}
 {{define "code/memory_blank"}}{{json (.Gives "memory_what") "first?" 0 "last?" 0 "total" 0 "next?" 0 "line_cut" false "text" ""}}{{end}}
 {{define "code/self_versions"}}{{$all := list}}{{range .Versions}}{{$all = push $all (json "version" .Number "time" .When "by" (($.By .).Told "version_by") "restored_from?" .Restored "same_as_now" .Same "began?" .Began)}}{{end}}{{json "versions" $all "older" .Most}}{{end}}
 
+{{/* change_avatar and save_avatar */}}
+{{define "code/avatars"}}{{$all := list}}{{range .Versions}}{{$by := "you"}}{{if not .BySelf}}{{$by = $.Told "user"}}{{end}}{{$all = push $all (json "version" .Number "time" .When "by" $by "restored_from?" .Restored)}}{{end}}{{json "versions" $all}}{{end}}
+{{define "code/file_put"}}{{with .Space.File}}{{json "ok" true "path" .Path "bytes" .Size}}{{end}}{{end}}
+
 {{/* web_search */}}
 {{define "code/web_search_found"}}{{with .Found}}{{$all := list}}{{range .Sources}}{{$all = push $all (json "title?" .Title "url" .URL)}}{{end}}
 {{- json "ok" true "model" .Model "text" .Text "cut" .Cut "sources" $all}}{{end}}{{end}}
+
+{{/* draw_picture */}}
+{{define "code/drawn"}}{{json "ok" true "path" .Space.File.Path (.Gives "draw_cost") (.Gives "draw_shown") "type" .Draw.Type "bytes" .Space.File.Size}}{{end}}
+{{define "code/draw_cost"}}{{with .Draw}}{{if .Priced}}{{json "model" .Model "cost" .Cost "cost_estimated" .Estimated}}{{else}}{{json "model" .Model "cost" nil "cost_estimated" false}}{{end}}{{end}}{{end}}
+{{define "code/draw_shown"}}{{json "shown" (ne .Draw.Width 0) "width?" .Draw.Width "height?" .Draw.Height}}{{end}}
 
 {{/* Commands and files in a Space, and files in the Drive. */}}
 {{define "code/command_state"}}{{$end := .Space.End}}{{with .Command}}{{$state := .State}}{{$why := .Reason}}{{if eq .State "gone"}}{{$state = "unknown"}}{{$why = "space_removed"}}{{else if eq .State "lost"}}{{$state = "unknown"}}{{end}}
@@ -89,6 +100,12 @@ and a size is in bytes. */}}
 {{define "code/file_directory"}}{{$all := list}}{{range .Space.Listed}}{{$all = push $all (json "name" .Name "directory" .Dir "of?" .Of "link" .Link "bytes" .Size "modified" ($.Time .Modified $.Space.Zone))}}{{end}}
 {{- with .Space.File}}{{json "directory" .Path "entries" $all "next?" .Next "more" .Cut}}{{end}}{{end}}
 {{define "code/file_empty"}}{{json (.Gives "file_which") "first?" 0 "last?" 0 "next?" 0 "lines_cut" false "text" ""}}{{end}}
+
+{{/* list_processes: the programs in the background and the commands, which "kind" tells apart. */}}
+{{define "code/processes"}}{{$all := list}}{{range .Processes.Programs}}{{$all = push $all (json "process" (id "process" .ID) "kind" "program" "code" .Command "space" nil "command" nil "state" .State "exit_code" nil "took" (span .TookMS) "reason" nil)}}{{end}}{{range .Processes.Commands}}{{$all = push $all (($.Running .).Gives "process_given")}}{{end}}
+{{- $off := list}}{{range .Processes.Unreachable}}{{$off = push $off (json "space" .Space "state" (($.At .Space .State).Told "space_state"))}}{{end}}{{json "processes" $all "unreachable" $off}}{{end}}
+{{define "code/process_given"}}{{with .Command}}{{$state := .State}}{{if eq .State "lost"}}{{$state = "unknown"}}{{end}}{{$code := json "exit_code" nil}}{{if eq .State "exited"}}{{$code = json "exit_code" .ExitCode}}{{end}}
+{{- json "process" (id "process" .ID) "kind" "command" "code" nil "space" .Space "command" .Command "state" $state $code "took" (span .TookMS) "reason?" .Reason}}{{end}}{{end}}
 
 {{/* coding_agent_status */}}
 {{define "code/coding_spaces"}}{{$all := list}}{{range .CodingSpaces}}{{$programs := list}}{{range .Programs}}{{$windows := list}}

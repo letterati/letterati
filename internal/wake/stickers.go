@@ -335,6 +335,16 @@ func (w *wake) findStickers(tx pgx.Tx, words string) (string, bool, error) {
 	for _, f := range found[:min(len(found), most)] {
 		told.Items = append(told.Items, f.Item)
 	}
+	if w.in != nil && !w.outside() {
+		used, err := stickers.Used(w.ctx, tx, w.agent.ID)
+		if err != nil {
+			return "", false, err
+		}
+		told.Uses = make(map[uuid.UUID]prompt.StickerUse, len(used))
+		for id, u := range used {
+			told.Uses[id] = prompt.StickerUse{Times: u.Times, Last: w.voice.Time(u.At, w.zone)}
+		}
+	}
 	name := "sticker_found"
 	switch {
 	case len(all) == 0:

@@ -7,11 +7,13 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/letterati/letterati/internal/agents"
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
+	"github.com/letterati/letterati/internal/im"
 	"github.com/letterati/letterati/internal/memory"
 	"github.com/letterati/letterati/internal/prompt"
 	"github.com/letterati/letterati/internal/rooms"
@@ -71,9 +73,43 @@ func (w *wake) self(tx pgx.Tx) (string, bool, error) {
 		hue := int(*a.Hue)
 		out.Hue = &hue
 	}
+	if w.r.IM != nil {
+		on, err := w.r.IM.Standing(w.ctx, tx, w.agent.ID)
+		if err != nil {
+			return "", false, err
+		}
+		for _, p := range on {
+			var avatar *uuid.UUID
+			if out.Avatar {
+				avatar = avatars[0].FileID
+			}
+			out.Bots = append(out.Bots, bot(p, w.agent.Name, avatar))
+		}
+	}
 	voice := w.voice
 	voice.Name = w.agent.Name // which it may have changed in this wake
 	return voice.SelfNow(out), true, nil
+}
+
+// bot says how far the agent's account on a platform is with its name and its avatar, which
+// is nil where it has none.
+func bot(p im.Platform, name string, avatar *uuid.UUID) prompt.Bot {
+	a := p.Account
+	out := prompt.Bot{
+		Platform: p.Name, Called: a.Bot(), Name: prompt.Shown{Has: a.Name == name},
+		// An organisation there may have a say in what an account shows.
+		Reviewed: p.Name == "Feishu",
+	}
+	if a.Misnamed && !out.Name.Has {
+		out.Name.Refused, out.Name.Detail = true, a.NameDetail
+	}
+	if avatar != nil {
+		out.Avatar = &prompt.Shown{Has: a.AvatarGiven == *avatar}
+		if a.AvatarBehind && !out.Avatar.Has {
+			out.Avatar.Refused, out.Avatar.Detail = true, a.AvatarDetail
+		}
+	}
+	return out
 }
 
 // versions tells the agent what it has been.

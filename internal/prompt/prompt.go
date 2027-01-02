@@ -80,6 +80,10 @@ var functions = template.FuncMap{
 	"maxCalls":       func() int { return MaxCalls },
 	"maxSearches":    func() int { return MaxSearches },
 	"maxPictures":    func() int { return MaxPictures },
+	"maxDrawings":    func() int { return MaxDrawings },
+	"drawWithin":     func() string { return notation.Length(llm.DrawWithin) },
+	"maxDrawing":     func() int { return MaxDrawing },
+	"maxReferences":  func() int { return MaxReferences },
 	"maxCodeHits":    func() int { return memory.CodeHits },
 	"maxCodeListed":  func() int { return memory.CodeListed },
 	"codeWithin":     func() string { return notation.Length(script.Within) },
@@ -223,8 +227,10 @@ type Voice struct {
 	Searchers []string
 	// Speaks says that the agent has a voice to say something aloud with.
 	Speaks bool
-	// Draws says that a model was chosen that draws for the agent.
-	Draws bool
+	// Draws says that a model was chosen that draws for the agent, and Painters are those
+	// that do, as it names them, where there are several.
+	Draws    bool
+	Painters []string
 	// Beside is what the coding agent in this room is called, if one is there, and
 	// Coders says that the agent can bring one: into a room of its own, or, when it is
 	// in a room, into that. KnowsCoding says that it can, or can read a room with one.
@@ -375,12 +381,10 @@ type words struct {
 	// Stale says that the agent has another name now, by which its programs do not go.
 	Stale bool
 	Link  Links
-	// Processes are commands that the agent ran.
+	// Processes are what the agent has going in its Spaces.
 	Processes Processes
-	// Avatar is what the user changed about its avatar or their own, and Avatars what
-	// it asked for itself.
-	Avatar  events.Avatar
-	Avatars Avatars
+	// Avatar is what the user changed about its avatar or their own.
+	Avatar events.Avatar
 	// Self is what the agent looks up about itself, and CodingSpaces how the coding
 	// agents stand in its Spaces.
 	Self         Self
@@ -440,6 +444,16 @@ type Stickers struct {
 	// the reasons for which nothing was said, each a line of JSON.
 	Wrong string
 	Whys  []string
+	// Uses are how often and when a program is told that it sent those among Items, by their
+	// ids, and Use is that of Item.
+	Uses map[uuid.UUID]StickerUse
+	Use  StickerUse
+}
+
+// StickerUse is how often an agent sent something in its library, and when it last did.
+type StickerUse struct {
+	Times int64
+	Last  string
 }
 
 // Version is what an agent was from some time on, for it to look back at.
@@ -689,16 +703,6 @@ var Command = Voice{Language: "command"}
 // the part of what they said that this is about.
 func (v Voice) Asked(name, said string) string { return v.write(name, words{Text: said}) }
 
-// Processes are the commands that an agent ran in a Space: those that run and the last that
-// ended, the newest first, and how many more there are.
-type Processes struct {
-	Running, Ended []events.Command
-	More           int
-}
-
-// Processes tells whoever called `letterati process list`.
-func (v Voice) Processes(p Processes) string { return v.write("process_list", words{Processes: p}) }
-
 // Versions tells the agent what it has been, the newest first, and how many there were
 // before those.
 func (v Voice) Versions(all []Version, more int) string {
@@ -738,37 +742,7 @@ type Links struct {
 // Link tells whoever called `letterati forward` what became of it.
 func (v Voice) Link(name string, l Links) string { return v.write(name, words{Link: l}) }
 
-// Avatars is what `letterati self avatar` speaks of: the agent's or the user's, one of
-// them or all, or what was wanted and could not be had, and why.
-type Avatars struct {
-	OfUser bool
-	// One is what is there now, or was wanted; its Version is 0 when there is none.
-	One  AvatarVersion
-	All  []AvatarVersion
-	Bots []AvatarBot
-	// Path is that of a file in the Space.
-	Path, Reason string
-}
-
-// AvatarVersion is one that somebody has had. From is the version it brought back, or 0.
-type AvatarVersion struct {
-	Version, From int
-	BySelf        bool
-}
-
-// AvatarBot is an account of the agent's on a messaging platform. Has says that it was
-// given the newest avatar, and Refused that the platform did not take it, for what it
-// said in Detail, if anything. Otherwise that is still to come. Reviewed says that
-// somebody else may have to allow it before it is seen. It is the same for a name.
-type AvatarBot struct {
-	Platform, Detail       string
-	Has, Refused, Reviewed bool
-}
-
-// Avatar tells whoever called `letterati self avatar` what became of it.
-func (v Voice) Avatar(name string, a Avatars) string { return v.write(name, words{Avatars: a}) }
-
-// Self is what `letterati self` tells an agent about itself, besides its name.
+// Self is what an agent is told of itself, besides its name.
 type Self struct {
 	Handle string
 	// Calls is what it calls the user, and Unsaid that this is only their own name,
@@ -778,67 +752,52 @@ type Self struct {
 	// Avatar says whether it has one.
 	Avatar bool
 	Hue    *int
-	// Runs is the model it runs on, which has no name before its first step.
-	Runs SelfModel
-	Bots []SelfBot
+	// Bots are its accounts on messaging platforms.
+	Bots []Bot
 }
 
-// SelfModel is a model of Provider, which is an id. Named is what the user calls that one,
-// where they gave it a name.
-type SelfModel struct{ Model, Provider, Named string }
-
-// SelfBot is what an agent's account on a messaging platform shows. Avatar is nil when the
-// agent has none. Reviewed is as in AvatarBot, and is said once for both.
-type SelfBot struct {
-	Called   string
-	Name     AvatarBot
-	Avatar   *AvatarBot
+// Bot is an account of the agent's on a messaging platform, and how far that shows who the
+// agent is now. Called is what it is called there. Reviewed says that somebody else may have
+// to allow a change before it is seen.
+type Bot struct {
+	Platform, Called string
+	Name             Shown
+	// Avatar is nil while the agent has none: the account keeps its own picture then.
+	Avatar   *Shown
 	Reviewed bool
+}
+
+// Shown is how far an account is with a name or an avatar. Has says that it was given the
+// newest, and Refused that the platform did not take it, for what it said in Detail, if
+// anything. Otherwise that is still to come.
+type Shown struct {
+	Has, Refused bool
+	Detail       string
 }
 
 // SelfNow tells the agent of this voice how it is now.
 func (v Voice) SelfNow(s Self) string { return v.write("self_now", words{Self: s}) }
 
-// Self tells whoever called `letterati self` about the agent of this voice.
-func (v Voice) Self(s Self) string { return v.write("self_shown", words{Self: s}) }
-
 // Library is what `letterati sticker` speaks of: one that is in the agent's library, or
 // was to be, or those that it looked for.
 type Library struct {
-	// One is what is there, as it is now or was until it was deleted, and Name what was
-	// said for it.
+	// One is what is there, and Name what was said for it.
 	One  stickers.Item
 	Name string
-	// Was is what it was called before, and Same that nothing had to be changed.
-	Was  string
-	Same bool
-	// Total is how many there are in the library. Found are those that were looked for, of
-	// which More are not in the list, by the Words, and with Recent and Favorites as they
-	// were asked for. Numbered says that they have the numbers of a sheet.
-	Total, More                 int
-	Found                       []LibraryItem
-	Words                       []string
-	Recent, Favorites, Numbered bool
+	// Total is how many there are in the library. Found are those that were looked for, by
+	// the Words, and have their numbers on a sheet; More of them are not in the list.
+	Total, More int
+	Found       []stickers.Found
+	Words       []string
 	// Paths are those of the files in the Space: that of a sticker, and of a still picture
 	// of it. Number is that of a sticker out of a conversation, which One is only if the
-	// library has it too, and File what it is.
+	// library has it too.
 	Paths  []string
 	Number int64
-	File   events.File
 	// Path is that of a file that is wanted there, Reason why it cannot be had, and Wrong
 	// what is wrong with one as a sticker.
 	Path, Reason string
 	Wrong        stickers.FileError
-}
-
-// LibraryItem is one that was found, by some of the words. Times is how often it was sent,
-// if that was asked for, and When and Last are when it last was.
-type LibraryItem struct {
-	stickers.Item
-	By    []string
-	Times int64
-	When  string
-	Last  time.Time
 }
 
 // Library tells whoever called `letterati sticker` what became of it.
@@ -1417,35 +1376,6 @@ func (v Voice) ModelsChanged(a Arranged) string {
 }
 func (v Voice) EffortRefused(a Arranged) string {
 	return v.write("effort_refused", words{Arranged: a})
-}
-
-// Drawing is what became of a call of `letterati draw`.
-type Drawing struct {
-	// Path is that of the picture, or of a file that something is wrong with, for the
-	// Reason. Type is what kind of picture it is, and MaxReference how big one to go by
-	// may be, in bytes.
-	Path, Type, Reason string
-	MaxReference       int64
-	// Model drew it or was to, Others are the other models that the agent could have
-	// draw, and Wanted is one it named that is not among them.
-	Model, Wanted string
-	Others        []string
-	// Cost is in dollars, where Priced says that it is known, and Estimated that it is
-	// reckoned from public prices.
-	Cost              float64
-	Priced, Estimated bool
-	// Problem is what went wrong with the model, by the names that Found has for it, Detail
-	// what its provider says, and Minutes how long there was. Unsure says that it may have
-	// cost money all the same.
-	Problem, Detail string
-	Minutes         int
-	Unsure          bool
-}
-
-// Drawing tells what became of a picture. What can go wrong with any model is worded as for
-// a search.
-func (v Voice) Drawing(name string, d Drawing) string {
-	return v.write(name, words{Draw: d, Found: Found{Problem: d.Problem, Model: d.Model, Minutes: d.Minutes}})
 }
 
 // Question asks a model to search the web. The question is all it is given: the

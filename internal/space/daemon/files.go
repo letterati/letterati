@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"connectrpc.com/connect"
+	"golang.org/x/sys/unix"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	spacev1 "github.com/letterati/letterati/rpc/letterati/space/v1"
@@ -53,10 +54,42 @@ func file(path string, info fs.FileInfo) *spacev1.File {
 func (s *service) StatFile(_ context.Context, req *connect.Request[spacev1.StatFileRequest]) (*connect.Response[spacev1.StatFileResponse], error) {
 	path := s.path(req.Msg.GetPath())
 	info, err := os.Stat(path)
+	if req.Msg.GetForWriting() {
+		if no := writable(path, info); no != nil {
+			return nil, fileError(no)
+		}
+	}
 	if err != nil {
 		return nil, fileError(err)
 	}
 	return connect.NewResponse(&spacev1.StatFileResponse{File: file(path, info)}), nil
+}
+
+// writable finds out whether a file can be put at a path, or into the directory that is
+// there, whose own are still to be made where there are none. What is there is nil where
+// nothing is, and otherwise, if it is a file, it is not for writing anyway.
+func writable(path string, there fs.FileInfo) error {
+	if there != nil && !there.IsDir() {
+		return nil
+	}
+	dir := path
+	for there == nil && dir != filepath.Dir(dir) {
+		dir = filepath.Dir(dir)
+		info, err := os.Stat(dir)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err == nil {
+			there = info
+		}
+	}
+	if there != nil && !there.IsDir() {
+		return &fs.PathError{Op: "write", Path: dir, Err: syscall.ENOTDIR}
+	}
+	if err := unix.Access(dir, unix.W_OK|unix.X_OK); err != nil {
+		return &fs.PathError{Op: "write", Path: dir, Err: err}
+	}
+	return nil
 }
 
 func (s *service) ListDirectory(_ context.Context, req *connect.Request[spacev1.ListDirectoryRequest]) (*connect.Response[spacev1.ListDirectoryResponse], error) {

@@ -273,6 +273,10 @@ message File {
 
 message StatFileRequest {
   string path = 1;
+  // A file is to be put there, or into the directory that is there: refused where
+  // nobody here may write one, and with NotFound where nothing is there yet and
+  // one may. Nothing is made for it.
+  bool for_writing = 2;
 }
 
 message StatFileResponse {

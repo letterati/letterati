@@ -193,15 +193,6 @@ CROSS JOIN LATERAL (
 WHERE m.person_id = @agent_id::uuid AND outside(m.conversation_id) = ''
 ORDER BY t.seq DESC LIMIT 1;
 
--- name: LatestStepOf :one
--- The same of an agent in one conversation, where it is this member. In an archived room
--- the last context stays the one that it has.
-SELECT (t.body - '{text,reasoning,calls,now,sent}'::text[])::jsonb AS body
-FROM contexts c CROSS JOIN LATERAL (
-    SELECT s.* FROM timeline s WHERE s.context_id IN (c.id, c.follows) AND s.kind = 'step' ORDER BY s.seq DESC LIMIT 1
-) t
-WHERE c.member_id = @member_id AND c.closed_at IS NULL;
-
 -- name: StandInSince :one
 -- The first of the steps in a row, up to the last one of a context, that another model
 -- took in the place of the first of the list. It goes back from context to context, and

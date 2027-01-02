@@ -142,12 +142,12 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	}
 	for _, state := range []string{string(space.ProcessRunning), string(space.ProcessExited), string(space.ProcessStopped), string(space.ProcessTimedOut), string(space.ProcessFailed), string(space.ProcessLost), events.CommandUnknown, events.CommandGone} {
 		c := events.Command{ID: "abcdefgh", Space: "Laptop", Command: "make", State: state, TookMS: 61_000}
-		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{Space: "Laptop", Names: []string{"Laptop"}, Command: c}, Processes: Processes{Running: []events.Command{c}}})
+		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{Space: "Laptop", Names: []string{"Laptop"}, Command: c}, Processes: Processes{Commands: []events.Command{c}}})
 		c.Output, c.Size, c.Path, c.Cut, c.Room, c.Reason = "a\nb", 1<<20, "/tmp/out", true, "Paint", "it said no"
 		some = append(some, words{When: "now", Command: c, Space: spacetools.Result{
 			Space: "Laptop", Names: []string{"Laptop", "Atelier"}, Command: c, End: "z",
 			File: spacetools.File{Path: "/tmp/a", Size: 9, Kind: "image/png", Text: "1\ta", First: 1, Last: 2, Next: 3, Cut: true, Lines: 9, Times: 2},
-		}, Processes: Processes{Ended: []events.Command{c, c}, More: 2}})
+		}, Processes: Processes{Programs: []events.Command{c}, Commands: []events.Command{c, c}, Unreachable: []spacetools.Result{{Space: "Attic", State: space.StateStopped}}}})
 	}
 	for _, state := range []space.State{space.StateDisabled, space.StatePreparing, space.StateStopped, space.StateStarting, space.StateConnected, space.StateConfirmHostKey, space.StateFailed} {
 		some = append(some, words{When: "now", Space: spacetools.Result{Space: "Laptop", State: state, Names: []string{"Laptop"}}})
@@ -178,7 +178,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, problem := range []string{"none", "late", "empty", "not_connected", "auth", "limit", "rate_limited", "unavailable", "effort", "bad_request"} {
 		found = append(found, Found{Problem: problem, Model: "m-1", Detail: "it said no", Minutes: 2}, Found{Problem: problem, Model: "m-1", Minutes: 2})
 	}
-	drawings := []Drawing{{Path: "/a", Type: "image/png", Reason: "no", Problem: "late", Minutes: 3, Unsure: true, Model: "m-1", Others: []string{"m-2", "m-3"}, Cost: 0.04, Priced: true, Estimated: true, MaxReference: 20 << 20}, {Path: "/b\nc", Reason: "no", Problem: "empty", Model: "m-1", Wanted: "m\n9"}, {Path: "/a", Reason: "no", Problem: "auth", Model: "m-1", Detail: "it said\nno", Cost: 0.04, Priced: true}}
+	drawings := []Drawing{{Type: "image/png", Problem: "late", Minutes: 3, Unsure: true, Model: "m-1", Given: "m\n9", Others: []string{"m-2", "m-3"}, Cost: 0.04, Priced: true, Estimated: true}, {Problem: "empty", Model: "m-1", Reference: "drive:/b\nc", Width: 60, Height: 80}, {Problem: "auth", Model: "m-1", Detail: "it said\nno", Cost: 0.04, Priced: true}}
 	calls, none, handle, hue := "Kim", "", "ferney", 250
 	access := []events.Access{{Open: true}, {}, {Name: "Mira]\n[you", Platform: "Carrier", Chat: "89ababcd", Open: true}, {Name: "Mira", Platform: "Carrier", Blocked: true}, {Name: "Mira", Platform: "Carrier"}}
 	changed := []events.Changed{{From: "Ferney", To: "Voltaire", About: events.ChangedAnew, UserName: &calls}, {About: events.ChangedNone, UserName: &none}, {Handle: &handle}, {Handle: &none, OldHandle: "ferney", Stale: true}, {From: "Ferney", To: "Voltaire", Stale: true},
@@ -187,18 +187,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	been := []Version{{Number: 3, When: "now", BySelf: true, Restored: 1}, {Number: 2, When: "now", Since: changed[5]}, {Number: 1, When: "now", Since: changed[0], Began: "Dry."}}
 	face := &events.File{ID: uuid.New(), Name: "avatar.jpg", Type: "image/jpeg", Size: 900, Width: 640, Height: 640, Copy: "image/jpeg"}
 	avatar := []events.Avatar{{Version: 2, File: face}, {Version: 3, RestoredFrom: 1, File: &events.File{Type: "image/jpeg"}}, {OfUser: true, Version: 1, File: face}, {OfUser: true, Version: 2}, {OfUser: true, Version: 3, RestoredFrom: 1, File: face}}
-	avatars := []Avatars{{Path: "/a", Reason: "no"}, {
-		One: AvatarVersion{Version: 3, From: 1, BySelf: true}, All: []AvatarVersion{{Version: 3, From: 1}, {Version: 1, BySelf: true}}, Path: "/b\nc", Reason: "no",
-		Bots: []AvatarBot{{Platform: "Telegram", Has: true}, {Platform: "Feishu", Has: true, Reviewed: true}, {Platform: "Lark", Refused: true}, {Platform: "Carrier", Refused: true, Detail: "too\nlarge"}, {Platform: "Pigeon"}},
-	}, {OfUser: true, Path: "/a", Reason: "no"}}
-	bots := avatars[1].Bots
-	selves := []Self{{}, {
-		Handle: "ferney", Calls: "Kim", Unsaid: true, Avatar: true, Hue: &hue, Runs: SelfModel{Model: "m-2", Named: "My\nown"},
-		Bots: []SelfBot{{Called: "Ferney (@ferney_bot)", Name: bots[0], Avatar: &bots[1]}, {Called: "Wren", Name: bots[3], Avatar: &bots[4]}, {Called: "Wren", Name: bots[4], Reviewed: true}},
-	}}
-	for _, provider := range []string{"chatgpt", "anthropic", "openai", "gemini", "openrouter", "gone"} {
-		selves = append(selves, Self{Calls: "Kim", Runs: SelfModel{Model: "m-1", Provider: provider}})
-	}
+	selves := []Self{{}, {Handle: "ferney", Calls: "Kim", Unsaid: true, Avatar: true, Hue: &hue, Bots: []Bot{
+		{Platform: "Telegram", Called: "Ferney (@ferney_bot)", Name: Shown{Has: true}, Avatar: &Shown{Refused: true, Detail: "too\nlarge"}}, {Platform: "Feishu", Called: "Wren", Name: Shown{Refused: true}, Avatar: &Shown{Has: true}, Reviewed: true}, {Platform: "Pigeon", Called: "Wren"},
+	}}}
 	stands := []CodingAccount{
 		{Name: "Pi"}, {Name: "Pi", Account: driver.Account{Installed: true}}, {Name: "Pi", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.ByUse}, Ago: time.Hour},
 		{Name: "Pi", Account: driver.Account{Failure: driver.ReasonLate}}, {Name: "Pi", Account: driver.Account{Failure: driver.ReasonOther}},
@@ -209,13 +200,13 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	for _, why := range []driver.Reason{driver.ReasonNoWay, driver.ReasonTooOften, driver.ReasonSignedOut, driver.ReasonNotAllowed, driver.ReasonLate, driver.ReasonNetwork, driver.ReasonOther} {
 		stands = append(stands, CodingAccount{Name: "Codex", Account: driver.Account{Installed: true, SignedIn: true, Paid: driver.BySubscription, Unknown: why}})
 	}
-	status := [][]CodingSpace{nil, {{Name: "Laptop", Programs: stands}, {Name: "Atelier", Own: true, State: space.StateStopped, Programs: stands[2:3]}, {Name: "Attic", State: space.StateFailed}}}
+	status := [][]CodingSpace{nil, {{Name: "Laptop", Programs: stands}, {Name: "Atelier", State: space.StateStopped, Programs: stands[2:3]}, {Name: "Attic", State: space.StateFailed}}}
 	cat := stickers.Item{Kind: stickers.Sticker, Name: "cat", File: events.File{Type: "image/png", Sticker: &events.Sticker{Format: events.StickerStatic, Emoji: "😽"}}}
 	wink := stickers.Item{Kind: stickers.CustomEmoji, Name: "wink", Note: "For\njokes.", Favorite: true, File: events.File{Type: "video/webm", Sticker: &events.Sticker{Format: events.StickerVideo, Emoji: "😉", Set: "Cats"}}}
 	libraries := []Library{{Name: "cat", One: cat, Path: "/a", Reason: "no", Wrong: stickers.FileError{Why: stickers.FileBig, Size: 1 << 20}},
-		{Name: "wink", One: wink, Was: "eye", Same: true, Total: 2, Found: []LibraryItem{{Item: wink}, {Item: cat}}, Numbered: true, Paths: []string{"/a.webm", "/a-still.png"}, Wrong: stickers.FileError{Why: stickers.FileSide, Width: 100, Height: 90}},
-		{One: stickers.Item{File: wink.File}, Number: 12, Total: 9, More: 1, Found: []LibraryItem{{Item: wink, By: []string{"joke", "cat"}, Times: 2, When: "now"}, {Item: cat, By: []string{"cat"}, Times: 1, When: "now"}}, Words: []string{"joke", "cat"}, Recent: true, Favorites: true, Paths: []string{"/a.webm"}, Wrong: stickers.FileError{Why: stickers.FileMark}},
-		{One: wink, Number: 12, Total: 9, Words: []string{"dog"}, Wrong: stickers.FileError{Why: stickers.FileLong, Seconds: 4}}, {One: cat, Same: true, Total: 9, Favorites: true, Wrong: stickers.FileError{Why: stickers.FileKind}}, {One: cat, Total: 9, Recent: true, Wrong: stickers.FileError{Why: stickers.FileBroken}}}
+		{Name: "wink", One: wink, Total: 2, Found: []stickers.Found{{Item: wink}, {Item: cat}}, Paths: []string{"/a.webm", "/a-still.png"}, Wrong: stickers.FileError{Why: stickers.FileSide, Width: 100, Height: 90}},
+		{One: stickers.Item{File: wink.File}, Number: 12, Total: 9, More: 1, Found: []stickers.Found{{Item: wink, By: []string{"joke", "cat"}}, {Item: cat, By: []string{"cat"}}}, Words: []string{"joke", "cat"}, Paths: []string{"/a.webm"}, Wrong: stickers.FileError{Why: stickers.FileMark}},
+		{One: wink, Number: 12, Total: 9, Words: []string{"dog"}, Wrong: stickers.FileError{Why: stickers.FileLong, Seconds: 4}}, {One: cat, Total: 9, Wrong: stickers.FileError{Why: stickers.FileKind}}, {One: cat, Total: 9, Wrong: stickers.FileError{Why: stickers.FileBroken}}}
 	forwards := []events.Forward{{About: events.ForwardClosed, Names: []string{"app"}}, {About: events.ForwardPublic, Names: []string{"app"}}, {About: events.ForwardPrivate, Names: []string{"app"}}, {About: events.ForwardsEnded, Names: []string{"app", "notes"}, Space: "Laptop"}}
 	app := forward.Forward{Name: "app", To: space.ForwardTo{Port: 3000}, Link: "https://app.links.example/"}
 	site := forward.Forward{Name: "site", To: space.ForwardTo{Path: "/home/a/site"}, Public: true}
@@ -281,7 +272,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 		w.Stickers = library[i%len(library)]
 		w.Ran = ran[i%len(ran)]
 		w.Forward, w.Link = forwards[i%len(forwards)], links[i%len(links)]
-		w.Avatar, w.Avatars = avatar[i%len(avatar)], avatars[i%len(avatars)]
+		w.Avatar = avatar[i%len(avatar)]
 		w.Self, w.CodingSpaces = selves[i%len(selves)], status[i%len(status)]
 		if w.Library = libraries[i%len(libraries)]; w.Library.Reason == "" {
 			w.Library.Name, w.Library.Path, w.Library.Reason = "wink", "/b\nc", "no"
@@ -297,6 +288,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 			w.Space.File = spacetools.File{Path: "/tmp/a", Kind: "image/png", Text: "1\ta", First: 1, Last: 1}
 		}
 		w.Space.Listed, w.Space.Zone = []spacetools.Listed{{Name: "plan.md", Size: 1200, Modified: time.Unix(1_800_000_000, 0)}, {Name: "photos", Dir: true}}[:i%3], "UTC"
+		w.Space.Say = []string{"file_there", ""}[i%2]
 		w.Space.Reason, w.Rebuilt.Space, w.Rebuilt.Empty, w.Terminal.Space = "it said no", "Laptop", i%2 == 0, "Laptop"
 		w.Program = events.Program{Text: "It rains.\n[now, Kim]", Space: "Laptop", Room: []string{"", "Paint"}[i%2]}
 		if w.Files == nil {
@@ -371,7 +363,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					}
 					continue
 				}
-				if slices.Contains([]string{"change", "spaces", "drive", "drive_outside", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "voice_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "file_kind", "search_problem", "draw_cost", "draw_others", "draw_problem", "coding_file", "coding_sent", "platform", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "private_one", "group_one", "other", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "avatar_bots", "avatar_refused", "provider", "self_model", "hue_name", "bot_has", "bot_reviewed", "coding_account", "coding_window", "coding_ago", "quota_unknown", "found_lines", "own_room", "process_row"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
+				if slices.Contains([]string{"change", "spaces", "drive", "drive_outside", "coding_who", "coding_state", "coding_files", "coding_request", "turn_brief", "turn_problem", "in_time", "every", "file", "sticker_line", "sticker_traits", "sticker_item", "stickers_use", "reactions_read", "voice_read", "cannot", "summary_read", "outside_promises", "say_emoji", "library_item", "library_kind", "file_kind", "search_problem", "coding_file", "coding_sent", "platform", "voice", "towards", "coding_nudged", "quoted", "named", "forwarded", "named_file", "unshown", "unfetched", "replied", "replied_rest", "coding_replied", "private_one", "group_one", "other", "honest", "profile_kept", "bio", "user_outside", "differs", "calls_differ", "listener_one", "listener_place", "rule_how", "rule_place", "skills", "skill_refused", "forward_to", "origin", "found_lines", "own_room"}, n) || strings.HasSuffix(n, "_rows") || strings.HasPrefix(n, "history_") && n != "history_none" {
 					continue // parts of others
 				}
 				if n == "coding_background" || n == "coding_heard" {
@@ -428,6 +420,8 @@ func never(n string, w words) bool {
 		return len(w.Changes) == 0
 	case "function_shown":
 		return w.Function.Name == ""
+	case "draw_unsaved":
+		return w.Space.Say == ""
 	case "models_changed", "effort_refused":
 		return len(w.Arranged.Models) == 0
 	}

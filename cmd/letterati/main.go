@@ -241,9 +241,6 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	})
 	commands := command.New(command.Options{Pool: pool, Clock: clk, Bell: ring, Spaces: spaces})
 	commands.Handle("forward", command.Forward(links))
-	commands.Handle("process", command.Process(tools))
-	commands.Handle("room", command.Room(command.Rooms{Pool: pool, Clock: clk, Bell: ring, Host: coding}))
-	commands.Handle("coding-agent", command.CodingAgent(command.CodingAgents{Host: coding}))
 	bots, larks := telegram.New(cfg.Telegram.API), lark.New(cfg.Lark.API, clk)
 	pages := presence.New(presence.Options{Pool: pool, Clock: clk, Log: log, Bell: ring, InUse: time.Duration(inst.AwayMinutes) * time.Minute})
 	at, _ := auth.PlaceAt(cfg.Server.PublicURL)
@@ -254,15 +251,15 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	ears := speech.New(speech.Options{Pool: pool, Clock: clk, Log: log, Access: providers.Access, Models: providers.Transcribers, Dir: filepath.Dir(cfg.Secrets.KeyFile)})
 	speak := voices.New(voices.Options{Pool: pool, Clock: clk, Log: log, Models: providers, Files: attached})
 	messaging := im.New(im.Options{Pool: pool, Vault: secrets, Clock: clk, Log: log, Bell: ring, Files: attached, Speech: ears, Presence: pages, Notices: troubles, PublicURL: cfg.Server.PublicURL, Adapters: map[string]im.Adapter{telegram.Platform: bots, lark.Platform: larks}})
-	commands.Handle("self", command.Self(command.Selves{Pool: pool, Agents: people, Spaces: spaces, Files: attached, IM: messaging}))
 	commands.Handle("sticker", command.Sticker(command.Stickers{Pool: pool, Library: &stickers.Library{Clock: clk}, Files: attached, Spaces: spaces}))
-	commands.Handle("draw", command.Draw(command.Drawings{
-		Pool: pool, Clock: clk, Log: log, Files: attached, Spaces: spaces, Client: llm.NewClient(providers.Access, log), Models: providers.Painters, Dir: filepath.Dir(cfg.Secrets.KeyFile),
-	}))
 	scans := lark.NewScans(larks, messaging, log)
+	models := llm.NewClient(providers.Access, log)
 	runner := wake.New(wake.Options{
-		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: llm.NewClient(providers.Access, log),
+		Pool: pool, Clock: clk, Log: log, Bell: ring, Agents: people, Model: models,
 		Line: providers.Line, Models: providers, Outages: providers.Outages, Searchers: providers.Searchers, Painters: providers.Painters, Voices: speak,
+		Draw: func(ctx context.Context, t llm.Target, d llm.Drawing) (*llm.Drawn, error) {
+			return models.Draw(ctx, t, d, filepath.Dir(cfg.Secrets.KeyFile))
+		},
 		Spaces: tools, Skills: ways, Coding: coding, IM: messaging, Push: alerts, Presence: pages, Notices: troubles, Files: attached, Sees: providers.Sees, Address: cfg.Server.PublicURL,
 	})
 	var awake sync.WaitGroup

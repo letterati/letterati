@@ -30,6 +30,9 @@ type where interface {
 	open(ctx context.Context, name string) (space.File, io.ReadCloser, error)
 	// list says what is in a directory. Of a very long one it is the beginning, and more.
 	list(ctx context.Context, name string) (in space.File, all []space.File, more bool, err error)
+	// free finds out whether a file can be put at a path, without putting one there, and
+	// whether that is a directory; space.ErrFileExists says that there is a file.
+	free(ctx context.Context, name string) (dir bool, err error)
 	// put writes a file whole or not at all; space.ErrFileExists says that there is one.
 	put(ctx context.Context, c Call, name string, data io.Reader, how manner) (space.File, settling, error)
 	// refused turns an error of these into what the agent is told, as here.refused does.
@@ -86,25 +89,58 @@ func (t *Tools) place(ctx context.Context, c Call, full, field string) (where, s
 			return nil, "", err
 		}
 	}
-	// What a Space was called before its name could have no colon may begin like another.
-	found, name := -1, ""
-	for i, one := range names {
-		if rest, is := begins(full, one); is && (found < 0 || len(one) > len(names[found])) {
-			found, name = i, rest
-		}
-	}
+	found, name := divided(full, names)
 	if found < 0 {
-		refused := Result{Say: "file_nowhere", Field: field, File: File{Path: cut(space.Clean(full), 300)}, Names: append(names, drive.Name)}
-		if in, _, is := strings.Cut(full, ":"); is && !strings.Contains(in, "/") {
-			refused.Say, refused.Space, refused.File = "file_unplaced", rooms.Plain(in, 60), File{}
-		}
-		return nil, "", no(refused)
+		return nil, "", nowhere(full, field, append(names, drive.Name))
 	}
 	h, err := t.there(ctx, c, all[found])
 	if err != nil {
 		return nil, "", err
 	}
 	return &h, name, nil
+}
+
+// divided finds the Space that a whole path is in, by its place among these names, and what the
+// path is there; -1 when it is in none of them.
+func divided(full string, names []string) (in int, name string) {
+	in = -1
+	for i, one := range names {
+		// What a Space was called before its name could have no colon may begin like another.
+		if rest, is := begins(full, one); is && (in < 0 || len(one) > len(names[in])) {
+			in, name = i, rest
+		}
+	}
+	return in, name
+}
+
+// nowhere refuses a path that is in none of these.
+func nowhere(full, field string, names []string) error {
+	refused := Result{Say: "file_nowhere", Field: field, File: File{Path: cut(space.Clean(full), 300)}, Names: names}
+	if in, _, is := strings.Cut(full, ":"); is && !strings.Contains(in, "/") {
+		refused.Say, refused.Space, refused.File = "file_unplaced", rooms.Plain(in, 60), File{}
+	}
+	return no(refused)
+}
+
+// Divide says which of its Spaces an agent means with the whole path of a directory, and what
+// the path is there. It asks no machine. A Result that is Refused says that it is none of them,
+// as for a directory of the Drive, where nothing can run. field is the parameter that has the
+// path.
+func (t *Tools) Divide(ctx context.Context, c Call, full, field string) (in, name string, refused Result, err error) {
+	if full = strings.TrimSpace(full); full == "" {
+		refused, err = answered(no(Result{Say: "file_no_path", Field: field}))
+		return "", "", refused, err
+	}
+	_, names, err := t.spaces(ctx, c)
+	if err != nil {
+		return "", "", Result{}, err
+	}
+	i, name := divided(full, names)
+	if i < 0 {
+		refused, err = answered(nowhere(full, field, names))
+		return "", "", refused, err
+	}
+	return names[i], name, Result{}, nil
 }
 
 // into is where a file goes that is called name, when a call gives this path: one that ends
@@ -278,10 +314,17 @@ func (s *shelf) put(ctx context.Context, _ Call, name string, data io.Reader, ho
 	if how == opened {
 		was = &s.last
 	}
-	return space.File{Path: "/" + name, Size: kept.Size}, s.settling(name, name, func(ctx context.Context, tx pgx.Tx) error {
-		_, err := drive.Put(ctx, tx, s.of, name, kept.ID, was, how == anything, s.t.Clock.Now())
+	return space.File{Path: "/" + name, Size: kept.Size}, s.keeps(name, was, how == anything), nil
+}
+
+// keeps puts the file that was taken in last at a path. With was, the one there has to be
+// that still, and with replace it may be any.
+func (s *shelf) keeps(name string, was *uuid.UUID, replace bool) settling {
+	id := s.made
+	return s.settling(name, name, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := drive.Put(ctx, tx, s.of, name, id, was, replace, s.t.Clock.Now())
 		return err
-	}), nil
+	})
 }
 
 // settling makes a change of the Drive, and tells of what is against it: of is the file that

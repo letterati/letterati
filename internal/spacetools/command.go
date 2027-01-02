@@ -8,8 +8,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
-
 	"github.com/letterati/letterati/internal/db/dbq"
 	"github.com/letterati/letterati/internal/events"
 	"github.com/letterati/letterati/internal/space"
@@ -25,17 +23,12 @@ const (
 	// codeText is how much of an output or of a file a program of the agent's is given: it
 	// goes into its memory and not before the agent.
 	codeText = 200_000
-	// maxCommand is how much of a command the agent is told, to know it again,
-	// and maxListed how much in a list.
+	// maxCommand is how much of a command the agent is told, to know it again.
 	maxCommand = 200
-	maxListed  = 100
 	// maxInput is how much a call writes, in bytes.
 	maxInput = 1 << 20
 	// longest is the longest a command may be given.
 	longest = 365 * 24 * time.Hour
-	// How many commands of each Space a list has.
-	maxRunning = 20
-	maxEnded   = 10
 )
 
 func (t *Tools) run(ctx context.Context, c Call, a args) (Result, error) {
@@ -307,32 +300,4 @@ func (t *Tools) stop(ctx context.Context, c Call, a args) (Result, error) {
 	res, err := h.ended(ctx, p)
 	res.Refused, res.over = false, &command{id: id, space: h.id}
 	return res, err
-}
-
-// Commands are those that an agent ran in a Space: the ones that run, and the last that
-// ended. More is how many are left out. The error is one of the package space.
-func (t *Tools) Commands(ctx context.Context, agent, in uuid.UUID) (running, ended []events.Command, more int, err error) {
-	limited, over := within(ctx, answerWithin)
-	defer over()
-	as := t.Spaces.As(agent)
-	ps, err := as.Processes(limited, in)
-	if err != nil {
-		if errors.Is(context.Cause(limited), errNoAnswer) {
-			err = space.ErrNotConnected
-		}
-		return nil, nil, 0, err
-	}
-	h := here{Agent: as, t: t, id: in}
-	for _, p := range ps {
-		to, most := &running, maxRunning
-		if p.Ended() {
-			to, most = &ended, maxEnded
-		}
-		if len(*to) == most {
-			more++
-			continue
-		}
-		*to = append(*to, h.about(p, maxListed))
-	}
-	return running, ended, more, nil
 }

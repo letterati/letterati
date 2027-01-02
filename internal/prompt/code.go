@@ -18,6 +18,7 @@ import (
 const (
 	MaxCalls    = 100
 	MaxSearches = 20
+	MaxDrawings = 5
 	MaxPictures = 5
 )
 

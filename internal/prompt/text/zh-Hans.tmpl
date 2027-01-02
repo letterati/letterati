@@ -255,7 +255,7 @@
 
 {{define "find_stickers"}}查你的贴纸库，里面是你收藏的贴纸和自定义表情：按名字、{{if not (or .Private .Group)}}备注、{{end}}emoji 和贴纸集匹配，命中任意一个词即可。★ 是你特别喜欢的。发出去用 say。{{end}}
 {{define "find_stickers_words"}}要查的词，用空格分开；填 null 列出全部。{{end}}
-{{define "collect_sticker"}}把看到的、你喜欢的贴纸或自定义表情收藏到你的贴纸库。贴纸随消息发来时你已经看过了；自定义表情先用 view_picture 看过再收藏。{{if .Spaces}}把图片或视频做成贴纸、修改库里已有的，在 Space 里用 letterati sticker。{{end}}{{end}}
+{{define "collect_sticker"}}把看到的、你喜欢的贴纸或自定义表情收藏到你的贴纸库。贴纸随消息发来时你已经看过了；自定义表情先用 view_picture 看过再收藏。{{if .Spaces}}把图片或视频做成贴纸，在 Space 里用 letterati sticker add。{{end}}{{end}}
 {{define "collect_sticker_id"}}贴纸的 id，比如 file_7；自定义表情写 <emoji id="…"> 引号里的那一串。{{end}}
 {{define "collect_sticker_name"}}你给它起的名字，最多 {{maxSticker}} 字。{{end}}
 {{define "collect_sticker_note"}}什么时候用它，给你自己看；可以填 null。{{end}}
@@ -335,11 +335,17 @@ memory 写 public 是公开记忆：在所有场合都适用的原则和习惯�
 {{define "web_search"}}在网上查一件事：最近发生的、可能变了的，或者你没有把握的。由另一个模型替你搜索，把查到的写下来，附上网页地址。它只看得到 question，所以要用到的都写进去；question 会发到外面，私事不要写。一次查一个问题，最多要一分钟左右。{{if .Searchers}}默认由 {{index .Searchers 0}} 搜索，也可以指定别的模型：{{range $i, $m := slice .Searchers 1}}{{if $i}}、{{end}}{{$m}}{{end}}。{{end}}{{end}}
 {{define "web_search_question"}}完整的问题，一两句话，用最可能查到资料的语言写。写清楚说的是哪里、什么时候、哪个版本；写日期，不要写「今天」。{{end}}
 {{define "web_search_model"}}由哪个模型搜索，填说明里列出的模型名；用默认的填 null。{{end}}
-{{define "run_js"}}{{$here := or .Private .Group}}运行一段你写的 JavaScript。你的工具在里面是函数，名字一样，参数也一样，写在一个对象里，比如 await room_history({ {{if $here}}before: 4711{{else}}room: "room_1a2b3c4d"{{end}} })，本来填 null 的可以不写。只有 say、react、pass_on{{if not $here}}、open_room、invite{{end}} 不在里面：对谁说什么，必须由你自己来说。要从很多东西里挑出一些来处理、对很多东西做同一件事，或者筛选、比较、统计大量内容时用它，比自己逐条查看更准确：只有 return 的值和 console.log 输出的内容会返回给你。只调一两次的，或者要看了内容才知道下一步的，直接调用工具。
+{{define "draw_picture"}}让另一个模型画一张图，存到你写的位置，画好后你也会看到。每张都要花钱，最多等 {{drawWithin}} 左右。它只看得到 prompt 和 references，所以要画什么都写进去；这些会发到外面。要改一张图，就把它放进 references，写明改什么。{{if .Painters}}默认由 {{index .Painters 0}} 画，也可以指定别的模型：{{range $i, $m := slice .Painters 1}}{{if $i}}、{{end}}{{$m}}{{end}}。{{end}}{{end}}
+{{define "draw_picture_prompt"}}画面的描述，最多 {{maxDrawing}} 字。{{end}}
+{{define "draw_picture_references"}}供它参考的图片，写文件路径，前面要带上位置前缀，最多 {{maxReferences}} 张；没有就填 null。{{end}}
+{{define "draw_picture_aspect"}}宽和高的比例，比如 3:4 或 16:9；由模型决定就填 null。{{end}}
+{{define "draw_picture_model"}}由哪个模型画，填说明里列出的模型名；用默认的填 null。{{end}}
+{{define "draw_picture_path"}}保存的目标路径，前面要带上位置前缀，比如 {{with .Spaces}}{{(index . 0).Name}}:~/work/cat.png 或 {{end}}drive:/garden/cat.png，缺少的目录会自动创建。以 / 结尾，表示放进那个目录并自动起名。不会覆盖已有的文件。{{end}}
+{{define "run_js"}}{{$here := or .Private .Group}}运行一段你写的 JavaScript。你的工具在里面是函数，名字一样，参数也一样，写在一个对象里，比如 await room_history({ {{if $here}}before: 4711{{else}}room: "room_1a2b3c4d"{{end}} })，本来填 null 的可以不写。只有 say、react、pass_on{{if not $here}}、open_room、invite{{end}} 不在里面：对谁说什么，必须由你自己来说。要从很多东西里挑出一些来处理、对很多东西做同一件事，或者筛选、比较、统计大量内容时用它，比自己逐条查看更准确：只有 return 的值和 console.log 输出的内容会返回给你。只调一两次的，或者要看了内容才知道下一步的，直接调用工具；标着 only here 的只有这里有，哪怕只调一次也在这里调。
 等了 wait_seconds 秒还没结束的，转到后台接着跑，这时给你 id；结束时会唤醒你，给你看返回的内容，不用另设提醒。
 函数返回：
 {{template "code_given" .}}
-调用失败会抛出错误，里面写着原因，比如 e.error === "{{if $here}}old_text_not_found{{else}}room_archived{{end}}"；此前已成功的调用不会撤回。{{if not $here}}只读操作（如上网查资料、读取 Space 里的信息）可以用 Promise.all 并发执行。{{end}}这里没有网络，文件也只能用这些函数读{{if not $here}}写{{end}}，变量不会保留到下一次。最多调用 {{maxCalls}} 次{{if and .Search (not $here)}}、上网查 {{maxSearches}} 次{{end}}，总运行限时 {{codeWithin}}。{{end}}
+调用失败会抛出错误，里面写着原因，比如 e.error === "{{if $here}}old_text_not_found{{else}}room_archived{{end}}"；此前已成功的调用不会撤回。{{if not $here}}只读操作（如上网查资料、读取 Space 里的信息）{{if .Draws}}和画图{{end}}可以用 Promise.all 并发执行。{{end}}这里没有网络，文件也只能用这些函数读{{if not $here}}写{{end}}，变量不会保留到下一次。最多调用 {{maxCalls}} 次{{if and .Search (not $here)}}、上网查 {{maxSearches}} 次{{end}}{{if and .Draws (not $here)}}、画 {{maxDrawings}} 张图{{end}}，总运行限时 {{codeWithin}}。{{end}}
 {{define "run_js_code"}}一个 async 函数的函数体，可以直接用 await 和 return。{{end}}
 {{define "run_js_wait_seconds"}}{{template "run_command_wait_seconds" .}}{{end}}
 {{define "describe_function"}}查看 run_js 里一个函数的完整说明：做什么、每个参数怎么写、返回什么。要看几个，就同时调用几次。{{end}}
@@ -352,6 +358,16 @@ memory 写 public 是公开记忆：在所有场合都适用的原则和习惯�
 {{define "change_sticker_favorite"}}true 标为特别喜欢，false 取消；填 null 保持不变。{{end}}
 {{define "delete_sticker"}}从你的贴纸库里删掉一张贴纸或自定义表情。{{end}}
 {{define "delete_sticker_name"}}它的名字。{{end}}
+{{define "change_avatar"}}更换你的头像，就是在各处代表你的那张图片。你在消息平台上的账号稍后会自动换上。{{template "user" .}}也可以给你换，换了会告诉你。{{end}}
+{{define "change_avatar_path"}}图片文件的路径，前面要带上位置前缀；PNG、JPEG 或 WebP，最大 20 MB。取正中间的方形，多半显示成一个小圆。不换成新图填 null。{{end}}
+{{define "change_avatar_restore"}}恢复到第几版头像；填 0 可查看有哪些版本；不恢复填 null。{{end}}
+{{define "save_avatar"}}把你或{{template "user" .}}的头像存成 JPEG 文件，比如打开看看，或者给 draw_picture 参考。{{end}}
+{{define "save_avatar_whose"}}谁的头像：you 是你自己，user 是{{template "user" .}}。{{end}}
+{{define "save_avatar_version"}}你的第几版头像；填 null 是现在这张。{{template "user" .}}的只能填 null。{{end}}
+{{define "save_avatar_path"}}保存的目标路径，前面要带上位置前缀，缺少的目录会自动创建。以 / 结尾，表示放进那个目录并自动起名。不会覆盖已有的文件。{{end}}
+{{define "list_processes"}}列出你正在运行的：转到后台的程序，和各个 Space 里的命令，命令也包括最近结束的。没有开着或连不上的 Space 在 unreachable 里，那里有什么在运行，这里看不到。{{end}}
+{{define "set_room_directory"}}设定这个聊天室在哪个目录工作：以后在这里运行的命令从那个目录开始，Coding Agent 也在那里工作。只能设一次，之后不能再改。{{end}}
+{{define "set_room_directory_path"}}Space 里一个已有目录的路径，前面要带上位置前缀，比如 {{with .Spaces}}{{(index . 0).Name}}{{end}}:~/garden。{{end}}
 {{define "coding_agent_status"}}查看你的 Space 里有哪些 Coding Agent：是否登录、什么套餐、额度用了百分之多少、多久以后恢复。{{end}}
 {{/* 给替 Agent 搜索的模型的说明。它不是 Agent，也不会知道 Agent 的事。 */}}
 {{define "web_searcher"}}你负责查资料。请用网页搜索查清楚下面的问题，根据查到的内容写一段简短的回答。

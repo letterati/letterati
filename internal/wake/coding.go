@@ -92,18 +92,9 @@ func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 		if at.refused != "" {
 			return at.refused, false, nil
 		}
-		// The Space may have been taken back since, or be shared now. How the agent
-		// has it at this moment says how the coding agent works there.
-		q := dbq.New(tx)
-		if err := q.LockInstallation(w.ctx); err != nil {
-			return "", false, err
-		}
-		mode, err := q.HoldGrant(w.ctx, dbq.HoldGrantParams{SpaceID: at.Space, AgentID: w.agent.ID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return w.voice.Space(spacetools.Result{Say: "space_gone", Space: at.Name}), false, nil
-		}
-		if err != nil {
-			return "", false, err
+		mode, gone, err := w.holds(tx, at)
+		if err != nil || gone != "" {
+			return gone, false, err
 		}
 		var coming rooms.Coming
 		if vendor != "" {
@@ -121,6 +112,21 @@ func (w *wake) toWork(step int64, i int, c llm.ToolCall) (bool, error) {
 		}
 		return w.voice.Room(res), !res.Refused, err
 	})
+}
+
+// holds has the agent keep the Space of a place until the transaction ends. It may have been
+// taken back since somebody looked, which gone says then, or be shared now: how the agent has
+// it at this moment says how a coding agent works there.
+func (w *wake) holds(tx pgx.Tx, at workplace) (mode, gone string, err error) {
+	q := dbq.New(tx)
+	if err := q.LockInstallation(w.ctx); err != nil {
+		return "", "", err
+	}
+	mode, err = q.HoldGrant(w.ctx, dbq.HoldGrantParams{SpaceID: at.Space, AgentID: w.agent.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", w.voice.Space(spacetools.Result{Say: "space_gone", Space: at.Name}), nil
+	}
+	return mode, "", err
 }
 
 // workplace looks for the Space that is meant and the directory in it, and, with a

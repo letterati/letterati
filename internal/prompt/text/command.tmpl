@@ -28,100 +28,18 @@
 {{define "forward_no_space"}}Not opened: this Space is not yours any more.{{end}}
 {{define "forward_what"}}Nothing was done: Letterati does not know this use of letterati forward. See: letterati forward help{{end}}
 
-{{define "avatar_bots"}}{{if .Avatars.Bots}}
-
-Platform	Avatar{{range .Avatars.Bots}}
-{{plain .Platform}}	{{template "bot_has" .}}{{end}}
-{{range .Avatars.Bots}}{{template "avatar_refused" .}}{{if .Reviewed}}{{template "bot_reviewed" .Platform}}{{end}}{{end}}{{end}}{{end}}
-{{define "avatar_set"}}Done. {{with .Avatars.One}}Your avatar is version {{.Version}} now{{with .From}}, with the picture of version {{.}}{{end}}.{{end}}{{template "avatar_bots" .}}{{end}}
-{{define "avatar_list"}}{{with .Avatars.All}}Your avatars, the one you have first:
-Version	By	Picture of{{range .}}
-{{.Version}}	{{if .BySelf}}yourself{{else}}{{template "user" $}}{{end}}	{{with .From}}version {{.}}{{end}}{{end}}{{template "avatar_bots" $}}{{else}}You have no avatar, and never had one.{{end}}{{end}}
-{{define "avatar_shown"}}{{plain .Avatars.Path}}{{end}}
-{{define "avatar_none"}}Nothing was done: {{if .Avatars.OfUser}}{{template "user" .}} has no avatar.{{else if .Avatars.One.Version}}you never had an avatar of version {{.Avatars.One.Version}}. See: letterati self avatar list{{else}}you have no avatar.{{end}}{{end}}
-{{define "avatar_kind"}}Not changed: {{plain .Avatars.Path}} is no PNG, JPEG or WebP picture.{{end}}
-{{define "avatar_shut"}}Not changed: {{plain .Avatars.Path}} is damaged, or too big. A picture has at most 20 MB and 50 million pixels.{{end}}
-{{define "avatar_missing"}}Nothing was done: there is no {{plain .Avatars.Path}} in this Space.{{end}}
-{{define "avatar_there"}}Nothing was done: {{plain .Avatars.Path}} is there already. Say with --to where else to put it.{{end}}
-{{define "avatar_unreadable"}}Nothing was done with {{plain .Avatars.Path}}: {{plain .Avatars.Reason}}{{end}}
-{{define "avatar_away"}}Nothing was done: the connection to this Space broke off. Try again in a moment.{{end}}
-{{define "avatar_storage"}}Nothing was done: Letterati cannot get at its file storage now. Try again later.{{end}}
-{{define "avatar_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
-{{define "avatar_what"}}Nothing was done: Letterati does not know this use of letterati self. See: letterati self help{{end}}
-
-{{define "self_shown"}}{{with .Self}}Name	{{plain $.Name}}
-Handle	{{with .Handle}}@{{plain .}}{{else}}none{{end}}
-User	{{if .Calls}}{{plain .Calls}}{{if .Unsaid}} (their own name; you have not settled on another){{end}}{{else}}you have not settled on what to call them, and they did not give their name{{end}}
-Avatar	{{if .Avatar}}set{{else}}none{{end}}
-Colour	{{with .Hue}}{{template "hue_name" (add . 0)}} (hue {{.}}){{else}}none{{end}}
-Model	{{if .Runs.Model}}{{template "self_model" .Runs}}{{else}}not known before you have thought for the first time{{end}}{{if .Bots}}
-
-Platform	Bot	Name	Avatar{{range .Bots}}
-{{plain .Name.Platform}}	{{plain .Called}}	{{template "bot_has" .Name}}	{{with .Avatar}}{{template "bot_has" .}}{{end}}{{end}}
-{{range .Bots}}{{if .Name.Refused}}
-{{plain .Name.Platform}} refused your name{{with .Name.Detail}}, and said: {{plain .}}{{end}}. It is asked again from time to time.{{end}}{{with .Avatar}}{{template "avatar_refused" .}}{{end}}{{if .Reviewed}}{{template "bot_reviewed" .Name.Platform}}{{end}}{{end}}{{else}}
-Bots	none{{end}}{{end}}{{end}}
-{{define "bot_has"}}{{if .Has}}up to date{{else if .Refused}}refused{{else}}updates soon{{end}}{{end}}
-{{define "avatar_refused"}}{{if .Refused}}
-{{plain .Platform}} refused your avatar{{with .Detail}}, and said: {{plain .}}{{end}}. It is asked again from time to time.{{end}}{{end}}
-{{define "bot_reviewed"}}
-Where the organisation on {{plain .}} reviews its apps, a change is seen once somebody there has allowed it.{{end}}
-{{/* Broad enough that every hue has the right one. */}}
-{{define "hue_name"}}{{if lt . 10}}pink{{else if lt . 45}}red{{else if lt . 85}}orange{{else if lt . 125}}yellow{{else if lt . 165}}green{{else if lt . 225}}cyan{{else if lt . 285}}blue{{else if lt . 320}}purple{{else}}pink{{end}}{{end}}
-{{define "self_model"}}{{plain .Model}} ({{with .Named}}{{plain .}}{{else}}{{template "provider" .Provider}}{{end}}){{end}}
-{{define "provider"}}{{if eq . "chatgpt"}}ChatGPT subscription{{else if eq . "anthropic"}}Anthropic{{else if eq . "openai"}}OpenAI{{else if eq . "gemini"}}Gemini{{else if eq . "openrouter"}}OpenRouter{{else}}a provider that is not connected any more{{end}}{{end}}
-
-{{define "process_list"}}{{with .Processes}}{{if or .Running .Ended}}ID	Status	Ran for	Command{{range .Running}}
-{{template "process_row" .}}{{end}}{{range .Ended}}
-{{template "process_row" .}}{{end}}{{with .More}}
-
-{{.}} older ones are not listed.{{end}}{{else}}You have run no command in this Space lately.{{end}}{{end}}{{end}}
-{{define "process_row"}}{{id "process" .ID}}	{{if eq .State "running"}}running{{else if eq .State "exited"}}ended with exit code {{.ExitCode}}{{else if eq .State "stopped"}}stopped{{else if eq .State "timed_out"}}stopped at its time limit{{else if eq .State "failed"}}did not run{{else}}lost: nobody knows how it ended{{end}}	{{span .TookMS}}	{{.Command}}{{end}}
-{{define "process_away"}}Nothing is known: the connection to this Space broke off. Try again in a moment.{{end}}
-{{define "process_no_space"}}Nothing is known: this Space is not yours any more.{{end}}
-
-{{define "place_set"}}This room works in {{plain .Text}} from now on.{{end}}
-{{define "place_already"}}Nothing was done: this room works in {{plain .Text}} already, and that does not change.{{end}}
-{{define "place_outside"}}Nothing was done: only a room can work in a directory, and this was not called from one.{{end}}
-{{define "place_none"}}Nothing was done: there is no directory {{plain .Text}} in this Space.{{end}}
-{{define "place_away"}}Nothing was done: the connection to this Space broke off. Try again in a moment.{{end}}
-{{define "place_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
-
-{{define "space_state"}}{{if eq .Space.State "disabled"}}{{template "user" .}} has disconnected the Space “{{.Space.Space}}”{{else if or (eq .Space.State "confirm_host_key") (eq .Space.State "taken") (eq .Space.State "key_lost")}}the Space “{{.Space.Space}}” does not connect until {{template "user" .}} has seen to it on the web{{else if eq .Space.State "preparing"}}the Space “{{.Space.Space}}” is still being prepared, so try again in a while; {{template "user" .}} sees on the web how it stands{{else if eq .Space.State "stopped"}}the Space “{{.Space.Space}}” is stopped, and starts by itself when it is used{{else if eq .Space.State "starting"}}the Space “{{.Space.Space}}” is still starting, so try again in a while{{else if eq .Space.State "connected"}}the Space “{{.Space.Space}}” did not answer just now{{else}}the connection to the Space “{{.Space.Space}}” is lost; Letterati is connecting again, so try again in a while{{end}}{{end}}
-{{define "coding_status"}}{{range $i, $one := .CodingSpaces}}{{if $i}}
-
-{{end}}“{{plain .Name}}” ({{if .Own}}your own{{else}}{{template "user" $}}’s machine{{end}}){{if .State}} cannot be asked now: {{template "space_state" ($.At .Name .State)}}. {{if .Programs}}What was found before:{{else}}Nothing is known from before, either.{{end}}{{end}}{{if .Programs}}
-Program	Status	Quota	Models	Used	Resets	Asked{{range .Programs}}
-{{.Name}}	{{template "coding_account" .}}{{end}}{{end}}{{else}}You have no Space now.{{end}}{{end}}
-{{define "coding_account"}}{{if .Failure}}unknown: {{if eq .Failure "late"}}that machine did not answer in time{{else}}it could not be asked on that machine{{end}}
-{{- else if not .Installed}}not installed
-{{- else if not .SignedIn}}not signed in
-{{- else if eq .Paid "subscription"}}subscription{{with .Plan}} ({{plain .}}){{end}}
-{{- else if eq .Paid "use"}}billed by use
-{{- else}}signed in{{end}}
-{{- if .Unknown}}	{{template "quota_unknown" .Unknown}}
-{{- else}}{{range $i, $one := .Windows}}{{if $i}}
-	{{end}}	{{template "coding_window" .}}{{if not $i}}	{{template "coding_ago" $}}{{end}}{{else}}					{{template "coding_ago" .}}{{end}}{{end}}{{end}}
-{{define "coding_window"}}{{if .Long}}{{length .Long}}{{else}}—{{end}}	{{with .Group}}{{plain .}}{{else}}all{{end}}	{{.Used}}%	{{if .Over}}has reset{{else if .In}}in {{length .In}}{{else}}—{{end}}{{end}}
-{{define "coding_ago"}}{{with .Ago}}{{length .}} ago{{end}}{{end}}
-{{define "quota_unknown"}}{{if eq . "no_way"}}not available{{else}}unknown: {{if eq . "too_often"}}the vendor was asked too often, and is not asked again within five minutes{{else if eq . "signed_out"}}the login does not hold any more, and somebody has to sign in again{{else if eq . "not_allowed"}}the vendor does not let this account ask{{else if eq . "late"}}there was no answer in time{{else if eq . "network"}}that machine could not reach the vendor{{else}}nobody can say why{{end}}{{end}}{{end}}
-
 {{define "library_item"}}{{if .Favorite}}★ {{end}}“{{plain .Name}}” ({{template "library_kind" .}}{{with .File.Sticker}}{{with .Emoji}}, {{short .}}{{end}}{{with .Set}}, of the set {{short .}}{{end}}{{end}}){{end}}
 {{define "library_kind"}}{{if eq .Kind "custom_emoji"}}custom emoji{{else}}sticker{{end}}{{with .File.Sticker}}{{if ne .Format "static"}}, moves{{end}}{{end}}{{end}}
-{{define "library_list"}}{{with .Library}}{{if not .Total}}Your sticker library is empty. You collect what somebody sent with the tool collect_sticker, and files of this Space with letterati sticker add.{{else}}Your sticker library has {{.Total}}.{{if or .Words .Favorites .Recent}} You asked for{{if .Favorites}} favorites{{else}} those{{end}}{{if .Recent}} that you have sent, the latest first{{end}}{{with .Words}}{{if $.Library.Recent}},{{end}} with one of: {{plain (join . ", ")}}{{end}}. Found: {{if .Found}}{{add (len .Found) .More}}{{else}}none{{end}}.{{end}}{{if .Numbered}}{{if .Found}} The numbers are those on the sheet.{{end}}{{end}}{{if .Found}}
-{{if .Numbered}}No.{{end}}	Name	Kind	Emoji	Set	Favorite	Sent	Last	Found by	Note{{range $i, $one := .Found}}
-{{if $.Library.Numbered}}{{add $i 1}}{{end}}	{{plain .Name}}	{{template "library_kind" .}}	{{with .File.Sticker}}{{short .Emoji}}	{{short .Set}}{{else}}	{{end}}	{{if .Favorite}}yes{{end}}	{{if eq .Times 1}}once{{else if .Times}}{{.Times}} times{{end}}	{{.When}}	{{plain (join .By ", ")}}	{{short .Note}}{{end}}{{end}}{{if .More}}
+{{define "library_list"}}{{with .Library}}{{if not .Total}}Your sticker library is empty. You collect what somebody sent with the tool collect_sticker, and files of this Space with letterati sticker add.{{else}}Your sticker library has {{.Total}}.{{with .Words}} You asked for those with one of: {{plain (join . ", ")}}. Found: {{if $.Library.Found}}{{add (len $.Library.Found) $.Library.More}}{{else}}none{{end}}.{{end}}{{if .Found}} The numbers are those on the sheet.
+No.	Name	Kind	Emoji	Set	Favorite	Found by	Note{{range $i, $one := .Found}}
+{{add $i 1}}	{{plain .Name}}	{{template "library_kind" .}}	{{with .File.Sticker}}{{short .Emoji}}	{{short .Set}}{{else}}	{{end}}	{{if .Favorite}}yes{{end}}	{{plain (join .By ", ")}}	{{short .Note}}{{end}}{{end}}{{if .More}}
 {{.More}} more are not in this list.{{end}}{{end}}{{end}}{{end}}
 {{define "library_shown"}}{{with .Library}}{{if .Number}}The sticker in {{id "message" .Number}} of this conversation{{if .One.Name}}, which you have in your library: {{template "library_item" .One}}{{else}}, which you do not have in your library{{with .One.File.Sticker}}{{if ne .Format "static"}}; it moves{{end}}{{with .Emoji}}; it stands for {{short .}}{{end}}{{with .Set}}; it is of the set {{short .}}{{end}}{{end}}{{end}}{{else}}{{template "library_item" .One}}{{end}}.{{with .One.Note}}
 Note: {{plain .}}{{end}}{{range $i, $path := .Paths}}
 {{if $i}}Still picture{{else}}File{{end}}: {{plain $path}}{{end}}{{end}}{{end}}
 {{define "library_added"}}Added: {{template "library_item" .Library.One}}. You can send it with say.{{with .Library.One.Note}}
 Note: {{plain .}}{{end}}{{end}}
-{{define "library_noted"}}{{with .Library.One}}{{if .Note}}The note of “{{plain .Name}}” is now: {{plain .Note}}{{else}}“{{plain .Name}}” has no note now.{{end}}{{end}}{{end}}
-{{define "library_favored"}}“{{plain .Library.One.Name}}” is {{if .Library.One.Favorite}}{{if .Library.Same}}a favorite already{{else}}a favorite now{{end}}{{else}}{{if .Library.Same}}no favorite anyway{{else}}no favorite any more{{end}}{{end}}.{{end}}
-{{define "library_renamed"}}{{if .Library.Same}}Nothing was changed: it is called “{{plain .Library.One.Name}}” already.{{else}}“{{plain .Library.Was}}” is called “{{plain .Library.One.Name}}” now. What you sent before still shows it.{{end}}{{end}}
-{{define "library_deleted"}}Deleted: {{template "library_item" .Library.One}}. What you sent before still shows it.{{end}}
-{{define "library_none"}}Nothing was done: your sticker library has nothing called “{{short .Library.Name}}”. See: letterati sticker list{{end}}
+{{define "library_none"}}Nothing was done: your sticker library has nothing called “{{short .Library.Name}}”. The tool find_stickers looks for a name.{{end}}
 {{define "library_number"}}Nothing was done: your sticker library has nothing called “{{short .Library.Name}}”, and in the conversation that this was called from there is no message with that id that has a sticker.{{end}}
 {{define "library_taken"}}Nothing was done: your sticker library has something called “{{short .Library.Name}}” already. Take another name.{{end}}
 {{define "library_has"}}Not added: you have the same file already: {{template "library_item" .Library.One}}.{{end}}
@@ -139,40 +57,3 @@ Note: {{plain .}}{{end}}{{end}}
 {{define "library_storage"}}Nothing was done: Letterati cannot get at its file storage now. Try again later.{{end}}
 {{define "library_no_space"}}Nothing was done: this Space is not yours any more.{{end}}
 {{define "library_what"}}Nothing was done: Letterati does not know this use of letterati sticker. See: letterati sticker help{{end}}
-
-{{define "drawn"}}Drawn, and saved at {{plain .Draw.Path}} ({{.Draw.Type}}).
-{{template "draw_cost" .Draw}}{{end}}
-{{define "draw_cost"}}Model: {{.Model}}. {{if not .Priced}}What it cost is not known.{{else if .Estimated}}It cost about ${{printf "%.4f" .Cost}}, reckoned from public prices.{{else}}It cost ${{printf "%.4f" .Cost}}.{{end}}{{end}}
-{{define "draw_others"}}{{range $i, $m := .Others}}{{if $i}}, {{end}}{{$m}}{{end}}{{end}}
-{{define "draw_failed"}}No picture came of this. {{template "draw_problem" .}}{{if .Draw.Detail}} Its provider says: “{{plain .Draw.Detail}}”.{{end}}{{if .Draw.Unsure}} It may have cost money all the same.{{end}} No other model was asked instead.{{if .Draw.Others}} You can call it again and name one of these with --model: {{template "draw_others" .Draw}}.{{end}}{{end}}
-{{define "search_problem"}}{{with .Found}}{{if eq .Problem "none"}}There is no model that can search at the moment.{{else if eq .Problem "late"}}{{.Model}} did not finish within {{.Minutes}} minutes. A narrower question may help.
-{{- else if eq .Problem "unknown_model"}}There is no model “{{plain .Model}}” that you can have search.
-{{- else if eq .Problem "empty"}}{{.Model}} answered with nothing. Another way to put the question may help.
-{{- else if eq .Problem "not_connected"}}The provider of {{.Model}} is not connected any more. Only {{template "user" $}} can change that, under Administration → Providers.
-{{- else if eq .Problem "auth"}}The provider of {{.Model}} did not accept the key or the login. Only {{template "user" $}} can change that, under Administration → Providers.
-{{- else if eq .Problem "limit"}}The allowance or the credit for {{.Model}} is used up. Trying again soon does not help.
-{{- else if eq .Problem "effort"}}{{.Model}} does not take the effort that is set for it. Only {{template "user" $}} can change that, under Administration → Models and uses.
-{{- else if eq .Problem "rate_limited"}}{{.Model}} was asked too much in a short time. Try again in a few minutes.
-{{- else if eq .Problem "unavailable"}}The provider of {{.Model}} could not be reached or has trouble. Trying again later may help.
-{{- else}}The provider of {{.Model}} refused the request.{{end}}{{end}}{{end}}
-{{define "draw_problem"}}{{if eq .Draw.Problem "late"}}{{.Draw.Model}} did not finish within {{.Draw.Minutes}} minutes.
-{{- else if eq .Draw.Problem "empty"}}{{.Draw.Model}} answered without a picture. Another description may help.
-{{- else}}{{template "search_problem" .}}{{end}}{{end}}
-{{define "draw_nobody"}}Not drawn: no model for drawing is chosen, or its provider is not connected. Only the user can change that, under Administration → Models and uses.{{end}}
-{{define "draw_unknown"}}Not drawn: there is no model “{{plain .Draw.Wanted}}” that you can have draw. There are: {{template "draw_others" .Draw}}.{{end}}
-{{define "draw_asleep"}}Not drawn: you are paused, or you and the user are saying goodbye. Nothing is drawn meanwhile.{{end}}
-{{define "draw_missing"}}Not drawn: there is no {{plain .Draw.Path}}.{{end}}
-{{define "draw_kind"}}Not drawn: {{plain .Draw.Path}} is not a PNG, JPEG, WebP or GIF picture.{{end}}
-{{define "draw_shut"}}Not drawn: {{plain .Draw.Path}} is damaged or too big. A picture to go by has {{size .Draw.MaxReference}} at most.{{end}}
-{{define "draw_there"}}Not drawn: {{plain .Draw.Path}} is there already, and no file is overwritten. Say with --out where else to put it.{{end}}
-{{define "draw_unreadable"}}Not drawn. {{plain .Draw.Path}}: {{plain .Draw.Reason}}{{end}}
-{{define "draw_away"}}Not drawn: the connection to this Space broke off. Try again in a moment.{{end}}
-{{define "draw_storage"}}Not drawn: Letterati cannot get at its file storage now. Try again later.{{end}}
-{{define "draw_no_space"}}Not drawn: this Space is not yours any more.{{end}}
-{{define "draw_what"}}Not drawn: Letterati does not know this use of letterati draw. See: letterati draw help{{end}}
-{{define "draw_taken"}}Drawn, but not saved: meanwhile there is another file at {{plain .Draw.Path}}, and none is overwritten. The picture is lost, and has to be paid for.
-{{template "draw_cost" .Draw}}{{end}}
-{{define "draw_unsaved"}}Drawn, but not saved at {{plain .Draw.Path}}: {{plain .Draw.Reason}}. The picture is lost, and has to be paid for.
-{{template "draw_cost" .Draw}}{{end}}
-{{define "draw_lost"}}Drawn, but not saved: this Space is not yours any more. The picture is lost, and has to be paid for.
-{{template "draw_cost" .Draw}}{{end}}

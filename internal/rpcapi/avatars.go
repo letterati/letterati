@@ -45,7 +45,7 @@ func (s *avatarService) SetAvatar(ctx context.Context, req *connect.Request[lett
 	if err != nil {
 		return nil, avatarProblem(err)
 	}
-	a, err := s.Agents.SetAvatar(ctx, whose, &made.ID, false)
+	a, err := s.Agents.SetAvatar(ctx, whose, &made.ID)
 	if err != nil {
 		return nil, avatarProblem(err)
 	}
@@ -57,7 +57,7 @@ func (s *avatarService) RestoreAvatar(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.Agents.RestoreAvatar(ctx, whose, int(req.Msg.GetVersion()), false)
+	a, err := s.Agents.RestoreAvatar(ctx, whose, int(req.Msg.GetVersion()))
 	if err != nil {
 		return nil, avatarProblem(err)
 	}
@@ -65,7 +65,7 @@ func (s *avatarService) RestoreAvatar(ctx context.Context, req *connect.Request[
 }
 
 func (s *avatarService) RemoveAvatar(ctx context.Context, _ *connect.Request[letterativ1.RemoveAvatarRequest]) (*connect.Response[letterativ1.RemoveAvatarResponse], error) {
-	if _, err := s.Agents.SetAvatar(ctx, agents.TheUser, nil, false); err != nil {
+	if _, err := s.Agents.SetAvatar(ctx, agents.TheUser, nil); err != nil {
 		return nil, avatarProblem(err)
 	}
 	return connect.NewResponse(&letterativ1.RemoveAvatarResponse{}), nil
