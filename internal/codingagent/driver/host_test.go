@@ -87,7 +87,9 @@ func (h *host) stands(how map[string]any) {
 		h.t.Fatal(err)
 	}
 	dir := filepath.Join(h.home, ".fake-coding")
-	if err := errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, "settings.json"), b, 0o600)); err != nil {
+	// At once, since a program that still runs may be reading it.
+	path := filepath.Join(dir, "settings.json")
+	if err := errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(path+".new", b, 0o600), os.Rename(path+".new", path)); err != nil {
 		h.t.Fatal(err)
 	}
 }
