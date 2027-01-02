@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -56,6 +57,51 @@ func (a Agent) List(ctx context.Context, space uuid.UUID, path string) (files []
 		files = append(files, file(f))
 	}
 	return files, res.Msg.GetTruncated(), nil
+}
+
+// Directory is one that lies in another.
+type Directory struct {
+	Name string
+	// Repository says that it is the top of a git repository, or of a worktree.
+	Repository bool
+}
+
+// Directories lists the directories in one, and the links to some, and returns its
+// absolute path with them (ErrMissing). With a prefix it is only those whose names begin
+// with that, in any case. Those that begin with a dot come last, and more says that there
+// are others than the most that were asked for.
+func (a Agent) Directories(ctx context.Context, space uuid.UUID, path, prefix string, most int) (at string, in []Directory, more bool, err error) {
+	c, used, err := a.connection(ctx, space, "")
+	if err != nil {
+		return "", nil, false, err
+	}
+	defer used()
+	res, err := c.client.ListDirectories(ctx, connect.NewRequest(&spacev1.ListDirectoriesRequest{Path: path, Prefix: prefix, Most: int32(most)})) //nolint:gosec // some hundreds
+	if err != nil {
+		return "", nil, false, c.failed(err)
+	}
+	for _, d := range res.Msg.GetDirectories() {
+		// One whose name is not for a page to show cannot be chosen there either.
+		if name := d.GetName(); len(in) < most && name != "" && name == say(name, maxPath) && !strings.Contains(name, "/") {
+			in = append(in, Directory{Name: name, Repository: d.GetRepository()})
+		}
+	}
+	return say(res.Msg.GetPath(), maxPath), in, res.Msg.GetMore(), nil
+}
+
+// MakeDirectory makes a directory in one that is there (ErrMissing), and returns its
+// absolute path. One that is there already is as good.
+func (a Agent) MakeDirectory(ctx context.Context, space uuid.UUID, path string) (string, error) {
+	c, used, err := a.connection(ctx, space, "")
+	if err != nil {
+		return "", err
+	}
+	defer used()
+	res, err := c.client.MakeDirectory(ctx, connect.NewRequest(&spacev1.MakeDirectoryRequest{Path: path}))
+	if err != nil {
+		return "", c.failed(err)
+	}
+	return say(res.Msg.GetPath(), maxPath), nil
 }
 
 // Stat looks at what is at a path, through links (ErrMissing).

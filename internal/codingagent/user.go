@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +33,8 @@ var (
 	ErrDecided = errors.New("the request does not wait any more")
 	// ErrNoDirectory means that there is no such directory on the machine.
 	ErrNoDirectory = errors.New("no such directory")
+	// ErrNotMade means that the machine did not let a directory be made.
+	ErrNotMade = errors.New("the directory could not be made")
 )
 
 // Vendors are the programs there can be, in the order they are offered in.
@@ -59,10 +60,8 @@ const (
 	remembered  = 5 * time.Minute
 	// maxLooked is how much a program may print of itself.
 	maxLooked = 8 << 20
-	// maxNames is how many directories are listed, and maxLinks how many links
-	// among them are followed to see what they are.
+	// maxNames is how many directories are listed.
 	maxNames = 500
-	maxLinks = 50
 	// maxSetting is how long the name of a model may be, and maxPath a path.
 	maxSetting = 200
 	maxPath    = 4096
@@ -103,26 +102,17 @@ type looked struct {
 	standings []Standing
 }
 
-// LookAround finds out which programs there are in a Space, and says in which
-// directories they were at work there. What was found lately is not looked for
-// again unless it has to be. Only then is a machine started that is stopped: a page
+// LookAround finds out which programs there are in a Space. What was found lately is not
+// looked for again unless it has to be. Only then is a machine started that is stopped: a page
 // that is opened is no reason to.
-func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Standing, []string, error) {
+func (h *Host) LookAround(ctx context.Context, in uuid.UUID, again bool) ([]Standing, error) {
 	as := h.Spaces.ForUser()
 	if !again {
 		as = as.Quietly()
 	} else if err := as.Ready(ctx, in); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	found, err := h.lookAround(ctx, as, in, again)
-	if err != nil {
-		return nil, nil, err
-	}
-	recent, err := dbq.New(h.Pool).RecentDirectories(ctx, in)
-	if err != nil {
-		return nil, nil, fmt.Errorf("list the directories of late: %w", err)
-	}
-	return found, recent, nil
+	return h.lookAround(ctx, as, in, again)
 }
 
 // inRoom is the coding agent in a room that has a Space to work in. ErrNone means that
@@ -242,12 +232,9 @@ func run(ctx context.Context, as space.Agent, in uuid.UUID, command, input strin
 // Directory is a directory in a Space with the directories in it.
 type Directory struct {
 	Path string
-	// Names begin with those that do not begin with a dot. More says that some
-	// are left out.
-	Names []string
-	More  bool
-	// Repository says that it is the top of a git repository.
-	Repository bool
+	// In begins with those that do not begin with a dot. More says that some are left out.
+	In   []space.Directory
+	More bool
 }
 
 func cleanPath(p string) (string, error) {
@@ -273,9 +260,30 @@ func (h *Host) directory(ctx context.Context, as space.Agent, in uuid.UUID, name
 	return f, err
 }
 
-// Directories lists what is in a directory; an empty name is the home
-// directory.
-func (h *Host) Directories(ctx context.Context, in uuid.UUID, name string) (Directory, error) {
+// RecentPlaces are those where the user had work done, in all Spaces they may choose one
+// in, the latest first.
+func (h *Host) RecentPlaces(ctx context.Context) ([]rooms.Place, error) {
+	rows, err := dbq.New(h.Pool).RecentPlaces(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the places of late: %w", err)
+	}
+	out := make([]rooms.Place, len(rows))
+	for i, r := range rows {
+		out[i] = rooms.Place{Space: r.SpaceID, Directory: r.Directory}
+	}
+	return out, nil
+}
+
+// Directories lists the directories in one whose names begin with prefix; an empty name
+// is the home directory.
+func (h *Host) Directories(ctx context.Context, in uuid.UUID, name, prefix string) (Directory, error) {
+	name, err := cleanPath(name)
+	if err != nil {
+		return Directory{}, err
+	}
+	if len(prefix) > maxPath || !utf8.ValidString(prefix) {
+		return Directory{}, ErrInvalid
+	}
 	as := h.Spaces.ForUser()
 	if err := as.Ready(ctx, in); err != nil {
 		return Directory{}, err
@@ -286,43 +294,9 @@ func (h *Host) Directories(ctx context.Context, in uuid.UUID, name string) (Dire
 	if err != nil {
 		return Directory{}, err
 	}
-	files, more, err := as.List(ctx, in, top.Path)
-	if err != nil {
-		return Directory{}, err
-	}
-	out := Directory{Path: top.Path, More: more}
-	links := 0
-	for _, f := range files {
-		name := path.Base(f.Path)
-		out.Repository = out.Repository || name == ".git"
-		if f.Link && links < maxLinks {
-			links++
-			// One that leads nowhere is none.
-			if to, err := as.Stat(ctx, in, f.Path); err == nil {
-				f.Dir = to.Dir
-			}
-		}
-		if f.Dir {
-			out.Names = append(out.Names, name)
-		}
-	}
-	if more && !out.Repository {
-		_, err := as.Stat(ctx, in, path.Join(top.Path, ".git"))
-		out.Repository = err == nil
-	}
-	slices.SortStableFunc(out.Names, func(a, b string) int {
-		if x, y := strings.HasPrefix(a, "."), strings.HasPrefix(b, "."); x != y {
-			if x {
-				return 1
-			}
-			return -1
-		}
-		return strings.Compare(a, b)
-	})
-	if len(out.Names) > maxNames {
-		out.Names, out.More = out.Names[:maxNames], true
-	}
-	return out, nil
+	var out Directory
+	out.Path, out.In, out.More, err = as.Directories(ctx, in, top.Path, prefix, maxNames)
+	return out, err
 }
 
 // Opening is a room with a coding agent that the user opens. The page makes
@@ -331,7 +305,9 @@ type Opening struct {
 	ID        uuid.UUID
 	Space     uuid.UUID
 	Directory string
-	Vendor    string
+	// Create makes the directory first.
+	Create bool
+	Vendor string
 	driver.Settings
 	// Agent is there from the start, and the first message is for it; Nil for
 	// none.
@@ -418,7 +394,7 @@ func (h *Host) comes(ctx context.Context, id uuid.UUID, o Opening) (rooms.Coming
 	if !slices.Contains(prompt.Languages, o.Language) {
 		o.Language = prompt.Languages[0]
 	}
-	at, err := h.place(ctx, o.Space, o.Directory)
+	at, err := h.place(ctx, o.Space, o.Directory, o.Create)
 	if err != nil {
 		return rooms.Coming{}, err
 	}
@@ -426,22 +402,46 @@ func (h *Host) comes(ctx context.Context, id uuid.UUID, o Opening) (rooms.Coming
 	return rooms.Coming{ID: id, Place: at, Make: func(tx pgx.Tx) error { return h.make(ctx, tx, id, o, nil) }}, nil
 }
 
-// place looks for a directory that the user chose for a room. They cannot choose one
-// in a Space that an agent has to itself.
-func (h *Host) place(ctx context.Context, in uuid.UUID, directory string) (rooms.Place, error) {
+// place looks for a directory that the user chose for a room, or makes it. They cannot
+// choose one in a Space that an agent has to itself. While a machine has yet to start, a
+// directory where they had work done before is taken as it is: should it be gone, the
+// coding agent says so in the room.
+func (h *Host) place(ctx context.Context, in uuid.UUID, directory string, create bool) (rooms.Place, error) {
 	as := h.Spaces.ForUser()
+	at := rooms.Place{Space: in, Directory: directory}
+	if starting, err := as.Wake(ctx, in); err != nil {
+		return rooms.Place{}, err
+	} else if starting && !create {
+		if known, err := h.RecentPlaces(ctx); err != nil || slices.Contains(known, at) {
+			return at, err
+		}
+	}
 	if err := as.Ready(ctx, in); err != nil {
 		return rooms.Place{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, callWithin)
 	defer cancel()
-	at, err := h.directory(ctx, as, in, directory)
-	return rooms.Place{Space: in, Directory: at.Path}, err
+	if create {
+		name, err := cleanPath(directory)
+		if err != nil {
+			return rooms.Place{}, err
+		}
+		at.Directory, err = as.MakeDirectory(ctx, in, name)
+		if errors.Is(err, space.ErrMissing) {
+			return rooms.Place{}, ErrNoDirectory
+		} else if no, refused := errors.AsType[*space.InvalidError](err); refused {
+			return rooms.Place{}, fmt.Errorf("%w: %w", ErrNotMade, no)
+		}
+		return at, err
+	}
+	found, err := h.directory(ctx, as, in, directory)
+	at.Directory = found.Path
+	return at, err
 }
 
 // SetPlace says for the user where a room works, once.
-func (h *Host) SetPlace(ctx context.Context, room, in uuid.UUID, directory string) error {
-	at, err := h.place(ctx, in, directory)
+func (h *Host) SetPlace(ctx context.Context, room, in uuid.UUID, directory string, create bool) error {
+	at, err := h.place(ctx, in, directory, create)
 	if err != nil {
 		return err
 	}
@@ -456,7 +456,7 @@ func (h *Host) OpenRoom(ctx context.Context, o rooms.Opening, in uuid.UUID, dire
 		return fmt.Errorf("read room %s: %w", o.ID, err)
 	}
 	var err error
-	if o.Place, err = h.place(ctx, in, directory); err != nil {
+	if o.Place, err = h.place(ctx, in, directory, false); err != nil {
 		return err
 	}
 	return h.Rooms.Open(ctx, o)

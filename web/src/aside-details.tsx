@@ -25,12 +25,11 @@ import {
   personOf,
   remembered,
   type Settings,
-  isMissing,
   useStanding,
   vendors,
 } from "@/lib/coding"
 import type { Person } from "@/lib/mention"
-import { fromHome, whole } from "@/lib/path"
+import { fromHome } from "@/lib/path"
 import { portraitOf } from "@/lib/portrait"
 import { api, refreshArchived } from "@/lib/rooms"
 import { useSpaces } from "@/lib/spaces"
@@ -518,25 +517,29 @@ function Owner({ room: { place, codingAgent: program }, agents }: { room: Room; 
 function SetPlace({ room }: { room: Room }) {
   const [open, setOpen] = useState(false)
   const [placing, setPlacing] = useState(false)
-  const [wrong, setWrong] = useState<string>()
   const place = usePlace(undefined, { alone: true })
   const { codingAgent: gone } = room
-  const directory = place.directory.trim()
+  const { space, directory, create } = place
   const set = useMutation({
-    mutationFn: () => api.setPlace({ roomId: room.id, spaceId: place.space!.id, directory }),
+    mutationFn: () =>
+      api.setPlace({
+        roomId: room.id,
+        spaceId: space!.id,
+        directory,
+        createDirectory: create,
+      }),
     // Of an archived one nobody tells the page.
     onSuccess: refreshArchived,
-    onError: (error) => isMissing(error) && wrongly(m.coding_directory_missing()),
   })
-  function wrongly(why: string) {
-    setWrong(why)
-    // There it can be put right.
-    setPlacing(true)
-  }
-  const changed = () => {
-    setWrong(undefined)
-    set.reset()
-  }
+  const { code } = ConnectError.from(set.error)
+  const why =
+    code === Code.NotFound
+      ? m.coding_directory_missing
+      : code === Code.PermissionDenied
+        ? m.coding_directory_not_made
+        : code === Code.FailedPrecondition
+          ? m.coding_not_opened
+          : m.models_failed
   if (!open)
     return (
       <Fact name={m.coding_where()}>
@@ -557,27 +560,18 @@ function SetPlace({ room }: { room: Room }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-2">
       <span className="ui flex min-h-9 items-center text-muted-foreground">{m.coding_where()}</span>
       <div className="-mx-2 flex">
-        <Place place={place} wrong={wrong} changed={changed} open={placing} setOpen={setPlacing} />
+        <Place place={place} changed={() => set.reset()} open={placing} setOpen={setPlacing} />
       </div>
       <div className="remark text-pretty text-muted-foreground">
         <p>{m.room_place_once()}</p>
         {gone && <p>{m.room_place_leaves({ name: personOf(gone).name })}</p>}
       </div>
-      {set.error && !wrong && (
-        <Why
-          reason={{
-            text:
-              ConnectError.from(set.error).code === Code.FailedPrecondition
-                ? m.coding_not_opened()
-                : m.models_failed(),
-          }}
-        />
-      )}
+      {set.error && <Why reason={{ text: why() }} />}
       <div className="flex flex-wrap gap-2">
         <Button
           className={tall}
-          disabled={!place.ready || !directory || set.isPending}
-          onClick={() => (whole(directory) ? set.mutate() : wrongly(m.coding_directory_whole()))}
+          disabled={!space || !directory || set.isPending}
+          onClick={() => set.mutate()}
         >
           {m.room_place_confirm()}
         </Button>

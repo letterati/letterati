@@ -1580,30 +1580,37 @@ func (q *Queries) PutCodingTasks(ctx context.Context, arg PutCodingTasksParams) 
 	return err
 }
 
-const recentDirectories = `-- name: RecentDirectories :many
-SELECT directory FROM (
-    SELECT c.directory, c.created_at FROM coding_agents c WHERE c.space_id = $1::uuid AND NOT c.own
+const recentPlaces = `-- name: RecentPlaces :many
+SELECT d.space_id::uuid AS space_id, d.directory::text AS directory FROM (
+    SELECT c.space_id, c.directory, c.created_at FROM coding_agents c WHERE c.space_id IS NOT NULL AND NOT c.own
     UNION ALL
-    SELECT v.directory, v.created_at FROM conversations v
-    WHERE v.space_id = $1::uuid AND NOT EXISTS (SELECT FROM members m WHERE m.conversation_id = v.id AND m.coding_agent_id IS NOT NULL)
-) d GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20
+    SELECT v.space_id, v.directory, v.created_at FROM conversations v
+    WHERE v.space_id IS NOT NULL AND NOT EXISTS (SELECT FROM members m WHERE m.conversation_id = v.id AND m.coding_agent_id IS NOT NULL)
+) d WHERE NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = d.space_id AND g.mode = 'exclusive')
+GROUP BY d.space_id, d.directory ORDER BY max(d.created_at) DESC LIMIT 50
 `
 
-// Those of coding agents, and of rooms where none has been. Those an agent chose in
-// its own Space are not for the user to see.
-func (q *Queries) RecentDirectories(ctx context.Context, spaceID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, recentDirectories, spaceID)
+type RecentPlacesRow struct {
+	SpaceID   uuid.UUID
+	Directory string
+}
+
+// Where coding agents were put to work and rooms without one work, in every Space that no
+// agent has to itself. What an agent chose in its own Space is not for the user to see,
+// even once it is shared.
+func (q *Queries) RecentPlaces(ctx context.Context) ([]RecentPlacesRow, error) {
+	rows, err := q.db.Query(ctx, recentPlaces)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []RecentPlacesRow
 	for rows.Next() {
-		var directory string
-		if err := rows.Scan(&directory); err != nil {
+		var i RecentPlacesRow
+		if err := rows.Scan(&i.SpaceID, &i.Directory); err != nil {
 			return nil, err
 		}
-		items = append(items, directory)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

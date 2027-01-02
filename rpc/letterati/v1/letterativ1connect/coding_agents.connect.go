@@ -48,6 +48,9 @@ const (
 	// CodingAgentServiceGetCodingAccountProcedure is the fully-qualified name of the
 	// CodingAgentService's GetCodingAccount RPC.
 	CodingAgentServiceGetCodingAccountProcedure = "/letterati.v1.CodingAgentService/GetCodingAccount"
+	// CodingAgentServiceListRecentPlacesProcedure is the fully-qualified name of the
+	// CodingAgentService's ListRecentPlaces RPC.
+	CodingAgentServiceListRecentPlacesProcedure = "/letterati.v1.CodingAgentService/ListRecentPlaces"
 	// CodingAgentServiceListDirectoriesProcedure is the fully-qualified name of the
 	// CodingAgentService's ListDirectories RPC.
 	CodingAgentServiceListDirectoriesProcedure = "/letterati.v1.CodingAgentService/ListDirectories"
@@ -107,12 +110,19 @@ type CodingAgentServiceClient interface {
 	// model and starts no machine. It fails with FailedPrecondition when the Space is not
 	// connected and nothing is known from before.
 	GetCodingAccount(context.Context, *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error)
-	// ListDirectories lists what is in a directory of a Space, for the user to
-	// choose where to work. NotFound when there is no such directory.
+	// ListRecentPlaces returns where rooms work, in all Spaces that the user may choose
+	// one in, the latest first. It asks no machine.
+	ListRecentPlaces(context.Context, *connect.Request[v1.ListRecentPlacesRequest]) (*connect.Response[v1.ListRecentPlacesResponse], error)
+	// ListDirectories lists the directories in one of a Space, for the user to choose
+	// where to work. A machine that is stopped is started for it, and FailedPrecondition
+	// while that takes longer than the call waits. NotFound when there is no such
+	// directory.
 	ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error)
 	// OpenCodingRoom opens a room with one and says the first message there.
 	// Sent twice it opens one. It fails with NotFound when there is no such
-	// directory, and with FailedPrecondition as LookAround does.
+	// directory, and with FailedPrecondition as LookAround does. While the machine is
+	// stopped or starts, a directory of ListRecentPlaces is taken as it is, and the
+	// coding agent begins once the machine has started.
 	OpenCodingRoom(context.Context, *connect.Request[v1.OpenCodingRoomRequest]) (*connect.Response[v1.OpenCodingRoomResponse], error)
 	// InviteCodingAgent brings one into a room that is there. It does nothing until
 	// somebody says something to it. Sent twice it brings one. It fails as
@@ -192,6 +202,12 @@ func NewCodingAgentServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(codingAgentServiceMethods.ByName("GetCodingAccount")),
 			connect.WithClientOptions(opts...),
 		),
+		listRecentPlaces: connect.NewClient[v1.ListRecentPlacesRequest, v1.ListRecentPlacesResponse](
+			httpClient,
+			baseURL+CodingAgentServiceListRecentPlacesProcedure,
+			connect.WithSchema(codingAgentServiceMethods.ByName("ListRecentPlaces")),
+			connect.WithClientOptions(opts...),
+		),
 		listDirectories: connect.NewClient[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse](
 			httpClient,
 			baseURL+CodingAgentServiceListDirectoriesProcedure,
@@ -268,6 +284,7 @@ type codingAgentServiceClient struct {
 	beginCodingSignIn  *connect.Client[v1.BeginCodingSignInRequest, v1.BeginCodingSignInResponse]
 	cancelCodingSignIn *connect.Client[v1.CancelCodingSignInRequest, v1.CancelCodingSignInResponse]
 	getCodingAccount   *connect.Client[v1.GetCodingAccountRequest, v1.GetCodingAccountResponse]
+	listRecentPlaces   *connect.Client[v1.ListRecentPlacesRequest, v1.ListRecentPlacesResponse]
 	listDirectories    *connect.Client[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse]
 	openCodingRoom     *connect.Client[v1.OpenCodingRoomRequest, v1.OpenCodingRoomResponse]
 	inviteCodingAgent  *connect.Client[v1.InviteCodingAgentRequest, v1.InviteCodingAgentResponse]
@@ -304,6 +321,11 @@ func (c *codingAgentServiceClient) CancelCodingSignIn(ctx context.Context, req *
 // GetCodingAccount calls letterati.v1.CodingAgentService.GetCodingAccount.
 func (c *codingAgentServiceClient) GetCodingAccount(ctx context.Context, req *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error) {
 	return c.getCodingAccount.CallUnary(ctx, req)
+}
+
+// ListRecentPlaces calls letterati.v1.CodingAgentService.ListRecentPlaces.
+func (c *codingAgentServiceClient) ListRecentPlaces(ctx context.Context, req *connect.Request[v1.ListRecentPlacesRequest]) (*connect.Response[v1.ListRecentPlacesResponse], error) {
+	return c.listRecentPlaces.CallUnary(ctx, req)
 }
 
 // ListDirectories calls letterati.v1.CodingAgentService.ListDirectories.
@@ -385,12 +407,19 @@ type CodingAgentServiceHandler interface {
 	// model and starts no machine. It fails with FailedPrecondition when the Space is not
 	// connected and nothing is known from before.
 	GetCodingAccount(context.Context, *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error)
-	// ListDirectories lists what is in a directory of a Space, for the user to
-	// choose where to work. NotFound when there is no such directory.
+	// ListRecentPlaces returns where rooms work, in all Spaces that the user may choose
+	// one in, the latest first. It asks no machine.
+	ListRecentPlaces(context.Context, *connect.Request[v1.ListRecentPlacesRequest]) (*connect.Response[v1.ListRecentPlacesResponse], error)
+	// ListDirectories lists the directories in one of a Space, for the user to choose
+	// where to work. A machine that is stopped is started for it, and FailedPrecondition
+	// while that takes longer than the call waits. NotFound when there is no such
+	// directory.
 	ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error)
 	// OpenCodingRoom opens a room with one and says the first message there.
 	// Sent twice it opens one. It fails with NotFound when there is no such
-	// directory, and with FailedPrecondition as LookAround does.
+	// directory, and with FailedPrecondition as LookAround does. While the machine is
+	// stopped or starts, a directory of ListRecentPlaces is taken as it is, and the
+	// coding agent begins once the machine has started.
 	OpenCodingRoom(context.Context, *connect.Request[v1.OpenCodingRoomRequest]) (*connect.Response[v1.OpenCodingRoomResponse], error)
 	// InviteCodingAgent brings one into a room that is there. It does nothing until
 	// somebody says something to it. Sent twice it brings one. It fails as
@@ -464,6 +493,12 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 		CodingAgentServiceGetCodingAccountProcedure,
 		svc.GetCodingAccount,
 		connect.WithSchema(codingAgentServiceMethods.ByName("GetCodingAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
+	codingAgentServiceListRecentPlacesHandler := connect.NewUnaryHandler(
+		CodingAgentServiceListRecentPlacesProcedure,
+		svc.ListRecentPlaces,
+		connect.WithSchema(codingAgentServiceMethods.ByName("ListRecentPlaces")),
 		connect.WithHandlerOptions(opts...),
 	)
 	codingAgentServiceListDirectoriesHandler := connect.NewUnaryHandler(
@@ -544,6 +579,8 @@ func NewCodingAgentServiceHandler(svc CodingAgentServiceHandler, opts ...connect
 			codingAgentServiceCancelCodingSignInHandler.ServeHTTP(w, r)
 		case CodingAgentServiceGetCodingAccountProcedure:
 			codingAgentServiceGetCodingAccountHandler.ServeHTTP(w, r)
+		case CodingAgentServiceListRecentPlacesProcedure:
+			codingAgentServiceListRecentPlacesHandler.ServeHTTP(w, r)
 		case CodingAgentServiceListDirectoriesProcedure:
 			codingAgentServiceListDirectoriesHandler.ServeHTTP(w, r)
 		case CodingAgentServiceOpenCodingRoomProcedure:
@@ -593,6 +630,10 @@ func (UnimplementedCodingAgentServiceHandler) CancelCodingSignIn(context.Context
 
 func (UnimplementedCodingAgentServiceHandler) GetCodingAccount(context.Context, *connect.Request[v1.GetCodingAccountRequest]) (*connect.Response[v1.GetCodingAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.GetCodingAccount is not implemented"))
+}
+
+func (UnimplementedCodingAgentServiceHandler) ListRecentPlaces(context.Context, *connect.Request[v1.ListRecentPlacesRequest]) (*connect.Response[v1.ListRecentPlacesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.v1.CodingAgentService.ListRecentPlaces is not implemented"))
 }
 
 func (UnimplementedCodingAgentServiceHandler) ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error) {

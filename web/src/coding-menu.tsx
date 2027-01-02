@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { ChevronDown } from "lucide-react"
 import { type ReactNode, useState } from "react"
 
+import { touch } from "@/lib/look"
 import { Button } from "@/ui/button"
 
 /** A word that says what is chosen, at the foot of the box one writes in or in the pane
@@ -16,6 +17,7 @@ export function Menu({
   open: asked,
   onOpenChange,
   className,
+  onward,
   children,
 }: {
   label: string
@@ -31,6 +33,8 @@ export function Menu({
   open?: boolean
   onOpenChange?(open: boolean): void
   className?: string
+  /** Once it is shut one goes on writing, and not back to where it was opened. */
+  onward?: boolean
   children: ReactNode
 }) {
   const [own, setOwn] = useState(false)
@@ -78,6 +82,9 @@ export function Menu({
         >
           <Popover.Popup
             aria-label={label}
+            finalFocus={() =>
+              (onward && !touch && trigger?.closest("form")?.querySelector("textarea")) || true
+            }
             className={cn(
               "flex max-h-[min(var(--available-height),26rem)] w-84 max-w-[calc(100vw-1.75rem)] flex-col bg-popover text-popover-foreground shadow-md outline-none",
               className,

@@ -34,12 +34,19 @@ service CodingAgentService {
   // model and starts no machine. It fails with FailedPrecondition when the Space is not
   // connected and nothing is known from before.
   rpc GetCodingAccount(GetCodingAccountRequest) returns (GetCodingAccountResponse);
-  // ListDirectories lists what is in a directory of a Space, for the user to
-  // choose where to work. NotFound when there is no such directory.
+  // ListRecentPlaces returns where rooms work, in all Spaces that the user may choose
+  // one in, the latest first. It asks no machine.
+  rpc ListRecentPlaces(ListRecentPlacesRequest) returns (ListRecentPlacesResponse);
+  // ListDirectories lists the directories in one of a Space, for the user to choose
+  // where to work. A machine that is stopped is started for it, and FailedPrecondition
+  // while that takes longer than the call waits. NotFound when there is no such
+  // directory.
   rpc ListDirectories(ListDirectoriesRequest) returns (ListDirectoriesResponse);
   // OpenCodingRoom opens a room with one and says the first message there.
   // Sent twice it opens one. It fails with NotFound when there is no such
-  // directory, and with FailedPrecondition as LookAround does.
+  // directory, and with FailedPrecondition as LookAround does. While the machine is
+  // stopped or starts, a directory of ListRecentPlaces is taken as it is, and the
+  // coding agent begins once the machine has started.
   rpc OpenCodingRoom(OpenCodingRoomRequest) returns (OpenCodingRoomResponse);
   // InviteCodingAgent brings one into a room that is there. It does nothing until
   // somebody says something to it. Sent twice it brings one. It fails as
@@ -135,8 +142,8 @@ message LookAroundRequest {
 
 message LookAroundResponse {
   repeated CodingStanding standings = 1;
-  // Directories that rooms in this Space work in, the latest first.
-  repeated string recent = 2;
+  reserved 2;
+  reserved "recent";
 }
 
 message ListCodingProgramsRequest {
@@ -241,21 +248,42 @@ enum CodingUnknown {
   CODING_UNKNOWN_OTHER = 7;
 }
 
+message ListRecentPlacesRequest {}
+
+message ListRecentPlacesResponse {
+  repeated RecentPlace places = 1;
+}
+
+message RecentPlace {
+  string space_id = 1;
+  // Absolute.
+  string directory = 2;
+}
+
 message ListDirectoriesRequest {
   string space_id = 1;
   // Absolute, or beginning with "~/". Empty for the home directory.
   string path = 2;
+  // Only those whose names begin with it, in any case: it finds those that a listing
+  // with `more` left out.
+  string prefix = 3;
 }
 
 message ListDirectoriesResponse {
   // Absolute.
   string path = 1;
-  // The names of the directories in it, those that begin with a dot last.
-  repeated string names = 2;
+  reserved 2, 4;
+  reserved "names", "repository";
   // There are more.
   bool more = 3;
-  // It is the top of a git repository.
-  bool repository = 4;
+  // By name, those that begin with a dot last.
+  repeated Directory directories = 5;
+}
+
+message Directory {
+  string name = 1;
+  // It is the top of a git repository, or of a worktree of one.
+  bool repository = 2;
 }
 
 message OpenCodingRoomRequest {
@@ -277,6 +305,9 @@ message OpenCodingRoomRequest {
   string agent_id = 9;
   // As in SayRequest.
   repeated string file_ids = 10;
+  // Make the directory first, in one that is there. It fails with PermissionDenied when
+  // that cannot be done.
+  bool create_directory = 11;
 }
 
 message OpenCodingRoomResponse {}
@@ -293,6 +324,7 @@ message InviteCodingAgentRequest {
   CodingSettings settings = 6;
   // As in OpenCodingRoomRequest.
   string language = 7;
+  bool create_directory = 8;
 }
 
 message InviteCodingAgentResponse {}

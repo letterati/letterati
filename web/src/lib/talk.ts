@@ -11,7 +11,6 @@ import {
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 
 import { nameOf } from "./agents"
-import { wholly } from "./coding"
 import { listen, transport } from "./core"
 import { bare, usedEmoji } from "./emoji"
 import { locale } from "./look"
@@ -292,7 +291,7 @@ export async function send(s: Sent) {
       replyTo: BigInt(reply?.event ?? 0),
       joiningAgentIds: joining?.agents,
       joiningCodingAgent: joining?.coding && {
-        ...(await wholly(joining.coding)),
+        ...joining.coding,
         language: locale.get(),
       },
     }

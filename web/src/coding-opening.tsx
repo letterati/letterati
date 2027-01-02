@@ -1,26 +1,25 @@
 import { Code, ConnectError } from "@connectrpc/connect"
 import { type ReactNode, useState } from "react"
 
-import { isThere, Place, usePlace } from "@/coding-place"
+import { Lacking, Place, usePlace } from "@/coding-place"
 import { SettingsLine } from "@/coding-settings"
 import {
   asConfigured,
   choices,
   inviteCoding,
   isMissing,
-  lacks,
   openCoding,
   type Settings,
   type Work,
   vendors,
 } from "@/lib/coding"
 import type { Kept } from "@/lib/files"
-import { short, whole } from "@/lib/path"
+import { short } from "@/lib/path"
 import { plain } from "@/lib/plain"
+import { homely } from "@/lib/spaces"
 import { isGone } from "@/lib/talk"
 import { m } from "@/paraglide/messages"
 import type { RoomPlace } from "@rpc/letterati/v1/rooms_pb"
-import { SpaceState } from "@rpc/letterati/v1/spaces_pb"
 
 interface Outcome {
   opened: boolean
@@ -61,10 +60,8 @@ export function useCodingOpening(
   const place = usePlace(vendor, { fixed })
   if (!vendor) return undefined
   const who = vendors[vendor]!
-  const { spaces, space, asleep, ready, standing } = place
+  const { spaces, space, asleep, ready, standing, directory, create } = place
   const settings = place.settings ?? asConfigured
-
-  const directory = place.directory.trim()
 
   const wrongly = (why: string) => {
     setWrong(why)
@@ -73,29 +70,20 @@ export function useCodingOpening(
     return {}
   }
 
-  const stands =
-    space &&
-    (space.state === SpaceState.STARTING ? m.coding_starting : m.coding_stopped)({
-      space: space.place!.name,
-    })
-
   const away = fixed && m.room_place_away({ space: fixed.spaceName })
 
   function take(): { work?: Work; failed?: string } {
     setWrong(undefined)
-    if (!space) return { failed: away ?? m.coding_choose_space() }
-    if (asleep) {
-      // There it can be started.
-      setPlacing(true)
-      return { failed: stands }
-    }
-    if (!ready) return { failed: m.coding_not_ready({ name: who.name }) }
-    if (!directory) return wrongly(m.coding_directory_none())
-    if (!whole(directory)) return wrongly(m.coding_directory_whole())
+    if (away && !space) return { failed: away }
+    if (!space || !directory) return wrongly(m.coding_directory_none())
+    // What is said while the machine starts is taken up once it has.
+    if (!ready && !asleep) return { failed: m.coding_not_ready({ name: who.name }) }
     return {
       work: {
         // The room says it.
-        ...(fixed ? { spaceId: "", directory: "" } : { spaceId: space.id, directory }),
+        ...(fixed
+          ? { spaceId: "", directory: "", createDirectory: false }
+          : { spaceId: space.id, directory, createDirectory: create }),
         vendor: who.vendor,
         // What was chosen for another machine may not be possible on this one.
         settings: { ...settings, free: settings.free && !standing?.notFree },
@@ -118,6 +106,10 @@ export function useCodingOpening(
       if (isGone(error)) return no(m.files_gone())
       const { code } = ConnectError.from(error)
       if (code === Code.FailedPrecondition) return no(m.coding_not_opened())
+      if (code === Code.PermissionDenied) {
+        wrongly(m.coding_directory_not_made())
+        return no()
+      }
       return no(code === Code.InvalidArgument ? m.chat_too_long() : m.models_failed())
     }
   }
@@ -125,34 +117,19 @@ export function useCodingOpening(
   let where: ReactNode = m.coding_directory_none()
   if (wrong) where = wrong
   else if (away && spaces && !space) where = away
-  else if (!space)
-    // Where there is none to choose, why not is the thing to say.
-    where = !spaces
-      ? m.coding_choose_space()
-      : spaces.length === 0
-        ? m.coding_no_space()
-        : spaces.some(isThere)
-          ? m.coding_choose_space()
-          : m.coding_none_connected()
-  else if (asleep) where = stands
-  else if (standing && !standing.failure && !ready)
-    where = (
-      <>
-        {lacks(standing)({ name: who.name, space: space.place!.name })}{" "}
-        <button
-          type="button"
-          className="text-primary underline underline-offset-3 outline-offset-2 outline-ring focus-visible:outline-2"
-          onClick={() => setPlacing(true)}
-        >
-          {m.coding_how()}
-        </button>
-      </>
-    )
-  else if (standing?.failure || place.looked.error)
-    where = m.coding_unclear({ name: who.name, space: space.place!.name })
-  else if (!ready) where = m.coding_looking({ name: who.name, space: space.place!.name })
-  else if (directory)
-    where = m.coding_works_in({ space: space.place!.name, directory: plain(short(directory)) })
+  else if (!space || !directory) {
+    if (spaces?.length === 0) where = m.coding_no_space()
+  } else {
+    const names = { name: who.name, space: plain(space.place!.name) }
+    if (asleep) where = m.coding_starting(names)
+    else if (place.looked.isPending) where = m.coding_looking(names)
+    else if (!ready) where = <Lacking key={space.id} who={who} place={place} />
+    else
+      where = m.coding_works_in({
+        space: names.space,
+        directory: plain(short(homely(directory, space))),
+      })
+  }
 
   return {
     where,
@@ -161,9 +138,7 @@ export function useCodingOpening(
     tools: (
       <>
         <Place
-          who={who}
           place={place}
-          wrong={wrong}
           changed={() => {
             setWrong(undefined)
             changed()

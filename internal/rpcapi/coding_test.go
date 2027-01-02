@@ -229,7 +229,7 @@ func TestAPageHasCodingAgents(t *testing.T) {
 	}
 	exec(`UPDATE coding_agents SET own = true, permission = 'open', standing = '{"Vendor": "claude", "Installed": true, "SignedIn": true, "Models": [{"ID": "m", "Name": "M", "Efforts": ["low"]}]}'`)
 	exec("INSERT INTO space_grants (space_id, agent_id, mode, note, main, created_at) VALUES ($1, $2, 'exclusive', '', false, $3)", machine, ada, start)
-	if res, err := found(); err != nil || len(res.GetStandings()) != 1 || res.GetStandings()[0].GetModels()[0].GetName() != "M" || len(res.GetRecent()) != 0 {
+	if res, err := found(); err != nil || len(res.GetStandings()) != 1 || res.GetStandings()[0].GetModels()[0].GetName() != "M" {
 		t.Errorf("found %v %v", res, err)
 	}
 	for free, want := range map[bool]connect.Code{true: 0, false: connect.CodeInvalidArgument} {

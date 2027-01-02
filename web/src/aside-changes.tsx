@@ -15,7 +15,7 @@ import {
 import { createPortal } from "react-dom"
 
 import type { Of } from "@/aside-steps"
-import { Bar, Content, Say, Until, useOn, useQuoting, useUnseen } from "@/aside-work"
+import { Bar, Content, Say, Until, useOn, useQuoting, useStarted, useUnseen } from "@/aside-work"
 import { look, toggled, useView } from "@/lib/aside"
 import { legible } from "@/lib/bytes"
 import { byDirectory, permissions, rowsOf } from "@/lib/diff"
@@ -219,6 +219,7 @@ function All({ shown }: { shown: boolean }) {
   const { room, name, place, tree, open, directory } = useOn()
   const asked = useChanges(room, tree, shown && open)
   const { data } = asked
+  useStarted(shown)
   const unseen = useUnseen(!!data)
   const view = useView(room)
   const groups = useMemo(() => byDirectory(data?.changes ?? []), [data])

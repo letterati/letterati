@@ -299,7 +299,7 @@ func TestWhereItWorksInAnOwnSpace(t *testing.T) {
 			if _, err := d.host.See(ctx, d.room, "", "out/drawer", false); err == nil {
 				t.Error("a link was followed")
 			}
-			if _, err := d.host.Directories(ctx, d.ID, "~"); !errors.Is(err, space.ErrExclusive) {
+			if _, err := d.host.Directories(ctx, d.ID, "~", ""); !errors.Is(err, space.ErrExclusive) {
 				t.Errorf("the rest of the machine: %v", err)
 			}
 

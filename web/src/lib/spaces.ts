@@ -16,6 +16,7 @@ import {
 
 import { listen, transport } from "./core"
 import { queries } from "./models"
+import { fromHome } from "./path"
 
 export const api = createClient(SpaceService, transport)
 
@@ -80,6 +81,16 @@ export const isMade = ({ container, kibotos }: Space) => !!container || !!kiboto
 /** Whether the machine starts when somebody uses it, or is starting. */
 export const isAsleep = ({ state }: Space) =>
   state === SpaceState.STOPPED || state === SpaceState.STARTING
+
+/** Whether one can work there, if only after it has started. */
+export const isThere = (space: Space) => space.state === SpaceState.CONNECTED || isAsleep(space)
+
+/** A path on a machine as its user writes it. */
+export function homely(path: string, space?: Space) {
+  const home = space?.machine?.home
+  if (!home || home === "/") return fromHome(path, space?.place?.user)
+  return `${path}/`.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+}
 
 /** Whether the machine has never let the core in: its host key is not
  * confirmed. One that the core made has none, and nobody has to let the core in. */

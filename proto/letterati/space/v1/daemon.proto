@@ -40,6 +40,11 @@ service DaemonService {
   // directory. What is not there is NotFound.
   rpc StatFile(StatFileRequest) returns (StatFileResponse);
   rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
+  // ListDirectories lists only the directories in one, and links to some.
+  rpc ListDirectories(ListDirectoriesRequest) returns (ListDirectoriesResponse);
+  // MakeDirectory makes one in a directory that is there. One that is there already
+  // is as good.
+  rpc MakeDirectory(MakeDirectoryRequest) returns (MakeDirectoryResponse);
   rpc ReadFile(ReadFileRequest) returns (stream ReadFileResponse);
   // WriteFile replaces the file whole or not at all. Through a link, it
   // replaces the file that it points at.
@@ -293,6 +298,38 @@ message ListDirectoryResponse {
   repeated File files = 1;
   // There are more than one answer holds.
   bool truncated = 2;
+}
+
+message ListDirectoriesRequest {
+  string path = 1;
+  // Only those whose names begin with it, in any case.
+  string prefix = 2;
+  // How many at most.
+  int32 most = 3;
+}
+
+message ListDirectoriesResponse {
+  // Absolute.
+  string path = 1;
+  // By name, those that begin with a dot last.
+  repeated Directory directories = 2;
+  // There are more than were asked for.
+  bool more = 3;
+}
+
+message Directory {
+  string name = 1;
+  // It is the top of a git repository, or of a worktree of one.
+  bool repository = 2;
+}
+
+message MakeDirectoryRequest {
+  string path = 1;
+}
+
+message MakeDirectoryResponse {
+  // Absolute.
+  string path = 1;
 }
 
 message ReadFileRequest {
