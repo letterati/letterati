@@ -166,8 +166,8 @@ func (q *Queries) ContextEntries(ctx context.Context, contextID uuid.UUID) ([]Co
 }
 
 const createContext = `-- name: CreateContext :exec
-INSERT INTO contexts (id, member_id, follows, system, room, skills, skills_known, public_memory, memory, tools, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO contexts (id, member_id, follows, system, room, skills, skills_known, public_memory, memory, seen, tools, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type CreateContextParams struct {
@@ -180,6 +180,7 @@ type CreateContextParams struct {
 	SkillsKnown  []byte
 	PublicMemory string
 	Memory       string
+	Seen         []byte
 	Tools        []byte
 	Now          time.Time
 }
@@ -195,6 +196,7 @@ func (q *Queries) CreateContext(ctx context.Context, arg CreateContextParams) er
 		arg.SkillsKnown,
 		arg.PublicMemory,
 		arg.Memory,
+		arg.Seen,
 		arg.Tools,
 		arg.Now,
 	)
@@ -378,7 +380,7 @@ func (q *Queries) LatestStepOf(ctx context.Context, memberID uuid.UUID) ([]byte,
 }
 
 const openContext = `-- name: OpenContext :one
-SELECT id, member_id, follows, system, tools, created_at, closed_at, memory, room, skills, skills_known, public_memory FROM contexts WHERE member_id = $1 AND closed_at IS NULL
+SELECT id, member_id, follows, system, tools, created_at, closed_at, memory, room, skills, skills_known, public_memory, seen FROM contexts WHERE member_id = $1 AND closed_at IS NULL
 `
 
 func (q *Queries) OpenContext(ctx context.Context, memberID uuid.UUID) (Context, error) {
@@ -397,8 +399,34 @@ func (q *Queries) OpenContext(ctx context.Context, memberID uuid.UUID) (Context,
 		&i.Skills,
 		&i.SkillsKnown,
 		&i.PublicMemory,
+		&i.Seen,
 	)
 	return i, err
+}
+
+const seenInContext = `-- name: SeenInContext :one
+SELECT seen FROM contexts WHERE id = $1
+`
+
+func (q *Queries) SeenInContext(ctx context.Context, id uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, seenInContext, id)
+	var seen []byte
+	err := row.Scan(&seen)
+	return seen, err
+}
+
+const setSeenInContext = `-- name: SetSeenInContext :exec
+UPDATE contexts SET seen = $1 WHERE id = $2
+`
+
+type SetSeenInContextParams struct {
+	Seen []byte
+	ID   uuid.UUID
+}
+
+func (q *Queries) SetSeenInContext(ctx context.Context, arg SetSeenInContextParams) error {
+	_, err := q.db.Exec(ctx, setSeenInContext, arg.Seen, arg.ID)
+	return err
 }
 
 const setSkillsKnown = `-- name: SetSkillsKnown :exec

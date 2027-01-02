@@ -98,6 +98,8 @@ type Result struct {
 	// Size is how many characters it has, or would have had, and Max how
 	// many it may have.
 	Size, Max int
+	// Version is which one was read.
+	Version int
 	// Times is how often the text to replace is in there.
 	Times int
 	Page  Page
@@ -298,7 +300,7 @@ func Read(ctx context.Context, q dbq.DBTX, agent uuid.UUID, name string, start i
 		return Result{}, err
 	}
 	if m.Text != "" {
-		return read(m.Text, called(name), max(start, 1)), nil
+		return read(m.Text, int(m.Version), called(name), max(start, 1)), nil
 	}
 	if name == "" {
 		return Result{Say: "memory_blank", Which: ThePrivate}, nil
@@ -316,9 +318,9 @@ func Read(ctx context.Context, q dbq.DBTX, agent uuid.UUID, name string, start i
 	return res, nil
 }
 
-func read(text, which string, start int) Result {
+func read(text string, version int, which string, start int) Result {
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	res := Result{Say: "memory_page", Which: which, Page: Page{First: start, Lines: len(lines)}}
+	res := Result{Say: "memory_page", Which: which, Version: version, Page: Page{First: start, Lines: len(lines)}}
 	if start > len(lines) {
 		res.Say, res.Refused = "memory_no_line", true
 		return res

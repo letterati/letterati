@@ -47,7 +47,7 @@ func (w *wake) tellSkills(tx pgx.Tx, t *timeline.Writer) (bool, error) {
 	news, known := w.now.Known.News(standing)
 	var notes []timeline.Note
 	if news.Listed() {
-		notes = append(notes, timeline.Note{Text: w.voice.SkillsChanged(news), About: "skills_changed", Once: true})
+		notes = append(notes, timeline.Note{Text: w.voice.SkillsChanged(news), About: aboutSkills, Once: true})
 	}
 	if news.Troubled() {
 		notes = append(notes, timeline.Note{Text: w.voice.SkillsTrouble(news), About: "skills_trouble"})

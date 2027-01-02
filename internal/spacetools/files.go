@@ -96,7 +96,9 @@ func (t *Tools) read(ctx context.Context, c Call, a args) (Result, error) {
 	}
 	if kind := http.DetectContentType(first); !isText(first) && files.Picture(kind) {
 		file.Kind = kind
-		return t.look(reading, h, file, in)
+		res, err := t.look(reading, h, file, in)
+		res.Seen = seen(h, f.Path, false)
+		return res, err
 	}
 	res, err := readText(in, file, a.StartLine, a.Lines, c.Code)
 	if no, ok := errors.AsType[refusal](err); ok {
@@ -106,7 +108,7 @@ func (t *Tools) read(ctx context.Context, c Call, a args) (Result, error) {
 	if err != nil {
 		return lost(err)
 	}
-	res.Space = h.called()
+	res.Space, res.Seen = h.called(), seen(h, f.Path, false)
 	return res, nil
 }
 
@@ -338,7 +340,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 		if err != nil {
 			return Result{}, h.refused(moving, err, "edit_uncertain")
 		}
-		return Result{Say: "edit_created", Space: h.called(), File: File{Path: f.Path, Lines: lines(a.New)}, later: later}, nil
+		return Result{Say: "edit_created", Space: h.called(), File: File{Path: f.Path, Lines: lines(a.New)}, Seen: seen(h, f.Path, true), later: later}, nil
 	}
 
 	f, r, err := h.open(moving, name)
@@ -377,7 +379,7 @@ func (t *Tools) edit(ctx context.Context, c Call, a args) (Result, error) {
 	}
 	file.First = bytes.Count(data[:at], []byte("\n")) + 1
 	file.Last = file.First + max(lines(a.New), 1) - 1
-	return Result{Say: "edit_saved", Space: h.called(), File: file, later: later}, nil
+	return Result{Say: "edit_saved", Space: h.called(), File: file, Seen: seen(h, f.Path, true), later: later}, nil
 }
 
 // find returns where part first is in data and how often it occurs, those that
@@ -550,7 +552,7 @@ func (t *Tools) save(ctx context.Context, c Call, a args) (Result, error) {
 	made, later, err := h.put(ctx, c, to, through(body), over(a.Replace))
 	switch {
 	case err == nil:
-		return Result{Say: "file_saved", Space: h.called(), File: File{Path: made.Path}, Files: []events.File{f}, later: later}, nil
+		return Result{Say: "file_saved", Space: h.called(), File: File{Path: made.Path}, Files: []events.File{f}, Seen: seen(h, made.Path, true), later: later}, nil
 	case errors.Is(err, space.ErrFileExists):
 		return Result{}, no(Result{Say: "file_there", Space: h.called(), File: File{Path: cut(space.Clean(to), 300)}})
 	case errors.Is(err, files.ErrStorage) && ctx.Err() == nil:

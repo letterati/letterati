@@ -74,7 +74,7 @@ func ReadPerson(ctx context.Context, q dbq.DBTX, agent, person uuid.UUID, which 
 	if n.Text == "" {
 		return Result{Say: "memory_blank", Which: which}, nil
 	}
-	return read(n.Text, which, max(start, 1)), nil
+	return read(n.Text, int(n.Version), which, max(start, 1)), nil
 }
 
 // People are what an agent keeps about each person now, also where that is nothing

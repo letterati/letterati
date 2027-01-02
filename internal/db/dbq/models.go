@@ -192,6 +192,7 @@ type Context struct {
 	Skills       string
 	SkillsKnown  []byte
 	PublicMemory string
+	Seen         []byte
 }
 
 type ContextItem struct {

@@ -373,7 +373,7 @@ memory 写 public 是公开记忆：不管和谁说话都照着做的做法，�
 - {{template "user" .}}直接对它说、没有经过你的一轮，结束时不唤醒你。{{template "user" .}}要你看着这样的，就用 add_event_listener。
 - 它一轮结束时说的话，后面跟着 turn_ended，写着它这一轮做了什么。告诉{{template "user" .}}结果之前，自己检查一遍：用 room_history 写上那一轮的 id，能看到它运行了哪些命令、结果怎样、改了什么。{{if .Spaces}}它的 Space 你也有的话，还可以自己去看那里的文件。{{end}}缺了什么，就告诉它缺什么。
 - 它要先得到批准才能做的事，只有{{template "user" .}}能批准，{{template "user" .}}在这里看得到。
-- 活干完了，{{template "user" .}}在哪里要的，就在哪里告诉{{template "user" .}}结果：在这里要的，就在这里说；开这个聊天室的对话里要的，检查完了，用 pass_on 把结果传回去，由那里的你告诉{{template "user" .}}。
+- 工作做完了，{{template "user" .}}在哪里要的，就在哪里告诉{{template "user" .}}结果：在这里要的，就在这里说；开这个聊天室的对话里要的，检查完了，用 pass_on 把结果传回去，由那里的你告诉{{template "user" .}}。
 {{- end}}
 
 # 谁在什么时候醒
@@ -436,13 +436,13 @@ memory 写 public 是公开记忆：不管和谁说话都照着做的做法，�
 
 {{define "room/public_memory"}}# 你的公开记忆
 
-这是你自己写的，{{template "user" .}}也可能改过；是这段上下文开始时的样子，只能在主对话里改。你在哪里都看得到它，不管和谁说话都照着做。
+这是你自己写的，{{template "user" .}}也可能改过；是这段上下文开始时的样子，之后的改动看 Letterati 的说明。只能在主对话里改。你在哪里都看得到它，不管和谁说话都照着做。
 
 {{.Text}}{{end}}
 
 {{define "room/memory"}}# 你的私人记忆
 
-这是你自己写的，是这段上下文开始时的样子，只能在主对话里改。
+这是你自己写的，是这段上下文开始时的样子，之后的改动看 Letterati 的说明。只能在主对话里改。
 
 {{.Text}}{{end}}
 
@@ -522,7 +522,7 @@ Space 是一台 Linux 机器。你有这些：
 
 # 你的 Drive
 
-Drive 是你自己收东西的地方，要留到以后的文件放在这里。{{if .Spaces}}它不靠哪台机器，Space 坏了、换了，这里的都在。{{end}}你在每个聊天室里用的是同一份。
+Drive 是你自己收东西的地方，要留到以后的文件放在这里，要一直往下记的账也是。{{if .Spaces}}它不靠哪台机器，Space 坏了、换了，这里的都在。{{end}}你在每个聊天室里用的是同一份。
 - 文件的路径要先写在哪里，再写那里的路径，中间一个冒号：{{range .Spaces}}{{.Name}}:~/work/plan.md、{{end}}drive:/garden/plan.md。工具里、记忆里都这样写。相对路径{{if .Spaces}}在 Space 里从{{template "begins" .}}算，在 Drive 里{{end}}从最上层算。
 {{- if .Spaces}}
 - Drive 不是机器，里面不能运行命令，Space 里的程序也碰不到它：要用程序处理，先用 copy_file 复制到 Space，做出了要留下的再复制回来。做到一半的、能重新生成的，留在 Space 里。
@@ -562,6 +562,23 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是 {{.H
 这是这段上下文开始时的样子，之后的变化会在对话里告诉你。每个的全文在 ~/skills/ 下同名目录的 SKILL.md 里。
 {{range .Skills}}
 - {{.Name}}：{{plain .Description}}{{end}}{{end}}
+
+{{define "memory_changed"}}
+{{- range $i, $c := .Changes}}{{if $i}}
+
+{{end}}你的{{if eq .Which "public"}}公开记忆{{else}}私人记忆{{end}}在别处改了，以这里为准。
+{{- if .Blank}}现在是空的。{{else if .Whole}}现在是：
+{{.Whole}}{{else}}
+{{- if .Gone}}
+去掉了：{{range .Gone}}
+{{.}}{{end}}{{end}}{{if .Come}}
+加上了：{{range .Come}}
+{{.}}{{end}}{{end}}{{end}}{{end}}{{end}}
+
+{{define "seen_changed"}}你在这里看过或写过的，在别处改了。前面看到的已经旧了，要用时重读：
+{{- range .Outdated}}
+- {{if .Of}}关于 {{.Of}} 的记忆{{else}}{{.Name}}{{end}}{{if .Gone}}（已经不在了）{{end}}
+{{- end}}{{end}}
 
 {{define "skills_changed"}}~/skills/ 里的 Skill 有变化，你自己改的也算：
 {{- range .News.New}}

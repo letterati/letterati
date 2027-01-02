@@ -522,24 +522,15 @@ func (w *wake) run(tx pgx.Tx, t *timeline.Writer, step int64, i int, c llm.ToolC
 			return remembered(memory.ReadPublic(w.ctx, tx, w.agent.ID, args.Start))
 		case !is || which.Public:
 			return no("memory_unknown")
-		case which.Room != "":
-			person, chat, err := rooms.FindPrivate(w.ctx, tx, w.agent.ID, which.Room)
-			if err != nil {
-				return "", false, err
-			}
-			if chat != uuid.Nil {
-				return remembered(memory.ReadPerson(w.ctx, tx, w.agent.ID, person, rooms.Directory(chat), args.Start))
-			}
-			g, found, err := rooms.FindGroup(w.ctx, tx, w.agent.ID, which.Room)
-			if err != nil {
-				return "", false, err
-			}
-			if !found {
-				return no("memory_unknown")
-			}
-			return remembered(memory.ReadGroup(w.ctx, tx, w.agent.ID, g.Conversation.ID, rooms.Directory(g.Conversation.ID), args.Start))
 		}
-		return remembered(memory.Read(w.ctx, tx, w.agent.ID, which.Note, args.Start))
+		res, found, err := w.readMemory(tx, which, args.Start)
+		if err != nil {
+			return "", false, err
+		}
+		if !found {
+			return no("memory_unknown")
+		}
+		return remembered(res, w.sawMemory(t, step, res))
 	case toolSearchPast:
 		var to string
 		if args.To != nil && json.Unmarshal(args.To, &to) != nil {

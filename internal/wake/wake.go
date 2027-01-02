@@ -322,6 +322,10 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
+		changed, err := w.tellChanged(tx, t)
+		if err != nil {
+			return err
+		}
 		// It stays before the agent for the rest of the wake, which the note that a request
 		// ends with does not (ask): asked for its next step, an agent would otherwise find no
 		// ground for what it has just said, and take it back.
@@ -330,7 +334,7 @@ func (w *wake) look() error {
 		if err != nil {
 			return err
 		}
-		if len(inbox) == 0 && !told && !watched && !moved.is {
+		if len(inbox) == 0 && !told && !changed && !watched && !moved.is {
 			return nil
 		}
 		if moved.is {
@@ -519,7 +523,7 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 		same := c.System == system && sameTools(c.Tools, w.tools)
 		if same && w.outside() {
 			// To add what changed would leave before it, among strangers, the line that was
-			// taken back. Elsewhere it is told, or made the change itself.
+			// taken back. Elsewhere it is told (tellChanged), or made the change itself.
 			public, err := memory.Public(w.ctx, tx, w.agent.ID)
 			if err != nil {
 				return err
@@ -531,7 +535,11 @@ func (w *wake) open(tx pgx.Tx, t *timeline.Writer) error {
 			return nil
 		}
 		for _, it := range w.items {
-			seqs = append(seqs, it.Seq)
+			if old, err := headed(it); err != nil {
+				return err
+			} else if !old {
+				seqs = append(seqs, it.Seq)
+			}
 		}
 	}
 	return w.begin(tx, t, system, w.tools, seqs)

@@ -153,6 +153,9 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 	some[0].Reminder = reminders.Result{Now: soon.Due.Add(-26 * time.Hour), Zone: "Asia/Shanghai", One: soon, Listed: []reminders.Reminder{soon}}
 	some[1].Reminder = reminders.Result{Now: soon.Due.Add(-time.Second), Zone: "UTC", One: own, Listed: []reminders.Reminder{own, {Number: 1, Preset: true, Repeat: reminders.Daily}, {Number: 3, Text: "Look.", Repeat: "1h", Until: "2027-01-18 Mon 18:00"}}, Others: 2, Cut: true, Given: "so", Size: 1_001}
 	some[0].Due, some[1].Due = events.Reminder{Number: 2, Text: "Go."}, events.Reminder{Number: 2, Text: "Go.", Repeat: reminders.Monthly, Until: "2027-03-31", Zone: "Asia/Tokyo", Room: "Paint", LateMS: 7_200_000}
+	some[0].Changes = []memory.Changed{{Which: memory.ThePrivate, Gone: []string{"- a"}, Come: []string{"- b", "- c"}}, {Which: memory.ThePublic, Blank: true}}
+	some[1].Changes = []memory.Changed{{Which: memory.ThePublic, Come: []string{"- b"}, Whole: "- b"}}
+	some[0].Outdated, some[1].Outdated = []Outdated{{Name: "note:a"}}, []Outdated{{Name: "drive:/a.md", Gone: true}, {Name: "room_1a2b3c4d"}}
 	some[1].Via = &events.Via{Platform: "carrier", Name: "Carrier"}
 	routes := []im.Route{{Why: im.WhyWeb}, {Why: im.WhyAsked}, {Via: some[1].Via, Platform: "Carrier"}, {Via: some[1].Via, Platform: "Carrier", Stuck: true}, {Via: some[1].Via, Platform: "Carrier", Away: true}, {Why: im.WhyUnpaired, Platform: "Carrier"}, {Why: im.WhyDisconnected, Platform: "Carrier"}}
 	about := []events.IM{{What: events.IMConnected}, {What: events.IMPaired, User: "Kim"}, {What: events.IMPaired}, {What: events.IMUnpaired, Unsent: 2}, {What: events.IMDisconnected, Unsent: 1}}
@@ -373,7 +376,7 @@ func TestEveryTextInEveryLanguage(t *testing.T) {
 					continue // they are only written there
 				}
 				for _, w := range read {
-					if w.Text == "" && slices.Contains([]string{"letter_words", "memory", "public_memory"}, n[strings.Index(n, "/")+1:]) {
+					if w.Text == "" && slices.Contains([]string{"letter_words", "memory", "public_memory"}, n[strings.Index(n, "/")+1:]) || never(n, w) {
 						continue // there is always one
 					}
 					if got := v.write(n, w); strings.TrimSpace(got) != got || got == "" || strings.Contains(got, "\n\n\n") {
@@ -416,6 +419,8 @@ func never(n string, w words) bool {
 		return w.ReplyTo == nil
 	case "summary", "note", "letter":
 		return w.Text == ""
+	case "memory_changed":
+		return len(w.Changes) == 0
 	}
 	return false
 }
