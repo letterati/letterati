@@ -46,6 +46,22 @@ const listed = (room: string) =>
 export const useTerminals = (room: string, enabled: boolean) =>
   useQuery({ ...listed(room), enabled })
 
+/** Where the shell is in the terminal that a Space has of its own, as far as it has one that
+ * runs. It is asked anew each time that somebody wants to know. */
+export function useShell(space: string, enabled: boolean) {
+  const { data } = useQuery({
+    queryKey: [...queryKey, "shell", space],
+    queryFn: async ({ signal }) => {
+      const { terminals } = await api.listTerminals({ place: { spaceId: space } }, { signal })
+      return new TextDecoder().decode(terminals[0]?.now)
+    },
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+  })
+  return enabled ? data : undefined
+}
+
 /** It may still run. */
 export const isAlive = ({ state }: Pick<Terminal, "state">) =>
   state === State.RUNNING || state === State.AWAY

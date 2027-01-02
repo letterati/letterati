@@ -199,8 +199,8 @@ export class Connection {
   }
 
   /** Looks for the terminal of a Space, and opens one when the user came here just now and
-   * there is none, or only one whose shell has exited. One that is over for another reason
-   * says so, and a machine that is stopped is not started by looking. */
+   * there is none, or only one whose shell has exited: a machine that is stopped starts for
+   * that. One that is over for another reason says so. */
   private async enter(): Promise<void> {
     this.stream = ""
     this.set({ phase: "connecting" })
@@ -209,9 +209,14 @@ export class Connection {
       this.set({ space, stopped })
       const [one] = terminals
       this.id = one?.id ?? ""
-      if (one?.state === State.EXITED && this.entered) return await this.restart()
-      if (one) return await this.follow()
-      if (this.entered && !stopped) return await this.open()
+      if (one?.state === State.EXITED && this.entered) {
+        if (!this.target.directory) return await this.restart()
+        // That would begin where it began before.
+        await this.end()
+        return await this.open()
+      }
+      if (one) return await this.follow(this.target.take && this.entered)
+      if (this.entered) return await this.open()
       return this.stop({ phase: "none" })
     } catch (error) {
       if (!this.worth(error)) return
@@ -224,7 +229,11 @@ export class Connection {
   async open(): Promise<void> {
     this.blank()
     try {
-      const { terminal } = await api.openTerminal({ place: this.place, ...this.engine!.size() })
+      const { terminal } = await api.openTerminal({
+        place: this.place,
+        directory: encoder.encode(this.target.directory ?? ""),
+        ...this.engine!.size(),
+      })
       this.id = terminal!.id
     } catch (error) {
       if (!this.worth(error)) return

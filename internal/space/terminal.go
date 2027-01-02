@@ -67,12 +67,13 @@ const (
 	maxSide  = 1000
 )
 
-// Terminal is a terminal of the user's. Directory is where it began, any bytes, and
-// empty unless the machine could be asked.
+// Terminal is a terminal of the user's. Directory is where it began and Now where its
+// shell is, any bytes, and empty unless the machine could be asked.
 type Terminal struct {
 	ID        uuid.UUID
 	State     TerminalState
 	Directory string
+	Now       string
 	OpenedAt  time.Time
 }
 
@@ -188,7 +189,7 @@ func (t Terminals) List(ctx context.Context) ([]Terminal, error) {
 	out := make([]Terminal, len(rows))
 	for i, row := range rows {
 		one := known[row.ID.String()]
-		out[i] = Terminal{ID: row.ID, State: terminalStates[one.GetState()], Directory: path(one.GetDirectory()), OpenedAt: row.OpenedAt}
+		out[i] = Terminal{ID: row.ID, State: terminalStates[one.GetState()], Directory: path(one.GetDirectory()), Now: path(one.GetNow()), OpenedAt: row.OpenedAt}
 		switch {
 		case row.MachineStoppedAt != nil:
 			out[i].State = TerminalStopped
@@ -307,7 +308,7 @@ func (t Terminals) begin(ctx context.Context, id uuid.UUID, fresh bool, director
 		t.tellAgent(calls)
 	}
 	one := res.Msg.GetTerminal()
-	return Terminal{ID: id, State: TerminalRunning, Directory: path(one.GetDirectory()), OpenedAt: t.a.m.o.Clock.Now()}, nil
+	return Terminal{ID: id, State: TerminalRunning, Directory: path(one.GetDirectory()), Now: path(one.GetNow()), OpenedAt: t.a.m.o.Clock.Now()}, nil
 }
 
 // tellAgent tells the agent that has the Space to itself that the user is at its

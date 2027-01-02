@@ -83,6 +83,13 @@ func TestTerminal(t *testing.T) {
 	if out, _ := seen(t, c, "four", 4, at, "still=1"); strings.Contains(out, "lines=1") {
 		t.Errorf("what the page has comes again: %q", out)
 	}
+	if err := write("four", 1, "mkdir deeper; cd deeper; echo in=$((40 + 2))\r"); err != nil {
+		t.Fatal(err)
+	}
+	seen(t, c, "five", 5, at, "in=42")
+	if all, err := c.ListTerminals(t.Context(), connect.NewRequest(&spacev1.ListTerminalsRequest{})); err != nil || len(all.Msg.GetTerminals()) != 1 || string(all.Msg.GetTerminals()[0].GetNow()) != filepath.Join(s.home, "deeper") {
+		t.Errorf("its shell is said to be at %v, %v", all, err)
+	}
 	b, err := os.ReadFile(filepath.Join(s.home, "sleeps"))
 	if err != nil {
 		t.Fatal(err)

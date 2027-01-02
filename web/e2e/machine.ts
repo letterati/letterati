@@ -74,6 +74,12 @@ export function machine(name: string) {
       await call(request, origin, "SpaceService/ConfirmHostKey", { spaceId, fingerprint })
       await expect.poll(state).toBe("SPACE_STATE_CONNECTED")
     },
+    /** Has the core find out anew how the coding agents stand there, which it keeps for a
+     * while otherwise. */
+    async lookAgain(request: APIRequestContext, origin: string) {
+      const { id: spaceId } = (await found(request, origin))!
+      await call(request, origin, "CodingAgentService/LookAround", { spaceId, again: true })
+    },
     /** Gives it to Ferney. */
     async give(page: Page, way: "Exclusive" | "Authorized") {
       await page.goto("/admin/spaces")

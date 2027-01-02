@@ -574,6 +574,8 @@ message Terminal {
   TerminalState state = 2;
   // Where it began.
   bytes directory = 3;
+  // Where its shell is now, while it runs and if that can be told.
+  bytes now = 4;
 }
 
 message OpenTerminalRequest {

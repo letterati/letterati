@@ -21,6 +21,7 @@ import type { Person } from "@/lib/mention"
 import { last } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import { api, isAsleep, isThere, refresh, useSpaces } from "@/lib/spaces"
+import { useShell } from "@/lib/terminals"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import { PlaceList } from "@/place-list"
@@ -101,13 +102,17 @@ export function Place({
   changed,
   open,
   setOpen,
+  terminal = false,
 }: {
   place: CodingPlace
   /** Something else was chosen. */
   changed(): void
   open: boolean
   setOpen(open: boolean): void
+  /** That of the machine is open beside it. */
+  terminal?: boolean
 }) {
+  const shell = useShell(space?.id ?? "", terminal && open)
   if (!spaces && !failed) return null
   if (fixed)
     return (
@@ -158,6 +163,7 @@ export function Place({
           <PlaceList
             spaces={spaces}
             recent={recent}
+            shell={space && shell ? { spaceId: space.id, directory: shell } : undefined}
             current={space && { spaceId: space.id, directory }}
             choose={(to, make) => {
               changed()
@@ -181,9 +187,12 @@ export function Place({
 export function Lacking({
   who,
   place: { space, standing, looked, ready, asleep },
+  setUp,
 }: {
   who: Person
   place: CodingPlace
+  /** Does it beside the page. */
+  setUp?(): void
 }) {
   const [open, setOpen] = useState(false)
   if (!space || asleep || ready || looked.isPending) return null
@@ -195,9 +204,15 @@ export function Lacking({
       <button
         type="button"
         className="text-primary underline underline-offset-3 outline-offset-2 outline-ring focus-visible:outline-2"
-        onClick={() => setOpen(true)}
+        onClick={() => (setUp && !unclear ? setUp() : setOpen(true))}
       >
-        {unclear ? m.coding_why() : m.coding_how()}
+        {unclear
+          ? m.coding_why()
+          : !setUp
+            ? m.coding_how()
+            : standing.installed
+              ? m.coding_sign_in()
+              : m.coding_install()}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="text-left sm:max-w-130">

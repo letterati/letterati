@@ -82,7 +82,29 @@ func (s *service) describeTerminal(id string) (*spacev1.Terminal, error) {
 	if _, err := readJSON(dir.spec(), &sp); err != nil {
 		return nil, err
 	}
-	return &spacev1.Terminal{Id: id, State: state, Directory: sp.Directory}, nil
+	t := &spacev1.Terminal{Id: id, State: state, Directory: sp.Directory}
+	if state == spacev1.TerminalState_TERMINAL_STATE_RUNNING {
+		t.Now = shellIn(dir)
+	}
+	return t, nil
+}
+
+// shellIn is the directory that the shell of a terminal which runs is in; nothing for one
+// that was removed, or that cannot be told.
+func shellIn(dir terminalDir) []byte {
+	var h holder
+	if ok, err := readJSON(dir.state(), &h); err != nil || !ok || h.Shell == 0 {
+		return nil
+	}
+	at, err := os.Readlink(fmt.Sprintf("/proc/%d/cwd", h.Shell))
+	if err != nil {
+		return nil
+	}
+	// Of one that was removed the link says so behind its name.
+	if info, err := os.Stat(at); err != nil || !info.IsDir() {
+		return nil
+	}
+	return []byte(at)
 }
 
 func (s *service) OpenTerminal(ctx context.Context, req *connect.Request[spacev1.OpenTerminalRequest]) (*connect.Response[spacev1.OpenTerminalResponse], error) {

@@ -1,20 +1,7 @@
 import { Tabs } from "@base-ui/react/tabs"
 import { useLocation, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { cn } from "cn"
 import { ArrowLeft, PanelRight } from "lucide-react"
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { Changes } from "@/aside-changes"
@@ -23,30 +10,23 @@ import { Files } from "@/aside-files"
 import { type Of, StepsOf } from "@/aside-steps"
 import { Terminals } from "@/aside-terminal"
 import { useWork, Work } from "@/aside-work"
-import { besides, fitting, kept, look, narrowest, atStep, type Tab, useView } from "@/lib/aside"
+import { atStep, kept, look, type Tab, useView } from "@/lib/aside"
 import { touch } from "@/lib/look"
 import type { Person } from "@/lib/mention"
 import type { Place } from "@/lib/marks"
 import { addLine } from "@/lib/places"
 import type { Quote } from "@/lib/quote"
 import type { StepAt } from "@/lib/steps"
-import { isToggle } from "@/lib/terminal-page"
 import type { Turns } from "@/lib/weave"
 import { readAgain } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
 import { Opening } from "@/place-name"
+import { Side, useWide } from "@/beside"
+import { useToggle } from "@/terminal-frame"
 import type { Agent } from "@rpc/letterati/v1/agents_pb"
 import type { Room } from "@rpc/letterati/v1/rooms_pb"
 import { Button } from "@/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
-
-/** Where the side, the least of a conversation and the least of the pane fit beside
- * each other. The same as Tailwind's lg. */
-const wide = matchMedia("(width >= 64rem)")
-const watchWide = (changed: () => void) => {
-  wide.addEventListener("change", changed)
-  return () => wide.removeEventListener("change", changed)
-}
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -102,7 +82,7 @@ export interface Pane {
  * whether it is open; where it covers the conversation, it is a page to go back
  * from. The page of a subagent takes its place for a while. */
 export function usePane(room: string): Pane {
-  const beside = useSyncExternalStore(watchWide, () => wide.matches)
+  const beside = useWide()
   const { open } = kept.use()
   const asked = useSearch({ from: "/rooms/$roomId", select: (s) => !!s.pane })
   const pushed = useLocation({ select: (l) => !!l.state.pane })
@@ -253,22 +233,10 @@ export function Beside({
 }) {
   const { shown, covers, big, talk, uncovered, openPlace } = pane
   const over = covers || big
-  const box = useRef<HTMLDivElement>(null)
   const side = useRef<HTMLElement>(null)
-  const [room, setRoom] = useState(0)
-  const [drawn, setDrawn] = useState<number>()
-  const { width } = kept.use()
   // What was unfolded and scrolled to is still there when it is opened again.
   const [begun, setBegun] = useState(shown)
   if (shown && !begun) setBegun(true)
-
-  useLayoutEffect(() => {
-    const measure = () => setRoom(box.current!.clientWidth)
-    measure()
-    const seen = new ResizeObserver(measure)
-    seen.observe(box.current!)
-    return () => seen.disconnect()
-  }, [])
 
   const back = useRef(uncovered)
   useEffect(() => {
@@ -281,103 +249,19 @@ export function Beside({
   }, [covers])
 
   return (
-    <div ref={box} className="relative flex h-full min-w-0">
+    <div className="relative flex h-full min-w-0">
       <div ref={talk} inert={over} className="h-full min-w-0 flex-1">
         <Opening value={openPlace}>{children}</Opening>
       </div>
       {begun && (
-        <aside
-          ref={side}
-          id={id}
-          aria-label={m.aside_title()}
-          hidden={!shown}
-          data-drawn={drawn !== undefined || undefined}
-          style={over ? undefined : { width: fitting(room, drawn ?? width) }}
-          className={cn(
-            "flex h-full min-h-0 flex-col bg-background",
-            over ? "absolute inset-0 z-30" : "relative shrink-0 border-l",
-          )}
-        >
-          {!over && (
-            <Edge
-              now={fitting(room, drawn ?? width)}
-              most={Math.max(narrowest, room - besides)}
-              draw={setDrawn}
-              set={(to) => {
-                setDrawn(undefined)
-                kept.change((all) => ({ ...all, width: to }))
-              }}
-            />
-          )}
+        <Side at={side} id={id} label={m.aside_title()} shown={shown} over={over}>
           {page}
           <div hidden={!!page} className="flex min-h-0 flex-1 flex-col">
             {aside}
           </div>
-        </aside>
+        </Side>
       )}
     </div>
-  )
-}
-
-/** The edge one draws to make the pane wider or narrower. */
-function Edge({
-  now,
-  most,
-  draw,
-  set,
-}: {
-  now: number
-  most: number
-  draw(width: number | undefined): void
-  set(width: number): void
-}) {
-  const from = useRef<{ x: number; width: number }>(undefined)
-  const within = (width: number) => Math.round(Math.min(most, Math.max(narrowest, width)))
-  const at = ({ clientX }: PointerEvent) => within(from.current!.width + from.current!.x - clientX)
-
-  function keys(event: KeyboardEvent) {
-    const to = {
-      ArrowLeft: now + 24,
-      ArrowRight: now - 24,
-      Home: narrowest,
-      End: most,
-    }[event.key]
-    if (to === undefined) return
-    event.preventDefault()
-    set(within(to))
-  }
-  return (
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- one that can be moved is a control
-    <div
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an <hr> cannot be moved
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={m.aside_width()}
-      aria-controls={id}
-      aria-valuenow={now}
-      aria-valuemin={narrowest}
-      aria-valuemax={most}
-      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- see above
-      tabIndex={0}
-      className="absolute inset-y-0 -left-1.25 z-10 w-2.5 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1 after:w-0.5 hover:after:bg-ring focus-visible:after:bg-ring active:after:bg-ring pointer-coarse:-left-2.5 pointer-coarse:w-5 pointer-coarse:after:left-2.25"
-      onKeyDown={keys}
-      onPointerDown={(event) => {
-        if (event.button !== 0) return
-        // Nothing beside it is to be selected on the way.
-        event.preventDefault()
-        event.currentTarget.setPointerCapture(event.pointerId)
-        from.current = { x: event.clientX, width: now }
-      }}
-      onPointerMove={(event) => from.current && draw(at(event))}
-      onPointerUp={(event) => {
-        if (from.current && event.clientX !== from.current.x) set(at(event))
-        from.current = undefined
-      }}
-      onLostPointerCapture={() => {
-        from.current = undefined
-        draw(undefined)
-      }}
-    />
   )
 }
 
@@ -415,7 +299,7 @@ export function Aside({
     pane.open("terminal")
     if (shown) look(roomId, { tab: "terminal" })
   }
-  useKeys(hasTerminals, toggleTerminals)
+  useToggle(hasTerminals, toggleTerminals)
 
   const bare = work.place && !work.place.repository
   const hasFiles = !!coding || !!room.place?.spaceId
@@ -547,20 +431,6 @@ export function Aside({
       </Tabs.Panel>
     </Tabs.Root>
   )
-}
-
-/** Has the keys for it open and shut the terminals. A shell does not use them. */
-function useKeys(on: boolean, toggle: () => void) {
-  const pressed = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (!isToggle(event)) return
-    event.preventDefault()
-    toggle()
-  })
-  useEffect(() => {
-    if (!on) return
-    window.addEventListener("keydown", pressed)
-    return () => window.removeEventListener("keydown", pressed)
-  }, [on])
 }
 
 /** Reads what is shown again once a turn or what an agent was at has ended, or the

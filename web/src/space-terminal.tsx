@@ -16,7 +16,7 @@ export function TerminalLink({ space }: { space: Space }) {
   if (space.state !== SpaceState.CONNECTED && !isAsleep(space)) return null
   return (
     <a
-      href={hrefOfSpace(space.id, back)}
+      href={hrefOfSpace(space.id, { back })}
       {...(!touch && { target: "_blank", rel: "noopener" })}
       className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
     >

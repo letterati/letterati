@@ -169,8 +169,10 @@ type Terminal struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	State TerminalState          `protobuf:"varint,2,opt,name=state,proto3,enum=letterati.v1.TerminalState" json:"state,omitempty"`
 	// Where it began, if the machine could be asked. A path there is any bytes.
-	Directory     []byte                 `protobuf:"bytes,3,opt,name=directory,proto3" json:"directory,omitempty"`
-	OpenedAt      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=opened_at,json=openedAt,proto3" json:"opened_at,omitempty"`
+	Directory []byte                 `protobuf:"bytes,3,opt,name=directory,proto3" json:"directory,omitempty"`
+	OpenedAt  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=opened_at,json=openedAt,proto3" json:"opened_at,omitempty"`
+	// Where its shell is now; empty while that is not known, as in one that is over.
+	Now           []byte `protobuf:"bytes,5,opt,name=now,proto3" json:"now,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -229,6 +231,13 @@ func (x *Terminal) GetDirectory() []byte {
 func (x *Terminal) GetOpenedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.OpenedAt
+	}
+	return nil
+}
+
+func (x *Terminal) GetNow() []byte {
+	if x != nil {
+		return x.Now
 	}
 	return nil
 }
@@ -344,8 +353,9 @@ type OpenTerminalRequest struct {
 	Place   *TerminalPlace         `protobuf:"bytes,1,opt,name=place,proto3" json:"place,omitempty"`
 	Columns uint32                 `protobuf:"varint,2,opt,name=columns,proto3" json:"columns,omitempty"`
 	Rows    uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
-	// Where it begins; without one, in the worktree that the coding agent worked in
-	// last. That of a Space always begins in the home directory.
+	// Where it begins. Without one it is the worktree that the coding agent worked in last,
+	// or in a Space, and where there is no such directory, the home directory. One that is
+	// there already stays where it is.
 	Directory     []byte `protobuf:"bytes,4,opt,name=directory,proto3" json:"directory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1334,12 +1344,13 @@ const file_letterati_v1_terminals_proto_rawDesc = "" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x19\n" +
 	"\bspace_id\x18\x02 \x01(\tR\aspaceId\x125\n" +
 	"\bsigns_in\x18\x03 \x01(\x0e2\x1a.letterati.v1.CodingVendorR\asignsIn\x126\n" +
-	"\binstalls\x18\x04 \x01(\x0e2\x1a.letterati.v1.CodingVendorR\binstalls\"\xa4\x01\n" +
+	"\binstalls\x18\x04 \x01(\x0e2\x1a.letterati.v1.CodingVendorR\binstalls\"\xb6\x01\n" +
 	"\bTerminal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x121\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1b.letterati.v1.TerminalStateR\x05state\x12\x1c\n" +
 	"\tdirectory\x18\x03 \x01(\fR\tdirectory\x127\n" +
-	"\topened_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bopenedAt\"I\n" +
+	"\topened_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bopenedAt\x12\x10\n" +
+	"\x03now\x18\x05 \x01(\fR\x03now\"I\n" +
 	"\x14ListTerminalsRequest\x121\n" +
 	"\x05place\x18\x01 \x01(\v2\x1b.letterati.v1.TerminalPlaceR\x05place\"}\n" +
 	"\x15ListTerminalsResponse\x124\n" +

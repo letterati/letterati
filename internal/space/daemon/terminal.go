@@ -96,6 +96,8 @@ type holder struct {
 	// Init is when the first process there started: in a container that was
 	// started anew, the machine under it is still the same.
 	Init string `json:"init"`
+	// Shell is the process that runs in it; 0 in one from before that was noted.
+	Shell int `json:"shell,omitempty"`
 }
 
 // The ops of terminalAsks.
@@ -224,7 +226,7 @@ func holdTerminal(dir terminalDir) error {
 	me, err := identify(os.Getpid())
 	if err == nil {
 		t.useLocked() // nobody else has it yet
-		err = errors.Join(os.Chmod(dir.socket(), 0o600), writeJSON(dir.state(), holder{me, initStart()}))
+		err = errors.Join(os.Chmod(dir.socket(), 0o600), writeJSON(dir.state(), holder{me, initStart(), t.session}))
 	}
 	if err != nil {
 		t.kill()

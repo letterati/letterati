@@ -115,7 +115,7 @@ var terminalStates = map[space.TerminalState]letterativ1.TerminalState{
 }
 
 func terminal(t space.Terminal) *letterativ1.Terminal {
-	return &letterativ1.Terminal{Id: t.ID.String(), State: terminalStates[t.State], Directory: []byte(t.Directory), OpenedAt: timestamppb.New(t.OpenedAt)}
+	return &letterativ1.Terminal{Id: t.ID.String(), State: terminalStates[t.State], Directory: []byte(t.Directory), Now: []byte(t.Now), OpenedAt: timestamppb.New(t.OpenedAt)}
 }
 
 func (s *terminalService) ListTerminals(ctx context.Context, req *connect.Request[letterativ1.ListTerminalsRequest]) (*connect.Response[letterativ1.ListTerminalsResponse], error) {
@@ -151,7 +151,7 @@ func (s *terminalService) OpenTerminal(ctx context.Context, req *connect.Request
 		if err != nil {
 			return nil, err
 		}
-		t, err = own.Open(ctx, nil, req.Msg.GetColumns(), req.Msg.GetRows())
+		t, err = own.Open(ctx, []string{string(req.Msg.GetDirectory())}, req.Msg.GetColumns(), req.Msg.GetRows())
 		if err != nil {
 			return nil, terminalError(err)
 		}

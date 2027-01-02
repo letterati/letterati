@@ -3624,7 +3624,9 @@ type Terminal struct {
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	State TerminalState          `protobuf:"varint,2,opt,name=state,proto3,enum=letterati.space.v1.TerminalState" json:"state,omitempty"`
 	// Where it began.
-	Directory     []byte `protobuf:"bytes,3,opt,name=directory,proto3" json:"directory,omitempty"`
+	Directory []byte `protobuf:"bytes,3,opt,name=directory,proto3" json:"directory,omitempty"`
+	// Where its shell is now, while it runs and if that can be told.
+	Now           []byte `protobuf:"bytes,4,opt,name=now,proto3" json:"now,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3676,6 +3678,13 @@ func (x *Terminal) GetState() TerminalState {
 func (x *Terminal) GetDirectory() []byte {
 	if x != nil {
 		return x.Directory
+	}
+	return nil
+}
+
+func (x *Terminal) GetNow() []byte {
+	if x != nil {
+		return x.Now
 	}
 	return nil
 }
@@ -4863,11 +4872,12 @@ const file_letterati_space_v1_daemon_proto_rawDesc = "" +
 	"\x06edited\x18\x04 \x01(\fR\x06edited\"A\n" +
 	"\x17ReadProjectFileResponse\x12\x12\n" +
 	"\x04size\x18\x01 \x01(\x03R\x04size\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"q\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"\x83\x01\n" +
 	"\bTerminal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
 	"\x05state\x18\x02 \x01(\x0e2!.letterati.space.v1.TerminalStateR\x05state\x12\x1c\n" +
-	"\tdirectory\x18\x03 \x01(\fR\tdirectory\"\x8f\x01\n" +
+	"\tdirectory\x18\x03 \x01(\fR\tdirectory\x12\x10\n" +
+	"\x03now\x18\x04 \x01(\fR\x03now\"\x8f\x01\n" +
 	"\x13OpenTerminalRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\acolumns\x18\x02 \x01(\rR\acolumns\x12\x12\n" +
