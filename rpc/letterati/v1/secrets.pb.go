@@ -177,7 +177,10 @@ type SecretRequest struct {
 	Problem *SecretProblem         `protobuf:"bytes,12,opt,name=problem,proto3" json:"problem,omitempty"`
 	AskedAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=asked_at,json=askedAt,proto3" json:"asked_at,omitempty"`
 	// When it was over, whatever became of it; not set before.
-	SettledAt     *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=settled_at,json=settledAt,proto3" json:"settled_at,omitempty"`
+	SettledAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=settled_at,json=settledAt,proto3" json:"settled_at,omitempty"`
+	// How often the user entered it. Each time it is sent, may run, and is over or open again: by
+	// this and the state a page knows which of two tellings is the later one.
+	Tries         int32 `protobuf:"varint,15,opt,name=tries,proto3" json:"tries,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -308,6 +311,13 @@ func (x *SecretRequest) GetSettledAt() *timestamppb.Timestamp {
 		return x.SettledAt
 	}
 	return nil
+}
+
+func (x *SecretRequest) GetTries() int32 {
+	if x != nil {
+		return x.Tries
+	}
+	return 0
 }
 
 // SecretProblem is why what the user entered did not get where it was to go.
@@ -723,7 +733,7 @@ var File_letterati_v1_secrets_proto protoreflect.FileDescriptor
 
 const file_letterati_v1_secrets_proto_rawDesc = "" +
 	"\n" +
-	"\x1aletterati/v1/secrets.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdd\x05\n" +
+	"\x1aletterati/v1/secrets.proto\x12\fletterati.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf3\x05\n" +
 	"\rSecretRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x19\n" +
@@ -740,7 +750,8 @@ const file_letterati_v1_secrets_proto_rawDesc = "" +
 	"\aproblem\x18\f \x01(\v2\x1b.letterati.v1.SecretProblemR\aproblem\x125\n" +
 	"\basked_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\aaskedAt\x129\n" +
 	"\n" +
-	"settled_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tsettledAt\x1a0\n" +
+	"settled_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tsettledAt\x12\x14\n" +
+	"\x05tries\x18\x0f \x01(\x05R\x05tries\x1a0\n" +
 	"\x06Secret\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\"\x8d\x01\n" +

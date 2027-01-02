@@ -187,12 +187,12 @@ type Request struct {
 	AskedAt time.Time
 	// SettledAt is when it was over; nil before.
 	SettledAt *time.Time
-
-	tries int32
+	// Tries is how often the user entered it.
+	Tries int32
 }
 
 // process is what its command is called, another one each time that the user enters it.
-func (r Request) process() string { return fmt.Sprintf("%s%s-%d", space.Unlisted, r.ID, r.tries) }
+func (r Request) process() string { return fmt.Sprintf("%s%s-%d", space.Unlisted, r.ID, r.Tries) }
 
 // Full is the whole path of one of its files as whoever asked names it: an agent with the Space
 // before it, and a coding agent, which knows of no other machine, without.
@@ -206,7 +206,7 @@ func (r Request) Full(s Wanted) string {
 func read(r dbq.SecretRequest, asker uuid.UUID, byCoding bool) (Request, error) {
 	out := Request{
 		ID: r.ID, Number: r.Number, Conversation: r.ConversationID, Member: r.MemberID, Asker: asker, ByCoding: byCoding,
-		Space: r.SpaceID, SpaceName: r.SpaceName, State: r.State, AskedAt: r.AskedAt, SettledAt: r.SettledAt, tries: r.Tries,
+		Space: r.SpaceID, SpaceName: r.SpaceName, State: r.State, AskedAt: r.AskedAt, SettledAt: r.SettledAt, Tries: r.Tries,
 	}
 	err := json.Unmarshal(r.Body, &out.Asked)
 	if err == nil && r.Problem != nil {
@@ -406,7 +406,7 @@ func (s *Service) Decline(ctx context.Context, id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		if runs = runs || now[0].tries != r.tries; !runs || r.Command == "" { // it may have begun since
+		if runs = runs || now[0].Tries != r.Tries; !runs || r.Command == "" { // it may have begun since
 			return nil
 		}
 		r = now[0]

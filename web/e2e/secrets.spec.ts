@@ -31,10 +31,15 @@ test("what an agent asks for gets to its machine, and the agent reads only that 
       url: null,
     },
   ]
+  // It rests after each, so that it is what the user enters that wakes it. Otherwise it says
+  // all of this at once, and wakes in the next test, where it takes an answer meant for that.
+  const rest = { calls: [] }
   provider.will(
     { calls: [ask] },
     { calls: [["say", { text: "I need the token to publish." }]] },
+    rest,
     { calls: [unlock, ["say", { text: "Now the key is locked." }]] },
+    rest,
     { calls: [["say", { text: "It is published." }]] },
   )
   const side = page.getByRole("navigation", { name: "Main" })
@@ -70,5 +75,6 @@ test("what an agent asks for gets to its machine, and the agent reads only that 
   await expect(row).not.toContainText("To enter")
   expect(provider.shown()).toContain("Ferney:~/.secrets/npm")
   expect(provider.shown()).not.toMatch(/npm_0123|marlin/)
+  await expect(page.getByText("is writing")).toBeHidden()
   provider.close()
 })

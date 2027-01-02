@@ -75,7 +75,7 @@ var secretProblems = map[string]letterativ1.SecretProblem_Kind{
 func (o Options) secret(r secrets.Request) *letterativ1.SecretRequest {
 	out := &letterativ1.SecretRequest{
 		Id: r.ID.String(), ConversationId: r.Conversation.String(), AgentId: r.Asker.String(), Url: r.URL, Replace: r.Replace, Command: r.Command, Directory: r.Directory,
-		Space: r.SpaceName, Reachable: o.Spaces.Connected(r.Space) || o.Spaces.Asleep(r.Space), State: secretStates[r.State], AskedAt: timestamppb.New(r.AskedAt),
+		Space: r.SpaceName, Reachable: o.Spaces.Connected(r.Space) || o.Spaces.Asleep(r.Space), State: secretStates[r.State], Tries: r.Tries, AskedAt: timestamppb.New(r.AskedAt),
 	}
 	for _, one := range r.Secrets {
 		out.Secrets = append(out.Secrets, &letterativ1.SecretRequest_Secret{Name: one.Name, Path: one.Path})
