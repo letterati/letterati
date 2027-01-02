@@ -249,7 +249,7 @@ func TestAPageHasSeveralAgents(t *testing.T) {
 		t.Fatalf("never: %s, %v", what, watched.Err())
 	}
 	see("a model of its own", func(a, b *letterativ1.Agent) bool {
-		return a.Chat == nil && len(b.GetChat().GetModels()) == 1 && proto.Equal(b.GetChat().GetModels()[0], own)
+		return a.Chat == nil && len(b.GetChat().GetModels()) == 1 && proto.Equal(sent(b.GetChat()).GetModels()[0], own)
 	})
 	models := letterativ1connect.NewModelServiceClient(h, c.URL+rpcapi.Prefix)
 	set := func(id string, model *letterativ1.ChosenModel) connect.Code {

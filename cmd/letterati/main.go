@@ -31,6 +31,7 @@ import (
 	"github.com/letterati/letterati/internal/auth"
 	"github.com/letterati/letterati/internal/bell"
 	"github.com/letterati/letterati/internal/calls"
+	"github.com/letterati/letterati/internal/catalog"
 	"github.com/letterati/letterati/internal/chatgpt"
 	"github.com/letterati/letterati/internal/clock"
 	"github.com/letterati/letterati/internal/codingagent"
@@ -214,6 +215,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 	_, port, _ := net.SplitHostPort(cfg.Server.Listen) // config has checked it
 	portNumber, _ := strconv.Atoi(port)
 	providers, ring := models.New(pool, secrets, clk, log), &bell.Bell{}
+	known := catalog.New(catalog.Options{Pool: pool, Clock: clk, Log: log, URL: cfg.Models.Catalog})
+	providers.Known = known.Efforts
 	troubles := notices.New(pool, clk, log, ring)
 	var containers *keeper.Client
 	if cfg.Machines.Keeper != "" {
@@ -267,6 +270,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) error {
 		stop() // the server may have failed on its own
 		awake.Wait()
 	}()
+	awake.Go(func() { known.Run(ctx) })
 	awake.Go(func() { runner.Run(ctx) })
 	awake.Go(func() { chores.Run(ctx) })
 	awake.Go(func() { spaces.Run(ctx) })

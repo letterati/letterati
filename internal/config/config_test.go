@@ -74,6 +74,7 @@ func TestRejects(t *testing.T) {
 		"no bucket":                   {both, []string{"-storage-url", "http://k:s@h"}, "storage.url"},
 		"no Kibotos":                  {both, []string{"-kibotos-api", "example.org"}, "kibotos.api"},
 		"no Lark":                     {both, []string{"-lark-api", "example.org"}, "lark.api"},
+		"no list of models":           {both, []string{"-model-catalog", "example.org"}, "models.catalog"},
 		"no size":                     {both, []string{"-max-file-mb", "0"}, "storage.max_file_mb"},
 		"no image":                    {both, []string{"-machine-image", ""}, "machines.image"},
 		"no memory":                   {both + "[machines]\nmemory_gb = 0\n", nil, "machines.memory_gb"},

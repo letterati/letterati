@@ -319,7 +319,10 @@ type ChosenModel struct {
 	// An answer always has it. In a request it may be absent, and then the model keeps the
 	// one it has in the list, or in the default list that an agent's own begins with: nobody
 	// takes it away by adding or moving another. There is none for "hearing" and "draw".
-	Effort        *string `protobuf:"bytes,3,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	Effort *string `protobuf:"bytes,3,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	// Only in the lists of an answer: the efforts to offer for it where its provider's list
+	// does not have it, or as long as that is not to be had.
+	Efforts       []string `protobuf:"bytes,4,rep,name=efforts,proto3" json:"efforts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -373,6 +376,13 @@ func (x *ChosenModel) GetEffort() string {
 		return *x.Effort
 	}
 	return ""
+}
+
+func (x *ChosenModel) GetEfforts() []string {
+	if x != nil {
+		return x.Efforts
+	}
+	return nil
 }
 
 type ModelOutage struct {
@@ -460,8 +470,8 @@ type Provider struct {
 	Compatible bool   `protobuf:"varint,5,opt,name=compatible,proto3" json:"compatible,omitempty"`
 	// What the user calls it. Only a compatible one has this.
 	Name string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
-	// The efforts to offer for its models that are not in its list, or as long as that is
-	// not to be had.
+	// The efforts to offer for a model that has just been entered, until ChosenModel.efforts
+	// says it better.
 	Efforts []string `protobuf:"bytes,8,rep,name=efforts,proto3" json:"efforts,omitempty"`
 	// Whether it has voices for agents to say something aloud with (VoiceService), and whether
 	// that is all it has: then it has no models for any use.
@@ -1742,11 +1752,12 @@ const file_letterati_v1_models_proto_rawDesc = "" +
 	"\x04draw\x18\v \x01(\v2\x17.letterati.v1.ModelListR\x04draw\x121\n" +
 	"\ahearing\x18\t \x01(\v2\x17.letterati.v1.ModelListR\ahearingJ\x04\b\x02\x10\x03J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x06usagesR\alengthsR\abackups\">\n" +
 	"\tModelList\x121\n" +
-	"\x06models\x18\x01 \x03(\v2\x19.letterati.v1.ChosenModelR\x06models\"g\n" +
+	"\x06models\x18\x01 \x03(\v2\x19.letterati.v1.ChosenModelR\x06models\"\x81\x01\n" +
 	"\vChosenModel\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1b\n" +
-	"\x06effort\x18\x03 \x01(\tH\x00R\x06effort\x88\x01\x01B\t\n" +
+	"\x06effort\x18\x03 \x01(\tH\x00R\x06effort\x88\x01\x01\x12\x18\n" +
+	"\aefforts\x18\x04 \x03(\tR\aeffortsB\t\n" +
 	"\a_effort\"\xa3\x01\n" +
 	"\vModelOutage\x124\n" +
 	"\aproblem\x18\x01 \x01(\v2\x1a.letterati.v1.ModelProblemR\aproblem\x12\x14\n" +

@@ -37,6 +37,28 @@ func Efforts(provider string) []string {
 	return []string{"none", "low", "medium", "high"}
 }
 
+// EffortsFrom are the levels to offer for a provider's model whose list does not say which it
+// takes, where it is known from elsewhere which the model itself has: of these, the ones that
+// can be asked for over the provider's API.
+func EffortsFrom(provider string, has []string) []string {
+	var lacks []string
+	switch {
+	case provider == ProviderChatGPT || provider == ProviderOpenRouter:
+		// What they take is their own matter, and not the model's.
+		return Efforts(provider)
+	case provider == ProviderAnthropic || CompatibleAPI(provider) == APIAnthropic:
+		lacks = []string{"none", "minimal"} // whether it thinks at all is asked in another way
+	case provider == ProviderGemini:
+		lacks = []string{"none"}
+	}
+	return slices.DeleteFunc(slices.Clone(has), func(e string) bool { return slices.Contains(lacks, e) })
+}
+
+// InOrder are those of some names that are levels, each once and the least first.
+func InOrder(names []string) []string {
+	return slices.DeleteFunc(slices.Clone(efforts), func(e string) bool { return !slices.Contains(names, e) })
+}
+
 // levels are those of a model as a list has them, by their names or as objects with one.
 // What is neither counts as not said: nobody shall be without the whole list because of it.
 type levels struct {
@@ -62,7 +84,7 @@ func (l *levels) UnmarshalJSON(b []byte) error {
 		}
 	}
 	if names != nil {
-		l.named = slices.DeleteFunc(slices.Clone(efforts), func(e string) bool { return !slices.Contains(names, e) })
+		l.named = InOrder(names)
 	}
 	return nil
 }

@@ -121,3 +121,46 @@ func TestTheFirstThatCanSearches(t *testing.T) {
 		t.Errorf("%v %v %v", got, chosen, err)
 	}
 }
+
+// What is known of a model by its name counts only where its provider's list does not say, and
+// without what the provider's API has no way to ask for.
+func TestWhichEffortsAreOffered(t *testing.T) {
+	t.Parallel()
+	ctx, pool := t.Context(), testpg.Pool(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[
+			{"id":"told","max_input_tokens":200000,"capabilities":{"effort":{"low":{"supported":true}}}},
+			{"id":"untold","max_input_tokens":200000},
+			{"id":"strange","max_input_tokens":200000}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	s := service(t, pool)
+	if err := s.Connect(ctx, llm.ProviderAnthropic, "good", srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	usual := "low medium high xhigh max"
+	is := func(provider, model, want string) {
+		t.Helper()
+		if got := strings.Join(s.Efforts(ctx, llm.Target{Provider: provider, Model: model}), " "); got != want {
+			t.Errorf("%s of %s is offered %q, not %q", model, provider, got, want)
+		}
+	}
+	is(llm.ProviderAnthropic, "untold", usual)
+
+	// It comes to be known after the list was read.
+	s.Known = func(model string) ([]string, bool) { return []string{"none", "high"}, model != "strange" }
+	is(llm.ProviderAnthropic, "untold", "high")
+	is(llm.ProviderAnthropic, "told", "low")
+	is(llm.ProviderAnthropic, "strange", usual)
+	is(llm.ProviderAnthropic, "unlisted", "high")
+	is(llm.ProviderOpenAI, "unlisted", "none high") // it is not connected, so there is no list
+	is(llm.ProviderChatGPT, "unlisted", "none low medium high")
+
+	offered, err := s.Models(ctx, llm.ProviderAnthropic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range offered {
+		is(llm.ProviderAnthropic, m.ID, strings.Join(m.Efforts, " "))
+	}
+}

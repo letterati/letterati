@@ -86,7 +86,8 @@ test("the efforts there are to choose are those a model takes, and the one that 
   expect(effortsOf({ ...swift, effort: "low" }, all, offer)).toEqual(["low", "none", "max"])
   expect(effortsOf(wren, all, offer)).toEqual([])
   expect(effortsOf({ ...wren, effort: "low" }, all, offer)).toEqual(["low"])
-  // Where the list says nothing of it, they are the provider's.
+  // Where the list does not have it, they are those that are known of it, or the provider's.
+  expect(effortsOf({ ...swift, model: "robin", efforts: [] }, all, offer)).toEqual([])
   expect(effortsOf({ ...swift, model: "robin" }, all, offer)).toEqual(["low", "high"])
   expect(effortsOf(swift, all)).toEqual(["low", "high"])
   expect(effortsOf(swift, all, { isPending: true })).toEqual([])

@@ -284,10 +284,12 @@ func (s *Service) Efforts(ctx context.Context, t llm.Target) []string {
 		list, err := s.Models(ctx, t.Provider)
 		if err != nil {
 			s.log.Warn("no list of the efforts that models take", "provider", t.Provider, "err", err)
-			return llm.Efforts(t.Provider)
+			return s.UsualEfforts(t)
 		}
 		for _, m := range list {
-			known.takes[m.ID] = m.Efforts
+			if !m.Unsaid { // or what Known says later would not count until the list is asked for again
+				known.takes[m.ID] = m.Efforts
+			}
 		}
 		if s.efforts == nil {
 			s.efforts = map[string]offered{}
@@ -297,10 +299,21 @@ func (s *Service) Efforts(ctx context.Context, t llm.Target) []string {
 	if takes, listed := known.takes[t.Model]; listed {
 		return takes
 	}
+	return s.UsualEfforts(t)
+}
+
+// UsualEfforts are the levels to offer for a model of which its provider's list does not say
+// which it takes, or which is not in that.
+func (s *Service) UsualEfforts(t llm.Target) []string {
+	if s.Known != nil {
+		if has, known := s.Known(t.Model); known {
+			return llm.EffortsFrom(t.Provider, has)
+		}
+	}
 	return llm.Efforts(t.Provider)
 }
 
-// offered are the efforts that a provider's models take, by its list at that time.
+// offered are the efforts that a provider's models take, as far as its list said at that time.
 type offered struct {
 	at    time.Time
 	takes map[string][]string

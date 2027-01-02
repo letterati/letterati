@@ -38,9 +38,9 @@ func (s *modelService) GetModels(ctx context.Context, _ *connect.Request[lettera
 	}
 	res := &letterativ1.GetModelsResponse{
 		SmallestContext: llm.SmallestContext,
-		Chat:            modelList(lists.Default[models.Chat]), Search: modelList(lists.Default[models.Search]), Hearing: modelList(hearing),
-		Outside: modelList(lists.Default[models.Outside]), Draw: modelList(lists.Default[models.Draw]),
-		Background: modelList(lists.Default[models.Background]),
+		Chat:            s.modelList(lists.Default[models.Chat]), Search: s.modelList(lists.Default[models.Search]), Hearing: s.modelList(hearing),
+		Outside: s.modelList(lists.Default[models.Outside]), Draw: s.modelList(lists.Default[models.Draw]),
+		Background: s.modelList(lists.Default[models.Background]),
 	}
 	for _, id := range llm.Providers {
 		if !slices.ContainsFunc(connected, func(p models.Provider) bool { return p.ID == id }) {
@@ -67,10 +67,12 @@ func (o Options) outage(of models.Outage) *letterativ1.ModelOutage {
 	return out
 }
 
-func modelList(list []llm.Target) *letterativ1.ModelList {
+func (o Options) modelList(list []llm.Target) *letterativ1.ModelList {
 	out := &letterativ1.ModelList{}
 	for _, t := range list {
-		out.Models = append(out.Models, chosenModel(t))
+		one := chosenModel(t)
+		one.Efforts = o.Models.UsualEfforts(t)
+		out.Models = append(out.Models, one)
 	}
 	return out
 }

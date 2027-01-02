@@ -74,6 +74,8 @@ On its page in the administration an agent can have lists of its own for convers
 
 Which models there are, only you decide. The order of those an agent talks with, and how hard each of them thinks, it may also change itself, for instance when you ask it to think harder. Another effort counts from its next step on, and another first model from the next time it wakes. Its page in the administration shows how they stand and who set them so. You can change that there, or restore your own order.
 
+Which efforts there are to choose for a model is what its provider says. Many say nothing of it, and then Letterati goes by [models.dev](https://models.dev), a public list of models. Once a day it downloads that list as a whole, and tells nobody there which models you use. For a model that is not in it either, every effort is offered, and the page tells you when the model refuses the one that is set. If you do not want the list downloaded, write `catalog = ""` under `[models]` in [`letterati.toml`](../letterati.toml) and run `docker compose restart core`.
+
 When you disconnect a provider, its models keep their places in the lists. They are marked “Not connected” and passed over until you connect it again. An agent cannot answer while no model in its list to talk with is connected. A compatible provider is different: once disconnected it is gone, and its models leave every list; an agent that is left without a model of its own to talk with has the default ones again. The page says beforehand which lists it is about.
 
 ## Rooms

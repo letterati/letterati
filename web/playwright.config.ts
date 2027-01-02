@@ -112,7 +112,7 @@ export default defineConfig({
       wait: { stderr: /starting the keeper/ },
     },
     {
-      command: `../bin/letterati serve -keeper ${keeper} -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark} -kibotos-api http://127.0.0.1:${kibotos} -public-url http://localhost:${port} -forward-url http://links.localhost:${port}`,
+      command: `../bin/letterati serve -keeper ${keeper} -listen 127.0.0.1:${port} -database-url "$LETTERATI_E2E_DATABASE_URL" -storage-url "$LETTERATI_E2E_STORAGE_URL" -max-file-mb 2 -key-file test-results/letterati.key -telegram-api http://127.0.0.1:${telegram} -lark-api http://127.0.0.1:${lark} -kibotos-api http://127.0.0.1:${kibotos} -model-catalog "" -public-url http://localhost:${port} -forward-url http://links.localhost:${port}`,
       url: `http://127.0.0.1:${port}/healthz`,
     },
   ],
