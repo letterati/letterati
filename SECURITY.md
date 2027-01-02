@@ -23,7 +23,7 @@ What an agent or a coding agent asks you for on a [card in a conversation](docs/
 
 ## What goes out
 
-There is no telemetry, and Letterati sends nothing to its makers by itself. From a machine that reaches the internet, agents and coding agents can send what they know anywhere. Apart from that, this is what goes out, and to whom:
+There is no telemetry. From a machine that reaches the internet, agents and coding agents can send what they know anywhere. Apart from that, this is what goes out, and to whom:
 
 - **Models:** what an agent reads and remembers, its conversations with you and with others, pictures and files it looks at, goes to the providers of the models in its [list](docs/guide.md#models): to the first, and to the next when that cannot be used. Only models in your lists are ever asked, and the voices you give an agent.
 - **Titles:** the first message of each room you open, also of one with only a coding agent, goes to a model for background jobs, or to one for conversations if you chose none for those. It gives the room a title.
@@ -32,7 +32,7 @@ There is no telemetry, and Letterati sends nothing to its makers by itself. From
 - **Drawing:** what an agent wants drawn goes to the model that draws, with the pictures it is to go by.
 - **Telegram, Feishu and Lark:** what is said there passes through them and stays there under their rules. Once you are paired, what an agent tells you of its own accord while you are at no page of Letterati goes there as well.
 - **Notifications:** when you [register a browser](docs/guide.md#notifications) for them, the push service of its maker learns when one is sent, and the address of your Letterati. Which agent wrote goes along encrypted, and what it wrote not at all.
-- **Kibotos Cloud:** the machines you have made there are at Kibotos, with their files, and what is run on them passes through it.
+- **Kibotos Cloud,** only if you connect it: the machines you have made there are at Kibotos, with their files, and what is run on them passes through it.
 - **Coding agents:** what is said in the room of one, and what it reads on its machine, goes to its maker, or to the provider that you set up in it, as with Pi.
 - **The list of models:** once a day Letterati downloads a public list from models.dev as a whole, so that nobody there learns which models you use. You can [turn that off](docs/guide.md#models).
 
