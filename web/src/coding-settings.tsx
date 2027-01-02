@@ -228,6 +228,12 @@ function Asking({
 }) {
   const id = useId()
   const pi = vendor === CodingVendor.PI
+  // Only these bring along what is connected to their accounts, which is not on that
+  // machine: whoever lets them work without asking has to know that it is meant, too.
+  const connected = vendor === CodingVendor.CODEX || vendor === CodingVendor.CLAUDE
+  const everything = connected
+    ? { of: m.coding_free_text_connected, somebody: m.coding_free_text_connected_somebody }
+    : { of: m.coding_free_text, somebody: m.coding_free_text_somebody }
   const all = [
     {
       value: false,
@@ -242,8 +248,8 @@ function Asking({
         : fixed
           ? m.coding_free_not_there()
           : user
-            ? m.coding_free_text({ user })
-            : m.coding_free_text_somebody(),
+            ? everything.of({ user })
+            : everything.somebody(),
     },
   ]
   return (
