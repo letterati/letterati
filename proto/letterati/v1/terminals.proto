@@ -71,6 +71,8 @@ message Terminal {
   // Where it began, if the machine could be asked. A path there is any bytes.
   bytes directory = 3;
   google.protobuf.Timestamp opened_at = 4;
+  // Where its shell is now; empty while that is not known, as in one that is over.
+  bytes now = 5;
 }
 
 message ListTerminalsRequest {
@@ -89,8 +91,9 @@ message OpenTerminalRequest {
   TerminalPlace place = 1;
   uint32 columns = 2;
   uint32 rows = 3;
-  // Where it begins; without one, in the worktree that the coding agent worked in
-  // last. That of a Space always begins in the home directory.
+  // Where it begins. Without one it is the worktree that the coding agent worked in last,
+  // or in a Space, and where there is no such directory, the home directory. One that is
+  // there already stays where it is.
   bytes directory = 4;
 }
 

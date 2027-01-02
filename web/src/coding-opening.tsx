@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, type RefObject, useState } from "react"
 
 import { Lacking, Place, usePlace } from "@/coding-place"
 import { SettingsLine } from "@/coding-settings"
@@ -18,6 +18,7 @@ import { short } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import { homely } from "@/lib/spaces"
 import { isGone } from "@/lib/talk"
+import { useWorkbench, WorkbenchButton, WorkbenchPane } from "@/workbench"
 import { m } from "@/paraglide/messages"
 import type { RoomPlace } from "@rpc/letterati/v1/rooms_pb"
 
@@ -35,6 +36,8 @@ export interface CodingOpening {
   clear: boolean
   /** Where it works and what it works with, for the foot of the box. */
   tools: ReactNode
+  /** What stands beside the page, if something is open there. */
+  beside: ReactNode
   /** Opens the room. What keeps it from that is said at the place where it can
    * be changed, or else returned. */
   open(id: string, text: string, files: Kept[]): Promise<Outcome>
@@ -54,10 +57,14 @@ export function useCodingOpening(
   vendor: string | undefined,
   changed: () => void,
   fixed?: RoomPlace,
+  /** For a page with room for a terminal beside it, where what is lacking is put right: what
+   * one writes in there. */
+  field?: RefObject<HTMLTextAreaElement | null>,
 ): CodingOpening | undefined {
   const [wrong, setWrong] = useState<string>()
   const [placing, setPlacing] = useState(false)
   const place = usePlace(vendor, { fixed })
+  const at = useWorkbench(vendor, place, !!field)
   if (!vendor) return undefined
   const who = vendors[vendor]!
   const { spaces, space, asleep, ready, standing, directory, create } = place
@@ -123,7 +130,12 @@ export function useCodingOpening(
     const names = { name: who.name, space: plain(space.place!.name) }
     if (asleep) where = m.coding_starting(names)
     else if (place.looked.isPending) where = m.coding_looking(names)
-    else if (!ready) where = <Lacking key={space.id} who={who} place={place} />
+    else if (at.step)
+      where = (at.step === "install" ? m.coding_installing : m.coding_signing_in)(names)
+    else if (!ready)
+      where = (
+        <Lacking key={space.id} who={who} place={place} setUp={at.beside ? at.setUp : undefined} />
+      )
     else
       where = m.coding_works_in({
         space: names.space,
@@ -133,6 +145,7 @@ export function useCodingOpening(
 
   return {
     where,
+    beside: field && <WorkbenchPane bench={at} place={place} field={field} />,
     clear: !wrong && ready && !!directory,
     take,
     tools: (
@@ -145,7 +158,9 @@ export function useCodingOpening(
           }}
           open={placing}
           setOpen={setPlacing}
+          terminal={at.terminal}
         />
+        {field && <WorkbenchButton bench={at} place={place} />}
         {/* Where it cannot work yet there is nothing to choose. */}
         {ready && (
           <>

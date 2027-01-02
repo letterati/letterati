@@ -108,8 +108,11 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
     chosen.map((id) => all.find((p) => p.id === id)).find(Boolean) ??
     // Where there is no choice nobody has to make one, but can still let go.
     (all.length === 1 && !touched ? all[0] : undefined)
-  const coding = useCodingOpening(programs.find((p) => p.id === one?.id)?.id, () =>
-    setFailed(undefined),
+  const coding = useCodingOpening(
+    programs.find((p) => p.id === one?.id)?.id,
+    () => setFailed(undefined),
+    undefined,
+    field,
   )
   const from = one ? portrait(one.id) : []
 
@@ -157,87 +160,94 @@ function Opening({ agents, programs }: { agents: Agent[]; programs: Person[] }) 
     { label: m.coding_which(), people: programs },
   ].filter((row) => row.people.length > 0)
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="relative isolate min-h-full">
-        <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-dvh">
-          <Light
-            source={from}
-            hue={one?.hue}
-            clear={words}
-            into={box}
-            name={last?.name}
-            stir={text}
-          />
-        </div>
-        <Link
-          to="/"
-          aria-label={m.nav_back()}
-          className={cn(
-            buttonVariants({ variant: "ghost", size: "icon" }),
-            "absolute top-1.5 left-1.5 z-10 size-11 md:hidden",
-          )}
-        >
-          <ArrowLeft />
-        </Link>
-        <div
-          className={cn(
-            "grid grid-cols-[minmax(0,1fr)] justify-items-center px-6 pb-14 max-md:px-3.5",
-            rows.length > 1 ? "pt-[18vh] max-md:pt-[10vh]" : "pt-[24vh] max-md:pt-[14vh]",
-          )}
-        >
-          <p id={only} className="sr-only">
-            {m.room_choose_only_one()}
-          </p>
-          {rows.map(({ label, people }) => (
-            <Choice
-              key={label}
-              label={label}
-              people={people}
-              about={only}
-              chosen={one?.id}
-              portrait={portrait}
-              choose={choose}
-            />
-          ))}
-          <div ref={words} className="mt-3.5 mb-6.5 max-w-150 text-center">
-            <h1 className="heading-2 text-balance break-keep wrap-anywhere">
-              {one?.name ?? m.room_choose()}
-            </h1>
-            {/* It keeps its place while there is nothing to say. */}
-            <output
-              className={cn(
-                "ui block min-h-lh wrap-anywhere",
-                missed ? "text-stuck" : "text-muted-foreground",
-              )}
-            >
-              {missed ? m.room_choose_first() : coding ? coding.where : one && m.room_choose_one()}
-            </output>
-          </div>
-          {failed && (
-            <p role="alert" className="ui w-full max-w-165 pb-3 text-stuck">
-              {failed}
-            </p>
-          )}
-          <div ref={box} className="w-full max-w-165">
-            <Composer
-              draft={draft}
-              near={one && !coding ? [one.id] : []}
-              tall
-              name={one?.name ?? m.room_choose_nobody()}
+    <div className="flex h-full min-w-0">
+      <div className="h-full min-w-0 flex-1 overflow-y-auto">
+        <div className="relative isolate min-h-full">
+          <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-dvh">
+            <Light
+              source={from}
               hue={one?.hue}
-              from={from}
-              fieldRef={field}
-              placeholder={
-                one
-                  ? (coding ? m.coding_first : m.room_first_one)({ name: one.name })
-                  : m.room_first()
-              }
-              tools={coding?.tools}
-              send={(said, _, files) => void begin(said, files)}
+              clear={words}
+              into={box}
+              name={last?.name}
+              stir={text}
             />
+          </div>
+          <Link
+            to="/"
+            aria-label={m.nav_back()}
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "icon" }),
+              "absolute top-1.5 left-1.5 z-10 size-11 md:hidden",
+            )}
+          >
+            <ArrowLeft />
+          </Link>
+          <div
+            className={cn(
+              "grid grid-cols-[minmax(0,1fr)] justify-items-center px-6 pb-14 max-md:px-3.5",
+              rows.length > 1 ? "pt-[18vh] max-md:pt-[10vh]" : "pt-[24vh] max-md:pt-[14vh]",
+            )}
+          >
+            <p id={only} className="sr-only">
+              {m.room_choose_only_one()}
+            </p>
+            {rows.map(({ label, people }) => (
+              <Choice
+                key={label}
+                label={label}
+                people={people}
+                about={only}
+                chosen={one?.id}
+                portrait={portrait}
+                choose={choose}
+              />
+            ))}
+            <div ref={words} className="mt-3.5 mb-6.5 max-w-150 text-center">
+              <h1 className="heading-2 text-balance break-keep wrap-anywhere">
+                {one?.name ?? m.room_choose()}
+              </h1>
+              {/* It keeps its place while there is nothing to say. */}
+              <output
+                className={cn(
+                  "ui block min-h-lh wrap-anywhere",
+                  missed ? "text-stuck" : "text-muted-foreground",
+                )}
+              >
+                {missed
+                  ? m.room_choose_first()
+                  : coding
+                    ? coding.where
+                    : one && m.room_choose_one()}
+              </output>
+            </div>
+            {failed && (
+              <p role="alert" className="ui w-full max-w-165 pb-3 text-stuck">
+                {failed}
+              </p>
+            )}
+            <div ref={box} className="w-full max-w-165">
+              <Composer
+                draft={draft}
+                near={one && !coding ? [one.id] : []}
+                tall
+                name={one?.name ?? m.room_choose_nobody()}
+                hue={one?.hue}
+                from={from}
+                fieldRef={field}
+                placeholder={
+                  one
+                    ? (coding ? m.coding_first : m.room_first_one)({ name: one.name })
+                    : m.room_first()
+                }
+                tools={coding?.tools}
+                send={(said, _, files) => void begin(said, files)}
+              />
+            </div>
           </div>
         </div>
       </div>
+      {coding?.beside}
     </div>
   )
 }

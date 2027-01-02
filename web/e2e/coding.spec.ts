@@ -549,15 +549,61 @@ test("a terminal beside the room is still there after the page is loaded anew", 
   await expect(page.locator("iframe")).toHaveCount(0)
 })
 
-test("one installs the coding agents and signs in on the page of an agent", async ({ page }) => {
+/** Signs out of two of them, and takes one away. Its vendor's installer would bring it back,
+ * which nobody is asked for here. */
+function lack() {
   const out = JSON.stringify({ codex: { signed_out: true }, claude: { signed_out: true } })
   run(`mkdir -p .fake-coding && cat > .fake-coding/settings.json`, out)
-  // What the vendor's installer would do, which nobody is asked for here.
   const bin = "$HOME/.local/bin"
   run(
     `mv ${bin}/claude ${bin}/kept && cat > ${bin}/curl && chmod 755 ${bin}/curl`,
     `#!/bin/sh\necho 'mv ${bin}/kept ${bin}/claude'\n`,
   )
+}
+
+test("what a machine lacks is put right beside a new room, and its terminal finds the directory", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  lack()
+  await there.lookAgain(request, baseURL!)
+  await page.goto("/rooms/new")
+  await button(page, "Claude Code").click()
+  await work(page, "~/code/plants")
+  const pane = aside.pane(page)
+  await button(page, "Install").click()
+  // One thing after the other, with nothing to press between them.
+  await expect(pane.getByRole("heading", { name: "Sign in to Claude Code" })).toBeVisible()
+  const terminal = page.frameLocator("iframe").getByRole("main")
+  await expect(terminal).toContainText("Paste code here")
+  await expect(terminal.getByRole("status")).toHaveCount(0)
+  await page.keyboard.type("right\n")
+  await expect(pane).toBeHidden()
+  await expect(page.getByText("It works in ~/code/plants on Workshop.")).toBeVisible()
+  await expect(box(page)).toBeFocused()
+
+  await page.keyboard.press("Control+`")
+  await expect(terminal).toContainText("plants$")
+  await expect(terminal.getByRole("status")).toHaveCount(0)
+  await page.keyboard.type("mkdir seeds; cd seeds\n")
+  await expect(terminal).toContainText("seeds$")
+  await place(page).click()
+  await expect(option(page, /^seeds/)).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("It works in ~/code/plants/seeds on Workshop.")).toBeVisible()
+
+  await button(page, "Codex").click()
+  await button(page, "Sign in").click()
+  await expect(pane).toContainText("FAKE-CODE1")
+  run("cat > .fake-coding/code-entered", "yes")
+  await expect(pane).toBeHidden()
+  await say(page, "say Hello")
+  await expect(page).toHaveURL(/\/rooms\/[0-9a-f-]{36}$/)
+})
+
+test("one installs the coding agents and signs in on the page of an agent", async ({ page }) => {
+  lack()
   // As with a machine of the user's own, so with one that is an agent's alone.
   await there.give(page, "Exclusive")
   await visit(page, "Ferney")

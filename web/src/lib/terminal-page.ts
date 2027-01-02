@@ -23,6 +23,8 @@ export interface Target {
   take: boolean
   /** Where the user came from, a path here. */
   back: string
+  /** Where that of a Space begins, if there is none yet. */
+  directory?: string
 }
 
 export function hrefOf(room: string, id: string, back?: string) {
@@ -30,11 +32,25 @@ export function hrefOf(room: string, id: string, back?: string) {
   return `/terminal/rooms/${encodeURIComponent(room)}/${encodeURIComponent(id)}?${how}`
 }
 
-export const hrefOfSpace = (space: string, back: string) =>
-  `/terminal/spaces/${encodeURIComponent(space)}?${new URLSearchParams({ back })}`
-
-export const hrefOfTask = (space: string, { what, vendor }: Task, back: string) =>
-  `/terminal/spaces/${encodeURIComponent(space)}?${new URLSearchParams({ [what]: vendor, back })}`
+/** That of a Space, or the one there for a task. Without `back` it is for a pane, and with
+ * `take` for a tab that is opened from there. */
+export function hrefOfSpace(
+  space: string,
+  {
+    task,
+    back,
+    take,
+    directory,
+  }: { task?: Task; back?: string; take?: boolean; directory?: string },
+) {
+  const how = new URLSearchParams({
+    ...(task && { [task.what]: task.vendor }),
+    ...(directory && { directory }),
+    ...(take && { take: "1" }),
+    ...(back === undefined ? { embed: "1" } : { back }),
+  })
+  return `/terminal/spaces/${encodeURIComponent(space)}?${how}`
+}
 
 const uuid = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 const address = new RegExp(`^/terminal/(?:rooms/(${uuid})/(${uuid})|spaces/(${uuid}))/?$`)
@@ -55,6 +71,7 @@ export function targetOf(href: string): Target | undefined {
     embed: searchParams.get("embed") === "1",
     take: searchParams.get("take") === "1",
     back: ownPath(searchParams.get("back") ?? "", origin),
+    directory: searchParams.get("directory") || undefined,
   }
 }
 
@@ -72,6 +89,8 @@ export interface Told {
   terminal: string
   /** It is over, or runs again. */
   over?: boolean
+  /** What there was to do there is done. */
+  done?: boolean
   /** The keys that open and shut the pane were pressed there. */
   toggle?: boolean
   /** The user did something there with their hands. */
@@ -80,11 +99,12 @@ export interface Told {
 
 export function told(data: unknown): Told | undefined {
   if (typeof data !== "object" || data === null) return undefined
-  const { terminal, over, toggle, used } = data as Record<string, unknown>
+  const { terminal, over, done, toggle, used } = data as Record<string, unknown>
   if (typeof terminal !== "string") return undefined
   return {
     terminal,
     over: typeof over === "boolean" ? over : undefined,
+    done: done === true,
     toggle: toggle === true,
     used: used === true,
   }

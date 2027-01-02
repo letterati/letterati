@@ -1,7 +1,16 @@
 // The roles of a list beside a box that keeps the keyboard; no element has them.
 /* oxlint-disable jsx-a11y/prefer-tag-over-role */
 import { cn } from "cn"
-import { ArrowUp, Check, CornerDownLeft, Folder, GitBranch, House, Plus } from "lucide-react"
+import {
+  ArrowUp,
+  Check,
+  CornerDownLeft,
+  Folder,
+  GitBranch,
+  House,
+  Plus,
+  SquareTerminal,
+} from "lucide-react"
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react"
 
 import { isMissing, useDirectories } from "@/lib/coding"
@@ -41,12 +50,15 @@ interface Row {
 export function PlaceList({
   spaces,
   recent,
+  shell,
   current,
   choose,
 }: {
   /** Those one may work in. */
   spaces: Space[]
   recent: Place[]
+  /** Where the terminal beside the page is. */
+  shell?: Place
   current?: Place
   choose(place: Place, create: boolean): void
 }) {
@@ -58,7 +70,15 @@ export function PlaceList({
   )
   const isCurrent = (place: Place) =>
     place.spaceId === current?.spaceId && place.directory === current.directory
-  const [at, setAt] = useState(() => Math.max(0, recent.findIndex(isCurrent)))
+  // Whoever went somewhere in the terminal means to work there. At home it only began.
+  const went =
+    shell &&
+    !isCurrent(shell) &&
+    shell.directory !== spaces.find((s) => s.id === shell.spaceId)?.machine?.home
+      ? shell
+      : undefined
+  const [moved, setAt] = useState<number>()
+  const at = moved ?? (went ? 0 : Math.max(0, recent.findIndex(isCurrent)))
   const sought = read(typed)
   const path = "parent" in sought ? sought : undefined
   const space = spaces.find((s) => s.id === spaceId)
@@ -87,10 +107,26 @@ export function PlaceList({
   if ("words" in sought) {
     const words = sought.words.toLowerCase()
     const spaceOf = (place: Place) => spaces.find((s) => s.id === place.spaceId)
-    const found = recent.filter((place) =>
+    const fits = (place: Place) =>
       [place.directory, spaceOf(place)?.place?.name ?? ""].some((text) =>
         text.toLowerCase().includes(words),
-      ),
+      )
+    if (went && fits(went))
+      groups.push({
+        label: m.coding_directory_terminal(),
+        rows: [
+          {
+            key: "shell",
+            act: () => choose(went, false),
+            icon: <SquareTerminal />,
+            name: last(went.directory),
+            path: homely(above(went.directory), spaceOf(went)),
+          },
+        ],
+      })
+    const found = recent.filter(
+      (place) =>
+        fits(place) && (place.spaceId !== went?.spaceId || place.directory !== went.directory),
     )
     if (found.length > 0)
       groups.push({
@@ -115,7 +151,7 @@ export function PlaceList({
       })
     else if (words) note = m.coding_directory_not_recent()
     groups.push({
-      label: found.length > 0 || words ? m.coding_directory_others() : undefined,
+      label: groups.length > 0 || words ? m.coding_directory_others() : undefined,
       rows: spaces.map((s) => ({
         key: s.id,
         disabled: !isThere(s),

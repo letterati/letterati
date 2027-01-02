@@ -1,15 +1,14 @@
 import { Tabs } from "@base-ui/react/tabs"
 import { useMutation } from "@tanstack/react-query"
 import { cn } from "cn"
-import { Ellipsis, ExternalLink, GitBranch, Plus, X } from "lucide-react"
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { GitBranch, Plus, X } from "lucide-react"
+import { useRef, useState } from "react"
 
 import { Failed, Say, useOn } from "@/aside-work"
 import { legible } from "@/lib/bytes"
 import { last } from "@/lib/path"
 import { plain } from "@/lib/plain"
-import { usedWithin } from "@/lib/presence"
-import { hrefOf, told } from "@/lib/terminal-page"
+import { hrefOf, type Told } from "@/lib/terminal-page"
 import {
   end,
   isAlive,
@@ -25,8 +24,9 @@ import {
 import { Sight } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
 import { Path } from "@/quoted"
-import { Confirm, FontSize } from "@/terminal-parts"
-import { Button, buttonVariants } from "@/ui/button"
+import { FrameTools, TerminalFrame } from "@/terminal-frame"
+import { Confirm } from "@/terminal-parts"
+import { Button } from "@/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,20 +53,12 @@ export function Terminals({ shown, toggle }: { shown: boolean; toggle(): void })
   /** The one that is shown is over, or runs again, as its page says. */
   const [over, setOver] = useState<Readonly<Record<string, boolean>>>({})
 
-  const heard = useEffectEvent(({ source, origin, data }: MessageEvent) => {
-    if (origin !== location.origin || !source || source !== frame.current?.contentWindow) return
-    const said = told(data)
-    if (!said) return
-    if (said.used) usedWithin()
-    if (said.toggle) toggle()
-    if (said.over === undefined || (over[said.terminal] ?? false) === said.over) return
-    setOver({ ...over, [said.terminal]: said.over })
+  function hear({ terminal, over: ended, toggle: pressed }: Told) {
+    if (pressed) toggle()
+    if (ended === undefined || (over[terminal] ?? false) === ended) return
+    setOver({ ...over, [terminal]: ended })
     void refresh()
-  })
-  useEffect(() => {
-    window.addEventListener("message", heard)
-    return () => window.removeEventListener("message", heard)
-  }, [])
+  }
 
   if (sight === Sight.SHUT) return <Say>{m.terminal_shut({ space })}</Say>
   if (!list.data) {
@@ -211,41 +203,7 @@ export function Terminals({ shown, toggle }: { shown: boolean; toggle(): void })
           plus
         )}
         <span className="flex-1" />
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={m.terminal_more()}
-                className={cn("text-muted-foreground", small)}
-              />
-            }
-          >
-            <Ellipsis />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <FontSize
-              zoom={(by) =>
-                frame.current?.contentWindow?.postMessage({ zoom: by }, location.origin)
-              }
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <a
-          href={hrefOf(room, now.id, location.pathname + location.search)}
-          target="_blank"
-          rel="noopener"
-          aria-label={m.terminal_in_tab()}
-          title={m.terminal_in_tab()}
-          className={cn(
-            buttonVariants({ variant: "ghost", size: "icon-sm" }),
-            "text-muted-foreground",
-            small,
-          )}
-        >
-          <ExternalLink />
-        </a>
+        <FrameTools frame={frame} tab={hrefOf(room, now.id, location.pathname + location.search)} />
       </div>
       {starting && <output className="ui px-4 py-2 text-muted-foreground">{starting}</output>}
       {failure}
@@ -275,13 +233,12 @@ export function Terminals({ shown, toggle }: { shown: boolean; toggle(): void })
         </div>
       )}
       {shown && (
-        // oxlint-disable-next-line react/iframe-missing-sandbox -- a page of Letterati's own
-        <iframe
-          ref={frame}
+        <TerminalFrame
+          frame={frame}
           key={now.id}
           src={hrefOf(room, now.id)}
           title={nameOf(now.id)}
-          className="block min-h-0 w-full flex-1 border-0 in-data-drawn:pointer-events-none"
+          hear={hear}
         />
       )}
       <Confirm

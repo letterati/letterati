@@ -85,10 +85,11 @@ export function TerminalPage({ connection: c }: { connection: Connection }) {
   }, [space, title])
   // What there was to do here is done.
   useEffect(() => {
-    if (phase !== "done") return
+    // Where it is framed, what is around it goes on from there.
+    if (phase !== "done" || embed) return
     const timer = setTimeout(() => goBack(back), 1_500)
     return () => clearTimeout(timer)
-  }, [phase, back])
+  }, [phase, back, embed])
   useKeyboardRoom()
   useFramed(id, phase)
 
@@ -327,9 +328,11 @@ function Instead({
       case "done":
         return [
           (task?.installs ? m.coding_installed : m.coding_signed_in)({ name: task?.name ?? "" }),
-          <Button key="back" className={tall} onClick={() => goBack(back)}>
-            {m.nav_back()}
-          </Button>,
+          !embed && (
+            <Button key="back" className={tall} onClick={() => goBack(back)}>
+              {m.nav_back()}
+            </Button>
+          ),
         ]
       case "over":
         if (shown) return []
@@ -550,6 +553,7 @@ function goBack(to: string) {
 function useFramed(terminal: string, phase: Phase) {
   useEffect(() => {
     if (phase === "live" || phase === "over") tell({ terminal, over: phase === "over" })
+    if (phase === "done") tell({ terminal, done: true })
   }, [terminal, phase])
   useEffect(() => {
     let last = 0

@@ -111,8 +111,7 @@ test("a machine that is stopped starts for whoever chooses to work there", async
   await page.getByRole("option", { name: /Greenhouse/ }).click()
   await page.getByRole("option", { name: /^Work here/ }).click()
   await expect(page.getByText("Codex is not installed on Greenhouse.")).toBeVisible()
-  await button(page, "See the steps").click()
-  await expect(page.getByRole("link", { name: "Install Codex" })).toBeVisible()
+  await expect(button(page, "Install")).toBeVisible()
 })
 
 test("the account goes after the machines, or with a word that they are given up", async ({

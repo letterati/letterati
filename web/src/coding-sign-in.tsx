@@ -5,7 +5,7 @@ import { cn } from "cn"
 import { Command } from "@/command"
 import { api, nameOf, usePrograms, vendors } from "@/lib/coding"
 import { touch } from "@/lib/look"
-import { hrefOfTask, type Task } from "@/lib/terminal-page"
+import { hrefOfSpace, type Task } from "@/lib/terminal-page"
 import { Actions, Why } from "@/models"
 import { m } from "@/paraglide/messages"
 import type { CodingVendor } from "@rpc/letterati/v1/coding_agents_pb"
@@ -36,7 +36,7 @@ function TaskButton({ spaceId, vendor, what }: Task & { spaceId: string }) {
       : [m.coding_sign_in(), m.coding_sign_in_with({ name })]
   return (
     <a
-      href={hrefOfTask(spaceId, { what, vendor }, back)}
+      href={hrefOfSpace(spaceId, { task: { what, vendor }, back })}
       {...(!touch && { target: "_blank", rel: "noopener" })}
       aria-label={label}
       className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}
