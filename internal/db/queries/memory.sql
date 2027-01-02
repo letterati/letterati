@@ -1,6 +1,9 @@
 -- name: LatestMemory :one
 SELECT * FROM memories WHERE agent_id = @agent_id AND name = @name ORDER BY version DESC LIMIT 1;
 
+-- name: MemoryAt :one
+SELECT text FROM memories WHERE agent_id = @agent_id AND name = @name AND version = @version;
+
 -- name: InsertMemory :exec
 INSERT INTO memories (agent_id, name, version, text, step, created_at)
 VALUES (@agent_id, @name, @version, @text, @step, @now);
@@ -16,6 +19,9 @@ SELECT * FROM memories WHERE agent_id = @agent_id AND name = @name ORDER BY vers
 
 -- name: LatestPublicMemory :one
 SELECT * FROM public_memories WHERE agent_id = @agent_id ORDER BY version DESC LIMIT 1;
+
+-- name: PublicMemoryAt :one
+SELECT text FROM public_memories WHERE agent_id = @agent_id AND version = @version;
 
 -- name: InsertPublicMemory :exec
 INSERT INTO public_memories (agent_id, version, text, step, created_at) VALUES (@agent_id, @version, @text, sqlc.narg(step), @now);

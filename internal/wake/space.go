@@ -72,13 +72,13 @@ func (w *wake) actInSpace(step int64, i int, c llm.ToolCall) error {
 	res, err := w.r.Spaces.Do(w.ctx, call)
 	w.r.goesTo(w.agent.Member, "")
 	if err == nil {
-		err = w.answer(c, func(tx pgx.Tx, _ *timeline.Writer) (string, bool, error) {
+		err = w.answer(c, func(tx pgx.Tx, t *timeline.Writer) (string, bool, error) {
 			res, err := w.r.Spaces.Settle(w.ctx, tx, res)
 			if err != nil {
 				return "", false, err
 			}
 			w.pictures = res.Pictures()
-			return w.voice.Space(res), !res.Refused, nil
+			return w.voice.Space(res), !res.Refused, w.sawFiles(t, step, res.Seen)
 		})
 	}
 	if errors.Is(err, errHalted) || errors.Is(context.Cause(w.ctx), errHalted) {

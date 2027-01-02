@@ -13,6 +13,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -222,6 +224,19 @@ type Context struct {
 	Tools  []llm.Tool
 }
 
+// Seen is what an agent saw in a context of what can change without it, by the name that a
+// call gives it, such as note:Tokyo trip or drive:/plan.md.
+type Seen map[string]Sight
+
+// Sight is such a thing as the agent saw it.
+type Sight struct {
+	// Version is which one it was then.
+	Version string `json:"version"`
+	// Step is the one that saw it: while that is in the context, so is what it saw. It is 0
+	// for what stands at the head of the context.
+	Step int64 `json:"step,omitempty"`
+}
+
 // Writer writes one agent's timeline within one transaction. It locks the
 // agent until the end of it, so the transaction must not wait for a model.
 type Writer struct {
@@ -290,12 +305,16 @@ func (w *Writer) Begin(ctx context.Context, system, room, list, public, remember
 		return Context{}, err
 	}
 	next := dbq.CreateContextParams{ID: uuid.New(), MemberID: w.member, System: system, Room: room, Skills: list, PublicMemory: public, Memory: remembered, Now: w.now}
-	known := standing.Fresh()
+	known, seen := standing.Fresh(), Seen{}
 	if found {
 		// The list is before the agent anew. Of the rest it hears once, wherever the
 		// context ends.
 		known.Refused, known.Machine = last.Known.Refused, last.Known.Machine
 		next.Follows = &last.ID
+		if seen, err = w.Seen(ctx, last.ID); err != nil {
+			return Context{}, err
+		}
+		maps.DeleteFunc(seen, func(_ string, s Sight) bool { return !slices.Contains(seqs, s.Step) })
 		if err := q.CloseContext(ctx, dbq.CloseContextParams{MemberID: w.member, Now: w.now}); err != nil {
 			return Context{}, fmt.Errorf("close context %s: %w", last.ID, err)
 		}
@@ -304,6 +323,9 @@ func (w *Writer) Begin(ctx context.Context, system, room, list, public, remember
 		return Context{}, err
 	}
 	if next.SkillsKnown, err = json.Marshal(known); err != nil {
+		return Context{}, err
+	}
+	if next.Seen, err = json.Marshal(seen); err != nil {
 		return Context{}, err
 	}
 	if err := q.CreateContext(ctx, next); err != nil {
@@ -320,6 +342,31 @@ func (w *Writer) Know(ctx context.Context, c uuid.UUID, known skills.Known) erro
 	}
 	if err := dbq.New(w.tx).SetSkillsKnown(ctx, dbq.SetSkillsKnownParams{ID: c, SkillsKnown: raw}); err != nil {
 		return fmt.Errorf("write down what context %s knows of the skills: %w", c, err)
+	}
+	return nil
+}
+
+// Seen is what the agent saw in a context, as Saw wrote it down.
+func (w *Writer) Seen(ctx context.Context, c uuid.UUID) (Seen, error) {
+	raw, err := dbq.New(w.tx).SeenInContext(ctx, c)
+	if err != nil {
+		return nil, fmt.Errorf("read what was seen in context %s: %w", c, err)
+	}
+	seen := Seen{}
+	if err := json.Unmarshal(raw, &seen); err != nil {
+		return nil, fmt.Errorf("what was seen in context %s: %w", c, err)
+	}
+	return seen, nil
+}
+
+// Saw writes down all that the agent saw in a context.
+func (w *Writer) Saw(ctx context.Context, c uuid.UUID, seen Seen) error {
+	raw, err := json.Marshal(seen)
+	if err != nil {
+		return err
+	}
+	if err := dbq.New(w.tx).SetSeenInContext(ctx, dbq.SetSeenInContextParams{ID: c, Seen: raw}); err != nil {
+		return fmt.Errorf("write down what was seen in context %s: %w", c, err)
 	}
 	return nil
 }

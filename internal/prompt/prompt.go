@@ -408,6 +408,9 @@ type words struct {
 	// Skills are those the agent has, and News is what has changed of them.
 	Skills []skills.Skill
 	News   skills.News
+	// Changes are those of its memory, and Outdated is what it saw, that were made elsewhere.
+	Changes  []memory.Changed
+	Outdated []Outdated
 	// Stickers is what a call was about that had to do with the agent's library.
 	Stickers Stickers
 }
@@ -915,6 +918,31 @@ func (v Voice) SkillsChanged(n skills.News) string {
 }
 func (v Voice) SkillsTrouble(n skills.News) string {
 	return v.write("skills_trouble", words{News: n})
+}
+
+// MemoryChanged tells what was changed elsewhere in the memory that stands before the agent.
+func (v Voice) MemoryChanged(all []memory.Changed) string {
+	return v.write("memory_changed", words{Changes: all})
+}
+
+// Outdated is what the agent saw in a conversation and has changed elsewhere, by the name
+// that a call gives it.
+type Outdated struct {
+	Name string
+	Gone bool
+}
+
+// Of is the conversation that a memory is about, and empty for all else.
+func (o Outdated) Of() string {
+	if which, _ := memory.ReadWhich(o.Name); which.Room != "" {
+		return o.Name
+	}
+	return ""
+}
+
+// SeenChanged tells the agent what it saw there and is no longer as it was.
+func (v Voice) SeenChanged(all []Outdated) string {
+	return v.write("seen_changed", words{Outdated: all})
 }
 
 // Nap tells the agent that it may look back, and how many characters its list

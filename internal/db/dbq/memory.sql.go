@@ -134,6 +134,23 @@ func (q *Queries) LatestPublicMemory(ctx context.Context, agentID uuid.UUID) (Pu
 	return i, err
 }
 
+const memoryAt = `-- name: MemoryAt :one
+SELECT text FROM memories WHERE agent_id = $1 AND name = $2 AND version = $3
+`
+
+type MemoryAtParams struct {
+	AgentID uuid.UUID
+	Name    string
+	Version int32
+}
+
+func (q *Queries) MemoryAt(ctx context.Context, arg MemoryAtParams) (string, error) {
+	row := q.db.QueryRow(ctx, memoryAt, arg.AgentID, arg.Name, arg.Version)
+	var text string
+	err := row.Scan(&text)
+	return text, err
+}
+
 const memoryVersions = `-- name: MemoryVersions :many
 SELECT agent_id, name, version, text, step, created_at FROM memories WHERE agent_id = $1 AND name = $2 ORDER BY version DESC
 `
@@ -281,6 +298,22 @@ func (q *Queries) PastAround(ctx context.Context, arg PastAroundParams) ([]PastA
 		return nil, err
 	}
 	return items, nil
+}
+
+const publicMemoryAt = `-- name: PublicMemoryAt :one
+SELECT text FROM public_memories WHERE agent_id = $1 AND version = $2
+`
+
+type PublicMemoryAtParams struct {
+	AgentID uuid.UUID
+	Version int32
+}
+
+func (q *Queries) PublicMemoryAt(ctx context.Context, arg PublicMemoryAtParams) (string, error) {
+	row := q.db.QueryRow(ctx, publicMemoryAt, arg.AgentID, arg.Version)
+	var text string
+	err := row.Scan(&text)
+	return text, err
 }
 
 const publicMemoryVersions = `-- name: PublicMemoryVersions :many

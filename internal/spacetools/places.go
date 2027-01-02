@@ -159,8 +159,21 @@ type shelf struct {
 	// within is the directory that it has where the call is made, and sees nothing beside; empty
 	// for all of the Drive.
 	within string
-	// last is the file that was opened last.
-	last uuid.UUID
+	// last is the file that was opened last, and made the one that was put there last.
+	last, made uuid.UUID
+}
+
+// seen says what the agent knows of a file after a call: what was opened, or with wrote what
+// the call put there. Nothing is known like that of a Space, where programs write as well.
+func seen(in where, name string, wrote bool) []Seen {
+	s, is := in.(*shelf)
+	switch {
+	case !is:
+		return nil
+	case wrote:
+		return []Seen{{Path: Full(drive.Name, name), File: s.made, Was: s.last}}
+	}
+	return []Seen{{Path: Full(drive.Name, name), File: s.last}}
 }
 
 func (t *Tools) shelf(c Call) *shelf {
@@ -260,6 +273,7 @@ func (s *shelf) put(ctx context.Context, _ Call, name string, data io.Reader, ho
 	if err != nil {
 		return space.File{}, nil, err
 	}
+	s.made = kept.ID
 	var was *uuid.UUID
 	if how == opened {
 		was = &s.last
@@ -367,7 +381,7 @@ func (t *Tools) copy(ctx context.Context, c Call, a args) (Result, error) {
 	if err != nil {
 		return Result{}, to.refused(ctx, err, "edit_uncertain")
 	}
-	return Result{Say: "file_copied", Space: to.called(), File: File{Path: made.Path, Size: max(f.Size, made.Size)}, later: later}, nil
+	return Result{Say: "file_copied", Space: to.called(), File: File{Path: made.Path, Size: max(f.Size, made.Size)}, Seen: seen(to, made.Path, true), later: later}, nil
 }
 
 // kept is the path in the Drive that a call gives, to move or delete a file there: that from
@@ -401,7 +415,7 @@ func (t *Tools) move(ctx context.Context, c Call, a args) (Result, error) {
 	if to == s.within && to != "" {
 		return Result{}, s.refused(ctx, &drive.DirectoryError{Path: to}, "")
 	}
-	return Result{Say: "file_moved", Space: drive.Name, File: File{Path: "/" + to}, later: s.settling(from, to, func(ctx context.Context, tx pgx.Tx) error {
+	return Result{Say: "file_moved", Space: drive.Name, File: File{Path: "/" + to}, Seen: []Seen{{Path: Full(drive.Name, "/"+to), From: Full(drive.Name, "/"+from)}}, later: s.settling(from, to, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := drive.Move(ctx, tx, s.of, from, to, a.Replace)
 		return err
 	})}, nil
@@ -413,7 +427,7 @@ func (t *Tools) remove(c Call, a args) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Say: "file_deleted", Space: drive.Name, File: File{Path: "/" + at}, later: s.settling(at, at, func(ctx context.Context, tx pgx.Tx) error {
+	return Result{Say: "file_deleted", Space: drive.Name, File: File{Path: "/" + at}, Seen: []Seen{{From: Full(drive.Name, "/"+at)}}, later: s.settling(at, at, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := drive.Delete(ctx, tx, s.of, at)
 		return err
 	})}, nil

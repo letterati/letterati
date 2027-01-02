@@ -436,13 +436,13 @@ These were here besides you when this context began. Who came or went since is t
 
 {{define "room/public_memory"}}# Your public memory
 
-You wrote this yourself, and {{template "user" .}} may have changed it. It is as it was when this context began, and can be changed only in your main conversation. You see it wherever you are, and go by it whoever you talk with.
+You wrote this yourself, and {{template "user" .}} may have changed it. It is as it was when this context began; for what changed since, see the notes from Letterati. You can change it only in your main conversation. You see it wherever you are, and go by it whoever you talk with.
 
 {{.Text}}{{end}}
 
 {{define "room/memory"}}# Your private memory
 
-You wrote this yourself. It is as it was when this context began. You can change it only in your main conversation.
+You wrote this yourself. It is as it was when this context began; for what changed since, see the notes from Letterati. You can change it only in your main conversation.
 
 {{.Text}}{{end}}
 
@@ -522,7 +522,7 @@ A Space is a Linux machine. You have these:
 
 # Your Drive
 
-Your Drive is where you keep files that are to last. {{if .Spaces}}It depends on no machine: what is in it stays when a Space breaks or is replaced. {{end}}It is the same one in every room you are in.
+Your Drive is where you keep files that are to last, a ledger that goes on and on among them. {{if .Spaces}}It depends on no machine: what is in it stays when a Space breaks or is replaced. {{end}}It is the same one in every room you are in.
 - The path of a file has where it is in front, then a colon, then the path there: {{range .Spaces}}{{.Name}}:~/work/plan.md, {{end}}drive:/garden/plan.md. Write it like that in the tools and in your memory. A relative one begins {{if .Spaces}}in a Space at {{template "begins" .}}, and in the Drive {{end}}at the top.
 {{- if .Spaces}}
 - The Drive is no machine: no command runs in it, and no program in a Space gets to it. To work on a file with a program, first copy it to a Space with copy_file, and copy back what came of it that is to last. What is half done, or can be made again, stays in the Space.
@@ -562,6 +562,23 @@ A Skill is a way of doing something that you worked out yourself and keep for la
 This is how they were when this context began; what changes after that is told in the conversation. The whole of each is in SKILL.md, in the directory of the same name in ~/skills/.
 {{range .Skills}}
 - {{.Name}}: {{plain .Description}}{{end}}{{end}}
+
+{{define "memory_changed"}}
+{{- range $i, $c := .Changes}}{{if $i}}
+
+{{end}}Your {{if eq .Which "public"}}public{{else}}private{{end}} memory was changed elsewhere. This is what holds.
+{{- if .Blank}} There is nothing in it any more.{{else if .Whole}} It is now:
+{{.Whole}}{{else}}
+{{- if .Gone}}
+Taken out:{{range .Gone}}
+{{.}}{{end}}{{end}}{{if .Come}}
+Put in:{{range .Come}}
+{{.}}{{end}}{{end}}{{end}}{{end}}{{end}}
+
+{{define "seen_changed"}}What you saw or wrote here was changed elsewhere. As it stands above it is out of date, so read it again when you need it:
+{{- range .Outdated}}
+- {{if .Of}}your memory about {{.Of}}{{else}}{{.Name}}{{end}}{{if .Gone}} (gone){{end}}
+{{- end}}{{end}}
 
 {{define "skills_changed"}}Your Skills in ~/skills/ have changed, whether by you or not:
 {{- range .News.New}}

@@ -135,14 +135,14 @@ func set(was string, version int, text string, seen, most int) (string, int, err
 
 // ReadGroup is ReadPerson about a group.
 func ReadGroup(ctx context.Context, q dbq.DBTX, agent, group uuid.UUID, which string, start int) (Result, error) {
-	text, err := OnGroup(ctx, q, agent, group)
+	m, err := latestOnGroup(ctx, q, agent, group)
 	if err != nil {
 		return Result{}, err
 	}
-	if text == "" {
+	if m.Text == "" {
 		return Result{Say: "memory_blank", Which: which}, nil
 	}
-	return read(text, which, max(start, 1)), nil
+	return read(m.Text, int(m.Version), which, max(start, 1)), nil
 }
 
 // GroupVersions are all there were about a group, the newest first.

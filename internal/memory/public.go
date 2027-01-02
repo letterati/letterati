@@ -68,14 +68,14 @@ func SetPublic(ctx context.Context, tx pgx.Tx, agent uuid.UUID, text string, see
 
 // ReadPublic shows it, from a line on.
 func ReadPublic(ctx context.Context, q dbq.DBTX, agent uuid.UUID, start int) (Result, error) {
-	text, err := Public(ctx, q, agent)
+	m, err := latestPublic(ctx, q, agent)
 	if err != nil {
 		return Result{}, err
 	}
-	if text == "" {
+	if m.Text == "" {
 		return Result{Say: "memory_blank", Which: ThePublic}, nil
 	}
-	return read(text, ThePublic, max(start, 1)), nil
+	return read(m.Text, int(m.Version), ThePublic, max(start, 1)), nil
 }
 
 // PublicVersions are all there were, the newest first.

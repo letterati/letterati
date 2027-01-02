@@ -221,11 +221,27 @@ type Result struct {
 	Listed []Listed
 	Zone   string
 
+	// Seen are the files of the Drive that the agent knows by this call as they now are.
+	Seen []Seen
+
 	// later is what is still to be done, together with writing the result down.
 	later settling
 	// begun is a command that goes on in the background, and over one that the
 	// agent is told the end of here.
 	begun, over *command
+}
+
+// Seen is a file of the Drive that the agent knows by a call: it read it, or made it what
+// it is.
+type Seen struct {
+	// Path is the whole path, as Full makes it; empty when the agent deleted the file.
+	Path string
+	// File is what is there now, and Was what was there before the agent changed a part of it,
+	// if it did.
+	File, Was uuid.UUID
+	// From is the whole path from which the agent moved or deleted it. What it knew of it
+	// then, it knows still.
+	From string
 }
 
 type command struct {
