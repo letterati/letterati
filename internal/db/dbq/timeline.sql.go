@@ -249,6 +249,23 @@ func (q *Queries) EventsByID(ctx context.Context, ids []int64) ([]EventsByIDRow,
 	return items, nil
 }
 
+const followedContext = `-- name: FollowedContext :one
+SELECT before.system, before.tools FROM contexts c JOIN contexts before ON before.id = c.follows WHERE c.id = $1
+`
+
+type FollowedContextRow struct {
+	System string
+	Tools  []byte
+}
+
+// The instructions of the context that a context came after.
+func (q *Queries) FollowedContext(ctx context.Context, id uuid.UUID) (FollowedContextRow, error) {
+	row := q.db.QueryRow(ctx, followedContext, id)
+	var i FollowedContextRow
+	err := row.Scan(&i.System, &i.Tools)
+	return i, err
+}
+
 const getStep = `-- name: GetStep :one
 SELECT body FROM timeline WHERE agent_id = $1 AND seq = $2 AND kind = 'step'
 `

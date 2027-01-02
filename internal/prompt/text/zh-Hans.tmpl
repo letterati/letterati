@@ -615,6 +615,13 @@ Skill 是你自己总结出来、留着以后用的做事方法。每个是 {{.H
 - {{if .Of}}关于 {{.Of}} 的记忆{{else}}{{.Name}}{{end}}{{if .Gone}}（已经不在了）{{end}}
 {{- end}}{{end}}
 
+{{/* Why this is told is in internal/wake/instructions.go. Without its last sentence gpt-6.1-sol and
+gpt-6.3-astra never owned up to what they had really been wrong about, in 36 trials, and often put
+it down to the change. With it they did in all of 24. In Chinese 没列出的以前就有 in its place did
+not do for gpt-6.1-sol. */}}
+{{define "instructions_changed"}}{{with .Instructed}}{{if .Listed}}{{template "instructions_facts" $}}
+{{end}}你的{{if .System}} System Prompt {{if .Tools}}和{{end}}{{end}}{{if .Tools}}工具{{if not .Listed}}说明{{end}}{{end}}更新了。前面的对话都在更新之前，当时的情况可能和现在不一样。{{if .Listed}}除了上面列出的，别的工具你一直都有。{{else}}工具没有增减。{{end}}{{end}}{{end}}
+
 {{define "models_changed"}}{{if .Arranged.ByUser}}{{template "user" .}}调整了你思考时用的模型{{else}}你思考时用的模型有变动{{end}}，以这里为准，排在前面的优先使用：{{template "model_rows" .}}{{end}}
 
 {{define "effort_refused"}}{{with .Arranged}}{{plain .Model}} 不支持你设的思考强度 {{plain .Given}}，已恢复为 {{.Has}}。{{end}}{{end}}

@@ -317,12 +317,12 @@ func TestTheWakesOfAGoodbye(t *testing.T) {
 	h.goodbye("Ada", "Goodbye.")
 	h.until("she thinks at home", func() bool { h.clock.Advance(100 * time.Millisecond); return homes.Load() == 1 })
 	hello := "letter over: heard, note, step"
-	h.traces("meanwhile", "Ada", ada, home, hello, "goodbye going: heard, heard")
+	h.traces("meanwhile", "Ada", ada, home, hello, "goodbye going: note, heard, heard") // the note is that Bea has come
 	h.traces("meanwhile", "Ada", ada, room, "message waiting: heard")
 	h.clock.Advance(time.Second)
 	close(goOn)
 	h.parted("Ada")
-	first := []string{hello, "goodbye over: heard, heard, step, said, step"}
+	first := []string{hello, "goodbye over: note, heard, heard, step, said, step"}
 	h.traces("after it", "Ada", ada, home, first...)
 	h.traces("after it", "Ada", ada, room, "message stopped: heard")
 	h.meets("Ada")
@@ -344,6 +344,11 @@ func TestTheWakesOfAGoodbye(t *testing.T) {
 func TestTheWakesInTwoPlaces(t *testing.T) {
 	h := newHouse(t, "Ada", "Bea")
 	home := h.home("Ada").Conversation
+	// That Bea has come since her letter she is told first, so that both wakes are alike.
+	h.tells(home, "Bea is here.")
+	h.passed()
+	told := "message over: note, heard, step"
+	h.clock.Advance(time.Second)
 	both := make(chan struct{})
 	var there atomic.Int32
 	h.before = func(_ context.Context, name string, req llm.Request) error {
@@ -368,8 +373,8 @@ func TestTheWakesInTwoPlaces(t *testing.T) {
 	here := "message over: heard, step, said, step"
 	hello := "letter over: heard, note, step"
 	h.traces("in the room", "Ada", ada, room, here)
-	h.traces("at home", "Ada", ada, home, hello, here)
-	h.traces("everywhere", "Ada", ada, uuid.Nil, hello, here, here)
+	h.traces("at home", "Ada", ada, home, hello, told, here)
+	h.traces("everywhere", "Ada", ada, uuid.Nil, hello, told, here, here)
 	h.traces("in the room", "Bea", bea, room, "message over: heard, heard, step")
 	h.traces("at Ada's", "Bea", bea, home, "")
 
@@ -389,7 +394,7 @@ func TestTheWakesInTwoPlaces(t *testing.T) {
 		return out
 	}
 	all := ids(whole)
-	if len(all) != 3 || whole.Before != 0 || whole.After != 0 {
+	if len(all) != 4 || whole.Before != 0 || whole.After != 0 {
 		t.Fatalf("there are %v, and more before %d and after %d", all, whole.Before, whole.After)
 	}
 	for most := 1; most <= len(all)+1; most++ {
