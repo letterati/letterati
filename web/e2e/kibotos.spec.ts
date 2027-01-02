@@ -97,19 +97,21 @@ test("a machine needs only a name, and goes on when it is told to", async ({ pag
   await connectedThere(page)
 })
 
-test("no page starts a machine that is stopped, but a button does", async ({ page }) => {
+test("a machine that is stopped starts for whoever chooses to work there", async ({ page }) => {
   const uses = await stopped(page)
   await open(page, "Greenhouse")
   await expect(state(page).getByText("It starts when it is needed.")).toBeVisible()
   await page.goto("/rooms/new")
-  await button(page, "Codex").click()
-  await expect(page.getByText("Greenhouse is stopped.")).toBeVisible()
-  await page.getByRole("button", { name: /^Where it works/ }).click()
-  await expect(button(page, "Start")).toBeVisible()
+  await expect(button(page, "Codex")).toBeVisible()
   expect(uses).toEqual([])
-  await button(page, "Start").click()
-  await expect(page.getByText("Codex is not installed on Greenhouse.").first()).toBeVisible()
-  expect(uses[0]).toBe("StartSpace")
+  await button(page, "Codex").click()
+  await expect.poll(() => uses[0]).toBe("StartSpace")
+  await page.getByRole("button", { name: /^Where it works/ }).click()
+  // Nobody has to wait for it with their hands.
+  await page.getByRole("option", { name: /Greenhouse/ }).click()
+  await page.getByRole("option", { name: /^Work here/ }).click()
+  await expect(page.getByText("Codex is not installed on Greenhouse.")).toBeVisible()
+  await button(page, "See the steps").click()
   await expect(page.getByRole("link", { name: "Install Codex" })).toBeVisible()
 })
 

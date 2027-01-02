@@ -46,10 +46,12 @@ const live = {
   refetchOnReconnect: false,
 } as const
 
-export function useWorkplace(room: string, shown: boolean) {
+/** `every` is how often it is asked again, in milliseconds, where that is worth it. */
+export function useWorkplace(room: string, shown: boolean, every?: number) {
   return useQuery({
     ...live,
     enabled: shown,
+    refetchInterval: every,
     queryKey: [...all(room), "where"],
     queryFn: async ({ signal }) => {
       const { sight, repository, trees, recent, directory } = await api.getWorkplace(

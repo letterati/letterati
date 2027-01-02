@@ -288,15 +288,17 @@ UPDATE coding_agents SET revision = nextval('coding_revision') WHERE id = @id;
 -- Of some requests, those that do not wait any more.
 SELECT id, state, reason FROM coding_requests WHERE id = ANY(@ids::uuid[]) AND state <> 'waiting' ORDER BY answered_at, id;
 
--- name: RecentDirectories :many
--- Those of coding agents, and of rooms where none has been. Those an agent chose in
--- its own Space are not for the user to see.
-SELECT directory FROM (
-    SELECT c.directory, c.created_at FROM coding_agents c WHERE c.space_id = @space_id::uuid AND NOT c.own
+-- name: RecentPlaces :many
+-- Where coding agents were put to work and rooms without one work, in every Space that no
+-- agent has to itself. What an agent chose in its own Space is not for the user to see,
+-- even once it is shared.
+SELECT d.space_id::uuid AS space_id, d.directory::text AS directory FROM (
+    SELECT c.space_id, c.directory, c.created_at FROM coding_agents c WHERE c.space_id IS NOT NULL AND NOT c.own
     UNION ALL
-    SELECT v.directory, v.created_at FROM conversations v
-    WHERE v.space_id = @space_id::uuid AND NOT EXISTS (SELECT FROM members m WHERE m.conversation_id = v.id AND m.coding_agent_id IS NOT NULL)
-) d GROUP BY directory ORDER BY max(created_at) DESC LIMIT 20;
+    SELECT v.space_id, v.directory, v.created_at FROM conversations v
+    WHERE v.space_id IS NOT NULL AND NOT EXISTS (SELECT FROM members m WHERE m.conversation_id = v.id AND m.coding_agent_id IS NOT NULL)
+) d WHERE NOT EXISTS (SELECT FROM space_grants g WHERE g.space_id = d.space_id AND g.mode = 'exclusive')
+GROUP BY d.space_id, d.directory ORDER BY max(d.created_at) DESC LIMIT 50;
 
 -- name: CodingAgentsIn :many
 -- The coding agents in some conversations, for whoever watches those: one at most in

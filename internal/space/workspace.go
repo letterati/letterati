@@ -438,6 +438,16 @@ func (a Agent) Ready(ctx context.Context, space uuid.UUID) error {
 	return nil
 }
 
+// Wake has the machine of a Space start that is stopped for want of use, and says whether
+// it has yet to. It does not wait for that.
+func (a Agent) Wake(ctx context.Context, space uuid.UUID) (starting bool, err error) {
+	if err := a.check(ctx, space, ""); err != nil || !a.m.Asleep(space) {
+		return false, err
+	}
+	a.m.Need(space)
+	return true, nil
+}
+
 // roundWorkspace is a round for a machine of Kibotos Cloud. off says that it is not
 // to run at all.
 func (m *Manager) roundWorkspace(ctx context.Context, id uuid.UUID, mc *machine, c workspace, off bool, stand func(live) error) error {

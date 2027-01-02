@@ -183,9 +183,12 @@ func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 	closed := func(when string) {
 		t.Helper()
 		ctx := t.Context()
-		_, _, look := d.host.LookAround(ctx, d.ID, false)
-		_, _, again := d.host.LookAround(ctx, d.ID, true)
-		_, list := d.host.Directories(ctx, d.ID, "~")
+		_, look := d.host.LookAround(ctx, d.ID, false)
+		_, again := d.host.LookAround(ctx, d.ID, true)
+		if places, err := d.host.RecentPlaces(ctx); err != nil || len(places) != 0 {
+			t.Errorf("%s: of late %v, %v", when, places, err)
+		}
+		_, list := d.host.Directories(ctx, d.ID, "~", "")
 		opening := codingagent.Opening{ID: uuid.New(), Space: d.ID, Vendor: "claude", Text: "x"}
 		other := d.NewAgent()
 		d.exec("UPDATE agents SET awake_at = $2 WHERE person_id = $1", other, start)
@@ -230,7 +233,7 @@ func TestThePagesSeeNothingOfAnOwnSpace(t *testing.T) {
 	d.until("its end there", func() bool {
 		return d.count(running) == 0 && d.count("SELECT count(*) FROM space_commands WHERE ending") == 0
 	})
-	_, recent, err := d.host.LookAround(t.Context(), d.ID, false)
+	recent, err := d.host.RecentPlaces(t.Context())
 	if err != nil || len(recent) != 0 {
 		t.Errorf("once it is shared the page is told of %v %v", recent, err)
 	}

@@ -1,26 +1,34 @@
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Folder } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { Folder, FolderPlus } from "lucide-react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 
 import { Menu } from "@/coding-menu"
 import { Steps } from "@/coding-steps"
-import { Directory } from "@/directory"
-import { choices, lacks, lookAgain, offered, standingOf, useStandings, vendors } from "@/lib/coding"
+import {
+  choices,
+  isNewThere,
+  lacks,
+  lookAgain,
+  offered,
+  settle,
+  standingOf,
+  usePlaces,
+  useStandings,
+  vendors,
+} from "@/lib/coding"
 import type { Person } from "@/lib/mention"
 import { last } from "@/lib/path"
 import { plain } from "@/lib/plain"
-import { api, isAsleep, refusal, useAct, useSpaces } from "@/lib/spaces"
+import { api, isAsleep, isThere, refresh, useSpaces } from "@/lib/spaces"
 import { Why } from "@/models"
 import { m } from "@/paraglide/messages"
+import { PlaceList } from "@/place-list"
 import type { CodingStanding } from "@rpc/letterati/v1/coding_agents_pb"
 import type { RoomPlace } from "@rpc/letterati/v1/rooms_pb"
 import { type Space, SpaceState } from "@rpc/letterati/v1/spaces_pb"
 import { Button, buttonVariants } from "@/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/ui/toggle-group"
-
-/** Whether one can work there, if only after it has started. */
-export const isThere = (space: Space) => space.state === SpaceState.CONNECTED || isAsleep(space)
+import { Dialog, DialogContent, DialogTitle } from "@/ui/dialog"
 
 /** Where a coding agent is to work, and how it stands there. Where the room says it,
  * that is `fixed`, and there is nothing to choose. `alone` is for a place that is chosen
@@ -30,17 +38,29 @@ export function usePlace(
   { fixed, alone = false }: { fixed?: RoomPlace; alone?: boolean } = {},
 ) {
   const { data, error } = useSpaces()
-  const { spaceId, directories, settings } = choices.use()
+  const chosen = choices.use()
   const all = data && offered(data.spaces)
   const spaces = fixed ? all?.filter((s) => s.id === fixed.spaceId) : all
   const there = spaces?.filter(isThere)
-  // Where there is only one, nobody has to choose.
-  const space = there?.find((s) => s.id === spaceId) ?? (there?.length === 1 ? there[0] : undefined)
-  // It is not started for a page that is only looked at.
+  const wanted = alone || !!vendor
+  const places = usePlaces(wanted && !fixed)
+  const recent = places.data?.filter((p) => spaces?.some((s) => s.id === p.spaceId)) ?? []
+  const find = (id?: string) => there?.find((s) => s.id === id)
+  const space =
+    find(chosen.spaceId) ??
+    find(recent.find((p) => find(p.spaceId))?.spaceId) ??
+    // Where there is only one, nobody has to choose.
+    (there?.length === 1 ? there[0] : undefined)
   const asleep = !!space && isAsleep(space)
-  const looked = useStandings(space?.id ?? "", (alone || !!vendor) && !!space && !asleep)
+  const looked = useStandings(space?.id ?? "", !!vendor && !!space && !asleep)
   const standing =
     vendor && !asleep ? standingOf(looked.data?.standings, vendors[vendor]!.vendor) : undefined
+  const directory =
+    fixed?.directory ??
+    ((space &&
+      (chosen.directories[space.id] ?? recent.find((p) => p.spaceId === space.id)?.directory)) ||
+      "")
+  useStarted(vendor ? space : undefined)
   return {
     spaces,
     failed: !!error && !data,
@@ -48,41 +68,48 @@ export function usePlace(
     asleep,
     looked,
     standing,
-    ready: alone
-      ? !!space && !asleep
-      : !!standing && standing.installed && standing.signedIn && !standing.failure,
+    /** It can begin there at once. */
+    ready: !!standing && standing.installed && standing.signedIn && !standing.failure,
     fixed,
-    directory:
-      fixed?.directory ?? ((space && (directories[space.id] ?? looked.data?.recent[0])) || ""),
-    settings: vendor ? settings[vendor] : undefined,
+    recent,
+    directory,
+    /** The directory is to be made first. */
+    create: !!space && !fixed && isNewThere(chosen, { spaceId: space.id, directory }),
+    settings: vendor ? chosen.settings[vendor] : undefined,
   }
+}
+
+/** Starts a machine that is stopped once it is chosen to work on, so that it may be there
+ * before the first words are. Should it stop again meanwhile, what is sent starts it. */
+function useStarted(space?: Space) {
+  const started = useRef<string>(undefined)
+  const { id, state } = space ?? {}
+  useEffect(() => {
+    if (!id || started.current === id) return
+    started.current = id
+    // Should it fail, the Space says why.
+    if (state === SpaceState.STOPPED) api.startSpace({ spaceId: id }).then(refresh, refresh)
+  }, [id, state])
 }
 
 export type CodingPlace = ReturnType<typeof usePlace>
 
-/** Where it works, at the foot of the box one writes in. It opens to choose the
- * machine and the directory on it, or to say what is still to be done there. */
+/** Where it works, at the foot of the box one writes in. It opens to choose the directory,
+ * and the machine with it. */
 export function Place({
-  who,
-  place: { spaces, failed, space, asleep, looked, standing, ready, fixed, directory },
-  wrong,
+  place: { spaces, failed, space, fixed, directory, recent, create },
   changed,
   open,
   setOpen,
 }: {
-  /** Left out where it is chosen without a coding agent. */
-  who?: Person
   place: CodingPlace
-  /** Why it cannot be this directory. */
-  wrong?: string
   /** Something else was chosen. */
   changed(): void
   open: boolean
   setOpen(open: boolean): void
 }) {
   if (!spaces && !failed) return null
-  // Only what is still to be done on that machine is worth opening.
-  if (fixed && (!space || ready))
+  if (fixed)
     return (
       <span
         title={plain(fixed.directory)}
@@ -93,133 +120,92 @@ export function Place({
         <span className="shrink-0 truncate max-md:hidden">{fixed.spaceName}</span>
       </span>
     )
-  const none = !spaces?.some(isThere)
-  const others = (looked.data?.recent ?? []).filter((path) => path !== directory)
-  const go = (path: string) => {
-    changed()
-    choices.change((now) => ({
-      ...now,
-      directories: { ...now.directories, [space!.id]: path },
-    }))
-  }
+  const Icon = create ? FolderPlus : Folder
+  const none = !spaces?.length
   return (
     <Menu
-      // The steps are to be seen as a whole, and on a phone they take more lines.
-      below={ready || innerWidth >= 768 ? 200 : 360}
+      below={200}
       gives
+      onward
       open={open}
       onOpenChange={setOpen}
       label={m.coding_place()}
-      // The steps are to stand in few lines.
-      className={!space || ready ? "w-100" : "w-140"}
+      className="w-104"
       shows={
         <>
-          <Folder className="size-4 text-muted-foreground" />
+          <Icon className="size-4 text-muted-foreground" />
           <span className="truncate">
-            {!space
-              ? m.coding_space()
-              : !ready
-                ? space.place!.name
-                : directory.trim()
-                  ? plain(last(directory.trim()))
-                  : m.coding_directory()}
+            {directory ? plain(last(directory)) : m.coding_directory()}
           </span>
-          {space && ready && (
+          {space && directory && (
             <span className="shrink-0 text-muted-foreground max-md:hidden">
-              {space.place!.name}
+              {plain(space.place!.name)}
             </span>
           )}
         </>
       }
     >
-      {/* Not the menu itself: what scrolls and has a ground of its own makes
-          Chrome leave a hole in the light behind, as high above as it is below. */}
-      <div className="min-h-0 overflow-y-auto">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-3">
-          {failed && <Why reason={{ text: m.spaces_failed() }} />}
-          {spaces?.length === 0 && (
+      {failed || none ? (
+        <div className="p-3">
+          {failed ? (
+            <Why reason={{ text: m.spaces_failed() }} />
+          ) : (
             <Nowhere text={m.coding_no_space()}>{m.coding_connect_space()}</Nowhere>
           )}
-          {/* Where there is only one, there is nothing to choose. */}
-          {spaces && (spaces.length > 1 || (spaces.length === 1 && !space)) && (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-              <span id="space" className="label">
-                {m.coding_space()}
-              </span>
-              <ToggleGroup
-                aria-labelledby="space"
-                variant="outline"
-                className="w-full flex-wrap"
-                value={space ? [space.id] : []}
-                // Pressing the chosen one again would leave none.
-                onValueChange={([next]) => {
-                  if (!next) return
-                  changed()
-                  choices.change((now) => ({ ...now, spaceId: next }))
-                }}
-              >
-                {spaces.map((s) => (
-                  <ToggleGroupItem
-                    key={s.id}
-                    value={s.id}
-                    disabled={!isThere(s)}
-                    className="max-w-full max-md:h-11"
-                  >
-                    <span className="truncate">{s.place!.name}</span>
-                    {s.state !== SpaceState.CONNECTED && (
-                      <span className="label">
-                        ·{" "}
-                        {s.state === SpaceState.STOPPED
-                          ? m.coding_is_stopped()
-                          : s.state === SpaceState.STARTING
-                            ? m.coding_is_starting()
-                            : m.coding_not_connected()}
-                      </span>
-                    )}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+        </div>
+      ) : (
+        <>
+          <PlaceList
+            spaces={spaces}
+            recent={recent}
+            current={space && { spaceId: space.id, directory }}
+            choose={(to, make) => {
+              changed()
+              settle(to, make)
+              setOpen(false)
+            }}
+          />
+          {!spaces.some(isThere) && (
+            <div className="border-t p-3">
+              <Nowhere text={m.coding_none_connected()}>{m.coding_see_spaces()}</Nowhere>
             </div>
           )}
-          {!!spaces?.length && none && (
-            <Nowhere text={m.coding_none_connected()}>{m.coding_see_spaces()}</Nowhere>
-          )}
-          {space && asleep && <Asleep space={space} />}
-          {who && space && !asleep && !ready && (
-            <Standing
-              key={`${space.id} ${who.id}`}
-              name={who.name}
-              space={space.place!.name}
-              spaceId={space.id}
-              standing={standing}
-              error={looked.error}
-              looking={looked.isPending}
-            />
-          )}
-          {space && ready && (
-            <Directory key={space.id} spaceId={space.id} path={directory} wrong={wrong} set={go} />
-          )}
-        </div>
-        {space && ready && others.length > 0 && (
-          <div className="grid grid-cols-[minmax(0,1fr)] border-t py-1">
-            <p className="label px-3 pt-1.5 pb-1 text-muted-foreground">{m.coding_recent()}</p>
-            {others.map((path) => (
-              <button
-                key={path}
-                type="button"
-                className="code min-h-8 px-3 py-1 text-left wrap-anywhere outline-none hover:bg-accent focus-visible:bg-accent max-md:min-h-11"
-                onClick={() => {
-                  go(path)
-                  setOpen(false)
-                }}
-              >
-                {plain(path)}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+        </>
+      )}
     </Menu>
+  )
+}
+
+/** What is still to be done on a machine before it can work there, or why that is not
+ * known. It goes by itself once it can. */
+export function Lacking({
+  who,
+  place: { space, standing, looked, ready, asleep },
+}: {
+  who: Person
+  place: CodingPlace
+}) {
+  const [open, setOpen] = useState(false)
+  if (!space || asleep || ready || looked.isPending) return null
+  const names = { name: who.name, space: plain(space.place!.name) }
+  const unclear = !!looked.error || !standing || !!standing.failure
+  return (
+    <>
+      {unclear ? m.coding_unclear(names) : lacks(standing)(names)}{" "}
+      <button
+        type="button"
+        className="text-primary underline underline-offset-3 outline-offset-2 outline-ring focus-visible:outline-2"
+        onClick={() => setOpen(true)}
+      >
+        {unclear ? m.coding_why() : m.coding_how()}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="text-left sm:max-w-130">
+          <DialogTitle>{unclear ? who.name : lacks(standing)(names)}</DialogTitle>
+          <Standing {...names} spaceId={space.id} standing={standing} error={looked.error} />
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -232,28 +218,6 @@ const Nowhere = ({ text, children }: { text: string; children: ReactNode }) => (
   </div>
 )
 
-/** A machine that has to start first. */
-function Asleep({ space: { id: spaceId, state, place } }: { space: Space }) {
-  const start = useAct(() => api.startSpace({ spaceId }))
-  const space = place!.name
-  if (state === SpaceState.STARTING)
-    return <output className="ui text-muted-foreground">{m.coding_starting({ space })}</output>
-  return (
-    <div className="grid justify-items-start gap-3">
-      <p className="ui text-pretty">{m.coding_stopped({ space })}</p>
-      {start.error && <Why reason={refusal(start.error)} />}
-      <Button
-        variant="outline"
-        className="max-md:h-11"
-        disabled={start.isPending}
-        onClick={() => start.mutate()}
-      >
-        {m.space_start()}
-      </Button>
-    </div>
-  )
-}
-
 /** Why one cannot work on a machine yet, and what to do about it. */
 function Standing({
   name,
@@ -261,18 +225,14 @@ function Standing({
   spaceId,
   standing,
   error,
-  looking,
 }: {
   name: string
   space: string
   spaceId: string
   standing?: CodingStanding
   error: unknown
-  looking: boolean
 }) {
   const [again, setAgain] = useState(false)
-  if (looking)
-    return <output className="ui text-muted-foreground">{m.coding_looking({ name, space })}</output>
   async function look() {
     setAgain(true)
     // Should that fail, what was so before is still shown.
@@ -304,11 +264,8 @@ function Standing({
       </div>
     )
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      <p className="ui-strong text-pretty">{lacks(standing)({ name, space })}</p>
-      <Steps standing={standing} spaceId={spaceId}>
-        {button}
-      </Steps>
-    </div>
+    <Steps standing={standing} spaceId={spaceId}>
+      {button}
+    </Steps>
   )
 }

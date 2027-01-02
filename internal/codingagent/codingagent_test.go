@@ -722,6 +722,23 @@ func TestItCannotBegin(t *testing.T) {
 	if err := d.host.Open(t.Context(), o); !errors.Is(err, codingagent.ErrNoDirectory) {
 		t.Errorf("opened nowhere: %v", err)
 	}
+	// A new one is made where it was asked for, and not what it would lie in.
+	o.Create, o.Directory = true, "~/nowhere/new"
+	if err := d.host.Open(t.Context(), o); !errors.Is(err, codingagent.ErrNoDirectory) {
+		t.Errorf("opened in a new one nowhere: %v", err)
+	}
+	o.Directory = "/proc/new"
+	if err := d.host.Open(t.Context(), o); !errors.Is(err, codingagent.ErrNotMade) && !errors.Is(err, codingagent.ErrNoDirectory) {
+		t.Errorf("opened where none can be made: %v", err)
+	}
+	o.Directory = "~/new"
+	if err := d.host.Open(t.Context(), o); err != nil {
+		t.Errorf("opened in a new one: %v", err)
+	}
+	if at, err := d.host.Directories(t.Context(), d.ID, "~/new", ""); err != nil || at.Path != d.Machine.Home+"/new" {
+		t.Errorf("the new one is %+v, %v", at, err)
+	}
+	o.ID, o.Create = uuid.New(), false
 	o.Directory = "work"
 	if err := d.host.Open(t.Context(), o); !errors.Is(err, codingagent.ErrInvalid) {
 		t.Errorf("opened in a relative directory: %v", err)
@@ -822,14 +839,14 @@ func TestMuchOutput(t *testing.T) {
 
 func TestLookAround(t *testing.T) {
 	d := newDesk(t)
-	found, recent, err := d.host.LookAround(t.Context(), d.ID, false)
-	if err != nil || len(found) != 4 || found[0].Vendor != "codex" || found[0].Failure == "" || !found[1].Installed || found[1].Version != "toy 1" || len(recent) != 0 {
-		t.Errorf("found %+v %v %v", found, recent, err)
+	found, err := d.host.LookAround(t.Context(), d.ID, false)
+	if err != nil || len(found) != 4 || found[0].Vendor != "codex" || found[0].Failure == "" || !found[1].Installed || found[1].Version != "toy 1" {
+		t.Errorf("found %+v %v", found, err)
 	}
 	// What was found is remembered for a while, unless something failed.
 	look := func(again bool) string {
 		t.Helper()
-		found, _, err := d.host.LookAround(t.Context(), d.ID, again)
+		found, err := d.host.LookAround(t.Context(), d.ID, again)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -850,28 +867,40 @@ func TestLookAround(t *testing.T) {
 
 	home := d.Machine.Home
 	d.Machine.Root("cd " + home + " && mkdir -p b a/.git .c && touch f && ln -s a link && ln -s nowhere bad")
-	at, err := d.host.Directories(t.Context(), d.ID, "")
-	if err != nil || at.Path != home || at.More || at.Repository {
-		t.Errorf("at home %+v %v", at, err)
+	in := func(name, prefix string) (codingagent.Directory, map[string]bool) {
+		t.Helper()
+		at, err := d.host.Directories(t.Context(), d.ID, name, prefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		repositories := map[string]bool{}
+		for _, one := range at.In {
+			repositories[one.Name] = one.Repository
+		}
+		return at, repositories
 	}
-	if i := slices.Index(at.Names, ".c"); !slices.Equal(at.Names[:3], []string{"a", "b", "link"}) || i < 3 {
-		t.Errorf("at home are %v", at.Names)
+	at, there := in("", "")
+	if at.Path != home || at.More || len(at.In) < 4 || at.In[0].Name != "a" || at.In[1].Name != "b" || at.In[2].Name != "link" || !there["a"] || !there["link"] || there["b"] {
+		t.Errorf("at home %+v", at)
 	}
-	if at, err = d.host.Directories(t.Context(), d.ID, "~/a"); err != nil || !at.Repository || at.Path != home+"/a" {
-		t.Errorf("in a repository %+v %v", at, err)
+	if _, hidden := there[".c"]; !hidden {
+		t.Errorf("at home are %v", there)
 	}
-	if _, err = d.host.Directories(t.Context(), d.ID, "~/f"); !errors.Is(err, codingagent.ErrNoDirectory) {
+	if _, err := d.host.Directories(t.Context(), d.ID, "~/f", ""); !errors.Is(err, codingagent.ErrNoDirectory) {
 		t.Errorf("a file: %v", err)
 	}
-	d.Machine.Root("cd " + home + "/b && seq 600 | xargs mkdir")
-	if at, err = d.host.Directories(t.Context(), d.ID, home+"/b"); err != nil || len(at.Names) != 500 || !at.More {
-		t.Errorf("of many %d, more %v, %v", len(at.Names), at.More, err)
+	d.Machine.Root("cd " + home + "/b && seq 600 | xargs mkdir && mkdir Zoo")
+	if at, _ := in(home+"/b", ""); len(at.In) != 500 || !at.More {
+		t.Errorf("of many %d, more %v", len(at.In), at.More)
+	}
+	if at, _ := in(home+"/b", "zo"); len(at.In) != 1 || at.In[0].Name != "Zoo" || at.More {
+		t.Errorf("of those that begin so %+v", at)
 	}
 	if err := d.SetEnabled(t.Context(), d.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	d.Await(space.StateDisabled)
-	if _, _, err := d.host.LookAround(t.Context(), d.ID, false); !errors.Is(err, space.ErrNotConnected) {
+	if _, err := d.host.LookAround(t.Context(), d.ID, false); !errors.Is(err, space.ErrNotConnected) {
 		t.Errorf("away: %v", err)
 	}
 }

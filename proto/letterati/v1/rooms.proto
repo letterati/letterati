@@ -206,6 +206,8 @@ message SetPlaceRequest {
   string space_id = 2;
   // An absolute path, or one from the home directory, which begins with "~".
   string directory = 3;
+  // As in OpenCodingRoomRequest.
+  bool create_directory = 4;
 }
 
 message SetPlaceResponse {}

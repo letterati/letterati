@@ -421,7 +421,7 @@ func TestAVendorsProgramFails(t *testing.T) {
 		d.until("the program to die", func() bool { return strings.HasPrefix(d.did(), "failed(limit)|failed(ended)") })
 		d.say("say Fine.")
 		d.answered("Fine.")
-		found, _, err := d.host.LookAround(t.Context(), d.ID, false)
+		found, err := d.host.LookAround(t.Context(), d.ID, false)
 		if err != nil {
 			t.Fatal(err)
 		}

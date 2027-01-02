@@ -65,6 +65,12 @@ const (
 	// DaemonServiceListDirectoryProcedure is the fully-qualified name of the DaemonService's
 	// ListDirectory RPC.
 	DaemonServiceListDirectoryProcedure = "/letterati.space.v1.DaemonService/ListDirectory"
+	// DaemonServiceListDirectoriesProcedure is the fully-qualified name of the DaemonService's
+	// ListDirectories RPC.
+	DaemonServiceListDirectoriesProcedure = "/letterati.space.v1.DaemonService/ListDirectories"
+	// DaemonServiceMakeDirectoryProcedure is the fully-qualified name of the DaemonService's
+	// MakeDirectory RPC.
+	DaemonServiceMakeDirectoryProcedure = "/letterati.space.v1.DaemonService/MakeDirectory"
 	// DaemonServiceReadFileProcedure is the fully-qualified name of the DaemonService's ReadFile RPC.
 	DaemonServiceReadFileProcedure = "/letterati.space.v1.DaemonService/ReadFile"
 	// DaemonServiceWriteFileProcedure is the fully-qualified name of the DaemonService's WriteFile RPC.
@@ -147,6 +153,11 @@ type DaemonServiceClient interface {
 	// directory. What is not there is NotFound.
 	StatFile(context.Context, *connect.Request[v1.StatFileRequest]) (*connect.Response[v1.StatFileResponse], error)
 	ListDirectory(context.Context, *connect.Request[v1.ListDirectoryRequest]) (*connect.Response[v1.ListDirectoryResponse], error)
+	// ListDirectories lists only the directories in one, and links to some.
+	ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error)
+	// MakeDirectory makes one in a directory that is there. One that is there already
+	// is as good.
+	MakeDirectory(context.Context, *connect.Request[v1.MakeDirectoryRequest]) (*connect.Response[v1.MakeDirectoryResponse], error)
 	ReadFile(context.Context, *connect.Request[v1.ReadFileRequest]) (*connect.ServerStreamForClient[v1.ReadFileResponse], error)
 	// WriteFile replaces the file whole or not at all. Through a link, it
 	// replaces the file that it points at.
@@ -281,6 +292,18 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("ListDirectory")),
 			connect.WithClientOptions(opts...),
 		),
+		listDirectories: connect.NewClient[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse](
+			httpClient,
+			baseURL+DaemonServiceListDirectoriesProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListDirectories")),
+			connect.WithClientOptions(opts...),
+		),
+		makeDirectory: connect.NewClient[v1.MakeDirectoryRequest, v1.MakeDirectoryResponse](
+			httpClient,
+			baseURL+DaemonServiceMakeDirectoryProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("MakeDirectory")),
+			connect.WithClientOptions(opts...),
+		),
 		readFile: connect.NewClient[v1.ReadFileRequest, v1.ReadFileResponse](
 			httpClient,
 			baseURL+DaemonServiceReadFileProcedure,
@@ -410,6 +433,8 @@ type daemonServiceClient struct {
 	stopProcess         *connect.Client[v1.StopProcessRequest, v1.StopProcessResponse]
 	statFile            *connect.Client[v1.StatFileRequest, v1.StatFileResponse]
 	listDirectory       *connect.Client[v1.ListDirectoryRequest, v1.ListDirectoryResponse]
+	listDirectories     *connect.Client[v1.ListDirectoriesRequest, v1.ListDirectoriesResponse]
+	makeDirectory       *connect.Client[v1.MakeDirectoryRequest, v1.MakeDirectoryResponse]
 	readFile            *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
 	writeFile           *connect.Client[v1.WriteFileRequest, v1.WriteFileResponse]
 	takeCalls           *connect.Client[v1.TakeCallsRequest, v1.TakeCallsResponse]
@@ -479,6 +504,16 @@ func (c *daemonServiceClient) StatFile(ctx context.Context, req *connect.Request
 // ListDirectory calls letterati.space.v1.DaemonService.ListDirectory.
 func (c *daemonServiceClient) ListDirectory(ctx context.Context, req *connect.Request[v1.ListDirectoryRequest]) (*connect.Response[v1.ListDirectoryResponse], error) {
 	return c.listDirectory.CallUnary(ctx, req)
+}
+
+// ListDirectories calls letterati.space.v1.DaemonService.ListDirectories.
+func (c *daemonServiceClient) ListDirectories(ctx context.Context, req *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error) {
+	return c.listDirectories.CallUnary(ctx, req)
+}
+
+// MakeDirectory calls letterati.space.v1.DaemonService.MakeDirectory.
+func (c *daemonServiceClient) MakeDirectory(ctx context.Context, req *connect.Request[v1.MakeDirectoryRequest]) (*connect.Response[v1.MakeDirectoryResponse], error) {
+	return c.makeDirectory.CallUnary(ctx, req)
 }
 
 // ReadFile calls letterati.space.v1.DaemonService.ReadFile.
@@ -603,6 +638,11 @@ type DaemonServiceHandler interface {
 	// directory. What is not there is NotFound.
 	StatFile(context.Context, *connect.Request[v1.StatFileRequest]) (*connect.Response[v1.StatFileResponse], error)
 	ListDirectory(context.Context, *connect.Request[v1.ListDirectoryRequest]) (*connect.Response[v1.ListDirectoryResponse], error)
+	// ListDirectories lists only the directories in one, and links to some.
+	ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error)
+	// MakeDirectory makes one in a directory that is there. One that is there already
+	// is as good.
+	MakeDirectory(context.Context, *connect.Request[v1.MakeDirectoryRequest]) (*connect.Response[v1.MakeDirectoryResponse], error)
 	ReadFile(context.Context, *connect.Request[v1.ReadFileRequest], *connect.ServerStream[v1.ReadFileResponse]) error
 	// WriteFile replaces the file whole or not at all. Through a link, it
 	// replaces the file that it points at.
@@ -731,6 +771,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceListDirectoryProcedure,
 		svc.ListDirectory,
 		connect.WithSchema(daemonServiceMethods.ByName("ListDirectory")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceListDirectoriesHandler := connect.NewUnaryHandler(
+		DaemonServiceListDirectoriesProcedure,
+		svc.ListDirectories,
+		connect.WithSchema(daemonServiceMethods.ByName("ListDirectories")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceMakeDirectoryHandler := connect.NewUnaryHandler(
+		DaemonServiceMakeDirectoryProcedure,
+		svc.MakeDirectory,
+		connect.WithSchema(daemonServiceMethods.ByName("MakeDirectory")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceReadFileHandler := connect.NewServerStreamHandler(
@@ -869,6 +921,10 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceStatFileHandler.ServeHTTP(w, r)
 		case DaemonServiceListDirectoryProcedure:
 			daemonServiceListDirectoryHandler.ServeHTTP(w, r)
+		case DaemonServiceListDirectoriesProcedure:
+			daemonServiceListDirectoriesHandler.ServeHTTP(w, r)
+		case DaemonServiceMakeDirectoryProcedure:
+			daemonServiceMakeDirectoryHandler.ServeHTTP(w, r)
 		case DaemonServiceReadFileProcedure:
 			daemonServiceReadFileHandler.ServeHTTP(w, r)
 		case DaemonServiceWriteFileProcedure:
@@ -954,6 +1010,14 @@ func (UnimplementedDaemonServiceHandler) StatFile(context.Context, *connect.Requ
 
 func (UnimplementedDaemonServiceHandler) ListDirectory(context.Context, *connect.Request[v1.ListDirectoryRequest]) (*connect.Response[v1.ListDirectoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ListDirectory is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListDirectories(context.Context, *connect.Request[v1.ListDirectoriesRequest]) (*connect.Response[v1.ListDirectoriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.ListDirectories is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) MakeDirectory(context.Context, *connect.Request[v1.MakeDirectoryRequest]) (*connect.Response[v1.MakeDirectoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("letterati.space.v1.DaemonService.MakeDirectory is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ReadFile(context.Context, *connect.Request[v1.ReadFileRequest], *connect.ServerStream[v1.ReadFileResponse]) error {

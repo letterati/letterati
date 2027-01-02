@@ -8,8 +8,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"golang.org/x/sys/unix"
@@ -109,6 +111,61 @@ func (s *service) ListDirectory(_ context.Context, req *connect.Request[spacev1.
 		}
 	}
 	return connect.NewResponse(res), nil
+}
+
+// maxDirectories is how many directories one answer holds.
+const maxDirectories = 1000
+
+func (s *service) ListDirectories(_ context.Context, req *connect.Request[spacev1.ListDirectoriesRequest]) (*connect.Response[spacev1.ListDirectoriesResponse], error) {
+	path := s.path(req.Msg.GetPath())
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, fileError(err)
+	}
+	prefix, most := strings.ToLower(req.Msg.GetPrefix()), int(req.Msg.GetMost())
+	if most <= 0 || most > maxDirectories {
+		most = maxDirectories
+	}
+	hidden := func(e fs.DirEntry) int {
+		if strings.HasPrefix(e.Name(), ".") {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(entries, func(a, b fs.DirEntry) int { return hidden(a) - hidden(b) })
+	res := &spacev1.ListDirectoriesResponse{Path: path}
+	for _, e := range entries {
+		at := filepath.Join(path, e.Name())
+		if !strings.HasPrefix(strings.ToLower(e.Name()), prefix) || !utf8.ValidString(e.Name()) || !isDirectory(at, e) {
+			continue
+		}
+		if len(res.Directories) == most {
+			res.More = true
+			break
+		}
+		_, err := os.Lstat(filepath.Join(at, ".git"))
+		res.Directories = append(res.Directories, &spacev1.Directory{Name: e.Name(), Repository: err == nil})
+	}
+	return connect.NewResponse(res), nil
+}
+
+// isDirectory says whether what is in a directory is one itself, or a link to one.
+func isDirectory(path string, e fs.DirEntry) bool {
+	if e.Type()&fs.ModeSymlink == 0 {
+		return e.IsDir()
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+func (s *service) MakeDirectory(_ context.Context, req *connect.Request[spacev1.MakeDirectoryRequest]) (*connect.Response[spacev1.MakeDirectoryResponse], error) {
+	path := s.path(req.Msg.GetPath())
+	if err := os.Mkdir(path, 0o777); err != nil { //nolint:gosec // as mkdir does, with the umask of the user
+		if info, no := os.Stat(path); no != nil || !info.IsDir() {
+			return nil, fileError(err)
+		}
+	}
+	return connect.NewResponse(&spacev1.MakeDirectoryResponse{Path: path}), nil
 }
 
 func notRegular(path string) error { return fmt.Errorf("%s is not a regular file", path) }

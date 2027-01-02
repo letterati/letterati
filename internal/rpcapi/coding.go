@@ -31,6 +31,8 @@ func codingError(err error) error {
 		return connect.NewError(connect.CodeAlreadyExists, err)
 	case errors.Is(err, codingagent.ErrInvalid):
 		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, codingagent.ErrNotMade):
+		return connect.NewError(connect.CodePermissionDenied, err)
 	case refused:
 		return connect.NewError(connect.CodeInvalidArgument, bad)
 	case errors.Is(err, context.DeadlineExceeded):
@@ -64,16 +66,16 @@ func (s *codingAgentService) LookAround(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
-	found, recent := make([]codingagent.Standing, 1), []string(nil)
+	found := make([]codingagent.Standing, 1)
 	if req.Msg.GetRoomId() != "" {
 		found[0], err = s.Coding.Found(ctx, id[0])
 	} else {
-		found, recent, err = s.Coding.LookAround(ctx, id[0], req.Msg.GetAgain())
+		found, err = s.Coding.LookAround(ctx, id[0], req.Msg.GetAgain())
 	}
 	if err != nil {
 		return nil, codingError(err)
 	}
-	res := &letterativ1.LookAroundResponse{Recent: recent}
+	res := &letterativ1.LookAroundResponse{}
 	for _, f := range found {
 		res.Standings = append(res.Standings, standing(f))
 	}
@@ -185,16 +187,32 @@ func (s *codingAgentService) GetCodingAccount(ctx context.Context, req *connect.
 	return connect.NewResponse(&letterativ1.GetCodingAccountResponse{Account: out, Unknown: unknowns[why]}), nil
 }
 
+func (s *codingAgentService) ListRecentPlaces(ctx context.Context, _ *connect.Request[letterativ1.ListRecentPlacesRequest]) (*connect.Response[letterativ1.ListRecentPlacesResponse], error) {
+	places, err := s.Coding.RecentPlaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res := &letterativ1.ListRecentPlacesResponse{}
+	for _, p := range places {
+		res.Places = append(res.Places, &letterativ1.RecentPlace{SpaceId: p.Space.String(), Directory: p.Directory})
+	}
+	return connect.NewResponse(res), nil
+}
+
 func (s *codingAgentService) ListDirectories(ctx context.Context, req *connect.Request[letterativ1.ListDirectoriesRequest]) (*connect.Response[letterativ1.ListDirectoriesResponse], error) {
 	id, err := parse(req.Msg.GetSpaceId())
 	if err != nil {
 		return nil, err
 	}
-	d, err := s.Coding.Directories(ctx, id[0], req.Msg.GetPath())
+	d, err := s.Coding.Directories(ctx, id[0], req.Msg.GetPath(), req.Msg.GetPrefix())
 	if err != nil {
 		return nil, codingError(err)
 	}
-	return connect.NewResponse(&letterativ1.ListDirectoriesResponse{Path: d.Path, Names: d.Names, More: d.More, Repository: d.Repository}), nil
+	res := &letterativ1.ListDirectoriesResponse{Path: d.Path, More: d.More}
+	for _, one := range d.In {
+		res.Directories = append(res.Directories, &letterativ1.Directory{Name: one.Name, Repository: one.Repository})
+	}
+	return connect.NewResponse(res), nil
 }
 
 func (s *codingAgentService) OpenCodingRoom(ctx context.Context, req *connect.Request[letterativ1.OpenCodingRoomRequest]) (*connect.Response[letterativ1.OpenCodingRoomResponse], error) {
@@ -207,7 +225,7 @@ func (s *codingAgentService) OpenCodingRoom(ctx context.Context, req *connect.Re
 		return nil, err
 	}
 	o := codingagent.Opening{
-		ID: ids[0], Files: files, Space: ids[1], Directory: req.Msg.GetDirectory(), Settings: settingsOf(req.Msg.GetSettings()),
+		ID: ids[0], Files: files, Space: ids[1], Directory: req.Msg.GetDirectory(), Create: req.Msg.GetCreateDirectory(), Settings: settingsOf(req.Msg.GetSettings()),
 		Text: req.Msg.GetText(), TZ: req.Msg.GetTimeZone(), Language: req.Msg.GetLanguage(),
 	}
 	if id := req.Msg.GetAgentId(); id != "" {
@@ -255,7 +273,7 @@ func joining(r *letterativ1.InviteCodingAgentRequest) (codingagent.Opening, erro
 	if err != nil {
 		return codingagent.Opening{}, err
 	}
-	o := codingagent.Opening{ID: id[0], Vendor: vendorOf(r.GetVendor()), Settings: settingsOf(r.GetSettings()), Language: r.GetLanguage()}
+	o := codingagent.Opening{ID: id[0], Vendor: vendorOf(r.GetVendor()), Settings: settingsOf(r.GetSettings()), Language: r.GetLanguage(), Create: r.GetCreateDirectory()}
 	o.Space, o.Directory, err = placeOf(r)
 	return o, err
 }

@@ -214,7 +214,7 @@ func (s *roomService) SetPlace(ctx context.Context, req *connect.Request[lettera
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Coding.SetPlace(ctx, ids[0], ids[1], req.Msg.GetDirectory()); err != nil {
+	if err := s.Coding.SetPlace(ctx, ids[0], ids[1], req.Msg.GetDirectory(), req.Msg.GetCreateDirectory()); err != nil {
 		return nil, codingError(err)
 	}
 	return connect.NewResponse(&letterativ1.SetPlaceResponse{}), nil

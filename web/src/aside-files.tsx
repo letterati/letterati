@@ -12,6 +12,7 @@ import {
   Until,
   useOn,
   useQuoting,
+  useStarted,
   useUnseen,
 } from "@/aside-work"
 import { found, look, toggled, useView } from "@/lib/aside"
@@ -54,6 +55,7 @@ export function Files({ shown }: { shown: boolean }) {
         ),
       )
   }, [room, sought, place])
+  useStarted(shown)
   const unseen = useUnseen(!!place)
   const list = useRef<HTMLDivElement>(null)
   // Whoever goes back is where they were.

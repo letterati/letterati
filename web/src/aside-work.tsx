@@ -23,6 +23,7 @@ import { last } from "@/lib/path"
 import { plain } from "@/lib/plain"
 import type { Quote } from "@/lib/quote"
 import { when } from "@/lib/when"
+import { api } from "@/lib/spaces"
 import type { StepAt } from "@/lib/steps"
 import { isGone, readAgain, saidWhy, Sight, useWorkplace } from "@/lib/workplace"
 import { m } from "@/paraglide/messages"
@@ -48,6 +49,7 @@ interface At {
   /** Of its coding agent; empty without one. */
   name: string
   space: string
+  spaceId: string
   /** The directory of the room, as it is known there. */
   directory: string
   /** As it was when it could be seen last. */
@@ -79,6 +81,7 @@ export function useWork({ id: room, codingAgent: coding, place: at }: Room, show
     room,
     name: coding ? personOf(coding).name : "",
     space: at?.spaceName ?? "",
+    spaceId: at?.spaceId ?? "",
     directory: at?.directory ?? "",
     place: now,
     tree: there(chosen) ?? there(first) ?? there(now?.recent) ?? now?.trees[0]?.path,
@@ -96,6 +99,18 @@ interface On extends At {
 export const Work = createContext<On>(null!)
 export const useOn = () => use(Work)
 
+/** Whoever looks at the files wants to read them, so a machine that is stopped starts for
+ * it. Once it has, they are read. */
+export function useStarted(shown: boolean) {
+  const { room, spaceId, sight } = useOn()
+  const stopped = shown && sight === Sight.STOPPED && !!spaceId
+  useEffect(() => {
+    // Should it fail, where it works says so.
+    if (stopped) api.startSpace({ spaceId }).catch(() => {})
+  }, [stopped, spaceId])
+  useWorkplace(room, stopped, 2000)
+}
+
 /** Why nothing can be seen there, in place of it. What was read before stays, and
  * this stands above it, unless it is not to be seen any more. */
 export function useUnseen(has: boolean): { text?: ReactNode; instead: boolean } {
@@ -107,7 +122,7 @@ export function useUnseen(has: boolean): { text?: ReactNode; instead: boolean } 
       instead: true,
     }
   const words = {
-    [Sight.STOPPED as number]: () => m.work_stopped({ space }),
+    [Sight.STOPPED as number]: () => m.coding_starting({ space }),
     [Sight.AWAY]: () => m.work_away({ space }),
     [Sight.GONE]: () => m.coding_no_directory({ directory: plain(directory) }),
     [Sight.SHUT]: () => (name ? m.work_shut({ name }) : m.work_shut_room({ space })),

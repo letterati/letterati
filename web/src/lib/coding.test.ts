@@ -25,12 +25,13 @@ const model = (id: string) => ({ id, name: id.toUpperCase(), provider: "", effor
 const swift = model("swift")
 
 test("what was chosen last is only taken as far as it makes sense", () => {
-  const none = { spaceId: "", directories: {}, settings: {}, models: {}, usual: {} }
+  const none = { spaceId: "", made: "", directories: {}, settings: {}, models: {}, usual: {} }
   for (const kept of [null, "", "{", "null", "3", '{"directories":[],"settings":3}'])
     expect(readChoices(kept)).toEqual(none)
   const settings = { model: "m", effort: "", free: true }
   const good = {
     spaceId: "s",
+    made: "s /srv",
     directories: { s: "/srv" },
     settings: { codex: settings },
     models: { pi: [swift] },

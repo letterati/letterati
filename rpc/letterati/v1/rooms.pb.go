@@ -1182,9 +1182,11 @@ type SetPlaceRequest struct {
 	RoomId  string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	SpaceId string                 `protobuf:"bytes,2,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
 	// An absolute path, or one from the home directory, which begins with "~".
-	Directory     string `protobuf:"bytes,3,opt,name=directory,proto3" json:"directory,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Directory string `protobuf:"bytes,3,opt,name=directory,proto3" json:"directory,omitempty"`
+	// As in OpenCodingRoomRequest.
+	CreateDirectory bool `protobuf:"varint,4,opt,name=create_directory,json=createDirectory,proto3" json:"create_directory,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SetPlaceRequest) Reset() {
@@ -1236,6 +1238,13 @@ func (x *SetPlaceRequest) GetDirectory() string {
 		return x.Directory
 	}
 	return ""
+}
+
+func (x *SetPlaceRequest) GetCreateDirectory() bool {
+	if x != nil {
+		return x.CreateDirectory
+	}
+	return false
 }
 
 type SetPlaceResponse struct {
@@ -1586,11 +1595,12 @@ const file_letterati_v1_rooms_proto_rawDesc = "" +
 	"\x0fArchiveResponse\"\x15\n" +
 	"\x13ListArchivedRequest\"@\n" +
 	"\x14ListArchivedResponse\x12(\n" +
-	"\x05rooms\x18\x01 \x03(\v2\x12.letterati.v1.RoomR\x05rooms\"c\n" +
+	"\x05rooms\x18\x01 \x03(\v2\x12.letterati.v1.RoomR\x05rooms\"\x8e\x01\n" +
 	"\x0fSetPlaceRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x19\n" +
 	"\bspace_id\x18\x02 \x01(\tR\aspaceId\x12\x1c\n" +
-	"\tdirectory\x18\x03 \x01(\tR\tdirectory\"\x12\n" +
+	"\tdirectory\x18\x03 \x01(\tR\tdirectory\x12)\n" +
+	"\x10create_directory\x18\x04 \x01(\bR\x0fcreateDirectory\"\x12\n" +
 	"\x10SetPlaceResponse\"C\n" +
 	"\x10SetPinnedRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x16\n" +

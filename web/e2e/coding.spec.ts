@@ -36,17 +36,10 @@ const directory = (page: Page) => page.getByRole("combobox", { name: "Directory"
 const place = (page: Page) => page.getByRole("button", { name: /^Where it works/ })
 const option = (page: Page, name: string | RegExp) => page.getByRole("option", { name })
 
-/** Closes the menu of the directory, and what it offers while one types. */
-const leave = (page: Page) =>
-  expect(async () => {
-    await page.keyboard.press("Escape")
-    await expect(directory(page)).toBeHidden({ timeout: 500 })
-  }).toPass()
-
 async function work(page: Page, where: string) {
   await place(page).click()
   await directory(page).fill(where)
-  await leave(page)
+  await option(page, /^Work here/).click()
 }
 
 async function say(page: Page, ...lines: string[]) {

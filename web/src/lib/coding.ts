@@ -18,6 +18,7 @@ import { listen, transport } from "./core"
 import { locale } from "./look"
 import type { Person } from "./mention"
 import { queries } from "./models"
+import type { Place } from "./directories"
 import { shared } from "./preference"
 import { known } from "./rooms"
 import { zone } from "./talk"
@@ -43,6 +44,8 @@ interface Choices {
   spaceId: string
   /** By the Space. */
   directories: Record<string, string>
+  /** The one of these that is to be made first, or that was, as `madeAt` has it. */
+  made: string
   /** By the coding agent. */
   settings: Record<string, Settings>
   /** The models chosen lately, by the coding agent, the latest first. */
@@ -81,9 +84,10 @@ export function readChoices(kept: string | null): Choices {
   } catch {
     // Then there is none.
   }
-  const { spaceId } = found
+  const { spaceId, made } = found
   return {
     spaceId: typeof spaceId === "string" ? spaceId : "",
+    made: typeof made === "string" ? made : "",
     directories: Object.fromEntries(
       entries(found.directories).filter(([, path]) => typeof path === "string"),
     ),
@@ -110,6 +114,20 @@ export function readChoices(kept: string | null): Choices {
 }
 
 export const choices = shared("letterati.coding", readChoices)
+
+const madeAt = ({ spaceId, directory }: Place) => `${spaceId} ${directory}`
+
+/** Whether a directory is to be made first. It does no harm once it was. */
+export const isNewThere = ({ made }: Choices, place: Place) => made === madeAt(place)
+
+/** Notes where to work. */
+export const settle = (place: Place, create: boolean) =>
+  choices.change((now) => ({
+    ...now,
+    spaceId: place.spaceId,
+    directories: { ...now.directories, [place.spaceId]: place.directory },
+    made: create ? madeAt(place) : "",
+  }))
 
 /** Notes that a model was chosen. */
 export const chose = (vendor: string, chosen: Model) =>
@@ -234,15 +252,29 @@ export const lookAgain = (spaceId: string) =>
 export const standingOf = (standings: CodingStanding[] | undefined, vendor: CodingVendor) =>
   standings?.find((s) => s.vendor === vendor)
 
-const listing = (spaceId: string, path: string) =>
-  queryOptions({
-    queryKey: ["coding", "directory", spaceId, path],
-    queryFn: ({ signal }) => api.listDirectories({ spaceId, path }, { signal }),
-    staleTime: 10_000,
+/** Where the user had work done, on all machines, the latest first. */
+export const usePlaces = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["coding", "places"],
+    queryFn: async ({ signal }) =>
+      (await api.listRecentPlaces({}, { signal })).places.map(({ spaceId, directory }): Place => ({
+        spaceId,
+        directory,
+      })),
+    enabled,
   })
 
-export const useDirectory = (spaceId: string, path: string, enabled: boolean) =>
-  useQuery({ ...listing(spaceId, path), enabled })
+/** The directories in one, of which those of the last stay until the next are there. A
+ * machine that is stopped starts for it, which may take longer than one call waits. */
+export const useDirectories = (spaceId: string, path: string, prefix: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["coding", "directories", spaceId, path, prefix],
+    queryFn: ({ signal }) => api.listDirectories({ spaceId, path, prefix }, { signal }),
+    enabled,
+    placeholderData: (before, query) => (query?.queryKey[2] === spaceId ? before : undefined),
+    staleTime: 10_000,
+    retry: (tries, error) => tries < 3 && ConnectError.from(error).code === Code.FailedPrecondition,
+  })
 
 export const isMissing = (error: unknown) =>
   !!error && ConnectError.from(error).code === Code.NotFound
@@ -252,15 +284,10 @@ export const isMissing = (error: unknown) =>
 export interface Work {
   spaceId: string
   directory: string
+  /** It is to be made first. */
+  createDirectory: boolean
   vendor: CodingVendor
   settings: Settings
-}
-
-/** The core wants a whole path, and says what is not there. */
-export const wholly = async <T extends Work>(work: T): Promise<T> => {
-  if (!work.spaceId) return work
-  const { path } = await queries.fetchQuery(listing(work.spaceId, work.directory))
-  return { ...work, directory: path }
 }
 
 /** Opens a room with one, and waits until the page knows it. */
@@ -271,15 +298,14 @@ export async function openCoding(
     fileIds: string[]
   },
 ) {
-  const request = await wholly(work)
-  await known(request.id, () =>
-    api.openCodingRoom({ ...request, timeZone: zone, language: locale.get() }),
+  await known(work.id, () =>
+    api.openCodingRoom({ ...work, timeZone: zone, language: locale.get() }),
   )
 }
 
 /** Brings one into a room that is there. */
-export const inviteCoding = async (work: Work & { id: string; roomId: string }) =>
-  api.inviteCodingAgent({ ...(await wholly(work)), language: locale.get() })
+export const inviteCoding = (work: Work & { id: string; roomId: string }) =>
+  api.inviteCodingAgent({ ...work, language: locale.get() })
 
 /** Why it cannot go on, and what the user can do about it. */
 export function trouble(
