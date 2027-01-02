@@ -484,10 +484,11 @@ You wrote this yourself. This is its state when this context began; for changes 
 
 {{define "room/unsaid"}}What you wrote in your last step was not sent, and nobody here received it. If it is for them, send it now with say. If no reply is needed, just end and write nothing.{{end}}
 
+{{/* The rules that hold are written into every summary because of a trial of 2027-01-03: a room summed up seven times, of which the agent saw only the latest few summaries, with five rules that the user had given at the start or soon after, one of them changed and one taken back. Told to write only about what came after the latest summary, gpt-6.1-sol kept to all five in 6 of 12 rooms in Chinese and in 1 of 6 in English, and gpt-6.3-astra in 5 of 12 in Chinese; told this, both did in all 12 in either language. Keeping the first words of the room in sight instead brought back what had been changed or taken back, in 8 of 12 in Chinese, by gpt-6.1-sol. */}}
 {{define "room/sum_up"}}{{template "sum_up_now"}} Nobody else sees it.
-It is for yourself, later on in this room. Your earlier summaries stay, so write only about what came after the latest one. Make clear:
-- What was talked about, and who said what as far as it matters.
-- What {{template "user" .}} asked for, in their own words where you can, and what you promised to whom.
+It is for yourself, later on in this room. Your latest few summaries stay, and older ones go out of your sight. Make clear:
+- Every requirement that still holds and will matter later. Write it again even if an earlier summary has it: in the original words where you can, with the message id. If it was changed, write what it is now. Leave out any that was taken back or was only about something already finished.
+- What was talked about since the latest summary, and who said what as far as it matters; what you promised to whom.
 - Where the conversation stands, and what is still open.
 - Files that may matter later, with their ids so you can find them again. Pictures go out of your sight too, so describe what was in them.
 Do not write anything that did not happen.{{end}}

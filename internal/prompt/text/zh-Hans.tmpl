@@ -484,10 +484,11 @@ memory 写 public 是公开记忆：在所有场合都适用的原则和习惯�
 
 {{define "room/unsaid"}}你上一步写的文字没有发出去，这里的人没有收到。要对他们说的，现在用 say 说；不用回的，就直接结束，什么也不写。{{end}}
 
+{{/* The rules that hold are written into every summary because of a trial of 2027-01-03: a room summed up seven times, of which the agent saw only the latest few summaries, with five rules that the user had given at the start or soon after, one of them changed and one taken back. Told to write only about what came after the latest summary, gpt-6.1-sol kept to all five in 6 of 12 rooms in Chinese and in 1 of 6 in English, and gpt-6.3-astra in 5 of 12 in Chinese; told this, both did in all 12 in either language. Keeping the first words of the room in sight instead brought back what had been changed or taken back, in 8 of 12 in Chinese, by gpt-6.1-sol. */}}
 {{define "room/sum_up"}}{{template "sum_up_now"}}别人都看不到它。
-它是写给以后在这个聊天室里的你自己的。以前的小结还会在，只写最近一份小结之后的事。写清楚：
-- 聊了什么，要紧的话是谁说的。
-- {{template "user" .}}提过的要求，尽量用原话；你答应过谁什么事。
+它是写给以后在这个聊天室里的你自己的。最近几份小结还会在，更早的会离开你眼前。写清楚：
+- 到现在仍然有效、以后还用得着的要求，以前小结里写过的也再写一遍：尽量用原话，写上消息 id；改过的写现在是什么。撤销了的，还有只管一件已经做完的事的，不再写。
+- 最近一份小结之后聊了什么，要紧的话是谁说的；你答应过谁什么事。
 - 现在说到哪里，还有什么没说完。
 - 以后可能还用得着的文件，写上 id，凭它能再找到。图片也会离开你眼前，上面有什么要写下来。
 没有发生过的事不要写。{{end}}
